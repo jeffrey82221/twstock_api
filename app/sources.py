@@ -720,6 +720,8 @@ async def get_mops_revenue_history(
 
 
 # ---------- 商工：所營事業 ----------
+_BUSINESS_CODE_IN_DESC = re.compile(r"^([A-Z]{1,2}\d{5,6})\s+(\S.*)$")
+
 async def get_business_scope(tax_id: str) -> list[dict]:
     """以營利事業統一編號查詢商工 API，回傳 Cmp_Business 列表。
 
@@ -763,6 +765,11 @@ async def get_business_scope(tax_id: str) -> list[dict]:
         desc = (it.get("Business_Item_Desc") or "").strip()
         if not desc:
             continue
+        # 商工有時把代碼寫在說明欄、代碼欄留空（例：6695「CC01080\t電子零組件製造業」，I029）
+        if not code:
+            m = _BUSINESS_CODE_IN_DESC.match(desc)
+            if m:
+                code, desc = m.group(1), m.group(2).strip()
         # 去除前綴序號標點，例如「１．」「2.」
         clean_desc = desc.lstrip("０１２３４５６７８９0123456789．. 、").strip()
         out.append({
