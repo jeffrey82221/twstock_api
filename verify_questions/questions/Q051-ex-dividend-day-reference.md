@@ -2,13 +2,13 @@
 id: Q051
 title: 2330、2317、2454、2882、1101 最近一次除息日當天收盤是否站上參考價？FinMind 的除息日在 TWSE 日 K 上有除息標記、開盤價落在參考價的漲跌幅內嗎？
 strategy: income             # §5.1 股利
-status: draft
+status: passing
 stocks: ["2330", "2317", "2454", "2882", "1101"]
 window: {since: 2026-06-01, until: 2026-09-30}
 pop_tables: [dividend, ohlcv_daily]
 crawl: []                    # 出題時（2026-11-29）5 檔 2026 年的除息事件與 6–9 月日 K 都已爬（Q014、Q020、Q042）
 issues: []
-last_run: null
+last_run: 2026-11-29
 ---
 
 ## 決策情境
@@ -96,3 +96,4 @@ WHERE cash_dividend < 0 OR stock_dividend < 0 OR cash_dividend > 100 OR stock_di
 | 日期 | 結果 | run | 備註 |
 | --- | --- | --- | --- |
 | 2026-11-29 | PASS（d） | — | 出題試跑：C1–C4 0 違規，C1 可比對 59 個事件；2330、2882 當日填息 |
+| 2026-11-29 | PASS | [run](../runs/2026-11-29_Q051.md) | 4／4 PASS；2330、2882 當日填息（TWT49U 抽查相符） |
