@@ -2,13 +2,13 @@
 id: Q044
 title: 2330、2317、2454 第三季單季 EPS 是否年增？FinMind 財報的最新一季 EPS 和公司公布的一樣嗎？
 strategy: quality            # §5.1 體質
-status: draft
+status: passing
 stocks: ["2330", "2317", "2454"]
 window: {since: 2024-01-01, until: 2026-01-01}
 pop_tables: [raw_yearly_financials]
 crawl: []                    # 出題時（2026-11-29）決策與斷言要的 7 列都已爬（Q035）；FinMind 額度留給別題
 issues: []
-last_run: null
+last_run: 2026-11-29
 ---
 
 ## 決策情境
@@ -93,3 +93,4 @@ WHERE financials->'eps'->>'latest_quarter_date' IS NOT NULL
 | 日期 | 結果 | run | 備註 |
 | --- | --- | --- | --- |
 | 2026-11-29 | PASS（d） | — | 出題試跑：C1 6／6 相符，C2–C4 0 違規 |
+| 2026-11-29 | PASS | [run](../runs/2026-11-29_Q044.md) | 4／4 PASS；2317、2330 動能向上，2454 轉弱（2026 年初時點） |

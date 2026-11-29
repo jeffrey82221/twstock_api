@@ -546,7 +546,7 @@ product_revenue_filer_scope_list ─► (raw_product_revenue_filers) ─► prod
 market_valuation_date_list（市場層級，無個股上游）
 ```
 
-例：要分析 2454，先做 `company_list {stk_code: "2454"}`，再做 `company_basic_info_list {stk_code: "2454"}`，最後才做主題 seed。
+例：要分析 2454，先做 `company_list {stk_code: "2454"}`，再做 `company_basic_info_list {stk_code: "2454"}`，最後才做主題 seed。市場層級的 `market_valuation_date_list` 沒有個股欄，問題卡的 crawl 寫 `filters: {}` 加 `since`（Q047）。
 
 seed 的 INSERT 要求**所有欄位 NOT NULL**（[`pipeline.py` `_build_seed_insert_sql`](../pipeline.py)）。只要 `hidden.<seed>` 的任一欄位為 NULL，該列永遠不會被選進 `pop`，下游也就不會有這檔股票。
 
