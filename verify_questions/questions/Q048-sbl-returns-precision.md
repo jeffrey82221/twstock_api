@@ -2,7 +2,7 @@
 id: Q048
 title: 2330、2317 近 3 個月完成還券的張數是否比前 3 個月少？借券紀錄的費率、張數、價格精度與借券天數對得起來嗎？
 strategy: flow               # §5.1 籌碼
-status: draft
+status: passing
 stocks: ["2330", "2317"]
 window: {since: 2026-06-01, until: 2026-11-29}
 pop_tables: [sbl_history]
@@ -13,7 +13,7 @@ crawl:
     since: 2026-05-01        # 出題時（2026-11-29）窗口內 14 列都已爬（Q009）；之後每月新增 2 列
     budget: 4                # TWSE t13sa870
 issues: []
-last_run: null
+last_run: 2026-11-29
 ---
 
 ## 決策情境
@@ -94,3 +94,4 @@ WHERE completion_date > as_of OR completion_date <= (as_of - INTERVAL '1 month')
 | 日期 | 結果 | run | 備註 |
 | --- | --- | --- | --- |
 | 2026-11-29 | PASS（d） | — | 出題試跑：C1–C4 0 違規；2317 還券降溫（53%），2330 不判斷（82%） |
+| 2026-11-29 | PASS | [run](../runs/2026-11-29_Q048.md) | 4／4 PASS；2317 還券降溫（53%），2330 不判斷 |

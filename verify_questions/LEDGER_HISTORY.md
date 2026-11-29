@@ -2,6 +2,17 @@
 
 > LEDGER.md 只保留最近兩輪的盤點發現；更早的依時間由新到舊附在這裡（README §6.4）。
 
+## 前次盤點發現（2026-11-29 22:35 第 38 輪指令 7，`snapshots/2026-11-29.json`）
+
+- **和第 37 輪比**：盤點時沒有變化；本輪補爬後 `company_list`、`company_basic_info_list` 各 +43、上市 480 → 523 家。
+- **第 37 輪提交**：`d5267d8`，PR #82 8 個 check 全過。
+- **挑題**：執行 [Q046](questions/Q046-basic-info-listing-isin.md)（最久未跑的 draft）。決策分母只有 43／96 家上市半導體業，補爬 `company_list`、`company_basic_info_list` 各 43 列（基本資料兩批遇上游 45 秒逾時，減半重試成功，43／43 可用）。補完仍缺 10 家：它們不在任何產業鏈上，`hidden.company_list` 不會產生。新增 C5（ISIN 96 家都要在）→ FAIL，status failing。
+- **新 issue**：**[I028](issues/I028-company-list-only-ic-chain-members.md)**（S2，完整性，L3＋L0）`company_list` 的母體只有產業鏈平台收錄的公司，上市 100／1,087、上櫃 31／899 家永遠進不了管線（3661 世芯-KY、6415 矽力*-KY 等 KY 股、汽車、生技為主）。指令 4 診斷完成：修法是新增上市櫃 OpenAPI 根節點 seed 與 `company_list_v2`（rule 18）。
+- **出題（指令 2）**：補 1 題 **[Q049](questions/Q049-foreign-flow-vs-price-calendar.md)**，填 `institutional_net_buy_sell`、`ohlcv_daily` 的可取得性；錯值防線是 T86 與 STOCK_DAY 的交易日曆（全表 529 列 0 違規）。
+- **README**：§5.2 新增「分母要完整」；§12 補 [I028](issues/I028-company-list-only-ic-chain-members.md)。
+- **DATA_QUALITY_DIMENSIONS §4**：28 個 issue（16 已修，57%）；完整性未結負擔 18 → 22；可取得性覆蓋 12 → 14 張表，出題第一名換回準確性（3.01）。
+- **建議修復順序（§7.4）**：[I023](issues/I023-mops-revenue-page-truncated.md)、[I027](issues/I027-ttm-without-contiguity-check.md)（S1）→ [I026](issues/I026-yfinance-otc-dividend-wrong-and-missing.md)（S1，L0）→ [I019](issues/I019-financial-q3-frozen-as-previous-quarter.md) → **[I028](issues/I028-company-list-only-ic-chain-members.md)** → [I022](issues/I022-product-revenue-negative-items-dropped.md) → [I020](issues/I020-2882-twse-per-eps-vs-mops.md) → [I016](issues/I016-yfinance-financials-ttm-always-null.md)（S2）→ [I025](issues/I025-valuation-drops-report-period.md) → [I024](issues/I024-dividend-rights-issue-as-event.md)（S3＋S4）→ [I021](issues/I021-ohlcv-current-month-frozen.md)、[I018](issues/I018-finmind-news-duplicates-single-day.md)。[I028](issues/I028-company-list-only-ic-chain-members.md) 排在 S2 前段：影響所有「全市場」類的個股統計，修法只加 seed 不動既有列。
+
 ## 前次盤點發現（2026-11-29 22:15 第 37 輪指令 7，`snapshots/2026-11-29.json`）
 
 - **和第 36 輪比**：沒有任何變化。
