@@ -2,7 +2,7 @@
 id: Q059
 title: 上櫃 5483、3105、3264、6488 的本益比在 11 月是否比 10 月修正超過 20%？DB 的上櫃 PER、PBR、殖利率和櫃買中心個股查詢一樣嗎？
 strategy: valuation          # §5.1 估值
-status: draft
+status: passing
 stocks: ["5483", "3105", "3264", "6488"]
 window: {since: 2025-12-01, until: 2026-11-30}
 pop_tables: [company_valuation]
@@ -13,7 +13,7 @@ crawl:
     since: 2025-12-01        # 出題時（2026-11-30）窗口內 48 列都已爬（Q024、Q030 等）
     budget: 8                # TPEx peQryDate
 issues: []
-last_run: null
+last_run: 2026-11-30
 ---
 
 ## 決策情境
@@ -100,3 +100,4 @@ WHERE stk_code IN ('5483','3105','3264','6488') AND as_of >= DATE '2025-12-01'
 | 日期 | 結果 | run | 備註 |
 | --- | --- | --- | --- |
 | 2026-11-30 | PASS（d） | — | 出題試跑：C1 12／12 相符，C2–C4 0 違規；4 檔都是估值修正 |
+| 2026-11-30 | PASS | [run](../runs/2026-11-30_Q059.md) | 4／4 PASS；4 檔估值修正 27–52% |

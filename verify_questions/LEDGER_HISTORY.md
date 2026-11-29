@@ -2,6 +2,16 @@
 
 > LEDGER.md 只保留最近兩輪的盤點發現；更早的依時間由新到舊附在這裡（README §6.4）。
 
+## 前次盤點發現（2026-11-30 01:05 第 48 輪指令 7，`snapshots/2026-11-29.json`）
+
+- **和第 47 輪比**：沒有任何變化。
+- **第 47 輪提交**：`6b94b8a`，PR #82 8 個 check 全過。
+- **挑題**：執行 [Q057](questions/Q057-valuation-implied-roe.md)（最久未跑、可跑的 draft），4／4 PASS；2330 品質合理價（觸發值已在 [Q041](questions/Q041-valuation-accuracy-bwibbu-stock.md) golden 裡）。
+- **出題（指令 2）**：補 1 題 **[Q060](questions/Q060-otc-daily-quotes-accuracy.md)**：櫃買中心每日收盤行情 `dailyQuotes` 當上櫃日 K 的 golden（管線用個股月查詢 `tradingStock`），12 列開高低收、漲跌、筆數完全相符。量與值不同：管線只到千股、千元（最大差 495 股、417 元），寫成精確性斷言 C2（容許半個單位）。上櫃 4 檔一個月都跌超過 25%。
+- **README**：§7.1 accuracy 來源補上 `dailyQuotes` 與上櫃量值精度。
+- **DATA_QUALITY_DIMENSIONS §4**：281 條斷言，準確性 25 → 26 條。
+- **建議修復順序（§7.4）**：同第 45 輪。
+
 ## 前次盤點發現（2026-11-30 00:55 第 47 輪指令 7，`snapshots/2026-11-29.json`）
 
 - **和第 46 輪比**：沒有任何變化。
