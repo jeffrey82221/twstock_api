@@ -2,6 +2,17 @@
 
 > LEDGER.md 只保留最近兩輪的盤點發現；更早的依時間由新到舊附在這裡（README §6.4）。
 
+## 前次盤點發現（2026-11-29 22:50 第 39 輪指令 7，`snapshots/2026-11-29.json`）
+
+- **和第 38 輪比**：沒有任何變化。
+- **第 38 輪提交**：`cd03890`，PR #82 8 個 check 全過。
+- **挑題**：執行 [Q047](questions/Q047-market-yield-availability.md)（最久未跑的 draft，不需補爬），4／4 PASS；大盤殖利率 1.83% < 5 年中位數 2.87% → 股息偏貴（準確性未驗證：沒有錯值防線）。
+- **出題（指令 2）**：補 1 題 **[Q050](questions/Q050-gross-margin-accuracy-reasonableness.md)**，填 `mops_quarterly_financials` 的合理性空格（相鄰兩季單季營收 0.5–2 倍，全表 357 組 0 違規），並第一次驗三率的 accuracy（台積電 2025Q4、2026Q3 與聯發科 2026Q3 新聞稿，7 個值相符）；錯值防線另有 EPS（t163sb04）與純益率（t163sb06）同號。先試過「營益率 ≤ 毛利率」，1103 嘉泥有處分利益（營益率 228%），不成立。
+- **OTC 主檔順手比對**：上櫃 392 家對 ISIN `strMode=4`，產業名稱只有「業」字差異，上市日 11 家不同（ISIN 日期多為換發 ISIN 的日子），與上市同一個現象，不另出題。
+- **README**：§7.1 合理性範例補上 IFRS 營益率的反例。
+- **DATA_QUALITY_DIMENSIONS §4**：合理性覆蓋 7 → 8 張表（出題分數 1.18 → 1.06）。
+- **建議修復順序（§7.4）**：同第 38 輪（[I028](issues/I028-company-list-only-ic-chain-members.md) 排在 S2 前段）。
+
 ## 前次盤點發現（2026-11-29 22:35 第 38 輪指令 7，`snapshots/2026-11-29.json`）
 
 - **和第 37 輪比**：盤點時沒有變化；本輪補爬後 `company_list`、`company_basic_info_list` 各 +43、上市 480 → 523 家。
