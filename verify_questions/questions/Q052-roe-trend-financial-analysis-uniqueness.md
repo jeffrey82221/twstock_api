@@ -2,13 +2,13 @@
 id: Q052
 title: 2330、2317、2454、2882、1101 的 2025 年 ROE 是否比 2024 年高且超過 15%？年度財務比率每年只有一列、年度 EPS 和四季加總對得起來、比率在合理範圍嗎？
 strategy: quality            # §5.1 體質
-status: draft
+status: passing
 stocks: ["2330", "2317", "2454", "2882", "1101"]
 window: {since: 2023, until: 2025}
 pop_tables: [financial_analysis, mops_quarterly_financials]
 crawl: []                    # 出題時（2026-11-29）5 檔 2023–2025 年都已爬（Q003、Q012、Q019）
 issues: []
-last_run: null
+last_run: 2026-11-29
 ---
 
 ## 決策情境
@@ -84,3 +84,4 @@ WHERE NOT EXISTS (SELECT 1 FROM pop.financial_analysis f WHERE f.stk_code = s.st
 | 日期 | 結果 | run | 備註 |
 | --- | --- | --- | --- |
 | 2026-11-29 | PASS（d） | — | 出題試跑：C1–C4 0 違規，C2 可比對 84 組；只有 2330 體質強化（35.39%，2024 年 30.29%） |
+| 2026-11-29 | PASS | [run](../runs/2026-11-29_Q052.md) | 4／4 PASS；2330 體質強化（ROE 抽查 35.4% 相符） |

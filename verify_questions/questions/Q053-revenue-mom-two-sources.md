@@ -76,6 +76,14 @@ SELECT count(*) FROM (SELECT DISTINCT stk_code, latest_month_label FROM pop.mont
 JOIN (SELECT DISTINCT stk_code, latest_month_label FROM pop.monthly_revenue_twse) t USING (stk_code, latest_month_label)
 ```
 
+### C6 completeness — 3 檔的 FinMind 都有 2026/08 與 2026/09（決策的兩個月）
+第 44 輪補：`run_checks.py` 的 §5.2 檢查發現本題沒有完整性斷言。
+```sql
+SELECT s.stk_code, l.lab
+FROM unnest(ARRAY['2330','2317','1402']) AS s(stk_code) CROSS JOIN (VALUES ('2026/08'), ('2026/09')) AS l(lab)
+WHERE NOT EXISTS (SELECT 1 FROM pop.monthly_revenue m WHERE m.stk_code = s.stk_code AND m.latest_month_label = l.lab AND m.latest_month_value IS NOT NULL)
+```
+
 ## 已知限制
 - FinMind 只爬了 3 檔 18 列，C1–C3 的「全表」很小；擴大 FinMind 覆蓋要先查額度（§8.3 規則 6）。
 - 月營收的 accuracy 由 [Q021](Q021-tsmc-monthly-revenue-accuracy.md)、[Q043](Q043-finmind-revenue-accuracy.md) 負責。
@@ -83,4 +91,4 @@ JOIN (SELECT DISTINCT stk_code, latest_month_label FROM pop.monthly_revenue_twse
 ## 歷次結果
 | 日期 | 結果 | run | 備註 |
 | --- | --- | --- | --- |
-| 2026-11-29 | PASS（d） | — | 出題試跑：C1–C5 0 違規，C5 可比對 16 組 |
+| 2026-11-29 | PASS（d） | — | 出題試跑：C1–C5 0 違規（C6 第 44 輪補，0 違規），C5 可比對 16 組 |

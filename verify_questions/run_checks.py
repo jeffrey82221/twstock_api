@@ -146,6 +146,23 @@ def ledger_mismatches(cards: list[dict]) -> list[str]:
     return out
 
 
+def design_warnings(card: dict) -> list[str]:
+    """README §5.2 的硬性條件：至少 3 個 DAMA 維度、其中要有完整性、斷言 3–8 個。
+
+    第 44 輪 Q055 出題時漏了完整性斷言，試跑全過才發現；只檢查 draft，已上線的題照舊。"""
+    if card["meta"].get("status") != "draft":
+        return []
+    dims = {dimension_of(c["title"]) for c in card["checks"]}
+    out = []
+    if "完整性" not in dims:
+        out.append("沒有完整性斷言（completeness／field）")
+    if len(dims - {"?"}) < 3:
+        out.append(f"只涵蓋 {len(dims - {'?'})} 個維度（至少 3 個）")
+    if not 3 <= len(card["checks"]) <= 8:
+        out.append(f"斷言 {len(card['checks'])} 個（應為 3–8 個）")
+    return out
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("ids", nargs="*")
@@ -163,6 +180,9 @@ def main() -> None:
             cards = [c for c in cards if c["meta"].get("status") == args.status]
         if args.ids:
             cards = [c for c in cards if c["meta"].get("id") in args.ids]
+    for c in cards:
+        for w in design_warnings(c):
+            print(f"WARN §5.2 {c['meta'].get('id')}: {w}", file=sys.stderr)
     results = [run_card(c, with_decision=args.decision) for c in cards]
     if args.json:
         print(json.dumps(results, ensure_ascii=False, indent=1, default=str))

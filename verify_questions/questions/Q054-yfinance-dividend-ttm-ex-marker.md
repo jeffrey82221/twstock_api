@@ -86,6 +86,16 @@ WHERE o.open IS NOT NULL AND abs(o.open / (p.close - d.cash_dividend) - 1) > 0.1
 SELECT stk_code, as_of, reference_date FROM pop.dividend_yfinance WHERE reference_date > as_of
 ```
 
+### C6 completeness — 5 檔在兩個 12 個月窗口都至少有一筆 yfinance 現金股利（決策的分子分母）
+第 44 輪補：`run_checks.py` 的 §5.2 檢查發現本題沒有完整性斷言。窗口內沒有事件時決策會把「沒爬到」當成「股利縮水」。
+```sql
+SELECT s.stk_code, w.label
+FROM unnest(ARRAY['2330','2317','2454','2882','1101']) AS s(stk_code)
+CROSS JOIN (VALUES ('recent', DATE '2025-11-29', DATE '2026-11-29'), ('prior', DATE '2024-11-29', DATE '2025-11-29')) AS w(label, after_d, until_d)
+WHERE NOT EXISTS (SELECT 1 FROM pop.dividend_yfinance y WHERE y.stk_code = s.stk_code AND y.cash_dividend > 0
+                  AND y.reference_date > w.after_d AND y.reference_date <= w.until_d)
+```
+
 ## 已知限制
 - 沒有 `accuracy`：yfinance 股利的 accuracy 見 [Q014](Q014-cash-dividend-accuracy.md) C2（draft）與 [I026](../issues/I026-yfinance-otc-dividend-wrong-and-missing.md)（上櫃錯值）。C4 的 ±10% 抓不到小金額錯值（[I026](../issues/I026-yfinance-otc-dividend-wrong-and-missing.md) 的 5483 錯 2.37 元，只讓參考價偏 2%）。
 - yfinance 只收了 297 檔、487 個事件；2025、2026 兩年都有事件的上市股只有 6 檔，不足以做全市場的股利成長比例。
@@ -93,4 +103,4 @@ SELECT stk_code, as_of, reference_date FROM pop.dividend_yfinance WHERE referenc
 ## 歷次結果
 | 日期 | 結果 | run | 備註 |
 | --- | --- | --- | --- |
-| 2026-11-29 | PASS（d） | — | 出題試跑：C1–C5 0 違規，C3 可比對 60 個事件 |
+| 2026-11-29 | PASS（d） | — | 出題試跑：C1–C5 0 違規（C6 第 44 輪補，0 違規），C3 可比對 60 個事件 |

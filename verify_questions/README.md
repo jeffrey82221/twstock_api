@@ -830,7 +830,7 @@ python verify_questions/retry_failed.py raw_monthly_revenue_twse --apply --inclu
 優先填 DATA_QUALITY_DIMENSIONS.md §4.3 排在前面的維度與 LEDGER 維度矩陣的空格（準確、唯一優先；`quality_summary.py --gaps` 列出每張表還沒有斷言的維度），再來是沒被覆蓋的 pop 表與 §12 的候選 issue。
 每題照 §5.2：斷言標題用 §7.1 的標籤、至少 3 個 DAMA 維度、至少一道錯值防線（先查 adapter，確認比對的兩邊獨立，§7.2）、
 至少一個邊界案例，補爬量要在 §8.3 預算內。accuracy 的 golden 值從管線以外的權威來源取得，註解寫出處與取得日期。
-門檻依 §7.2 寫出理由；新規則先對全表跑一次。每句 SQL 都先用 select 確認可執行。
+門檻依 §7.2 寫出理由；新規則先對全表跑一次。每句 SQL 都先用 select 確認可執行；用 run_checks.py 試跑時，draft 少了完整性、不到 3 個維度或斷言數不在 3–8 會印 `WARN §5.2`，要補到沒有警告。
 寫完更新 DATA_QUALITY_DIMENSIONS.md §4（題數、斷言數、表覆蓋），列出清單（標題、策略、覆蓋的表 × 維度、預估補爬列數）給我審，不要補爬。
 ```
 

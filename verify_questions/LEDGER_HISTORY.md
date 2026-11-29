@@ -2,6 +2,16 @@
 
 > LEDGER.md 只保留最近兩輪的盤點發現；更早的依時間由新到舊附在這裡（README §6.4）。
 
+## 前次盤點發現（2026-11-29 23:40 第 42 輪指令 7，`snapshots/2026-11-29.json`）
+
+- **和第 41 輪比**：沒有任何變化。
+- **第 41 輪提交**：`2ff0a1b`，PR #82 8 個 check 全過。
+- **挑題**：執行 [Q050](questions/Q050-gross-margin-accuracy-reasonableness.md)（最久未跑的 draft，不需補爬），4／4 PASS；2330 毛利率 66.4% 比 8 季平均高 4.1 個百分點 → 列入觀察。
+- **出題（指令 2）**：補 1 題 **[Q053](questions/Q053-revenue-mom-two-sources.md)**，一次填 4 個空格：`monthly_revenue`（FinMind）的有效、可取得、合理，`monthly_revenue_twse` 的合理（相鄰月營收 1/3–3 倍，TWSE 全表 526 組最大 2.65 倍）；錯值防線是 FinMind = TWSE 完全相等（16 組）。順手確認 `monthly_revenue_twse` 的年增率是 adapter 用兩個月的值算的（全部超過 2 位小數），和前一年同月的列一致（379 組 0 違規）。
+- **工具**：`quality_summary.py` 加 `--gaps`，列出每張表還沒有斷言的維度；README 指令 2、DATA_QUALITY_DIMENSIONS §4.4 補上用法。
+- **DATA_QUALITY_DIMENSIONS §4**：可取得性覆蓋 14 → 15、有效性 15 → 16、合理性 9 → 11 張表。
+- **建議修復順序（§7.4）**：同第 38 輪。
+
 ## 前次盤點發現（2026-11-29 23:20 第 41 輪指令 7，`snapshots/2026-11-29.json`）
 
 - **和第 40 輪比**：沒有任何變化。
