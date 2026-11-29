@@ -2,6 +2,16 @@
 
 > LEDGER.md 只保留最近兩輪的盤點發現；更早的依時間由新到舊附在這裡（README §6.4）。
 
+## 前次盤點發現（2026-11-29 23:55 第 43 輪指令 7，`snapshots/2026-11-29.json`）
+
+- **和第 42 輪比**：沒有任何變化。
+- **第 42 輪提交**：`526fd70`，PR #82 8 個 check 全過。
+- **挑題**：執行 [Q051](questions/Q051-ex-dividend-day-reference.md)（最久未跑的 draft，不需補爬），4／4 PASS；2330、2882 當日填息 → 對 TWSE TWT49U 抽查前一日收盤、股利、參考價都相符。
+- **出題（指令 2）**：補 1 題 **[Q054](questions/Q054-yfinance-dividend-ttm-ex-marker.md)**，一次填 `dividend_yfinance` 的 4 個空格（及時、有效、可取得、合理）：yfinance 除息日在 TWSE 日 K 都有 X 標記（60 個事件）、開盤在參考價 ±10% 內。yfinance 只有 6 檔上市股兩年都有事件，原本想做的「全市場股利成長比例」不可行，改成 5 檔近 12 個月 vs 前 12 個月。
+- **README**：§6.2 抽查欄補上「觸發值已在 golden 裡就不另外抽查」。
+- **DATA_QUALITY_DIMENSIONS §4**：可取得性 15 → 16、有效性 16 → 17、及時性 14 → 15、合理性 11 → 12 張表；第二名換成完整性（1.69，先修維度：要靠修 [I016](issues/I016-yfinance-financials-ttm-always-null.md)、[I022](issues/I022-product-revenue-negative-items-dropped.md)、[I023](issues/I023-mops-revenue-page-truncated.md)、[I028](issues/I028-company-list-only-ic-chain-members.md) 降負擔）。
+- **建議修復順序（§7.4）**：同第 38 輪。
+
 ## 前次盤點發現（2026-11-29 23:40 第 42 輪指令 7，`snapshots/2026-11-29.json`）
 
 - **和第 41 輪比**：沒有任何變化。

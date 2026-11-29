@@ -2,13 +2,13 @@
 id: Q053
 title: 2330、2317、1402 的 9 月營收月增率是否超過 10%？FinMind 月營收拿得到、格式有效、和 TWSE 完全相同，兩邊的月變動都合理嗎？
 strategy: growth             # §5.1 成長
-status: draft
+status: passing
 stocks: ["2330", "2317", "1402"]
 window: {since: 2026-04-01, until: 2026-09-30}
 pop_tables: [monthly_revenue, monthly_revenue_twse]
 crawl: []                    # 出題時（2026-11-29）FinMind 3 檔 18 列、TWSE 同期都已爬（Q013、Q043）；FinMind 額度留給別題
 issues: []
-last_run: null
+last_run: 2026-11-30
 ---
 
 ## 決策情境
@@ -92,3 +92,4 @@ WHERE NOT EXISTS (SELECT 1 FROM pop.monthly_revenue m WHERE m.stk_code = s.stk_c
 | 日期 | 結果 | run | 備註 |
 | --- | --- | --- | --- |
 | 2026-11-29 | PASS（d） | — | 出題試跑：C1–C5 0 違規（C6 第 44 輪補，0 違規），C5 可比對 16 組 |
+| 2026-11-30 | PASS | [run](../runs/2026-11-30_Q053.md) | 6／6 PASS；2317 旺季拉貨（月增 25.7%，與新聞相同） |
