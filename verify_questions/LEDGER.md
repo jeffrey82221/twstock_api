@@ -55,9 +55,10 @@
 | [Q047](questions/Q047-market-yield-availability.md) | 市場 | 大盤殖利率是否高於近 5 年中位數；raw 可取得、家數穩定、計數自洽 | passing | 2026-11-29 | — |
 | [Q048](questions/Q048-sbl-returns-precision.md) | 籌碼 | 2330、2317 近 3 個月完成還券張數是否減少；費率／張數／價格精度、借券天數 = 日期差 | passing | 2026-11-29 | — |
 | [Q049](questions/Q049-foreign-flow-vs-price-calendar.md) | 籌碼 | 5 檔取樣日外資買賣超方向 vs 當天漲跌；法人與日 K raw 可取得、交易日曆一致 | passing | 2026-11-29 | — |
-| [Q050](questions/Q050-gross-margin-accuracy-reasonableness.md) | 體質 | 2330、2454、2317、1101 毛利率是否高於 8 季平均；三率對照公司公布、季營收變動合理、EPS 與純益率同號 | draft | — | — |
+| [Q050](questions/Q050-gross-margin-accuracy-reasonableness.md) | 體質 | 2330、2454、2317、1101 毛利率是否高於 8 季平均；三率對照公司公布、季營收變動合理、EPS 與純益率同號 | passing | 2026-11-29 | — |
 | [Q051](questions/Q051-ex-dividend-day-reference.md) | 股利 | 5 檔最近一次除息日是否當日填息；FinMind 除息日 vs TWSE X 標記、開盤在參考價 ±10% 內 | draft | — | — |
 | [Q052](questions/Q052-roe-trend-financial-analysis-uniqueness.md) | 體質 | 5 檔 2025 年 ROE 是否提高且 > 15%；年度比率唯一、年度 EPS = 四季加總、比率範圍 | draft | — | — |
+| [Q053](questions/Q053-revenue-mom-two-sources.md) | 成長 | 2330、2317、1402 9 月營收月增率；FinMind 可取得、有效、與 TWSE 完全相同，兩邊月變動合理 | draft | — | — |
 
 ## Issues
 
@@ -100,9 +101,9 @@
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | `company_valuation` | 估值 | Q001-C1 ✓；Q016-C1 ✓；Q041-C2 ✓ | Q016-C3 ✓ | Q001-C5 ✓；Q041-C4 ✓ | Q001-C3 ✓ | Q041-C1 ✓（15 列） | Q001-C4、C6 ✓；Q010-C2 ✗(d, [I020](issues/I020-2882-twse-per-eps-vs-mops.md)) | Q041-C3 ✓（全表） | Q001-C2 ✓ | — |
 | `market_valuation_summary` | 市場 | Q006-C1、C2 ✓；Q047-C2 ✓ | 剖析；Q023-C3 ✓ | Q006-C5 ✓ | Q006-C3 ✓；Q047-C4 ✓（全表） | — | Q006-C4 ✓（只驗量級） | — | Q047-C1 ✓ | Q023-C2 ✓（對加權指數）；Q047-C3 ✓（全表） |
-| `monthly_revenue_twse` | 成長 | Q002-C1 ✓ | Q013-C3 ✓ | Q002-C3 ✓；Q013-C4 ✓ | Q021-C5 ✓ | Q021-C1、C2 ✓；Q033-C1、C2 ✓ | Q002-C5、C6 ✓；Q013-C2 ✓ | Q013-C5 ✓ | Q002-C2 ✓ | — |
-| `monthly_revenue` | 成長 | Q013-C1 ✓；Q043-C2 ✓ | Q013-C3 ✓；Q043-C3 ✓（全表） | Q013-C4 ✓；Q043-C4 ✓（全表） | — | Q043-C1 ✓（6 列） | Q013-C2 ✓（16 列） | Q013-C5 ✓ | 剖析 | — |
-| `mops_quarterly_financials` | 成長 | Q012-C3 ✓；Q007-C1 ✗(d)；Q034-C4 ✓；Q039-C3 ✓；Q050-C4 ✓(d) | Q012-C4 ✓；Q010-C3 ✗(d, [I019](issues/I019-financial-q3-frozen-as-previous-quarter.md))；Q034-C5 ✓；Q039-C4 ✓ | Q002-C4 ✓ | Q007-C5 ✓(d) | Q012-C2 ✓（8 列）；Q034-C1、C2、C3 ✓；Q037-C1、C2 ✓；Q039-C1、C2 ✓；Q050-C1 ✓(d，三率 7 個) | Q002-C5、Q003-C4 ✓；Q001-C6 ✓；Q050-C3 ✓(d，全表) | Q012-C5 ✓ | 剖析 | Q050-C2 ✓(d，全表) |
+| `monthly_revenue_twse` | 成長 | Q002-C1 ✓ | Q013-C3 ✓ | Q002-C3 ✓；Q013-C4 ✓ | Q021-C5 ✓ | Q021-C1、C2 ✓；Q033-C1、C2 ✓ | Q002-C5、C6 ✓；Q013-C2 ✓ | Q013-C5 ✓ | Q002-C2 ✓ | Q053-C4 ✓(d，全表) |
+| `monthly_revenue` | 成長 | Q013-C1 ✓；Q043-C2 ✓ | Q013-C3 ✓；Q043-C3 ✓（全表） | Q013-C4 ✓；Q043-C4 ✓（全表） | Q053-C2 ✓(d，全表) | Q043-C1 ✓（6 列） | Q013-C2 ✓（16 列）；Q053-C5 ✓(d，完全相等) | Q013-C5 ✓ | Q053-C1 ✓(d，全表) | Q053-C3 ✓(d，全表) |
+| `mops_quarterly_financials` | 成長 | Q012-C3 ✓；Q007-C1 ✗(d)；Q034-C4 ✓；Q039-C3 ✓；Q050-C4 ✓ | Q012-C4 ✓；Q010-C3 ✗(d, [I019](issues/I019-financial-q3-frozen-as-previous-quarter.md))；Q034-C5 ✓；Q039-C4 ✓ | Q002-C4 ✓ | Q007-C5 ✓(d) | Q012-C2 ✓（8 列）；Q034-C1、C2、C3 ✓；Q037-C1、C2 ✓；Q039-C1、C2 ✓；Q050-C1 ✓（三率 7 個） | Q002-C5、Q003-C4 ✓；Q001-C6 ✓；Q050-C3 ✓（全表） | Q012-C5 ✓ | 剖析 | Q050-C2 ✓（全表） |
 | `financial_quarterly_yfinance` | 成長 | 剖析 | 剖析 | Q007-C4 ✓(d) | — | — | Q007-C3 ✓(d) | — | Q007-C2 ✗(d, [I016](issues/I016-yfinance-financials-ttm-always-null.md)) | — |
 | `financial_yearly_yfinance` | 體質 | 剖析 | — | 剖析 | — | — | — | — | Q007-C2 ✗(d, [I016](issues/I016-yfinance-financials-ttm-always-null.md)) | — |
 | `financial_analysis` | 體質 | Q003-C1 ✓；Q012-C3 ✓；Q052-C4 ✓(d) | 剖析；Q052-C1 ✓(d，全表) | Q019-C5 ✓ | Q003-C3 ✓；Q019-C4 ✓；Q052-C3 ✓(d，全表) | Q012-C1 ✓（9 列） | Q003-C4 ✓；Q019-C3 ✓；Q052-C2 ✓(d，全表 84 組) | Q012-C5 ✓ | Q003-C2 ✓ | Q019-C2 ✓ |
@@ -204,8 +205,19 @@
 | 2026-11-29（第 39 輪指令 7） | 96.1 | `raw_finmind_news` 72.6、`raw_sbl_history` 79.1、`raw_company_info` 82.3 | 13（不變） | 701（不變） | 執行 [Q047](questions/Q047-market-yield-availability.md)（passing）；出 [Q050](questions/Q050-gross-margin-accuracy-reasonableness.md)；沒有新 issue |
 | 2026-11-29（第 40 輪指令 7） | 96.1 | `raw_finmind_news` 72.6、`raw_sbl_history` 79.1、`raw_company_info` 82.3 | 13（不變） | 701（不變） | 執行 [Q048](questions/Q048-sbl-returns-precision.md)（passing）；出 [Q051](questions/Q051-ex-dividend-day-reference.md)；沒有新 issue |
 | 2026-11-29（第 41 輪指令 7） | 96.1 | `raw_finmind_news` 72.6、`raw_sbl_history` 79.1、`raw_company_info` 82.3 | 13（不變） | 701（不變） | 執行 [Q049](questions/Q049-foreign-flow-vs-price-calendar.md)（passing）；出 [Q052](questions/Q052-roe-trend-financial-analysis-uniqueness.md)；沒有新 issue |
+| 2026-11-29（第 42 輪指令 7） | 96.1 | `raw_finmind_news` 72.6、`raw_sbl_history` 79.1、`raw_company_info` 82.3 | 13（不變） | 701（不變） | 執行 [Q050](questions/Q050-gross-margin-accuracy-reasonableness.md)（passing）；出 [Q053](questions/Q053-revenue-mom-two-sources.md)；沒有新 issue |
 
-## 最新盤點發現（2026-11-29 23:20 第 41 輪指令 7，`snapshots/2026-11-29.json`）
+## 最新盤點發現（2026-11-29 23:40 第 42 輪指令 7，`snapshots/2026-11-29.json`）
+
+- **和第 41 輪比**：沒有任何變化。
+- **第 41 輪提交**：`2ff0a1b`，PR #82 8 個 check 全過。
+- **挑題**：執行 [Q050](questions/Q050-gross-margin-accuracy-reasonableness.md)（最久未跑的 draft，不需補爬），4／4 PASS；2330 毛利率 66.4% 比 8 季平均高 4.1 個百分點 → 列入觀察。
+- **出題（指令 2）**：補 1 題 **[Q053](questions/Q053-revenue-mom-two-sources.md)**，一次填 4 個空格：`monthly_revenue`（FinMind）的有效、可取得、合理，`monthly_revenue_twse` 的合理（相鄰月營收 1/3–3 倍，TWSE 全表 526 組最大 2.65 倍）；錯值防線是 FinMind = TWSE 完全相等（16 組）。順手確認 `monthly_revenue_twse` 的年增率是 adapter 用兩個月的值算的（全部超過 2 位小數），和前一年同月的列一致（379 組 0 違規）。
+- **工具**：`quality_summary.py` 加 `--gaps`，列出每張表還沒有斷言的維度；README 指令 2、DATA_QUALITY_DIMENSIONS §4.4 補上用法。
+- **DATA_QUALITY_DIMENSIONS §4**：可取得性覆蓋 14 → 15、有效性 15 → 16、合理性 9 → 11 張表。
+- **建議修復順序（§7.4）**：同第 38 輪。
+
+## 前次盤點發現（2026-11-29 23:20 第 41 輪指令 7，`snapshots/2026-11-29.json`）
 
 - **和第 40 輪比**：沒有任何變化。
 - **第 40 輪提交**：`4a8cf6c`，PR #82 8 個 check 全過。
@@ -213,16 +225,6 @@
 - **出題（指令 2）**：補 1 題 **[Q052](questions/Q052-roe-trend-financial-analysis-uniqueness.md)**，填 `financial_analysis` 的唯一性（過去只有剖析；全表 300 列 0 重複）；錯值防線是 t51sb02 年度 EPS vs t163sb04 四季加總（全表 84 組、最大差 0.01）。「ROE ≥ ROA」不成立（8／252 列，ROA 分子加回利息），不寫成規則。
 - **README**：§7.2 補上季報的必定成立組合（四季加總 = t163sb04 全年，因為 Q4 是相減得來）。
 - **DATA_QUALITY_DIMENSIONS §4**：唯一性覆蓋 15 → 16 張表（出題分數 1.37 → 1.09）。
-- **建議修復順序（§7.4）**：同第 38 輪。
-
-## 前次盤點發現（2026-11-29 23:05 第 40 輪指令 7，`snapshots/2026-11-29.json`）
-
-- **和第 39 輪比**：沒有任何變化。
-- **第 39 輪提交**：`54c22e4`，PR #82 8 個 check 全過。提交訊息寫「237 條斷言」，實際 236（§4 檔頭為準）。
-- **挑題**：執行 [Q048](questions/Q048-sbl-returns-precision.md)（最久未跑的 draft，不需補爬），4／4 PASS；2317 完成還券降到前 3 個月的 53%。
-- **出題（指令 2）**：補 1 題 **[Q051](questions/Q051-ex-dividend-day-reference.md)**，填 `dividend` 的合理性空格：除息日開盤落在參考價 ±10% 內（59 個事件最大 4.54%）；錯值防線是 FinMind 除息日 vs TWSE 日 K 的除權息標記（59／59）。反方向有 2 個 X 日沒有 FinMind 事件，前一天都是全天無成交的列（2317 2025-07-30、1101 2025-08-13），TWT49U 也查不到除權息，寫進已知限制，不開 issue。
-- **README**：§5.1 股利列補上「除息日 vs X 標記與參考價」的比對機會，並標明 `dps / close_price` 是互推。
-- **DATA_QUALITY_DIMENSIONS §4**：合理性覆蓋 8 → 9 張表（出題分數 1.06 → 0.94）。
 - **建議修復順序（§7.4）**：同第 38 輪。
 
 ## 重爬紀錄（crawl_delete_rows → crawl_insert_filtered）

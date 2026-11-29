@@ -7,6 +7,7 @@ import collections
 import glob
 import os
 import re
+import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DIMS = ["完整", "唯一", "及時", "有效", "準確", "一致", "精確", "可取得", "合理"]
@@ -96,6 +97,7 @@ def main():
                     issues[d][2] += SEV_BURDEN[c[2][:2]]
 
     cover, applicable = (collections.Counter() for _ in range(2))
+    gaps = {}  # pop 表 → 適用但還沒有斷言的維度（出題目標，--gaps 印出）
     rows = 0
     for r in section(ledger, "## 維度矩陣", "## 剖析基線").splitlines():
         if not r.startswith("| `"):
@@ -109,6 +111,8 @@ def main():
             applicable[d] += 1
             if re.search(r"Q\d+-C", cell):
                 cover[d] += 1
+            else:
+                gaps.setdefault(c[1], []).append(FULL[d])
 
     total_yield = len(ids) / sum(assertions.values())
     avg_burden = sum(v[2] for v in issues.values()) / len(DIMS)
@@ -136,6 +140,10 @@ def main():
     for d, n in indep.items():
         print(f"獨立性 {FULL[d]}：{n}／{assertions[d]} = {n / assertions[d]:.0%}")
     print(f"一致性各標籤：" + "、".join(f"{t} {tags[t]}" for t in ("internal", "cross-source", "temporal", "unit", "consistency")))
+    if "--gaps" in sys.argv:
+        print("\n維度矩陣的空格（適用、但沒有斷言；剖析與抽查不算）：")
+        for table, dims in gaps.items():
+            print(f"- {table}：{'、'.join(dims)}")
 
 
 if __name__ == "__main__":

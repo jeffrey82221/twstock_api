@@ -2,13 +2,13 @@
 id: Q050
 title: 2330、2454、2317、1101 最新一季毛利率是否高於近 8 季平均？季報的三率和公司公布的一樣、季營收與 EPS 的變動合理嗎？
 strategy: quality            # §5.1 體質
-status: draft
+status: passing
 stocks: ["2330", "2454", "2317", "1101"]
 window: {since: 2024-10-01, until: 2026-09-30}
 pop_tables: [mops_quarterly_financials]
 crawl: []                    # 出題時（2026-11-29）4 檔 2024Q4–2026Q3 共 32 季都已爬（Q002、Q012、Q034、Q037、Q039）
 issues: []
-last_run: null
+last_run: 2026-11-29
 ---
 
 ## 決策情境
@@ -103,3 +103,4 @@ WHERE NOT EXISTS (SELECT 1 FROM pop.mops_quarterly_financials m
 | 日期 | 結果 | run | 備註 |
 | --- | --- | --- | --- |
 | 2026-11-29 | PASS（d） | — | 出題試跑：C1 7／7 相符，C2–C4 0 違規；2330 毛利率 66.4% 比 8 季平均 62.32% 高 → 改善 |
+| 2026-11-29 | PASS | [run](../runs/2026-11-29_Q050.md) | 4／4 PASS；2330 毛利率改善 → 列入觀察 |
