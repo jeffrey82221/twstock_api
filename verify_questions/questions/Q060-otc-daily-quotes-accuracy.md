@@ -2,7 +2,7 @@
 id: Q060
 title: 上櫃 5483、3105、3264、6488 從 10-05 到 11-05 跌了多少、有沒有超跌（> 25%）？DB 的上櫃日 K 和櫃買中心每日收盤行情一樣嗎？量值的精度夠嗎？
 strategy: technical          # §5.1 技術
-status: draft
+status: passing
 stocks: ["5483", "3105", "3264", "6488"]
 window: {since: 2026-09-01, until: 2026-11-05}
 pop_tables: [ohlcv_daily]
@@ -13,7 +13,7 @@ crawl:
     since: 2026-09-01        # 出題時（2026-11-30）9–11 月 12 列都已爬（11 月那列 insert 當天凍結，I021；本題只用到 11-05）
     budget: 4                # TPEx tradingStock
 issues: []
-last_run: null
+last_run: 2026-11-30
 ---
 
 ## 決策情境
@@ -114,3 +114,4 @@ FROM o WHERE trade_date >= DATE '2026-09-01' AND change IS NOT NULL AND prev_clo
 | 日期 | 結果 | run | 備註 |
 | --- | --- | --- | --- |
 | 2026-11-30 | PASS（d） | — | 出題試跑：C1、C2 12／12 相符，C3、C4 0 違規；4 檔一個月都跌超過 25% |
+| 2026-11-30 | PASS | [run](../runs/2026-11-30_Q060.md) | 4／4 PASS；4 檔超跌 26–52% |
