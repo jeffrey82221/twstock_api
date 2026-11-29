@@ -2,7 +2,7 @@
 id: Q040
 title: 2330、2317、2454、2882、1101 近 3 個取樣日外資與投信是否對作？DB 的法人買賣超和 TWSE 外資／投信買賣超彙總表一樣嗎？
 strategy: flow               # §5.1 籌碼
-status: draft
+status: passing
 stocks: ["2330", "2317", "2454", "2882", "1101"]
 window: {since: 2025-12-01, until: 2026-11-29}
 pop_tables: [institutional_net_buy_sell]
@@ -13,7 +13,7 @@ crawl:
     since: 2025-12-01        # 出題時（2026-11-29）窗口內 60 列都已爬；之後每月新增 5 列
     budget: 10               # TWSE T86
 issues: []
-last_run: null
+last_run: 2026-11-29
 ---
 
 ## 決策情境
@@ -116,3 +116,4 @@ WHERE stk_code IN ('2330','2317','2454','2882','1101') AND as_of >= DATE '2025-1
 | 日期 | 結果 | run | 備註 |
 | --- | --- | --- | --- |
 | 2026-11-29 | PASS（d） | — | 出題試跑：C1 15／15 相符，C2–C4 0 違規 |
+| 2026-11-29 | PASS | [run](../runs/2026-11-29_Q040.md) | 4／4 PASS；2882 法人同步買超 → 列入觀察，1101 土洋對作 |

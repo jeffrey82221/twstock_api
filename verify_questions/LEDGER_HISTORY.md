@@ -2,6 +2,15 @@
 
 > LEDGER.md 只保留最近兩輪的盤點發現；更早的依時間由新到舊附在這裡（README §6.4）。
 
+## 前次盤點發現（2026-11-28 06:10 第 30 輪指令 7，`snapshots/2026-11-28.json`）
+
+- **和第 29 輪比**：沒有任何變化；raw 平均 usable 96.1%，全空欄位 13、實體重複 701，都與基線相同。
+- **第 29 輪提交**：`77fabeb`，本機 pytest 510 passed；PR #82 `test-upstream`、`test-live-sql` 仍是經濟部 GCIS 504。第 25 輪（04:19）起每次 push 都是這兩個 check 失敗、其餘 6 個通過；背景每 2 分鐘探一次 GCIS，恢復就對最新一次 run 執行 `gh run rerun --failed`。
+- **挑題**：執行 [Q039](questions/Q039-mediatek-q3-accuracy.md)（唯一可跑的 draft，不需補爬），4／4 PASS；2454 Q3 恢復成長。
+- **回歸（指令 6）**：`run_checks.py --status passing` 32 題全過，沒有 status 不同步警告。
+- **出題**：本輪是這次 30 輪循環的最後一輪，沒有出題；可跑的 draft 為 0，下一次循環從指令 2 開始。被 issue 擋住的 draft：[Q007](questions/Q007-quarterly-eps-yfinance-vs-mops.md)（[I016](issues/I016-yfinance-financials-ttm-always-null.md)）、[Q010](questions/Q010-financial-holding-valuation.md)（[I019](issues/I019-financial-q3-frozen-as-previous-quarter.md)、[I020](issues/I020-2882-twse-per-eps-vs-mops.md)）、[Q014](questions/Q014-cash-dividend-accuracy.md)（[I024](issues/I024-dividend-rights-issue-as-event.md)）；failing：[Q005](questions/Q005-income-dividend-consistency.md)（[I003](issues/I003-yfinance-dividend-adjusted.md)，使用者保留）、[Q008](questions/Q008-product-revenue-concentration.md)（[I022](issues/I022-product-revenue-negative-items-dropped.md)）、[Q029](questions/Q029-otc-dividend-two-sources.md)（[I026](issues/I026-yfinance-otc-dividend-wrong-and-missing.md)）。
+- **建議修復順序（§7.4）**：[I023](issues/I023-mops-revenue-page-truncated.md)、[I027](issues/I027-ttm-without-contiguity-check.md)（S1，同一段 TTM 程式，一起修）→ [I026](issues/I026-yfinance-otc-dividend-wrong-and-missing.md)（S1，L0，方案 A 0 成本）→ [I019](issues/I019-financial-q3-frozen-as-previous-quarter.md) → [I022](issues/I022-product-revenue-negative-items-dropped.md) → [I020](issues/I020-2882-twse-per-eps-vs-mops.md) → [I016](issues/I016-yfinance-financials-ttm-always-null.md)（S2）→ [I025](issues/I025-valuation-drops-report-period.md) → [I024](issues/I024-dividend-rights-issue-as-event.md)（S3＋S4）→ [I021](issues/I021-ohlcv-current-month-frozen.md)、[I018](issues/I018-finmind-news-duplicates-single-day.md)（S3，待使用者決定）。
+
 ## 前次盤點發現（2026-11-28 06:00 第 29 輪指令 7，`snapshots/2026-11-28.json`）
 
 - **和第 28 輪比**：沒有任何變化。

@@ -481,7 +481,7 @@ WHERE f.eps IS NULL OR abs(f.eps - g.eps) > 0.005
 - 斷言只讀 `pop`，不讀 `poc`。`poc` view 每次查詢都會打 HTTP，結果不穩定，也會消耗額度。
 - **日期用台北時間**：DB 時區是 UTC，台北時間 00:00–08:00 的 `CURRENT_DATE` 還是前一天。freshness、PIT 這類跟「今天」比的斷言，用 `(now() AT TIME ZONE 'Asia/Taipei')::date`（例：Q011 C6）。只是畫格點上限的 `CURRENT_DATE` 差一天沒有影響，可以不改。
 - 門檻要寫出理由（例如 C5 的 12 天＝春節最長休市），放在斷言標題或「已知限制」。兩邊的單位或小數位不同時，門檻至少是較粗那邊的半個單位（例：百萬元對千元，誤差下限是 0.5 百萬元），小公司用百分比門檻時要特別檢查。先確認上游是四捨五入還是**捨去**：TWSE 外資持股比率是捨去到 0.01%，用 ±0.005 的四捨五入門檻全表 35／88 列誤判，改成單邊區間 `[0, 0.01)` 後 0 違規（Q015 C2）。
-- **規則要先對全表跑一次**：新規則先不限股票對全表執行，確認違規列不是「現實就是如此」。例：「交易日不是週末」不成立，`ohlcv_daily` 有 83 個 2010–2018 年的週六補行交易日。
+- **規則要先對全表跑一次**：新規則先不限股票對全表執行，確認違規列不是「現實就是如此」。例：「交易日不是週末」不成立，`ohlcv_daily` 有 83 個 2010–2018 年的週六補行交易日；「成交均價（成交金額 ÷ 成交股數）落在當日高低價之間」也不成立，全表 49 列偏出 1% 以上，都是鉅額交易（價格另議）或 TPEx 量值以千為單位捨入（Q042 已知限制）。
 
 ### 7.3 斷言失敗後的分流
 
@@ -906,6 +906,7 @@ python verify_questions/retry_failed.py raw_monthly_revenue_twse --apply --inclu
    已逐條填好（§10.1），而且 `pytest tests/sql/ -q` 全綠。
    只 stage 這次指令產生的檔案；工作目錄裡不屬於這次的改動（例如使用者進行中的 app/ 修改）不要一起 commit。
 2. git commit（訊息以 `robot:` 開頭，寫明 issue 編號、根因、修法、實測數字），然後 git push 到目前的 feature branch。
+   使用者可能從別的地方往同一個 branch 推文件提交（第 31 輪 push 被拒：遠端多了 8 個提交）。push 被拒時 `git fetch` 看遠端多了什麼，再 `git rebase origin/<branch>`：使用者的工作目錄改動先 `git stash`，衝突的 LEDGER 以遠端為底重做本輪變更（不要整份蓋掉），遠端新增的規則（例：DATA_QUALITY_DIMENSIONS.md §4 的維護）當輪就照做。
 3. 找出這個 branch 對 main 的 PR（`gh pr list --head <branch> --base main`）。
    沒有 PR 就開一個（base main），不要 merge。
 4. 等這次 push 觸發的 CI 跑完（`gh pr checks <PR> --watch`），確認所有 check 都通過。

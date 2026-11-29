@@ -1,5 +1,5 @@
 {
- "taken_at": "2026-11-29T20:52:28+08:00",
+ "taken_at": "2026-11-29T21:06:12+08:00",
  "crawl_pop_tables": [
   {
    "table_name": "chain_info_list",
@@ -99,7 +99,7 @@
   {
    "table_name": "ohlcv_monthly_list",
    "kind": "seed",
-   "rows": 1268
+   "rows": 1305
   },
   {
    "table_name": "product_revenue_filer_list",
@@ -189,7 +189,7 @@
   {
    "table_name": "ohlcv_daily",
    "kind": "immv",
-   "rows": 25847
+   "rows": 26587
   },
   {
    "table_name": "product_revenue",
@@ -274,7 +274,7 @@
   {
    "table_name": "raw_ohlcv_monthly",
    "kind": "immv",
-   "rows": 1268
+   "rows": 1305
   },
   {
    "table_name": "raw_product_revenue",
@@ -518,13 +518,13 @@
   {
    "raw_view": "raw_ohlcv_monthly",
    "json_column": "ohlcv",
-   "total_rows": 1268,
+   "total_rows": 1305,
    "null_rows": 0,
    "found_false_rows": 0,
-   "usable_rows": 1268,
+   "usable_rows": 1305,
    "sources": {
-    "TPEx tradingStock (per-stock-per-month)": 71,
-    "TWSE STOCK_DAY (per-stock-per-month)": 1197
+    "TPEx tradingStock (per-stock-per-month)": 90,
+    "TWSE STOCK_DAY (per-stock-per-month)": 1215
    },
    "usable_pct": 100.0
   },
@@ -980,7 +980,7 @@
    "last_message": null,
    "last_error_at": null,
    "last_error": null,
-   "pop_rows": 1268,
+   "pop_rows": 1305,
    "rows_per_hour": 0.0
   },
   {
@@ -1043,10 +1043,22 @@
  ],
  "http_stats": {
   "minutes": 1440,
-  "endpoints": [],
+  "endpoints": [
+   {
+    "endpoint": "/api/ohlcv",
+    "requests": 37,
+    "distinct_urls": 37,
+    "repeated_requests": 0,
+    "ok_2xx": 37,
+    "not_found_404": 0,
+    "server_5xx": 0,
+    "avg_seconds": 0.29,
+    "max_seconds": 3.9
+   }
+  ],
   "cache": {
-   "entries": 8149,
-   "ok_entries": 8132
+   "entries": 8186,
+   "ok_entries": 8169
   }
  },
  "profile": {
@@ -1298,18 +1310,18 @@
     }
    },
    "ohlcv_daily": {
-    "rows": 25847,
+    "rows": 26587,
     "non_null": {
-     "trade_date": 25847,
-     "stk_code": 25847,
-     "open": 25833,
-     "high": 25833,
-     "low": 25833,
-     "close": 25833,
-     "volume": 25847,
-     "trade_value": 25847,
-     "transaction_count": 25847,
-     "change": 25717
+     "trade_date": 26587,
+     "stk_code": 26587,
+     "open": 26573,
+     "high": 26573,
+     "low": 26573,
+     "close": 26573,
+     "volume": 26587,
+     "trade_value": 26587,
+     "transaction_count": 26587,
+     "change": 26453
     }
    },
    "product_revenue": {
