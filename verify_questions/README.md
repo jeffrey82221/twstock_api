@@ -454,7 +454,7 @@ WHERE change IS NOT NULL AND close - change > 0
 
 **accuracy**（骨架，不能直接執行）：golden 值由出題的 AI 從管線以外的權威來源取得，每列在註解寫出處與取得日期。不可從 `pop` 抄，否則只是拿自己比自己。來源優先順序：
 
-1. 交易所／主管機關的結果表，而且和管線用的不是同一個 endpoint（例：TWSE 除權除息計算結果表 `rwd/zh/exRight/TWT49U`，Q014）。同一份統計的另一個查詢介面也算：管線用全市場日查詢時，改查個股月查詢或彙總表（法人買賣超 T86 → 外資 `fund/TWT38U`、投信 `fund/TWT44U`，Q040；估值 `BWIBBU_d` → 個股 `afterTrading/BWIBBU?stockNo=`，Q041；上櫃估值 `peQryDate` → 個股 `tpex.org.tw/www/zh-tw/afterTrading/peQryStock?code=<代號>&date=<YYYY/MM/DD>`，回整個月，Q059）。這類 golden 抓得到 adapter 的錯（欄位錯位、取樣日回溯取錯日、「-」轉成 0），抓不到發布者自己算錯，要寫進已知限制。主檔類（上市日、產業別）可用 TWSE 證券編碼查詢 `isin.twse.com.tw/isin/C_public.jsp?strMode=2`（上市；上櫃 `strMode=4`），但它的日期在轉上市或換發 ISIN 時會變，挑 golden 前先全表比一次，對不上的用 MOPS t05st03 判定（Q046）。
+1. 交易所／主管機關的結果表，而且和管線用的不是同一個 endpoint（例：TWSE 除權除息計算結果表 `rwd/zh/exRight/TWT49U`，Q014）。同一份統計的另一個查詢介面也算：管線用全市場日查詢時，改查個股月查詢或彙總表（法人買賣超 T86 → 外資 `fund/TWT38U`、投信 `fund/TWT44U`，Q040；估值 `BWIBBU_d` → 個股 `afterTrading/BWIBBU?stockNo=`，Q041；上櫃估值 `peQryDate` → 個股 `tpex.org.tw/www/zh-tw/afterTrading/peQryStock?code=<代號>&date=<YYYY/MM/DD>`，回整個月，Q059；上櫃日 K `tradingStock` → 全市場 `afterTrading/dailyQuotes?date=<YYYY/MM/DD>&type=EW`，量值是精確股數與元，管線只到千股、千元，Q060）。這類 golden 抓得到 adapter 的錯（欄位錯位、取樣日回溯取錯日、「-」轉成 0），抓不到發布者自己算錯，要寫進已知限制。主檔類（上市日、產業別）可用 TWSE 證券編碼查詢 `isin.twse.com.tw/isin/C_public.jsp?strMode=2`（上市；上櫃 `strMode=4`），但它的日期在轉上市或換發 ISIN 時會變，挑 golden 前先全表比一次，對不上的用 MOPS t05st03 判定（Q046）。
 2. 公司年報、財報新聞稿（Q012 的台積電）。
 3. 新聞轉載的公司公告，至少兩家一致，並在已知限制寫明。
 

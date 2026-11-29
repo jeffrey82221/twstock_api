@@ -2,6 +2,15 @@
 
 > LEDGER.md 只保留最近兩輪的盤點發現；更早的依時間由新到舊附在這裡（README §6.4）。
 
+## 前次盤點發現（2026-11-30 00:45 第 46 輪指令 7，`snapshots/2026-11-29.json`）
+
+- **和第 45 輪比**：沒有任何變化。
+- **第 45 輪提交**：`2923d8c`，PR #82 8 個 check 全過。
+- **挑題**：執行 [Q054](questions/Q054-yfinance-dividend-ttm-ex-marker.md)（最久未跑、可跑的 draft；[Q056](questions/Q056-business-items-design-share.md) 被 [I029](issues/I029-business-item-code-in-description.md) 擋住），6／6 PASS；2330、2317 股利成長，一次 TWT49U 區間查詢抽查 10 個事件全部相符（只差第 6 位小數）。
+- **出題（指令 2）**：把抽查變成斷言，補 **[Q058](questions/Q058-yfinance-dividend-accuracy-twt49u.md)**：yfinance 上市股利對 TWT49U 的 accuracy（18 個事件，最大差 0.000001）＋事件完整、6 位小數精度（全表 487 列）、事件唯一。這是 yfinance 上市股利第一個能上線的 accuracy（[Q014](questions/Q014-cash-dividend-accuracy.md) 被 [I024](issues/I024-dividend-rights-issue-as-event.md) 擋住），也填掉 `dividend_yfinance` 的精確性空格。
+- **DATA_QUALITY_DIMENSIONS §4**：精確性 10 → 11 張表。
+- **建議修復順序（§7.4）**：同第 45 輪。
+
 ## 前次盤點發現（2026-11-30 00:30 第 45 輪指令 7，`snapshots/2026-11-29.json`）
 
 - **和第 44 輪比**：沒有任何變化。

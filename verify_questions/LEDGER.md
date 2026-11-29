@@ -62,9 +62,10 @@
 | [Q054](questions/Q054-yfinance-dividend-ttm-ex-marker.md) | 股利 | 5 檔近 12 個月現金股利 vs 前 12 個月；yfinance 可取得、有效、除息日 X 標記、參考價合理、PIT | passing | 2026-11-30 | — |
 | [Q055](questions/Q055-finmind-operating-margin-precision.md) | 體質 | 2330、2317、2454 近四季營業利益率是否提高；FinMind 精度、範圍、季 EPS = MOPS、MOPS raw 可取得 | passing | 2026-11-30 | — |
 | [Q056](questions/Q056-business-items-design-share.md) | 產業 | 上市半導體業登記產品設計業的比例；營業項目可取得、代碼有效、敘述裡的代碼有拆出 | draft | — | [I029](issues/I029-business-item-code-in-description.md) |
-| [Q057](questions/Q057-valuation-implied-roe.md) | 估值 | 5 檔隱含 ROE ≥ 20% 且 PBR ≤ 10；隱含 ROE 合理、對財報 ROE | draft | — | — |
+| [Q057](questions/Q057-valuation-implied-roe.md) | 估值 | 5 檔隱含 ROE ≥ 20% 且 PBR ≤ 10；隱含 ROE 合理、對財報 ROE | passing | 2026-11-30 | — |
 | [Q058](questions/Q058-yfinance-dividend-accuracy-twt49u.md) | 股利 | 5 檔最近一次現金股利 vs 去年同期；yfinance 金額對照 TWSE TWT49U、精度、唯一 | draft | — | — |
 | [Q059](questions/Q059-otc-valuation-accuracy-peqrystock.md) | 估值 | 上櫃 4 檔 PER 11 月是否修正 > 20%；上櫃估值對照櫃買中心個股查詢 | draft | — | — |
+| [Q060](questions/Q060-otc-daily-quotes-accuracy.md) | 技術 | 上櫃 4 檔一個月跌幅是否超過 25%；上櫃日 K 對照櫃買中心每日收盤行情、量值精度 | draft | — | — |
 
 ## Issues
 
@@ -106,21 +107,21 @@
 
 | pop 表 | 策略 | 完整 | 唯一 | 及時 | 有效 | 準確 | 一致 | 精確 | 可取得 | 合理 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `company_valuation` | 估值 | Q001-C1 ✓；Q016-C1 ✓；Q041-C2 ✓；Q057-C3 ✓(d)；Q059-C2 ✓(d) | Q016-C3 ✓；Q059-C3 ✓(d) | Q001-C5 ✓；Q041-C4 ✓；Q057-C4 ✓(d)；Q059-C4 ✓(d) | Q001-C3 ✓ | Q041-C1 ✓（15 列）；Q059-C1 ✓(d，上櫃 12 列) | Q001-C4、C6 ✓；Q010-C2 ✗(d, [I020](issues/I020-2882-twse-per-eps-vs-mops.md))；Q057-C2 ✓(d，對財報 ROE 14 組) | Q041-C3 ✓（全表） | Q001-C2 ✓ | Q057-C1 ✓(d，全表) |
+| `company_valuation` | 估值 | Q001-C1 ✓；Q016-C1 ✓；Q041-C2 ✓；Q057-C3 ✓；Q059-C2 ✓(d) | Q016-C3 ✓；Q059-C3 ✓(d) | Q001-C5 ✓；Q041-C4 ✓；Q057-C4 ✓；Q059-C4 ✓(d) | Q001-C3 ✓ | Q041-C1 ✓（15 列）；Q059-C1 ✓(d，上櫃 12 列) | Q001-C4、C6 ✓；Q010-C2 ✗(d, [I020](issues/I020-2882-twse-per-eps-vs-mops.md))；Q057-C2 ✓（對財報 ROE 14 組） | Q041-C3 ✓（全表） | Q001-C2 ✓ | Q057-C1 ✓（全表） |
 | `market_valuation_summary` | 市場 | Q006-C1、C2 ✓；Q047-C2 ✓ | 剖析；Q023-C3 ✓ | Q006-C5 ✓ | Q006-C3 ✓；Q047-C4 ✓（全表） | — | Q006-C4 ✓（只驗量級） | — | Q047-C1 ✓ | Q023-C2 ✓（對加權指數）；Q047-C3 ✓（全表） |
 | `monthly_revenue_twse` | 成長 | Q002-C1 ✓ | Q013-C3 ✓ | Q002-C3 ✓；Q013-C4 ✓ | Q021-C5 ✓ | Q021-C1、C2 ✓；Q033-C1、C2 ✓ | Q002-C5、C6 ✓；Q013-C2 ✓ | Q013-C5 ✓ | Q002-C2 ✓ | Q053-C4 ✓(d，全表) |
 | `monthly_revenue` | 成長 | Q013-C1 ✓；Q043-C2 ✓；Q053-C6 ✓ | Q013-C3 ✓；Q043-C3 ✓（全表） | Q013-C4 ✓；Q043-C4 ✓（全表） | Q053-C2 ✓（全表） | Q043-C1 ✓（6 列） | Q013-C2 ✓（16 列）；Q053-C5 ✓（完全相等） | Q013-C5 ✓ | Q053-C1 ✓（全表） | Q053-C3 ✓（全表） |
 | `mops_quarterly_financials` | 成長 | Q012-C3 ✓；Q007-C1 ✗(d)；Q034-C4 ✓；Q039-C3 ✓；Q050-C4 ✓ | Q012-C4 ✓；Q010-C3 ✗(d, [I019](issues/I019-financial-q3-frozen-as-previous-quarter.md))；Q034-C5 ✓；Q039-C4 ✓ | Q002-C4 ✓ | Q007-C5 ✓(d) | Q012-C2 ✓（8 列）；Q034-C1、C2、C3 ✓；Q037-C1、C2 ✓；Q039-C1、C2 ✓；Q050-C1 ✓（三率 7 個） | Q002-C5、Q003-C4 ✓；Q001-C6 ✓；Q050-C3 ✓（全表） | Q012-C5 ✓ | Q055-C4 ✓ | Q050-C2 ✓（全表） |
 | `financial_quarterly_yfinance` | 成長 | 剖析 | 剖析 | Q007-C4 ✓(d) | — | — | Q007-C3 ✓(d) | — | Q007-C2 ✗(d, [I016](issues/I016-yfinance-financials-ttm-always-null.md)) | — |
 | `financial_yearly_yfinance` | 體質 | 剖析 | — | 剖析 | — | — | — | — | Q007-C2 ✗(d, [I016](issues/I016-yfinance-financials-ttm-always-null.md)) | — |
-| `financial_analysis` | 體質 | Q003-C1 ✓；Q012-C3 ✓；Q052-C4 ✓ | 剖析；Q052-C1 ✓（全表） | Q019-C5 ✓ | Q003-C3 ✓；Q019-C4 ✓；Q052-C3 ✓（全表） | Q012-C1 ✓（9 列） | Q003-C4 ✓；Q019-C3 ✓；Q052-C2 ✓（全表 84 組）；Q057-C2 ✓(d) | Q012-C5 ✓ | Q003-C2 ✓ | Q019-C2 ✓ |
+| `financial_analysis` | 體質 | Q003-C1 ✓；Q012-C3 ✓；Q052-C4 ✓ | 剖析；Q052-C1 ✓（全表） | Q019-C5 ✓ | Q003-C3 ✓；Q019-C4 ✓；Q052-C3 ✓（全表） | Q012-C1 ✓（9 列） | Q003-C4 ✓；Q019-C3 ✓；Q052-C2 ✓（全表 84 組）；Q057-C2 ✓ | Q012-C5 ✓ | Q003-C2 ✓ | Q019-C2 ✓ |
 | `raw_yearly_financials`（FinMind，無正規化表） | 體質 | Q035-C1 ✓；Q044-C2 ✓；Q055-C5 ✓ | Q044-C3 ✓（全表） | Q035-C3 ✓ | Q044-C4 ✓（全表） | Q044-C1 ✓（6 列） | Q035-C2、C5 ✓；Q055-C3 ✓（24 組） | Q055-C1 ✓（全表） | Q035-C4 ✓ | Q055-C2 ✓（全表） |
 | `dividend` | 股利 | Q005-C2 ✓；Q020-C1 ✓；Q014-C3、C6 ✓(d)；Q031-C2 ✓；Q051-C3 ✓ | Q020-C5 ✓；Q014-C4 ✓(d)；Q031-C3 ✓ | Q020-C3 ✓；Q031-C4 ✓ | Q014-C5 ✗(d, [I024](issues/I024-dividend-rights-issue-as-event.md))；Q051-C4 ✓（全表） | Q014-C1 ✓(d，27 列)；Q031-C1 ✓ | Q005-C1 ✗（使用者決定保留，[I003](issues/I003-yfinance-dividend-adjusted.md)）；Q051-C1 ✓（59 個事件） | — | Q005-C4 ✓ | Q051-C2 ✓（全表） |
 | `dividend_yfinance` | 股利 | Q014-C3 ✓(d)；Q029-C1 ✗（[I026](issues/I026-yfinance-otc-dividend-wrong-and-missing.md)，缺 1 筆）；Q054-C6 ✓；Q058-C2 ✓(d，18 個事件) | Q014-C4 ✓(d)；Q029-C5 ✓；Q058-C4 ✓(d，全表) | Q054-C5 ✓（全表） | Q054-C2 ✓（全表） | Q014-C2 ✓(d，上市 27 列)；Q058-C1 ✓(d，上市 18 個事件) | Q005-C1 ✗（[I003](issues/I003-yfinance-dividend-adjusted.md) 殘留）；Q029-C2 ✗（[I026](issues/I026-yfinance-otc-dividend-wrong-and-missing.md)）；Q054-C3 ✓（60 個事件） | Q058-C3 ✓(d，全表) | Q054-C1 ✓（全表） | Q054-C4 ✓（全表） |
 | `institutional_net_buy_sell` | 籌碼 | Q004-C1 ✓；Q015-C1 ✓；Q040-C2 ✓ | 剖析；Q015-C4 ✓；Q040-C3 ✓ | Q015-C5 ✓；Q040-C4 ✓ | Q018-C4 ✓ | Q040-C1 ✓（15 列） | Q004-C2 ✓；Q049-C3 ✓（全表） | Q015-C6 ✓ | Q049-C2 ✓ | Q018-C2 ✓ |
 | `foreign_ownership` | 籌碼 | Q004-C3 ✓；Q045-C2 ✓ | 剖析；Q015-C4 ✓ | Q015-C5 ✓；Q045-C4 ✓ | Q004-C4 ✓ | — | Q015-C2、C3 ✓；Q045-C5 ✓ | Q015-C6 ✓ | Q045-C1 ✓ | Q045-C3 ✓ |
 | `sbl_history` | 籌碼 | Q009-C3 ✓；Q048-C3 ✓ | Q009-C1 ✓ | Q048-C4 ✓（全表） | Q009-C5 ✓ | — | Q009-C2 ✓；Q048-C2 ✓（全表） | Q048-C1 ✓（全表） | Q009-C4 ✓ | Q009-C6 ✓ |
-| `ohlcv_daily` | 技術 | Q011-C1 ✓；Q042-C2 ✓；Q049-C4 ✓ | Q011-C2 ✓；Q042-C3 ✓ | Q011-C6 ✓（重爬當月後） | Q018-C4 ✓；Q042-C4 ✓（全表） | Q042-C1 ✓（30 列） | Q001-C4 ✓；Q011-C5 ✓；Q018-C3 ✓ | Q011-C3 ✓ | Q049-C1 ✓ | Q011-C4 ✓ |
+| `ohlcv_daily` | 技術 | Q011-C1 ✓；Q042-C2 ✓；Q049-C4 ✓；Q060-C3 ✓(d) | Q011-C2 ✓；Q042-C3 ✓ | Q011-C6 ✓（重爬當月後） | Q018-C4 ✓；Q042-C4 ✓（全表） | Q042-C1 ✓（30 列）；Q060-C1 ✓(d，上櫃 12 列) | Q001-C4 ✓；Q011-C5 ✓；Q018-C3 ✓；Q060-C4 ✓(d) | Q011-C3 ✓；Q060-C2 ✓(d，上櫃量值 ≤ 500) | Q049-C1 ✓ | Q011-C4 ✓ |
 | `chain_info_list` | 產業 | Q017-C1 ✓；Q022-C1 ✓ | Q017-C3 ✓；Q022-C3 ✓ | N/A | Q022-C4 ✓ | N/A | Q022-C2 ✓（872 家） | N/A | Q008-C4 ✓ | N/A |
 | `company_basic_info_list` | 產業 | Q017-C1 ✓；Q046-C2 ✓（全表）；Q046-C5 ✗（[I028](issues/I028-company-list-only-ic-chain-members.md)，母體缺 10／96） | Q046-C3 ✓（全表） | N/A | Q017-C4 ✓ | Q046-C1 ✓（12 列） | Q017-C2 ✓（5 列）；Q045-C5 ✓ | N/A | 依賴鏈 | Q017-C5 ✓；Q046-C4 ✓（全表） |
 | `company_business_items` | 產業 | 剖析；Q056-C1 ✓(d)；Q056-C2 ✗(d, [I029](issues/I029-business-item-code-in-description.md)) | 剖析（上游重複，合法） | N/A | Q056-C3 ✓(d，全表) | N/A | N/A | N/A | Q008-C4 ✓；Q056-C4 ✓(d) | N/A |
@@ -218,8 +219,19 @@
 | 2026-11-30（第 45 輪指令 7） | 96.1 | `raw_finmind_news` 72.6、`raw_sbl_history` 79.1、`raw_company_info` 82.3 | 13（不變） | 701（不變） | 執行 [Q053](questions/Q053-revenue-mom-two-sources.md)（passing）；出 [Q056](questions/Q056-business-items-design-share.md)、[Q057](questions/Q057-valuation-implied-roe.md)；開 [I029](issues/I029-business-item-code-in-description.md)（S3） |
 | 2026-11-30（第 46 輪指令 7） | 96.1 | `raw_finmind_news` 72.6、`raw_sbl_history` 79.1、`raw_company_info` 82.3 | 13（不變） | 701（不變） | 執行 [Q054](questions/Q054-yfinance-dividend-ttm-ex-marker.md)（passing）；出 [Q058](questions/Q058-yfinance-dividend-accuracy-twt49u.md)；沒有新 issue |
 | 2026-11-30（第 47 輪指令 7） | 96.1 | `raw_finmind_news` 72.6、`raw_sbl_history` 79.1、`raw_company_info` 82.3 | 13（不變） | 701（不變） | 執行 [Q055](questions/Q055-finmind-operating-margin-precision.md)（passing）；出 [Q059](questions/Q059-otc-valuation-accuracy-peqrystock.md)；沒有新 issue |
+| 2026-11-30（第 48 輪指令 7） | 96.1 | `raw_finmind_news` 72.6、`raw_sbl_history` 79.1、`raw_company_info` 82.3 | 13（不變） | 701（不變） | 執行 [Q057](questions/Q057-valuation-implied-roe.md)（passing）；出 [Q060](questions/Q060-otc-daily-quotes-accuracy.md)；沒有新 issue |
 
-## 最新盤點發現（2026-11-30 00:55 第 47 輪指令 7，`snapshots/2026-11-29.json`）
+## 最新盤點發現（2026-11-30 01:05 第 48 輪指令 7，`snapshots/2026-11-29.json`）
+
+- **和第 47 輪比**：沒有任何變化。
+- **第 47 輪提交**：`6b94b8a`，PR #82 8 個 check 全過。
+- **挑題**：執行 [Q057](questions/Q057-valuation-implied-roe.md)（最久未跑、可跑的 draft），4／4 PASS；2330 品質合理價（觸發值已在 [Q041](questions/Q041-valuation-accuracy-bwibbu-stock.md) golden 裡）。
+- **出題（指令 2）**：補 1 題 **[Q060](questions/Q060-otc-daily-quotes-accuracy.md)**：櫃買中心每日收盤行情 `dailyQuotes` 當上櫃日 K 的 golden（管線用個股月查詢 `tradingStock`），12 列開高低收、漲跌、筆數完全相符。量與值不同：管線只到千股、千元（最大差 495 股、417 元），寫成精確性斷言 C2（容許半個單位）。上櫃 4 檔一個月都跌超過 25%。
+- **README**：§7.1 accuracy 來源補上 `dailyQuotes` 與上櫃量值精度。
+- **DATA_QUALITY_DIMENSIONS §4**：281 條斷言，準確性 25 → 26 條。
+- **建議修復順序（§7.4）**：同第 45 輪。
+
+## 前次盤點發現（2026-11-30 00:55 第 47 輪指令 7，`snapshots/2026-11-29.json`）
 
 - **和第 46 輪比**：沒有任何變化。
 - **第 46 輪提交**：`f28a55f`，PR #82 8 個 check 全過。
@@ -227,15 +239,6 @@
 - **出題（指令 2）**：補 1 題 **[Q059](questions/Q059-otc-valuation-accuracy-peqrystock.md)**：找到櫃買中心的個股估值查詢 `peQryStock`（`date` 要寫 `YYYY/MM/DD`，回整個月；`peQryStock` 的民國年格式查不到），上櫃 4 檔 × 3 個取樣日 12 列 PER／PBR／殖利率完全相符。這是上櫃估值第一個 accuracy（上市版是 [Q041](questions/Q041-valuation-accuracy-bwibbu-stock.md)）。
 - **README**：§7.1 accuracy 來源補上 `peQryStock`。
 - **DATA_QUALITY_DIMENSIONS §4**：277 條斷言；準確性 22 → 25 條（[Q058](questions/Q058-yfinance-dividend-accuracy-twt49u.md)、[Q059](questions/Q059-otc-valuation-accuracy-peqrystock.md) 試跑中）。
-- **建議修復順序（§7.4）**：同第 45 輪。
-
-## 前次盤點發現（2026-11-30 00:45 第 46 輪指令 7，`snapshots/2026-11-29.json`）
-
-- **和第 45 輪比**：沒有任何變化。
-- **第 45 輪提交**：`2923d8c`，PR #82 8 個 check 全過。
-- **挑題**：執行 [Q054](questions/Q054-yfinance-dividend-ttm-ex-marker.md)（最久未跑、可跑的 draft；[Q056](questions/Q056-business-items-design-share.md) 被 [I029](issues/I029-business-item-code-in-description.md) 擋住），6／6 PASS；2330、2317 股利成長，一次 TWT49U 區間查詢抽查 10 個事件全部相符（只差第 6 位小數）。
-- **出題（指令 2）**：把抽查變成斷言，補 **[Q058](questions/Q058-yfinance-dividend-accuracy-twt49u.md)**：yfinance 上市股利對 TWT49U 的 accuracy（18 個事件，最大差 0.000001）＋事件完整、6 位小數精度（全表 487 列）、事件唯一。這是 yfinance 上市股利第一個能上線的 accuracy（[Q014](questions/Q014-cash-dividend-accuracy.md) 被 [I024](issues/I024-dividend-rights-issue-as-event.md) 擋住），也填掉 `dividend_yfinance` 的精確性空格。
-- **DATA_QUALITY_DIMENSIONS §4**：精確性 10 → 11 張表。
 - **建議修復順序（§7.4）**：同第 45 輪。
 
 ## 重爬紀錄（crawl_delete_rows → crawl_insert_filtered）

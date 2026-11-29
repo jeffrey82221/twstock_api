@@ -2,13 +2,13 @@
 id: Q057
 title: 2330、2317、2454、2882、1101 誰是「隱含 ROE ≥ 20% 且 PBR ≤ 10」的品質合理價？估值隱含的 ROE 合理、和財報 ROE 對得起來嗎？
 strategy: valuation          # §5.1 估值
-status: draft
+status: passing
 stocks: ["2330", "2317", "2454", "2882", "1101"]
 window: {since: 2022-05-01, until: 2026-11-30}
 pop_tables: [company_valuation, financial_analysis]
 crawl: []                    # 出題時（2026-11-30）5 檔的估值與年度比率都已爬（Q001、Q016、Q041、Q052）
 issues: []
-last_run: null
+last_run: 2026-11-30
 ---
 
 ## 決策情境
@@ -89,3 +89,4 @@ HAVING max(v.as_of) IS DISTINCT FROM (date_trunc('month', (now() AT TIME ZONE 'A
 | 日期 | 結果 | run | 備註 |
 | --- | --- | --- | --- |
 | 2026-11-30 | PASS（d） | — | 出題試跑：C1–C4 0 違規，C2 可比對 14 組；2330 品質合理價（隱含 ROE 34.8%、PBR 9.03） |
+| 2026-11-30 | PASS | [run](../runs/2026-11-30_Q057.md) | 4／4 PASS；2330 品質合理價、2454 品質好但貴 |
