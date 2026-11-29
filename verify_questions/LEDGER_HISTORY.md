@@ -2,6 +2,17 @@
 
 > LEDGER.md 只保留最近兩輪的盤點發現；更早的依時間由新到舊附在這裡（README §6.4）。
 
+## 前次盤點發現（2026-11-29 21:15 第 32 輪指令 7，`snapshots/2026-11-29.json`）
+
+- **和第 31 輪比**：只有第 31 輪 [Q001](questions/Q001-valuation-per-percentile.md) 補爬的日 K（`ohlcv_daily` +740、raw +37）；全空欄位 13、實體重複 701，與基線相同。
+- **第 31 輪提交**：`add8015`（rebase 到使用者的 8 個文件提交之上），PR #82 8 個 check 全過。
+- **挑題**：執行 [Q040](questions/Q040-institutional-accuracy-twt38u.md)（最久未跑的 draft，不需補爬），4／4 PASS；2882 法人同步買超 → 列入觀察，1101 土洋對作。
+- **出題（指令 2）**：補 2 題，填 2 個準確性空格：**[Q042](questions/Q042-ohlcv-monthly-accuracy-fmsrfk.md)**（`ohlcv_daily`，日 K 月彙總對照 TWSE 個股月成交資訊 FMSRFK，30 列完全相符；月成交股數相等也證明沒漏日）、**[Q043](questions/Q043-finmind-revenue-accuracy.md)**（`monthly_revenue`，FinMind 月營收對照公司公告 6 列）。[Q043](questions/Q043-finmind-revenue-accuracy.md) 試跑時 2317 7 月差 0.0054 億：新聞把 9,465.1254 億捨去成 9,465.12，容許值改成一個最小單位並寫進已知限制。
+- **放棄的規則**：「成交均價在當日高低價之間」全表 49 列偏出 1% 以上，都是鉅額交易或 TPEx 量值捨入，不是錯值；寫進 README §7.2 與 [Q042](questions/Q042-ohlcv-monthly-accuracy-fmsrfk.md) 已知限制。
+- **README**：§7.2 補上成交均價的反例；指令 8 補上 push 被拒時的 fetch／rebase 做法。
+- **DATA_QUALITY_DIMENSIONS §4**：準確性覆蓋 7／17 → 9／17，出題分數 5.23 → 4.04，第一名換成可取得性（4.77，多為剖析格子，要打折看）。
+- **建議修復順序（§7.4）**：同第 30 輪。
+
 ## 前次盤點發現（2026-11-29 21:05 第 31 輪指令 7，`snapshots/2026-11-29.json`）
 
 - **和第 30 輪比**：沒有任何變化；raw 平均 usable 96.1%，全空欄位 13、實體重複 701，都與基線相同。24 小時內沒有 cron 請求（排程全停）。

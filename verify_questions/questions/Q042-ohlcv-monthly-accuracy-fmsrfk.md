@@ -2,7 +2,7 @@
 id: Q042
 title: 2330、2317、2454、2882、1101 近 3 個月成交量是否萎縮？DB 日 K 的月高低點、成交股數、筆數和 TWSE 個股月成交資訊一樣嗎？
 strategy: technical          # §5.1 技術
-status: draft
+status: passing
 stocks: ["2330", "2317", "2454", "2882", "1101"]
 window: {since: 2026-05-01, until: 2026-10-31}
 pop_tables: [ohlcv_daily]
@@ -13,7 +13,7 @@ crawl:
     since: 2026-05-01        # 出題時（2026-11-29）5–10 月 30 列都已爬
     budget: 10               # TWSE STOCK_DAY
 issues: []
-last_run: null
+last_run: 2026-11-29
 ---
 
 ## 決策情境
@@ -131,3 +131,4 @@ WHERE volume < 0 OR trade_value < 0 OR transaction_count < 0 OR low <= 0 OR high
 | 日期 | 結果 | run | 備註 |
 | --- | --- | --- | --- |
 | 2026-11-29 | PASS（d） | — | 出題試跑：C1 30／30 相符，C2–C4 0 違規 |
+| 2026-11-29 | PASS | [run](../runs/2026-11-29_Q042.md) | 4／4 PASS；1101 放量 → 列入觀察，其餘 4 檔量縮 |
