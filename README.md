@@ -667,6 +667,8 @@ twstock_api/
 
 # 持續精進：
 
-避免休眠：caffeinate -dimsu -t 36000
+執行 verify_questions/README.md 這裡的 AI 指令，可以的話同步思考流程文件哪裡可以寫得更好。每一輪完整的循環就要 git commit push 做一次 CI check (如指令 8 所示) ，讓我做 Review，如果 CI 有失敗的 Check 要進行修復。
 
-執行 verify_questions/README.md 這裡的 AI 指令，同步思考流程文件哪裡可以寫得更好。每一輪完整的循環就要 git commit push 做一次 CI check (如指令 8 所示) 
+持續此循環至少30次。
+
+使用此 mac 指令來避免休眠：`caffeinate -dimsu -t 36000`
