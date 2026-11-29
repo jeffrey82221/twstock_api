@@ -2,7 +2,7 @@
 id: Q043
 title: 2330、2317 2026 年 4–9 月營收是否每月年增 > 20%？FinMind 的月營收和公司公告一樣嗎？
 strategy: growth             # §5.1 成長
-status: draft
+status: passing
 stocks: ["2330", "2317"]
 window: {since: 2026-06-01, until: 2026-11-01}
 pop_tables: [monthly_revenue]
@@ -13,7 +13,7 @@ crawl:
     since: 2026-06-01        # 出題時（2026-11-29）窗口內 12 列都已爬（Q013）；之後每月新增 2 列
     budget: 4                # FinMind（§8.3 規則 6：先查額度）
 issues: []
-last_run: null
+last_run: 2026-11-29
 ---
 
 ## 決策情境
@@ -93,3 +93,4 @@ WHERE latest_month_label IS DISTINCT FROM to_char(as_of - INTERVAL '2 months', '
 | 日期 | 結果 | run | 備註 |
 | --- | --- | --- | --- |
 | 2026-11-29 | PASS（d） | — | 出題試跑：C1 6／6 相符，C2–C4 0 違規 |
+| 2026-11-29 | PASS | [run](../runs/2026-11-29_Q043.md) | 4／4 PASS；2317 動能持續，2330 4 月年增 17.5% → 檢查 |

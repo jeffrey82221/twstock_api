@@ -2,6 +2,16 @@
 
 > LEDGER.md 只保留最近兩輪的盤點發現；更早的依時間由新到舊附在這裡（README §6.4）。
 
+## 前次盤點發現（2026-11-29 21:25 第 33 輪指令 7，`snapshots/2026-11-29.json`）
+
+- **和第 32 輪比**：沒有任何變化。
+- **第 32 輪提交**：`b7a8ec9`，PR #82 8 個 check 全過。
+- **挑題**：執行 [Q041](questions/Q041-valuation-accuracy-bwibbu-stock.md)（最久未跑的 draft，不需補爬），4／4 PASS；5 檔都不符合存股條件（2317、2882 殖利率 > 3% 但 PBR > 1.5，1101 虧損）。
+- **出題（指令 2）**：可跑的 draft 剩 [Q042](questions/Q042-ohlcv-monthly-accuracy-fmsrfk.md)、[Q043](questions/Q043-finmind-revenue-accuracy.md)，補 1 題到 3 題：**[Q044](questions/Q044-finmind-quarter-eps-accuracy.md)**（`raw_yearly_financials` 的準確、唯一、有效 3 個空格；FinMind 每年 1 月 1 日的最新一季 EPS 對照公司公布值 6 列）。2330 2024Q3 FinMind 12.55 vs 台積電新聞稿 12.54（稀釋），定義不同不放進 golden。全表檢查時看到 1997-01-01 只有 3 季，TTM 正確地留 NULL。
+- **README**：§7.2 捨去規則補上新聞金額的例子（[Q043](questions/Q043-finmind-revenue-accuracy.md)）。
+- **DATA_QUALITY_DIMENSIONS §4**：準確性覆蓋 9／17 → 10／17（出題分數 3.48）；唯一性覆蓋 13 → 14 張表。
+- **建議修復順序（§7.4）**：同第 30 輪。
+
 ## 前次盤點發現（2026-11-29 21:15 第 32 輪指令 7，`snapshots/2026-11-29.json`）
 
 - **和第 31 輪比**：只有第 31 輪 [Q001](questions/Q001-valuation-per-percentile.md) 補爬的日 K（`ohlcv_daily` +740、raw +37）；全空欄位 13、實體重複 701，與基線相同。
