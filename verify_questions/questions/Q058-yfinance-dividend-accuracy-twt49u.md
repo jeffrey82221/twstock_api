@@ -2,13 +2,13 @@
 id: Q058
 title: 2330、2317、2454、2882、1101 最近一次現金股利是否不低於去年同期？yfinance 的股利金額和 TWSE 除權除息計算結果表一樣嗎？
 strategy: income             # §5.1 股利
-status: draft
+status: passing
 stocks: ["2330", "2317", "2454", "2882", "1101"]
 window: {since: 2024-12-01, until: 2026-09-30}
 pop_tables: [dividend_yfinance]
 crawl: []                    # 出題時（2026-11-30）5 檔窗口內 18 個事件都已爬
 issues: []
-last_run: null
+last_run: 2026-11-30
 ---
 
 ## 決策情境
@@ -95,3 +95,4 @@ GROUP BY stk_code, reference_date HAVING count(*) > 1
 | 日期 | 結果 | run | 備註 |
 | --- | --- | --- | --- |
 | 2026-11-30 | PASS（d） | — | 出題試跑：C1 18 組最大差 0.000001，C2–C4 0 違規 |
+| 2026-11-30 | PASS | [run](../runs/2026-11-30_Q058.md) | 4／4 PASS；2330、2317、2882 配息穩定，1101、2454 縮水 |

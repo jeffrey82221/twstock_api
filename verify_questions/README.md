@@ -418,7 +418,7 @@ found_by: [Q005]
 | 可取得性 Accessibility | 需要時拿得到：補爬的列 raw 可用，上游沒有封鎖或限流 | `availability` | `SELECT stk_code, as_of FROM pop.raw_company_valuation WHERE stk_code IN (...) AND (company_valuation IS NULL OR company_valuation->>'found' = 'false')`。盤點另看 `pop_raw_quality` 與 `http_stats` 的 5xx | L6 限流（402 凍結）；L0 封鎖；L3 打了必定沒資料的格點（S4） |
 | 合理性 Reasonableness | 欄位間的邏輯與常理：日期先後、物理關係、時間序列跳動在交易制度的限制內 | `reasonableness` | OHLC：`WHERE high < GREATEST(open, close) OR low > LEAST(open, close)`。漲跌幅：見下方 | L1 欄位錯位、日期錯置；L0 減資、除權（寫進已知限制） |
 
-既有問題卡的標籤照舊有效（`availability` 歸可取得性）。只檢查「欄位有值」的斷言改用 `field`（例：Q007 C2）。
+既有問題卡的標籤照舊有效（`availability` 歸可取得性）。可取得性的斷言不必要求 raw 全部 found：上游本來就沒有資料時會是 404，要分的是 404（合法無資料）與 5xx／逾時（被凍結的失敗），用 `job_control.http_log` 該 URL 最近一次的狀態判斷（Q061 C1）。只檢查「欄位有值」的斷言改用 `field`（例：Q007 C2）。
 
 以下範例於 2026-11-26 在 live DB 驗證。
 

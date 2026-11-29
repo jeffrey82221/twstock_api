@@ -2,6 +2,16 @@
 
 > LEDGER.md 只保留最近兩輪的盤點發現；更早的依時間由新到舊附在這裡（README §6.4）。
 
+## 前次盤點發現（2026-11-30 00:55 第 47 輪指令 7，`snapshots/2026-11-29.json`）
+
+- **和第 46 輪比**：沒有任何變化。
+- **第 46 輪提交**：`f28a55f`，PR #82 8 個 check 全過。
+- **挑題**：執行 [Q055](questions/Q055-finmind-operating-margin-precision.md)（最久未跑、可跑的 draft），5／5 PASS；2330 近四季營益率 43.6% → 49.5%（用 MOPS 季報加權重算相同），2454 轉弱。
+- **出題（指令 2）**：補 1 題 **[Q059](questions/Q059-otc-valuation-accuracy-peqrystock.md)**：找到櫃買中心的個股估值查詢 `peQryStock`（`date` 要寫 `YYYY/MM/DD`，回整個月；`peQryStock` 的民國年格式查不到），上櫃 4 檔 × 3 個取樣日 12 列 PER／PBR／殖利率完全相符。這是上櫃估值第一個 accuracy（上市版是 [Q041](questions/Q041-valuation-accuracy-bwibbu-stock.md)）。
+- **README**：§7.1 accuracy 來源補上 `peQryStock`。
+- **DATA_QUALITY_DIMENSIONS §4**：277 條斷言；準確性 22 → 25 條（[Q058](questions/Q058-yfinance-dividend-accuracy-twt49u.md)、[Q059](questions/Q059-otc-valuation-accuracy-peqrystock.md) 試跑中）。
+- **建議修復順序（§7.4）**：同第 45 輪。
+
 ## 前次盤點發現（2026-11-30 00:45 第 46 輪指令 7，`snapshots/2026-11-29.json`）
 
 - **和第 45 輪比**：沒有任何變化。
