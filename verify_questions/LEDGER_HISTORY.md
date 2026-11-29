@@ -2,6 +2,16 @@
 
 > LEDGER.md 只保留最近兩輪的盤點發現；更早的依時間由新到舊附在這裡（README §6.4）。
 
+## 前次盤點發現（2026-11-29 21:55 第 35 輪指令 7，`snapshots/2026-11-29.json`）
+
+- **和第 34 輪比**：沒有任何變化。
+- **第 34 輪提交**：`7193ff6`，PR #82 8 個 check 全過。
+- **挑題**：執行 [Q043](questions/Q043-finmind-revenue-accuracy.md)（最久未跑的 draft，不需補爬、沒打 FinMind），4／4 PASS；2317 動能持續，2330 只有 4 月年增 17.5% 低於門檻。
+- **出題（指令 2）**：補 1 題 **[Q046](questions/Q046-basic-info-listing-isin.md)**，填 `company_basic_info_list` 的準確、唯一 2 個空格（golden 取自 TWSE ISIN 編碼查詢 12 檔）。全表 480 家上市比對：產業名稱只有代碼 14、18、20 少一個「業」字（56 家）；上市日 5 家不同，但 DB 與 MOPS t05st03 一致，是 ISIN 日期定義不同（轉上市或換發 ISIN），不開 issue，寫進 [Q046](questions/Q046-basic-info-listing-isin.md) 已知限制。
+- **README**：§7.1 accuracy 來源補上 ISIN 與它的日期陷阱。
+- **DATA_QUALITY_DIMENSIONS §4**：準確性覆蓋 10 → 11／17（出題分數 2.97）；唯一性 14 → 15 張表。
+- **建議修復順序（§7.4）**：同第 30 輪。
+
 ## 前次盤點發現（2026-11-29 21:40 第 34 輪指令 7，`snapshots/2026-11-29.json`）
 
 - **和第 33 輪比**：沒有任何變化。
