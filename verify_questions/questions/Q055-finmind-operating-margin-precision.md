@@ -2,13 +2,13 @@
 id: Q055
 title: 2330、2317、2454 年初的近四季營業利益率是否比一年前高？FinMind 財報的精度、範圍合理、季 EPS 與 MOPS 一致、MOPS 季報都拿得到嗎？
 strategy: quality            # §5.1 體質
-status: draft
+status: passing
 stocks: ["2330", "2317", "2454"]
 window: {since: 2025-01-01, until: 2026-01-01}
 pop_tables: [raw_yearly_financials, mops_quarterly_financials]
 crawl: []                    # 出題時（2026-11-29）FinMind 7 列、MOPS 季報都已爬（Q012、Q035）；FinMind 額度留給別題
 issues: []
-last_run: null
+last_run: 2026-11-30
 ---
 
 ## 決策情境
@@ -99,3 +99,4 @@ WHERE NOT EXISTS (SELECT 1 FROM pop.raw_yearly_financials r WHERE r.stk_code = s
 | 日期 | 結果 | run | 備註 |
 | --- | --- | --- | --- |
 | 2026-11-29 | PASS（d） | — | 出題試跑：C1–C5 0 違規，C3 可比對 24 組 |
+| 2026-11-30 | PASS | [run](../runs/2026-11-30_Q055.md) | 5／5 PASS；2330 本業改善（MOPS 重算 49.48% 相同），2454 轉弱 |

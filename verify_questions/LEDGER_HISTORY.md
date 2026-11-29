@@ -2,6 +2,16 @@
 
 > LEDGER.md 只保留最近兩輪的盤點發現；更早的依時間由新到舊附在這裡（README §6.4）。
 
+## 前次盤點發現（2026-11-30 00:30 第 45 輪指令 7，`snapshots/2026-11-29.json`）
+
+- **和第 44 輪比**：沒有任何變化。
+- **第 44 輪提交**：`3909f53`，PR #82 8 個 check 全過。
+- **挑題**：執行 [Q053](questions/Q053-revenue-mom-two-sources.md)（最久未跑的 draft，不需補爬），6／6 PASS；2317 9 月營收月增 25.7% → 旺季拉貨（與科技新報報導相同）。
+- **出題（指令 2）**：補 2 題。**[Q056](questions/Q056-business-items-design-share.md)** 填 `company_business_items` 的有效性並補完整性：試跑 C2 FAIL，6695 芯鼎的 6 個營業項目代碼被經濟部寫在說明欄、代碼欄留空，adapter 當成文字敘述 → 開 **[I029](issues/I029-business-item-code-in-description.md)**（S3，完整性，L1＋L0，diagnosed）。[Q056](questions/Q056-business-items-design-share.md) 因此被 [I029](issues/I029-business-item-code-in-description.md) 擋住，可跑的 draft 只剩 2 題，再補 **[Q057](questions/Q057-valuation-implied-roe.md)**：填 `company_valuation` 的合理性（隱含 ROE = PBR ÷ PER，全表 0–52.6%），錯值防線是隱含 ROE vs 財報 ROE（14 組；容許 25% 或 3 個百分點，ROE 低時相對差會放大）。
+- **README**：§7.2 補上「比率的相對門檻要搭配絕對門檻」。
+- **DATA_QUALITY_DIMENSIONS §4**：29 個 issue（16 已修，55%）；完整性未結負擔 22 → 24；有效性 17 → 18、合理性 13 → 14 張表。
+- **建議修復順序（§7.4）**：[I023](issues/I023-mops-revenue-page-truncated.md)、[I027](issues/I027-ttm-without-contiguity-check.md)（S1）→ [I026](issues/I026-yfinance-otc-dividend-wrong-and-missing.md)（S1，L0）→ [I019](issues/I019-financial-q3-frozen-as-previous-quarter.md) → [I028](issues/I028-company-list-only-ic-chain-members.md) → [I022](issues/I022-product-revenue-negative-items-dropped.md) → [I020](issues/I020-2882-twse-per-eps-vs-mops.md) → [I016](issues/I016-yfinance-financials-ttm-always-null.md)（S2）→ [I025](issues/I025-valuation-drops-report-period.md) → [I029](issues/I029-business-item-code-in-description.md) → [I024](issues/I024-dividend-rights-issue-as-event.md)（S3）→ [I021](issues/I021-ohlcv-current-month-frozen.md)、[I018](issues/I018-finmind-news-duplicates-single-day.md)。
+
 ## 前次盤點發現（2026-11-30 00:10 第 44 輪指令 7，`snapshots/2026-11-29.json`）
 
 - **和第 43 輪比**：沒有任何變化。
