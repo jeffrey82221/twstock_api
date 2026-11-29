@@ -453,7 +453,7 @@ WHERE change IS NOT NULL AND close - change > 0
 
 **accuracy**（骨架，不能直接執行）：golden 值由出題的 AI 從管線以外的權威來源取得，每列在註解寫出處與取得日期。不可從 `pop` 抄，否則只是拿自己比自己。來源優先順序：
 
-1. 交易所／主管機關的結果表，而且和管線用的不是同一個 endpoint（例：TWSE 除權除息計算結果表 `rwd/zh/exRight/TWT49U`，Q014）。
+1. 交易所／主管機關的結果表，而且和管線用的不是同一個 endpoint（例：TWSE 除權除息計算結果表 `rwd/zh/exRight/TWT49U`，Q014）。同一份統計的另一個查詢介面也算：管線用全市場日查詢時，改查個股月查詢或彙總表（法人買賣超 T86 → 外資 `fund/TWT38U`、投信 `fund/TWT44U`，Q040；估值 `BWIBBU_d` → 個股 `afterTrading/BWIBBU?stockNo=`，Q041）。這類 golden 抓得到 adapter 的錯（欄位錯位、取樣日回溯取錯日、「-」轉成 0），抓不到發布者自己算錯，要寫進已知限制。
 2. 公司年報、財報新聞稿（Q012 的台積電）。
 3. 新聞轉載的公司公告，至少兩家一致，並在已知限制寫明。
 
@@ -888,7 +888,8 @@ python verify_questions/retry_failed.py raw_monthly_revenue_twse --apply --inclu
 挑題時跳過：
 
 - `failing` 但所有 FAIL 都是使用者決定保留的（寫在問題卡的已知限制，例：Q005 C1）。重跑只會得到同樣結果，視同 `passing`，由指令 6 回歸處理。
-- 決策或斷言依賴一個還沒修好的 issue 的 draft（`issues` 欄有未 closed 的 issue，而且該 issue 讓題目一定 FAIL，例：Q007 依賴 I016）。等 issue 修好再跑，那次執行就是 issue 的驗證。
+- 決策或斷言依賴一個還沒修好的 issue 的 draft 或 `failing` 題（`issues` 欄有未 closed 的 issue，而且該 issue 讓題目一定 FAIL，例：Q007 依賴 I016、Q008 依賴 I022）。等 issue 修好再跑，那次執行就是 issue 的驗證。
+- 照上面規則跳完後沒有 failing、也沒有 draft 可跑時，跑最久未跑的 passing 題（含補爬）。補爬會帶進新的月份，也是檢查舊斷言是否還成立的機會：例如把 §12.1 列為「待改」的斷言改掉（第 31 輪的 Q001 C3）。
 - 補爬會打到工作目錄有未 commit 改動的 endpoint 的題目（§2）。
 - 補爬依賴的上游正在出錯、會把錯的回應凍結進 pop 的題目（例：I023 的 MOPS 截斷頁還沒恢復時的 Q013）。先用 `upstream_peek.py` 確認恢復。
 
@@ -947,7 +948,7 @@ python verify_questions/retry_failed.py raw_monthly_revenue_twse --apply --inclu
 
 ### 12.1 DAMA 維度補盤（2026-11-26）
 
-導入 §7.1 時，依九個維度對 live DB 補盤一次。以下是候選問題，要經指令 3／4 確認。2026-11-27 的指令 7 已轉成 issue：借券重複 → I017、新聞重複 → I018、2882 季度重複 → I019、2882 EPS 落差 → I020；必定成立的斷言已改寫 Q006 C2，Q001 C3、Q005 C3 待改。
+導入 §7.1 時，依九個維度對 live DB 補盤一次。以下是候選問題，要經指令 3／4 確認。2026-11-27 的指令 7 已轉成 issue：借券重複 → I017、新聞重複 → I018、2882 季度重複 → I019、2882 EPS 落差 → I020；必定成立的斷言已改寫 Q006 C2、Q001 C3（2026-11-29，改成只驗範圍，另加 C6 對 MOPS），Q005 C3 待改。
 
 | 維度 | 觀察 | 證據 | 初步判斷 |
 | --- | --- | --- | --- |

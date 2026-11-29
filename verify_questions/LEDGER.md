@@ -6,7 +6,7 @@
 
 | ID | 策略 | 標題 | 狀態 | 最後執行 | 未結 issue |
 | --- | --- | --- | --- | --- | --- |
-| [Q001](questions/Q001-valuation-per-percentile.md) | 估值 | 2330、2317、6488 本益比在近 3 年第幾百分位 | passing | 2026-11-26 | — |
+| [Q001](questions/Q001-valuation-per-percentile.md) | 估值 | 2330、2317、6488 本益比在近 3 年第幾百分位；TWSE 隱含 EPS vs MOPS | passing | 2026-11-29 | — |
 | [Q002](questions/Q002-growth-revenue-momentum.md) | 成長 | 2330、2454、6488 月營收 YoY 連 3 月 > 20%，季營收對得起來 | passing | 2026-11-26 | — |
 | [Q003](questions/Q003-quality-roe-debt.md) | 體質 | 2330、2882、1101 連 3 年 ROE > 15% 且負債比 < 50% | passing | 2026-11-26 | — |
 | [Q004](questions/Q004-flow-foreign-institutional.md) | 籌碼 | 2330、2317、6488 外資持股、法人買賣超、借券趨勢 | passing | 2026-11-26 | — |
@@ -45,6 +45,8 @@
 | [Q037](questions/Q037-foxconn-ytd-eps-accuracy.md) | 成長 | 2317 前三季 EPS 年增；季營收、季 EPS、前三季累計對照法說會 | passing | 2026-11-28 | — |
 | [Q038](questions/Q038-market-pbr-5y-vs-taiex.md) | 市場 | 大盤 PBR 近 5 年百分位；5 年估算總市值月變動 vs 加權指數 | passing | 2026-11-28 | — |
 | [Q039](questions/Q039-mediatek-q3-accuracy.md) | 成長 | 2454 2026Q3 營收與 EPS 年增；季營收、季 EPS 對照法說會 | passing | 2026-11-28 | — |
+| [Q040](questions/Q040-institutional-accuracy-twt38u.md) | 籌碼 | 2330、2317、2454、2882、1101 外資與投信是否對作；法人買賣超對照 TWSE TWT38U／TWT44U | draft | — | — |
+| [Q041](questions/Q041-valuation-accuracy-bwibbu-stock.md) | 估值 | 2330、2317、2454、2882、1101 殖利率 ≥ 3% 且 PBR ≤ 1.5；PER／PBR／殖利率對照 TWSE 個股月查詢 | draft | — | — |
 
 ## Issues
 
@@ -80,22 +82,22 @@
 
 ## 維度矩陣（pop 表 × DAMA 維度）
 
-格子寫斷言結果與出處（README §6.4），同一格可列多個斷言，不保證列出所有斷言。`N/A` 是該維度對這張表不適用（例：沒有時間序列的主檔沒有及時性、文字欄位沒有精確性、沒有權威來源可比的內容沒有準確性），不計入 `DATA_QUALITY_DIMENSIONS.md` §4 的覆蓋率分母；判斷錯了就改回 `—`（盲區）。`(d)` 是 draft 出題時的試跑結果；`剖析` 與官網抽查不是斷言結果。推導欄位互推不算（Q001-C3 只含範圍部分、Q005-C3 不算）。全表調查結果另見 §7.5 剖析基線及 issue；不混入題目窗口內的結果。
+格子寫斷言結果與出處（README §6.4），同一格可列多個斷言，不保證列出所有斷言。`N/A` 是該維度對這張表不適用（例：沒有時間序列的主檔沒有及時性、文字欄位沒有精確性、沒有權威來源可比的內容沒有準確性），不計入 `DATA_QUALITY_DIMENSIONS.md` §4 的覆蓋率分母；判斷錯了就改回 `—`（盲區）。`(d)` 是 draft 出題時的試跑結果；`剖析` 與官網抽查不是斷言結果。推導欄位互推不算（Q001-C3 已於 2026-11-29 改成只驗範圍；Q005-C3 不算）。全表調查結果另見 §7.5 剖析基線及 issue；不混入題目窗口內的結果。
 
 | pop 表 | 策略 | 完整 | 唯一 | 及時 | 有效 | 準確 | 一致 | 精確 | 可取得 | 合理 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `company_valuation` | 估值 | Q001-C1 ✓；Q016-C1 ✓ | Q016-C3 ✓ | Q001-C5 ✓ | — | — | Q001-C4 ✓；Q010-C2 ✗(d, [I020](issues/I020-2882-twse-per-eps-vs-mops.md)) | — | Q001-C2 ✓ | — |
+| `company_valuation` | 估值 | Q001-C1 ✓；Q016-C1 ✓ | Q016-C3 ✓ | Q001-C5 ✓ | Q001-C3 ✓ | Q041-C1 ✓(d，15 列) | Q001-C4、C6 ✓；Q010-C2 ✗(d, [I020](issues/I020-2882-twse-per-eps-vs-mops.md)) | Q041-C3 ✓(d) | Q001-C2 ✓ | — |
 | `market_valuation_summary` | 市場 | Q006-C1、C2 ✓ | 剖析；Q023-C3 ✓ | Q006-C5 ✓ | Q006-C3 ✓ | — | Q006-C4 ✓（只驗量級） | — | 剖析 | Q023-C2 ✓（對加權指數） |
 | `monthly_revenue_twse` | 成長 | Q002-C1 ✓ | Q013-C3 ✓ | Q002-C3 ✓；Q013-C4 ✓ | Q021-C5 ✓ | Q021-C1、C2 ✓；Q033-C1、C2 ✓ | Q002-C5、C6 ✓；Q013-C2 ✓ | Q013-C5 ✓ | Q002-C2 ✓ | — |
 | `monthly_revenue` | 成長 | Q013-C1 ✓ | Q013-C3 ✓ | Q013-C4 ✓ | — | — | Q013-C2 ✓（16 列） | Q013-C5 ✓ | 剖析 | — |
-| `mops_quarterly_financials` | 成長 | Q012-C3 ✓；Q007-C1 ✗(d)；Q034-C4 ✓；Q039-C3 ✓ | Q012-C4 ✓；Q010-C3 ✗(d, [I019](issues/I019-financial-q3-frozen-as-previous-quarter.md))；Q034-C5 ✓；Q039-C4 ✓ | Q002-C4 ✓ | Q007-C5 ✓(d) | Q012-C2 ✓（8 列）；Q034-C1、C2、C3 ✓；Q037-C1、C2 ✓；Q039-C1、C2 ✓ | Q002-C5、Q003-C4 ✓ | Q012-C5 ✓ | 剖析 | — |
+| `mops_quarterly_financials` | 成長 | Q012-C3 ✓；Q007-C1 ✗(d)；Q034-C4 ✓；Q039-C3 ✓ | Q012-C4 ✓；Q010-C3 ✗(d, [I019](issues/I019-financial-q3-frozen-as-previous-quarter.md))；Q034-C5 ✓；Q039-C4 ✓ | Q002-C4 ✓ | Q007-C5 ✓(d) | Q012-C2 ✓（8 列）；Q034-C1、C2、C3 ✓；Q037-C1、C2 ✓；Q039-C1、C2 ✓ | Q002-C5、Q003-C4 ✓；Q001-C6 ✓ | Q012-C5 ✓ | 剖析 | — |
 | `financial_quarterly_yfinance` | 成長 | 剖析 | 剖析 | Q007-C4 ✓(d) | — | — | Q007-C3 ✓(d) | — | Q007-C2 ✗(d, [I016](issues/I016-yfinance-financials-ttm-always-null.md)) | — |
 | `financial_yearly_yfinance` | 體質 | 剖析 | — | 剖析 | — | — | — | — | Q007-C2 ✗(d, [I016](issues/I016-yfinance-financials-ttm-always-null.md)) | — |
 | `financial_analysis` | 體質 | Q003-C1 ✓；Q012-C3 ✓ | 剖析 | Q019-C5 ✓ | Q003-C3 ✓；Q019-C4 ✓ | Q012-C1 ✓（9 列） | Q003-C4 ✓；Q019-C3 ✓ | Q012-C5 ✓ | Q003-C2 ✓ | Q019-C2 ✓ |
 | `raw_yearly_financials`（FinMind，無正規化表） | 體質 | Q035-C1 ✓ | — | Q035-C3 ✓ | — | — | Q035-C2、C5 ✓ | — | Q035-C4 ✓ | — |
 | `dividend` | 股利 | Q005-C2 ✓；Q020-C1 ✓；Q014-C3、C6 ✓(d)；Q031-C2 ✓ | Q020-C5 ✓；Q014-C4 ✓(d)；Q031-C3 ✓ | Q020-C3 ✓；Q031-C4 ✓ | Q014-C5 ✗(d, [I024](issues/I024-dividend-rights-issue-as-event.md)) | Q014-C1 ✓(d，27 列)；Q031-C1 ✓ | Q005-C1 ✗（使用者決定保留，[I003](issues/I003-yfinance-dividend-adjusted.md)） | — | Q005-C4 ✓ | — |
 | `dividend_yfinance` | 股利 | Q014-C3 ✓(d)；Q029-C1 ✗（[I026](issues/I026-yfinance-otc-dividend-wrong-and-missing.md)，缺 1 筆） | Q014-C4 ✓(d)；Q029-C5 ✓ | 剖析 | — | Q014-C2 ✓(d，上市 27 列) | Q005-C1 ✗（[I003](issues/I003-yfinance-dividend-adjusted.md) 殘留）；Q029-C2 ✗（[I026](issues/I026-yfinance-otc-dividend-wrong-and-missing.md)） | — | 剖析 | — |
-| `institutional_net_buy_sell` | 籌碼 | Q004-C1 ✓；Q015-C1 ✓ | 剖析；Q015-C4 ✓ | Q015-C5 ✓ | Q018-C4 ✓ | — | Q004-C2 ✓ | Q015-C6 ✓ | 剖析 | Q018-C2 ✓ |
+| `institutional_net_buy_sell` | 籌碼 | Q004-C1 ✓；Q015-C1 ✓；Q040-C2 ✓(d) | 剖析；Q015-C4 ✓；Q040-C3 ✓(d) | Q015-C5 ✓；Q040-C4 ✓(d) | Q018-C4 ✓ | Q040-C1 ✓(d，15 列) | Q004-C2 ✓ | Q015-C6 ✓ | 剖析 | Q018-C2 ✓ |
 | `foreign_ownership` | 籌碼 | Q004-C3 ✓ | 剖析；Q015-C4 ✓ | Q015-C5 ✓ | Q004-C4 ✓ | — | Q015-C2、C3 ✓ | Q015-C6 ✓ | 剖析 | — |
 | `sbl_history` | 籌碼 | Q009-C3 ✓ | Q009-C1 ✓ | 剖析 | Q009-C5 ✓ | — | Q009-C2 ✓ | — | Q009-C4 ✓ | Q009-C6 ✓ |
 | `ohlcv_daily` | 技術 | Q011-C1 ✓ | Q011-C2 ✓ | Q011-C6 ✓（重爬當月後） | Q018-C4 ✓ | — | Q001-C4 ✓；Q011-C5 ✓；Q018-C3 ✓ | Q011-C3 ✓ | 剖析 | Q011-C4 ✓ |
@@ -105,7 +107,7 @@
 | `product_revenue` | 產業 | 剖析 | Q008-C5 ✓ | 剖析 | Q008-C2 ✓ | — | Q008-C1 ✗（[I022](issues/I022-product-revenue-negative-items-dropped.md)）；C3 ✓ | — | 剖析 | — |
 | `finmind_news` | 事件 | Q036-C1 ✓ | 剖析 | Q036-C3 ✓ | Q036-C2 ✓ | N/A | N/A | N/A | 剖析 | N/A |
 
-其他範圍的觀察（不計入斷言通過率）：`raw_yearly_financials` 全表有 2 列 TTM 季度不連續（[I027](issues/I027-ttm-without-contiguity-check.md)），不在 Q035-C5 的窗口內；`dividend_yfinance` 上櫃 TPEx 抽查有 2 筆錯（[I026](issues/I026-yfinance-otc-dividend-wrong-and-missing.md)）。`monthly_revenue_twse` 的 3 組重複（I023）及 `finmind_news` 的重複（I018）見下方剖析基線。其他通過的官網抽查見 Q008、Q009、Q011、Q013、Q017、Q019 的 run。
+其他範圍的觀察（不計入斷言通過率）：`raw_yearly_financials` 全表有 2 列 TTM 季度不連續（[I027](issues/I027-ttm-without-contiguity-check.md)），不在 Q035-C5 的窗口內；`dividend_yfinance` 上櫃 TPEx 抽查有 2 筆錯（[I026](issues/I026-yfinance-otc-dividend-wrong-and-missing.md)）。`monthly_revenue_twse` 的 3 組重複（[I023](issues/I023-mops-revenue-page-truncated.md)）及 `finmind_news` 的重複（[I018](issues/I018-finmind-news-duplicates-single-day.md)）見下方剖析基線。其他通過的官網抽查見 [Q008](questions/Q008-product-revenue-concentration.md)、[Q009](questions/Q009-sbl-fee-pressure.md)、[Q011](questions/Q011-technical-ma60-volatility.md)、[Q013](questions/Q013-monthly-revenue-two-sources.md)、[Q017](questions/Q017-basic-info-capital-listing.md)、[Q019](questions/Q019-liquidity-ratios-internal.md) 的 run。
 
 ## 剖析基線（§7.5，2026-11-27 建立）
 
@@ -179,8 +181,20 @@
 | 2026-11-28（第 28 輪指令 7） | 96.1 | 同上 | 13（不變） | 701（不變） | 執行 [Q037](questions/Q037-foxconn-ytd-eps-accuracy.md)（passing）；出 [Q038](questions/Q038-market-pbr-5y-vs-taiex.md)；沒有新 issue |
 | 2026-11-28（第 29 輪指令 7） | 96.1 | 同上 | 13（不變） | 701（不變） | 執行 [Q038](questions/Q038-market-pbr-5y-vs-taiex.md)（passing）；出 [Q039](questions/Q039-mediatek-q3-accuracy.md)；沒有新 issue |
 | 2026-11-28（第 30 輪指令 7） | 96.1 | `raw_finmind_news` 72.6、`raw_sbl_history` 79.1、`raw_company_info` 82.3 | 13（不變） | 701（不變） | 執行 [Q039](questions/Q039-mediatek-q3-accuracy.md)（passing）；回歸 passing 32 題全過；沒有新 issue |
+| 2026-11-29（第 31 輪指令 7） | 96.1 | `raw_finmind_news` 72.6、`raw_sbl_history` 79.1、`raw_company_info` 82.3 | 13（不變） | 701（不變） | 執行 [Q001](questions/Q001-valuation-per-percentile.md)（passing，C3 改寫、新增 C6）；出 [Q040](questions/Q040-institutional-accuracy-twt38u.md)、[Q041](questions/Q041-valuation-accuracy-bwibbu-stock.md)；沒有新 issue |
 
-## 最新盤點發現（2026-11-28 06:10 第 30 輪指令 7，`snapshots/2026-11-28.json`）
+## 最新盤點發現（2026-11-29 21:05 第 31 輪指令 7，`snapshots/2026-11-29.json`）
+
+- **和第 30 輪比**：沒有任何變化；raw 平均 usable 96.1%，全空欄位 13、實體重複 701，都與基線相同。24 小時內沒有 cron 請求（排程全停）。
+- **第 30 輪提交**：`864eac7`（加上使用者的 `d91921b`），PR #82 8 個 check 全過；第 25–30 輪卡住的經濟部 GCIS 504 已恢復。
+- **前置條件**：MCP `twstock-db` 連線逾時，改用 `server.py`；API 沒在跑，本輪啟動。
+- **遠端新提交**：push 時發現使用者在 2026-11-28 推了 8 個文件提交（Q／I 編號加連結、`quality_summary.py`、DATA_QUALITY_DIMENSIONS.md §4、矩陣 N/A 與核對）。本輪 rebase 上去：LEDGER 以遠端版本為底重做本輪變更，並依新規則重算 §4（準確性覆蓋 5／17 → 7／17，出題分數 6.53 → 5.23）。
+- **挑題**：沒有可跑的 draft；failing 的 [Q008](questions/Q008-product-revenue-concentration.md)（[I022](issues/I022-product-revenue-negative-items-dropped.md)）、[Q029](questions/Q029-otc-dividend-two-sources.md)（[I026](issues/I026-yfinance-otc-dividend-wrong-and-missing.md)）依賴沒修的 issue，[Q005](questions/Q005-income-dividend-consistency.md) 是使用者保留，都跳過。改跑最久未跑的 passing：**[Q001](questions/Q001-valuation-per-percentile.md)**。補爬日 K 37 列（2317、6488 窗口前段沒爬過），C4 窗口內可比對 74 → 111。依 README §12.1 改寫 C3（原互推必定成立），新增 C6（隱含 EPS vs MOPS，78 列、0 違規）。6／6 PASS。
+- **出題（指令 2）**：補 2 題，填 3 個矩陣空格：**[Q040](questions/Q040-institutional-accuracy-twt38u.md)**（`institutional_net_buy_sell` 準確，golden 取自 TWSE TWT38U／TWT44U，15 列完全相符）、**[Q041](questions/Q041-valuation-accuracy-bwibbu-stock.md)**（`company_valuation` 準確與精確，golden 取自 TWSE 個股月查詢 BWIBBU，15 列完全相符；全表 2 位小數 0 違規）。兩題試跑都全過。
+- **README**：§7.1 accuracy 來源補上「同一份統計的另一個查詢介面」及其限制；挑題規則補上「failing 但 issue 沒修」也跳過、沒題可跑時跑最久未跑的 passing；§12.1 更新 [Q001](questions/Q001-valuation-per-percentile.md) C3 狀態。
+- **建議修復順序（§7.4）**：同第 30 輪：[I023](issues/I023-mops-revenue-page-truncated.md)、[I027](issues/I027-ttm-without-contiguity-check.md)（S1）→ [I026](issues/I026-yfinance-otc-dividend-wrong-and-missing.md)（S1，L0）→ [I019](issues/I019-financial-q3-frozen-as-previous-quarter.md) → [I022](issues/I022-product-revenue-negative-items-dropped.md) → [I020](issues/I020-2882-twse-per-eps-vs-mops.md) → [I016](issues/I016-yfinance-financials-ttm-always-null.md)（S2）→ [I025](issues/I025-valuation-drops-report-period.md) → [I024](issues/I024-dividend-rights-issue-as-event.md)（S3＋S4）→ [I021](issues/I021-ohlcv-current-month-frozen.md)、[I018](issues/I018-finmind-news-duplicates-single-day.md)。
+
+## 前次盤點發現（2026-11-28 06:10 第 30 輪指令 7，`snapshots/2026-11-28.json`）
 
 - **和第 29 輪比**：沒有任何變化；raw 平均 usable 96.1%，全空欄位 13、實體重複 701，都與基線相同。
 - **第 29 輪提交**：`77fabeb`，本機 pytest 510 passed；PR #82 `test-upstream`、`test-live-sql` 仍是經濟部 GCIS 504。第 25 輪（04:19）起每次 push 都是這兩個 check 失敗、其餘 6 個通過；背景每 2 分鐘探一次 GCIS，恢復就對最新一次 run 執行 `gh run rerun --failed`。
@@ -188,14 +202,6 @@
 - **回歸（指令 6）**：`run_checks.py --status passing` 32 題全過，沒有 status 不同步警告。
 - **出題**：本輪是這次 30 輪循環的最後一輪，沒有出題；可跑的 draft 為 0，下一次循環從指令 2 開始。被 issue 擋住的 draft：[Q007](questions/Q007-quarterly-eps-yfinance-vs-mops.md)（[I016](issues/I016-yfinance-financials-ttm-always-null.md)）、[Q010](questions/Q010-financial-holding-valuation.md)（[I019](issues/I019-financial-q3-frozen-as-previous-quarter.md)、[I020](issues/I020-2882-twse-per-eps-vs-mops.md)）、[Q014](questions/Q014-cash-dividend-accuracy.md)（[I024](issues/I024-dividend-rights-issue-as-event.md)）；failing：[Q005](questions/Q005-income-dividend-consistency.md)（[I003](issues/I003-yfinance-dividend-adjusted.md)，使用者保留）、[Q008](questions/Q008-product-revenue-concentration.md)（[I022](issues/I022-product-revenue-negative-items-dropped.md)）、[Q029](questions/Q029-otc-dividend-two-sources.md)（[I026](issues/I026-yfinance-otc-dividend-wrong-and-missing.md)）。
 - **建議修復順序（§7.4）**：[I023](issues/I023-mops-revenue-page-truncated.md)、[I027](issues/I027-ttm-without-contiguity-check.md)（S1，同一段 TTM 程式，一起修）→ [I026](issues/I026-yfinance-otc-dividend-wrong-and-missing.md)（S1，L0，方案 A 0 成本）→ [I019](issues/I019-financial-q3-frozen-as-previous-quarter.md) → [I022](issues/I022-product-revenue-negative-items-dropped.md) → [I020](issues/I020-2882-twse-per-eps-vs-mops.md) → [I016](issues/I016-yfinance-financials-ttm-always-null.md)（S2）→ [I025](issues/I025-valuation-drops-report-period.md) → [I024](issues/I024-dividend-rights-issue-as-event.md)（S3＋S4）→ [I021](issues/I021-ohlcv-current-month-frozen.md)、[I018](issues/I018-finmind-news-duplicates-single-day.md)（S3，待使用者決定）。
-
-## 前次盤點發現（2026-11-28 06:00 第 29 輪指令 7，`snapshots/2026-11-28.json`）
-
-- **和第 28 輪比**：沒有任何變化。
-- **第 28 輪提交**：`de283c3`，本機 pytest 510 passed；PR #82 `test-upstream`、`test-live-sql` 仍是經濟部 GCIS 504（06:00 本機仍 504），背景等待中。
-- **挑題**：執行 [Q038](questions/Q038-market-pbr-5y-vs-taiex.md)（唯一可跑的 draft，不需補爬），3／3 PASS；大盤 PBR 近 5 年第 90.2 百分位 → 減碼一成。大盤 PBR 本身沒有權威來源可抽查，記 INCONCLUSIVE。
-- **出題（指令 2）**：補 1 題 **[Q039](questions/Q039-mediatek-q3-accuracy.md)**（2454 季報 accuracy）。發現季 EPS 的 0.01 差另有原因：Q2–Q4 單季值是 MOPS 累計相減（[I001](issues/I001-mops-quarterly-financials-ytd.md)），聯發科 2026Q2 DB 15.27 vs 公布 15.28（稀釋不會大於基本，只能是相減捨入）。README §7.1 與 [Q034](questions/Q034-tsmc-quarterly-accuracy.md) 已知限制補上。
-- **建議修復順序**：同第 25 輪。
 
 ## 重爬紀錄（crawl_delete_rows → crawl_insert_filtered）
 
