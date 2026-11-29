@@ -2,6 +2,16 @@
 
 > LEDGER.md 只保留最近兩輪的盤點發現；更早的依時間由新到舊附在這裡（README §6.4）。
 
+## 前次盤點發現（2026-11-30 00:10 第 44 輪指令 7，`snapshots/2026-11-29.json`）
+
+- **和第 43 輪比**：沒有任何變化。
+- **第 43 輪提交**：`b948e0e`，PR #82 8 個 check 全過。
+- **挑題**：執行 [Q052](questions/Q052-roe-trend-financial-analysis-uniqueness.md)（最久未跑的 draft，不需補爬），4／4 PASS；2330 體質強化（ROE 35.39%，對台積電法說會公布的 35.4% 抽查相符）。
+- **出題（指令 2）**：補 1 題 **[Q055](questions/Q055-finmind-operating-margin-precision.md)**，填 `raw_yearly_financials` 的精確、合理與 `mops_quarterly_financials` 的可取得；錯值防線是 FinMind 季 EPS = MOPS 季 EPS（24 組、最大差 0.01）。試跑時發現漏了完整性斷言（§5.2），補 C5。
+- **工具**：`run_checks.py` 對 draft 檢查 §5.2 的硬性條件（有完整性、≥ 3 個維度、3–8 個斷言），不合格印 `WARN §5.2`。第一次跑就抓到 [Q053](questions/Q053-revenue-mom-two-sources.md)、[Q054](questions/Q054-yfinance-dividend-ttm-ex-marker.md) 也沒有完整性斷言，兩題各補 C6（0 違規）。README 指令 2 補上。
+- **DATA_QUALITY_DIMENSIONS §4**：精確性 9 → 10、合理性 12 → 13、可取得性 16 → 17 張表。矩陣空格剩 12 張表，其中 yfinance 兩張（[I016](issues/I016-yfinance-financials-ttm-always-null.md)）、`product_revenue`（[I022](issues/I022-product-revenue-negative-items-dropped.md)）、`finmind_news`（[I018](issues/I018-finmind-news-duplicates-single-day.md)）卡在未修 issue。
+- **建議修復順序（§7.4）**：同第 38 輪。
+
 ## 前次盤點發現（2026-11-29 23:55 第 43 輪指令 7，`snapshots/2026-11-29.json`）
 
 - **和第 42 輪比**：沒有任何變化。

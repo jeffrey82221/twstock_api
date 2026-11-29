@@ -2,13 +2,13 @@
 id: Q054
 title: 2330、2317、2454、2882、1101 近 12 個月現金股利比前 12 個月多還是少？yfinance 股利拿得到、有效、除息日在 TWSE 有標記、開盤落在參考價內嗎？
 strategy: income             # §5.1 股利
-status: draft
+status: passing
 stocks: ["2330", "2317", "2454", "2882", "1101"]
 window: {since: 2024-11-30, until: 2026-11-29}
 pop_tables: [dividend_yfinance, ohlcv_daily]
 crawl: []                    # 出題時（2026-11-29）5 檔 2024-12 起的 yfinance 股利事件都已爬（Q014、Q020）
 issues: []
-last_run: null
+last_run: 2026-11-30
 ---
 
 ## 決策情境
@@ -104,3 +104,4 @@ WHERE NOT EXISTS (SELECT 1 FROM pop.dividend_yfinance y WHERE y.stk_code = s.stk
 | 日期 | 結果 | run | 備註 |
 | --- | --- | --- | --- |
 | 2026-11-29 | PASS（d） | — | 出題試跑：C1–C5 0 違規（C6 第 44 輪補，0 違規），C3 可比對 60 個事件 |
+| 2026-11-30 | PASS | [run](../runs/2026-11-30_Q054.md) | 6／6 PASS；2330、2317 股利成長（TWT49U 抽查 10 事件相符） |
