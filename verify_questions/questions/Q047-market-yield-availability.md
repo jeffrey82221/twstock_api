@@ -2,7 +2,7 @@
 id: Q047
 title: 上市大盤現金殖利率是否高於近 5 年中位數？大盤估值的 raw 都拿得到、家數穩定、計數對得起來嗎？
 strategy: market             # §5.1 市場
-status: draft
+status: passing
 stocks: []
 window: {since: 2021-11-01, until: 2026-11-29}
 pop_tables: [market_valuation_summary]
@@ -13,7 +13,7 @@ crawl:
     since: 2021-11-01        # 出題時（2026-11-29）窗口內 61 列都已爬（Q006、Q038）；之後每月新增 1 列
     budget: 2                # TWSE BWIBBU_d
 issues: []
-last_run: null
+last_run: 2026-11-29
 ---
 
 ## 決策情境
@@ -83,3 +83,4 @@ WHERE per_included > constituent_count OR pbr_included > constituent_count OR yi
 | 日期 | 結果 | run | 備註 |
 | --- | --- | --- | --- |
 | 2026-11-29 | PASS（d） | — | 出題試跑：C1–C4 0 違規；最新殖利率 1.83% < 5 年中位數 2.87% → 股息偏貴 |
+| 2026-11-29 | PASS | [run](../runs/2026-11-29_Q047.md) | 4／4 PASS；殖利率 1.83% < 中位數 2.87% → 股息偏貴 |

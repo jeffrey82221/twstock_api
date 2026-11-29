@@ -443,7 +443,7 @@ WHERE close IS NOT NULL AND stk_code ~ '^[1-9][0-9]{3}$'
                    WHEN close < 500 THEN 0.5 WHEN close < 1000 THEN 1 ELSE 5 END <> 0
 ```
 
-**reasonableness**：單日漲跌不超過漲跌停（2015-06-01 起 10%，之前 7%）。用 `change` 推前一日參考價，不受資料缺口影響；除權息日 TWSE 標 `X`，`change` 解析成 NULL，自動排除。全表 0 違規。新上市前 5 日沒有漲跌幅限制，碰到要寫進已知限制：
+**reasonableness**：單日漲跌不超過漲跌停（2015-06-01 起 10%，之前 7%）。用 `change` 推前一日參考價，不受資料缺口影響；除權息日 TWSE 標 `X`，`change` 解析成 NULL，自動排除。全表 0 違規。新上市前 5 日沒有漲跌幅限制，碰到要寫進已知限制。財報比率的「常理」也要先跑全表：IFRS 下處分利益可列在營業利益內，營益率可以高於毛利率（1103 2020Q4 營益率 228%，Q050 已知限制）：
 
 ```sql
 SELECT stk_code, trade_date, close, change, round(100 * change / (close - change), 2) AS pct
