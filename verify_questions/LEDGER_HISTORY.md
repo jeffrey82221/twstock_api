@@ -2,6 +2,17 @@
 
 > LEDGER.md 只保留最近兩輪的盤點發現；更早的依時間由新到舊附在這裡（README §6.4）。
 
+## 前次盤點發現（2026-11-29 21:05 第 31 輪指令 7，`snapshots/2026-11-29.json`）
+
+- **和第 30 輪比**：沒有任何變化；raw 平均 usable 96.1%，全空欄位 13、實體重複 701，都與基線相同。24 小時內沒有 cron 請求（排程全停）。
+- **第 30 輪提交**：`864eac7`（加上使用者的 `d91921b`），PR #82 8 個 check 全過；第 25–30 輪卡住的經濟部 GCIS 504 已恢復。
+- **前置條件**：MCP `twstock-db` 連線逾時，改用 `server.py`；API 沒在跑，本輪啟動。
+- **遠端新提交**：push 時發現使用者在 2026-11-28 推了 8 個文件提交（Q／I 編號加連結、`quality_summary.py`、DATA_QUALITY_DIMENSIONS.md §4、矩陣 N/A 與核對）。本輪 rebase 上去：LEDGER 以遠端版本為底重做本輪變更，並依新規則重算 §4（準確性覆蓋 5／17 → 7／17，出題分數 6.53 → 5.23）。
+- **挑題**：沒有可跑的 draft；failing 的 [Q008](questions/Q008-product-revenue-concentration.md)（[I022](issues/I022-product-revenue-negative-items-dropped.md)）、[Q029](questions/Q029-otc-dividend-two-sources.md)（[I026](issues/I026-yfinance-otc-dividend-wrong-and-missing.md)）依賴沒修的 issue，[Q005](questions/Q005-income-dividend-consistency.md) 是使用者保留，都跳過。改跑最久未跑的 passing：**[Q001](questions/Q001-valuation-per-percentile.md)**。補爬日 K 37 列（2317、6488 窗口前段沒爬過），C4 窗口內可比對 74 → 111。依 README §12.1 改寫 C3（原互推必定成立），新增 C6（隱含 EPS vs MOPS，78 列、0 違規）。6／6 PASS。
+- **出題（指令 2）**：補 2 題，填 3 個矩陣空格：**[Q040](questions/Q040-institutional-accuracy-twt38u.md)**（`institutional_net_buy_sell` 準確，golden 取自 TWSE TWT38U／TWT44U，15 列完全相符）、**[Q041](questions/Q041-valuation-accuracy-bwibbu-stock.md)**（`company_valuation` 準確與精確，golden 取自 TWSE 個股月查詢 BWIBBU，15 列完全相符；全表 2 位小數 0 違規）。兩題試跑都全過。
+- **README**：§7.1 accuracy 來源補上「同一份統計的另一個查詢介面」及其限制；挑題規則補上「failing 但 issue 沒修」也跳過、沒題可跑時跑最久未跑的 passing；§12.1 更新 [Q001](questions/Q001-valuation-per-percentile.md) C3 狀態。
+- **建議修復順序（§7.4）**：同第 30 輪：[I023](issues/I023-mops-revenue-page-truncated.md)、[I027](issues/I027-ttm-without-contiguity-check.md)（S1）→ [I026](issues/I026-yfinance-otc-dividend-wrong-and-missing.md)（S1，L0）→ [I019](issues/I019-financial-q3-frozen-as-previous-quarter.md) → [I022](issues/I022-product-revenue-negative-items-dropped.md) → [I020](issues/I020-2882-twse-per-eps-vs-mops.md) → [I016](issues/I016-yfinance-financials-ttm-always-null.md)（S2）→ [I025](issues/I025-valuation-drops-report-period.md) → [I024](issues/I024-dividend-rights-issue-as-event.md)（S3＋S4）→ [I021](issues/I021-ohlcv-current-month-frozen.md)、[I018](issues/I018-finmind-news-duplicates-single-day.md)。
+
 ## 前次盤點發現（2026-11-28 06:10 第 30 輪指令 7，`snapshots/2026-11-28.json`）
 
 - **和第 29 輪比**：沒有任何變化；raw 平均 usable 96.1%，全空欄位 13、實體重複 701，都與基線相同。

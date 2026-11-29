@@ -2,7 +2,7 @@
 id: Q041
 title: 2330、2317、2454、2882、1101 誰符合「殖利率 ≥ 3% 且 PBR ≤ 1.5」的存股條件？DB 的 PER、PBR、殖利率和 TWSE 個股月查詢一樣嗎？
 strategy: valuation          # §5.1 估值
-status: draft
+status: passing
 stocks: ["2330", "2317", "2454", "2882", "1101"]
 window: {since: 2025-12-01, until: 2026-11-29}
 pop_tables: [company_valuation]
@@ -13,7 +13,7 @@ crawl:
     since: 2025-12-01        # 出題時（2026-11-29）窗口內 60 列都已爬；之後每月新增 5 列
     budget: 10               # TWSE BWIBBU_d
 issues: []
-last_run: null
+last_run: 2026-11-29
 ---
 
 ## 決策情境
@@ -107,3 +107,4 @@ WHERE stk_code IN ('2330','2317','2454','2882','1101') AND (data_date IS NULL OR
 | 日期 | 結果 | run | 備註 |
 | --- | --- | --- | --- |
 | 2026-11-29 | PASS（d） | — | 出題試跑：C1 15／15 相符，C2–C4 0 違規 |
+| 2026-11-29 | PASS | [run](../runs/2026-11-29_Q041.md) | 4／4 PASS；沒有一檔符合存股條件 |
