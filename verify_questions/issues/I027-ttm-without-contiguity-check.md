@@ -77,3 +77,8 @@ SELECT stk_code, as_of, ttm, q, q[1] - q[4] AS span_days FROM r WHERE q[1] - q[4
 
 - [Q035](../questions/Q035-finmind-ttm-eps-vs-mops.md)：6／6 PASS（[run](../runs/2026-11-30_Q035.md)），C6 修前 2 → 0。
 
+
+## 提交與 CI
+
+- `2991947` push 到 `enhance/data_quality`（PR #82），run 46455287475：7／8 通過，`test-live-sql` FAIL。原因是上游：`raw_sbl_history`／`sbl_history` 的 TWSE SBL `t13sa870` 回 HTTP 200 的「網站維護中 - 臺灣證券交易所」HTML（adapter `JSONDecodeError`），第一次另有 `foreign_ownership` 45 秒逾時。本機同一 URL 在 2026-12-01 00:03–01:11 也回維護頁（00:10、00:29 偶爾回 JSON，後端輪流維護）。本 commit 只改 `app/service.py` 的 TTM，與 SBL 無關。
+- 依指令 8 `gh run rerun --failed` 兩次（16:01、16:13 UTC），都只剩 SBL 兩個 view 失敗、訊息相同。SBL 恢復後重跑最新的 run 確認（之後的 commit 的 CI 也包含本 commit）。

@@ -566,6 +566,22 @@ def _parse_mops_revenue_html(html_text: str) -> dict[str, dict]:
     return out
 
 
+def _mops_revenue_page_complete(text: str) -> bool:
+    """MOPS t21sc03 彙總頁是否完整（I023）。
+
+    - 以 </html> 結尾（115/9 截斷頁斷在一列中間）。
+    - 每個「產業別」段落都以該段的「合計」列收尾，所以最後一個「合計」要在最後一個「產業別」之後。
+      2013 年後的頁面另有「全部國內上市／上櫃公司合計」，2010–2012 的頁面沒有，所以不能拿它當判準。
+    - 尚未公布的月份是 HTTP 200 的「查無資料」頁（沒有任何產業段），屬於正常的空頁。
+    """
+    if not text.rstrip().lower().endswith("</html>"):
+        return False
+    last_section = text.rfind("產業別")
+    if last_section < 0:
+        return "查無資料" in text
+    return text.rfind("合計") > last_section
+
+
 async def _fetch_mops_revenue_page(kind: str, roc_year: int, month: int) -> dict[str, dict]:
     """抓取單一 (kind, 民國年, 月份) 的 MOPS 月營收頁，回傳 {stock_id: row}。
 
@@ -626,6 +642,17 @@ async def _fetch_mops_revenue_page(kind: str, roc_year: int, month: int) -> dict
         if not text:
             # 404 → 沒資料；仍寫進 cache 避免下一次 N 個 stock 再撈同月
             _mops_revenue_history_cache[cache_key] = {}
+            return {}
+
+        # HTTP 200 但頁面被截斷（I023：115/9 頁只有前 133 KB）：截斷點之後的公司會被當成
+        # 「該月沒資料」。完整頁以 </html> 結尾且有「全部國內上市／上櫃公司合計」列；
+        # 不完整就記 source error、不寫 cache，讓呼叫端回 source_errors、retry_failed 選得到。
+        if not _mops_revenue_page_complete(text):
+            _record_source_error(SourceError(
+                source=source_name, url=url, status_code=200,
+                message="truncated page (no closing </html> or grand-total row)",
+                is_rate_limited=False,
+            ))
             return {}
 
         try:

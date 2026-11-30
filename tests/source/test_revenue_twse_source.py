@@ -94,7 +94,7 @@ def test_mops_revenue_parser_accepts_pre_2013_ten_column_rows():
     assert _parse_mops_revenue_html(page([new]))["1103"]["備註"] == "-"
 
 
-# --- I027: TTM must use 12 consecutive months / 4 consecutive quarters; a gap must not pull in an older period ---
+# --- I027／I023: TTM must use 12 consecutive months; a missing month must not pull in a 13th ---
 
 def _months_back(y, m, n):
     out = []
@@ -132,6 +132,35 @@ def test_quarterly_ttm_requires_four_consecutive_quarters():
     assert service._ttm_value(ok, date(2001, 1, 1), "eps")[0] == 4
 
 
+def test_truncated_mops_revenue_page_is_error_and_not_cached(monkeypatch):
+    import httpx
+    import app.sources as sources
+
+    truncated = "<html><body><table><tr><th>產業別：水泥工業</th></tr><tr><td>1101</td><td>台泥</td>".encode("big5")
+
+    class FakeResp:
+        status_code = 200
+        content = truncated
+
+        def raise_for_status(self):
+            return None
+
+    async def fake_get(self, url, **kwargs):
+        return FakeResp()
+
+    monkeypatch.setattr(httpx.AsyncClient, "get", fake_get)
+    monkeypatch.setattr(sources, "_mops_revenue_history_cache", {})
+    token = sources._request_source_errors.set([])
+    try:
+        rows = asyncio.run(sources._fetch_mops_revenue_page("sii", 115, 9))
+        errors = sources.get_source_errors()
+    finally:
+        sources._request_source_errors.reset(token)
+    assert rows == {}
+    assert ("sii", 115, 9) not in sources._mops_revenue_history_cache
+    assert errors and "truncated" in errors[0].message
+
+
 def test_finmind_revenue_ttm_none_when_a_month_is_missing(monkeypatch):
     """I027: the FinMind monthly-revenue path had the same eligible[:12] pattern."""
     import calendar
@@ -165,3 +194,26 @@ def test_finmind_revenue_ttm_none_when_a_month_is_missing(monkeypatch):
     monkeypatch.setattr(service, "get_month_revenue", full)
     result = asyncio.run(service.query_revenue("2330", "2026-11-10"))
     assert result["ttm_value"] == 1200 and result["ttm_yoy_pct"] == 0
+
+
+def test_mops_revenue_page_completeness_rule_covers_both_page_formats():
+    """I023: the completeness rule must accept complete 2013+ pages (grand-total row), complete
+    2010–2012 pages (no grand-total row, every 產業別 section closed by its 合計), and the HTTP 200
+    「查無資料」 page of a month not yet published; it must reject a page cut mid-row."""
+    from app.sources import _mops_revenue_page_complete as complete
+
+    def section(name):
+        return (f"<table><tr><th>產業別：{name}</th></tr><tr><td>1101</td><td>台泥</td></tr>"
+                "<tr><th>合計</th><td>1,000</td></tr></table>")
+
+    new = "<html><body>" + section("水泥工業") + section("存託憑證") + \
+          "<table><tr><th>全部國內上市公司合計</th><td>9</td></tr></table></body></html>"
+    old = "<html><body>" + section("水泥工業") + section("其他") + "</body></html>\n"
+    empty = "<html><body><center>上市公司115年11月份營業收入統計表</center>查無資料</body></html>"
+    cut_mid_row = new[: new.index("存託憑證") + 40]
+    cut_after_section_header = "<html><body>" + section("水泥工業") + \
+                               "<table><tr><th>產業別：存託憑證</th></tr></table></body></html>"
+    assert complete(new) and complete(old) and complete(empty)
+    assert not complete(cut_mid_row)
+    assert not complete(cut_after_section_header)
+    assert not complete("<html><body>維護中</body></html>")

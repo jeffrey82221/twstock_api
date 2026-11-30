@@ -4,7 +4,7 @@ title: MOPS t21sc03 月營收彙總頁被截斷時，adapter 當成完整頁並�
 severity: S1                 # 缺月本身是 S2，但 TTM／TTM YoY 會算錯成看起來正常的值
 dimension: 完整性
 layer: L0＋L1
-status: diagnosed
+status: closed
 pop_tables: [raw_monthly_revenue_twse, monthly_revenue_twse]
 seeds: [financial_month_twse_list]
 found_by: [Q008]
@@ -80,4 +80,37 @@ GROUP BY stk_code, latest_month_label HAVING count(*) > 1
 
 ## 修復紀錄
 
+- `app/sources.py`：新增 `_mops_revenue_page_complete`；`_fetch_mops_revenue_page` 拿到 HTTP 200 但頁面不完整時記 `SourceError`（MOPS、status 200、`truncated page`）、**不寫 cache**、回空 dict，`query_revenue_twse` 因此帶 `source_errors`、`found=false`，`retry_failed.py` 選得到。
+- **完整性判準和方案不同**：方案寫「最後一個產業段之後有合計列」，第一版實作用「全部國內上市／上櫃公司合計」列判斷。抽查真實頁面後發現 2010–2012 的頁面（sii 99/1、otc 99/1、sii 101/12）完整但**沒有**這一列，第一版會把所有 2013 年前的完整頁都當成截斷。改成：
+  1. 以 `</html>` 結尾；
+  2. 有「產業別」段落時，最後一個「合計」在最後一個「產業別」之後（每段都以該段合計收尾，新舊格式都成立）；
+  3. 沒有任何段落時，必須是「查無資料」頁（尚未公布的月份回 HTTP 200 的「查無資料」，sii 115/11、otc 115/12 實測）。
+- 實測（2026-11-30，經 [I030](I030-mopsov-tls-rsa-only.md) 修好的 TLS）：sii 115/9、115/10、otc 115/10、sii 99/1、otc 99/1、sii 101/12、otc 102/6 完整頁 → True；「查無資料」頁 → True；各頁取前 133,276 bytes（I023 截斷長度）→ False。
+- 測試（`tests/source/test_revenue_twse_source.py`）：截斷頁記 source error 且不進 cache；新舊格式、「查無資料」頁、斷在列中間、斷在段落標題後、維護頁各一個 fixture。`tests/upstream` 的 mopsov t21sc03 contract 加上完整性判斷（真實頁必須通過）。
+- JSON 類上游截斷時的行為（方案中的「順便確認」）：沒有實測，留在同類掃描的待辦。
+
 ## 重爬與驗證
+
+上游已恢復（2026-11-27 18:58）。重爬時 API 跑的是含 I023、[I027](I027-ttm-without-contiguity-check.md)、I030 修正的程式。
+
+1. `crawl_delete_rows financial_month_twse_list {stk_code: [2308, 2882, 3045], as_of_date: [2026-10-10, 2026-11-10]}`：dry run 6 列、pin 6、`monthly_revenue_twse` 與 `raw_monthly_revenue_twse` 都 1:1 → 執行 deleted 6（兩表 9 → 3），0 次 HTTP。
+2. 先用 curl 打這 6 個 API URL 暖快取（冷啟動會超過 45 秒預算回 504），6 個 200。
+3. `crawl_insert_filtered`：inserted 6，0.06 秒；raw 6 列 `found=true`、0 個 source_errors。
+
+| 代號 | as_of | 修前 最新月／TTM／TTM YoY | 修後 最新月／TTM／TTM YoY |
+| --- | --- | --- | --- |
+| 2308 | 2026-10-10 | 2026/08／692,941,853,000／42.14% | **2026/09**／701,280,635,000／38.19% |
+| 2308 | 2026-11-10 | 2026/10／710,547,235,000／40.02% | 2026/10／718,563,248,000／36.60% |
+| 2882 | 2026-10-10 | 2026/08／350,321,851,000／14.28% | **2026/09**／336,040,728,000／4.46% |
+| 2882 | 2026-11-10 | 2026/10／338,566,048,000／5.24% | 2026/10／316,698,758,000／**−7.84%** |
+| 3045 | 2026-10-10 | 2026/08／204,729,980,000／3.26% | **2026/09**／206,362,570,000／4.16% |
+| 3045 | 2026-11-10 | 2026/10／206,016,259,000／3.98% | 2026/10／207,802,846,000／5.04% |
+
+2882 as_of 2026-11-10 的 TTM YoY 從 +5.24% 變成 −7.84%（方向相反），就是 S1 的理由。
+
+- 實體重複 `monthly_revenue_twse (stk_code, latest_month_label)`：3 組 → 0（全表）。
+- `retry_failed.py` dry run：`raw_monthly_revenue_twse` 0 failed rows。
+- [Q008](../questions/Q008-product-revenue-concentration.md)：C3 可比對列數 12 → 16，PASS；C1 仍 FAIL（[I022](I022-product-revenue-negative-items-dropped.md)）。
+- [Q002](../questions/Q002-growth-revenue-momentum.md)：新增 C7（全表營收月唯一），7／7 PASS（[run](../runs/2026-11-30_Q002.md)）。
+- 復發報警：Q002 C7、[Q013](../questions/Q013-monthly-revenue-two-sources.md) C3、§7.5 剖析的實體重複；截斷頁本身會變成 `source_errors`，Q002 C2 等 availability 斷言也抓得到。
+

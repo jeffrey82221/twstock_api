@@ -176,14 +176,17 @@ def test_mops_contracts():
 
 def test_mops_mopsov_tls_and_revenue_page():
     """I030: mopsov only offers RSA-key-exchange AES-GCM since 2026-11-30; the shared context must
-    still reach it with certificate verification on."""
+    still reach it with certificate verification on, and a published t21sc03 page must pass the
+    I023 completeness check."""
+    from app.sources import _mops_revenue_page_complete
+
     response = httpx.get(
         f"{MOPS_HISTORY_BASE}/sii/t21sc03_114_1_0.html",
         timeout=45.0, follow_redirects=True, verify=MOPS_SSL_CONTEXT,
         headers={"User-Agent": "Mozilla/5.0"},
     )
     assert response.status_code == 200
-    assert "</html>" in response.content.decode("big5", errors="replace").lower()
+    assert _mops_revenue_page_complete(response.content.decode("big5", errors="replace"))
 
 
 def test_ic_chain_contract():

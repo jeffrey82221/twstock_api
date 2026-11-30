@@ -22,7 +22,7 @@ crawl:
     order_by: ["quarter_end"]
     budget: 18               # MOPS；6 季 × 3 檔
 issues: []                   # I002 已於 2026-11-26 closed
-last_run: 2026-11-27
+last_run: 2026-11-30
 ---
 
 ## 決策情境
@@ -143,6 +143,14 @@ WITH m AS (
 SELECT * FROM s WHERE n = 12 AND abs(ttm_value - sum12) > 0.005 * sum12
 ```
 
+### C7 uniqueness — 全表：同一檔同一營收月只有一列（[I023](../issues/I023-mops-revenue-page-truncated.md) 復發報警）
+MOPS 彙總頁被截斷時，截斷點後的公司在相鄰兩個取樣日回同一個月（修前 2308、2882、3045 各 1 組）。取樣日都是 10 日、每月一列，正常情況下營收月不會重複；公司停止申報時才可能合法重複，出現時先查 raw 的 `source_errors`。
+```sql
+SELECT stk_code, latest_month_label, array_agg(as_of ORDER BY as_of) AS as_ofs
+FROM pop.monthly_revenue_twse WHERE latest_month_label IS NOT NULL
+GROUP BY 1, 2 HAVING count(*) > 1
+```
+
 ## 已知限制
 - C3／C4 用的是法定最晚公布日；公司可能提早公布，所以違規代表「無法保證當時看得到」，不一定是「當時一定看不到」。
 - 2026-11-25 起（[I002](../issues/I002-point-in-time-look-ahead.md)）API 的 as_of = 當時已公開；月營收 seed 每月 10 日取樣、季報 seed 在公告期限取樣（Q2 用金融業的 8/31）。
@@ -155,3 +163,4 @@ SELECT * FROM s WHERE n = 12 AND abs(ttm_value - sum12) > 0.005 * sum12
 | 2026-11-25 | FAIL（C3、C4） | — | 指令 5 後重跑：C5 PASS（[I001](../issues/I001-mops-quarterly-financials-ytd.md) 修正）；C3、C4 待 [I002](../issues/I002-point-in-time-look-ahead.md) 決策 |
 | 2026-11-26 | PASS | — | [I002](../issues/I002-point-in-time-look-ahead.md) 採選項 B（as_of＝已公布）、取樣改每月 10 日、新增 `available_date`：6／6 PASS |
 | 2026-11-27 | PASS（回歸 6／6） | — | 第 9 輪發現 front matter 沒有隨 11-26 的 PASS 更新（status 仍是 failing），指令 6 回歸一直漏跑；補正 status、issues、last_run |
+| 2026-11-30 | PASS（7／7） | [run](../runs/2026-11-30_Q002.md) | 指令 5 修 I023 的驗證：新增 C7（全表營收月唯一，修前 3 組 → 0） |
