@@ -19,6 +19,7 @@ import pytest
 from app.foreign_ownership_source import MI_QFIIS_URL
 from app.institutional_source import TPEX_DAILY_TRADE_URL, TWSE_T86_URL
 from app.mops_financial_analysis import MOPS_T51SB02_URL
+from app.mops_tls import MOPS_SSL_CONTEXT
 from app.ohlcv_source import (
     TPEX_DAILY_QUOTES_URL,
     TPEX_TRADING_STOCK_URL,
@@ -28,6 +29,7 @@ from app.ohlcv_source import (
 from app.sources import (
     FINMIND_URL,
     GCIS_BUSINESS_URL,
+    MOPS_HISTORY_BASE,
     MOPS_T05ST08_URL,
     TPEX_BASIC_URL,
     TPEX_REVENUE_O_CSV_URL,
@@ -159,17 +161,29 @@ def test_mops_contracts():
         data={"TYPEK": "sii", "year": "113", "season": "1"},
         timeout=45.0,
         follow_redirects=True,
-        verify=False,
+        verify=MOPS_SSL_CONTEXT,
     )
     product = httpx.post(
         MOPS_T05ST08_URL,
         data={"encodeURIComponent": "1", "step": "1", "firstin": "1", "off": "1", "TYPEK": "sii", "co_id": "2330"},
         timeout=45.0,
         follow_redirects=True,
-        verify=False,
+        verify=MOPS_SSL_CONTEXT,
     )
     assert financial.status_code == 200 and len(financial.content) > 1000
     assert product.status_code == 200 and len(product.content) > 1000
+
+
+def test_mops_mopsov_tls_and_revenue_page():
+    """I030: mopsov only offers RSA-key-exchange AES-GCM since 2026-11-30; the shared context must
+    still reach it with certificate verification on."""
+    response = httpx.get(
+        f"{MOPS_HISTORY_BASE}/sii/t21sc03_114_1_0.html",
+        timeout=45.0, follow_redirects=True, verify=MOPS_SSL_CONTEXT,
+        headers={"User-Agent": "Mozilla/5.0"},
+    )
+    assert response.status_code == 200
+    assert "</html>" in response.content.decode("big5", errors="replace").lower()
 
 
 def test_ic_chain_contract():

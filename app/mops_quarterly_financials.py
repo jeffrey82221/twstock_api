@@ -12,6 +12,7 @@ import httpx
 from bs4 import BeautifulSoup
 
 from . import pit
+from .mops_tls import MOPS_SSL_CONTEXT
 from .sources import (
     SourceError,
     UpstreamBudgetExceeded,
@@ -169,7 +170,7 @@ async def _fetch(kind: str, market: str, year_tw: int, quarter: int) -> Optional
         "Referer": "https://mopsov.twse.com.tw/mops/web/t163sb06",
     }
     try:
-        async with httpx.AsyncClient(timeout=30, follow_redirects=True, headers=headers) as client:
+        async with httpx.AsyncClient(timeout=30, follow_redirects=True, headers=headers, verify=MOPS_SSL_CONTEXT) as client:
             response = await client.post(url, data=form)
             response.raise_for_status()
             response.encoding = "utf-8"

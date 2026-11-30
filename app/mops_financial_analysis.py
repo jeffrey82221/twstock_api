@@ -61,6 +61,7 @@ from typing import Any, Optional
 import httpx
 from bs4 import BeautifulSoup
 
+from .mops_tls import MOPS_SSL_CONTEXT
 from .sources import (
     SourceError,
     UpstreamBudgetExceeded,
@@ -247,6 +248,7 @@ async def _fetch_mops_t51sb02(market: str, year_tw: int) -> dict[str, dict]:
         try:
             async with httpx.AsyncClient(
                 timeout=30.0, follow_redirects=True, headers=headers,
+                verify=MOPS_SSL_CONTEXT,
             ) as client:
                 r = await client.post(MOPS_T51SB02_URL, data=form_data)
                 r.raise_for_status()

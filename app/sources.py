@@ -18,6 +18,8 @@ from typing import Any, Optional
 import httpx
 from cachetools import TTLCache
 
+from .mops_tls import MOPS_SSL_CONTEXT
+
 # =====================================================================
 # Logging + 來源端錯誤訊號
 # =====================================================================
@@ -596,6 +598,7 @@ async def _fetch_mops_revenue_page(kind: str, roc_year: int, month: int) -> dict
             try:
                 async with httpx.AsyncClient(
                     timeout=30.0, follow_redirects=True, headers=headers,
+                    verify=MOPS_SSL_CONTEXT,
                 ) as client:
                     r = await client.get(url)
                     if r.status_code == 404:
@@ -1001,6 +1004,7 @@ async def get_product_revenue(stock_id: str) -> dict:
             timeout=30.0,
             follow_redirects=True,
             headers=_MOPS_HEADERS,
+            verify=MOPS_SSL_CONTEXT,
         ) as client:
             # Step 1: POST redirectToOld 取得加密 URL
             redirect_payload = {
@@ -1180,6 +1184,7 @@ async def get_product_revenue_filers(ym: str, market: str) -> list[str]:
             timeout=30.0,
             follow_redirects=True,
             headers=_MOPS_HEADERS,
+            verify=MOPS_SSL_CONTEXT,
         ) as client:
             co_ids, _form_fields, _url2 = await _fetch_filer_list(client, ym, market)
     except Exception as e:
@@ -1411,6 +1416,7 @@ async def get_product_revenue_at(stock_id: str, as_of_year: int, as_of_month: in
             timeout=30.0,
             follow_redirects=True,
             headers=_MOPS_HEADERS,
+            verify=MOPS_SSL_CONTEXT,
         ) as client:
             found_at: Optional[tuple[str, str, dict, str]] = None
             for y, m in _yyyy_mm_iter(start_y, start_m, max_steps):
