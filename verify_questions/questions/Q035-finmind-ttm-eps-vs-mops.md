@@ -13,7 +13,7 @@ crawl:                       # 出題時（2026-11-27）raw_yearly_financials �
     since: 2025-01-01
     budget: 6                # FinMind；3 檔 × 2025-01-01、2026-01-01
 issues: []
-last_run: 2026-11-28
+last_run: 2026-11-30
 ---
 
 ## 決策情境
@@ -98,6 +98,17 @@ WITH r AS (
 SELECT stk_code, as_of, q, q[1] - q[4] AS span_days FROM r WHERE q[1] - q[4] NOT BETWEEN 273 AND 276
 ```
 
+### C6 temporal — 全表：TTM 非 NULL 時，用到的 4 季一定連續（I027 復發報警）
+[I027](../issues/I027-ttm-without-contiguity-check.md) 修好後，上游缺一季時 TTM 回 NULL，`ttm_quarters` 仍列出實際找到的 4 季供診斷。所以 C5 的窗口外可以有不連續的 `ttm_quarters`，但不可以有不連續卻算出值的 TTM。修前 2 列違規（1103、2330 的 2001-01-01）。
+```sql
+WITH r AS (
+  SELECT stk_code, as_of, ARRAY(SELECT jsonb_array_elements_text(financials->'eps'->'ttm_quarters'))::date[] AS q
+  FROM pop.raw_yearly_financials
+  WHERE financials->'eps'->>'ttm' IS NOT NULL
+)
+SELECT stk_code, as_of, q FROM r WHERE cardinality(q) <> 4 OR q[1] - q[4] NOT BETWEEN 273 AND 276
+```
+
 ## 已知限制
 - `raw_yearly_financials` 沒有正規化表（README §8.2），斷言直接讀 raw JSON；JSON 結構改版時這題會先壞。
 - C3 用一般公司的期限；金融業 Q2 期限是 8/31，本題三檔都不是金融業。
@@ -107,3 +118,4 @@ SELECT stk_code, as_of, q, q[1] - q[4] AS span_days FROM r WHERE q[1] - q[4] NOT
 | 日期 | 結果 | run | 備註 |
 | --- | --- | --- | --- |
 | 2026-11-28 | passing（5／5） | [run](../runs/2026-11-28_Q035.md) | 補爬 FinMind 4 列；2317、2330 獲利向上，2454 向下 |
+| 2026-11-30 | passing（6／6） | [run](../runs/2026-11-30_Q035.md) | 指令 5 修 I027：重爬 1103、2330 的 2001-01-01（TTM → NULL），新增 C6 |

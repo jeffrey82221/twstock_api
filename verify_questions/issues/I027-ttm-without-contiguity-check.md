@@ -4,7 +4,7 @@ title: TTM 取「最近 N 個有資料的期」而不檢查是否連續，上游
 severity: S1                 # 值看起來正常；目前實際受影響的只有 2001-01-01 的 2 列，但機制在三個 TTM 計算都有
 dimension: 一致性
 layer: L1（＋L0：上游缺期）
-status: diagnosed
+status: closed
 pop_tables: [raw_yearly_financials, raw_monthly_revenue, raw_monthly_revenue_twse, monthly_revenue_twse]
 seeds: [financial_year_list, financial_month_list, financial_month_twse_list]
 found_by: [Q035]
@@ -63,4 +63,17 @@ SELECT stk_code, as_of, ttm, q, q[1] - q[4] AS span_days FROM r WHERE q[1] - q[4
 
 ## 修復紀錄
 
+- `app/service.py`：新增 `_quarters_consecutive`、`_months_consecutive`。`_ttm_value`（季）在 4 季不連續時回 `None`（`ttm_quarters` 照列實際找到的 4 季，供診斷）；`query_revenue`（FinMind 月營收）與 `query_revenue_twse`（MOPS 月營收）最近 12 個月不連續時 `ttm_value` 為 `None`，24 個月不連續時 `ttm_yoy_pct` 為 `None`。
+- 與方案的差異：沒有另外加 `ttm_gap` 欄位。值變 NULL、`ttm_quarters` 仍列出實際用到的季，已足夠診斷，也不用改正規化 SQL。
+- 測試（`tests/source/test_revenue_twse_source.py`）：季 TTM 缺 2000Q1 → `None`、連續 → 4；MOPS 月營收缺 2026/09 → TTM 與 TTM YoY 都 `None`、連續 → 1200／0%；FinMind 月營收缺 2026/09 → `None`、只缺前一年的 2025/03 → TTM 1200 但 TTM YoY `None`。9 passed；`pytest -q` 521 passed（加 FinMind 測試前）。
+- 復發報警：[Q035](../questions/Q035-finmind-ttm-eps-vs-mops.md) 新增 C6（全表 TTM 非 NULL 時 4 季一定連續；修前 2 列違規）。月營收缺月由 [I023](I023-mops-revenue-page-truncated.md) 的實體重複剖析與 Q002 唯一性斷言抓。
+
 ## 重爬與驗證
+
+| seed | filters | dry run | 執行 | 重爬 | 結果 |
+| --- | --- | --- | --- | --- | --- |
+| `financial_year_list` | 1103、2330；`year_start_date` 2001-01-01 | 2 列、pin 2、`raw_yearly_financials` 1:1 | deleted 2（64 → 62），0 次 HTTP | inserted 2，0.67 秒（FinMind 2 次） | 兩列 `eps.ttm` 由 −0.40、5.76 變成 NULL，沒有 source_errors |
+| `financial_month_twse_list` | 2308、2882、3045 × as_of 2026-10-10、2026-11-10（與 [I023](I023-mops-revenue-page-truncated.md) 共用） | 6 列、pin 6、兩張 IMMV 1:1 | deleted 6，0 次 HTTP | 先用 curl 暖 API 快取（6 個 200），inserted 6，0.06 秒 | 見 I023「重爬與驗證」 |
+
+- [Q035](../questions/Q035-finmind-ttm-eps-vs-mops.md)：6／6 PASS（[run](../runs/2026-11-30_Q035.md)），C6 修前 2 → 0。
+

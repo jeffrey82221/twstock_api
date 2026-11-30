@@ -40,7 +40,7 @@
 | [Q032](questions/Q032-otc-basic-info-capital.md) | 產業 | 上櫃 5483、3105、3264、6488 掛牌年數、資本額；資本額 vs TPEx 發行股數 | passing | 2026-11-27 | — |
 | [Q033](questions/Q033-otc-3264-revenue-accuracy.md) | 成長 | 上櫃 3264 2026 年每月營收是否都年增；月營收與累計營收對照公司公告 | passing | 2026-11-27 | — |
 | [Q034](questions/Q034-tsmc-quarterly-accuracy.md) | 成長 | 2330 近 4 季營收年增；季營收與季 EPS 對照台積電財報新聞稿 | passing | 2026-11-28 | — |
-| [Q035](questions/Q035-finmind-ttm-eps-vs-mops.md) | 體質 | 2330、2317、2454 年初 TTM EPS 是否改善；FinMind 年度財報 TTM vs MOPS 四季加總 | passing | 2026-11-28 | — |
+| [Q035](questions/Q035-finmind-ttm-eps-vs-mops.md) | 體質 | 2330、2317、2454 年初 TTM EPS 是否改善；FinMind 年度財報 TTM vs MOPS 四季加總 | passing | 2026-11-30 | — |
 | [Q036](questions/Q036-tsmc-news-heat.md) | 事件 | 2330 近 3 個月新聞熱度（link 去重）；新聞連結、標題、日期有效 | passing | 2026-11-28 | — |
 | [Q037](questions/Q037-foxconn-ytd-eps-accuracy.md) | 成長 | 2317 前三季 EPS 年增；季營收、季 EPS、前三季累計對照法說會 | passing | 2026-11-28 | — |
 | [Q038](questions/Q038-market-pbr-5y-vs-taiex.md) | 市場 | 大盤 PBR 近 5 年百分位；5 年估算總市值月變動 vs 加權指數 | passing | 2026-11-28 | — |
@@ -100,10 +100,10 @@
 | [I024](issues/I024-dividend-rights-issue-as-event.md) | S3（＋S4） | 有效性 | L1＋L0 | FinMind 股利把增資／減資除權（金額全 0）當成股利事件；dividend 1 列，股利歷史另有 331 個待爬 | diagnosed（方案 A／B 待決定） | [Q014](questions/Q014-cash-dividend-accuracy.md)（指令 7 出題） | — |
 | [I025](issues/I025-valuation-drops-report-period.md) | S3 | 完整性 | L1 | company_valuation 丟掉 BWIBBU 的「財報年/季」「股利年度」，PBR 換季跳動與 [I020](issues/I020-2882-twse-per-eps-vs-mops.md) 的 EPS 基準無法驗證 | diagnosed | [Q016](questions/Q016-valuation-pbr-percentile.md)（指令 7 出題） | — |
 | [I026](issues/I026-yfinance-otc-dividend-wrong-and-missing.md) | S1 | 準確性 | L0 | yfinance 上櫃股利錯值（5483 2023-01-12 記 5.57、實際 3.20）與缺事件（3264 2023-06-20） | diagnosed（方案 A／B 待決定） | [Q029](questions/Q029-otc-dividend-two-sources.md) | — |
-| [I027](issues/I027-ttm-without-contiguity-check.md) | S1 | 一致性 | L1＋L0 | TTM 取最近 N 個有資料的期、不檢查連續：FinMind 季財報 2 列跨 5 季；[I023](issues/I023-mops-revenue-page-truncated.md) 月營收 TTM 錯值也是同一機制 | diagnosed | [Q035](questions/Q035-finmind-ttm-eps-vs-mops.md)（指令 7 出題） | — |
+| [I027](issues/I027-ttm-without-contiguity-check.md) | S1 | 一致性 | L1＋L0 | TTM 取最近 N 個有資料的期、不檢查連續：FinMind 季財報 2 列跨 5 季；[I023](issues/I023-mops-revenue-page-truncated.md) 月營收 TTM 錯值也是同一機制 | closed（季／月 TTM 不連續回 NULL；Q035 C6 0 違規） | [Q035](questions/Q035-finmind-ttm-eps-vs-mops.md)（指令 7 出題） | 指令 5 |
 | [I028](issues/I028-company-list-only-ic-chain-members.md) | S2 | 完整性 | L3＋L0 | company_list 的母體只有產業鏈平台收錄的公司，上市 100 家、上櫃 31 家永遠進不了管線（含 3661、6415） | diagnosed | [Q046](questions/Q046-basic-info-listing-isin.md)（指令 7） | — |
 | [I029](issues/I029-business-item-code-in-description.md) | S3 | 完整性 | L1＋L0 | 經濟部把營業項目代碼寫在說明欄時 adapter 當成文字敘述，6695 少 6 個代碼 | closed（6695 拆出 6 個代碼，Q056 C2 0 違規） | [Q056](questions/Q056-business-items-design-share.md)（指令 7 出題） | — |
-| [I030](issues/I030-mopsov-tls-rsa-only.md) | S2 | 可取得性 | L0＋L1 | mopsov.twse.com.tw 只接受 RSA 金鑰交換的 AES256-GCM-SHA384，Python 預設 cipher 握手失敗，所有 MOPS 舊站 adapter 拿不到資料（pop 0 列被凍結） | closed（`app/mops_tls.py` 共用 TLS context） | 指令 5 前置條件（修 I023 前 curl 對照） | 指令 5 |
+| [I030](issues/I030-mopsov-tls-rsa-only.md) | S2 | 可取得性 | L0＋L1 | mopsov.twse.com.tw 只接受 RSA 金鑰交換的 AES256-GCM-SHA384，Python 預設 cipher 握手失敗，所有 MOPS 舊站 adapter 拿不到資料（pop 0 列被凍結） | closed（`app/mops_tls.py` 共用 TLS context） | 指令 5 前置條件（修 I023 前 curl 對照） | `537acfe`（CI 8/8 通過） |
 
 ## 維度矩陣（pop 表 × DAMA 維度）
 
@@ -119,7 +119,7 @@
 | `financial_quarterly_yfinance` | 成長 | 剖析 | 剖析 | Q007-C4 ✓(d) | — | — | Q007-C3 ✓(d) | — | Q007-C2 ✗(d, [I016](issues/I016-yfinance-financials-ttm-always-null.md)) | — |
 | `financial_yearly_yfinance` | 體質 | 剖析 | — | 剖析 | — | — | — | — | Q007-C2 ✗(d, [I016](issues/I016-yfinance-financials-ttm-always-null.md)) | — |
 | `financial_analysis` | 體質 | Q003-C1 ✓；Q012-C3 ✓；Q052-C4 ✓ | 剖析；Q052-C1 ✓（全表） | Q019-C5 ✓ | Q003-C3 ✓；Q019-C4 ✓；Q052-C3 ✓（全表） | Q012-C1 ✓（9 列） | Q003-C4 ✓；Q019-C3 ✓；Q052-C2 ✓（全表 84 組）；Q057-C2 ✓ | Q012-C5 ✓ | Q003-C2 ✓ | Q019-C2 ✓ |
-| `raw_yearly_financials`（FinMind，無正規化表） | 體質 | Q035-C1 ✓；Q044-C2 ✓；Q055-C5 ✓ | Q044-C3 ✓（全表） | Q035-C3 ✓ | Q044-C4 ✓（全表） | Q044-C1 ✓（6 列） | Q035-C2、C5 ✓；Q055-C3 ✓（24 組） | Q055-C1 ✓（全表） | Q035-C4 ✓ | Q055-C2 ✓（全表） |
+| `raw_yearly_financials`（FinMind，無正規化表） | 體質 | Q035-C1 ✓；Q044-C2 ✓；Q055-C5 ✓ | Q044-C3 ✓（全表） | Q035-C3 ✓ | Q044-C4 ✓（全表） | Q044-C1 ✓（6 列） | Q035-C2、C5、C6 ✓（C6 全表）；Q055-C3 ✓（24 組） | Q055-C1 ✓（全表） | Q035-C4 ✓ | Q055-C2 ✓（全表） |
 | `dividend` | 股利 | Q005-C2 ✓；Q020-C1 ✓；Q014-C3、C6 ✓(d)；Q031-C2 ✓；Q051-C3 ✓ | Q020-C5 ✓；Q014-C4 ✓(d)；Q031-C3 ✓ | Q020-C3 ✓；Q031-C4 ✓ | Q014-C5 ✗(d, [I024](issues/I024-dividend-rights-issue-as-event.md))；Q051-C4 ✓（全表） | Q014-C1 ✓(d，27 列)；Q031-C1 ✓ | Q005-C1 ✗（使用者決定保留，[I003](issues/I003-yfinance-dividend-adjusted.md)）；Q051-C1 ✓（59 個事件） | — | Q005-C4 ✓ | Q051-C2 ✓（全表） |
 | `dividend_yfinance` | 股利 | Q014-C3 ✓(d)；Q029-C1 ✗（[I026](issues/I026-yfinance-otc-dividend-wrong-and-missing.md)，缺 1 筆）；Q054-C6 ✓；Q058-C2 ✓（18 個事件） | Q014-C4 ✓(d)；Q029-C5 ✓；Q058-C4 ✓（全表） | Q054-C5 ✓（全表） | Q054-C2 ✓（全表） | Q014-C2 ✓(d，上市 27 列)；Q058-C1 ✓（上市 18 個事件） | Q005-C1 ✗（[I003](issues/I003-yfinance-dividend-adjusted.md) 殘留）；Q029-C2 ✗（[I026](issues/I026-yfinance-otc-dividend-wrong-and-missing.md)）；Q054-C3 ✓（60 個事件） | Q058-C3 ✓（全表） | Q054-C1 ✓（全表） | Q054-C4 ✓（全表） |
 | `institutional_net_buy_sell` | 籌碼 | Q004-C1 ✓；Q015-C1 ✓；Q040-C2 ✓ | 剖析；Q015-C4 ✓；Q040-C3 ✓ | Q015-C5 ✓；Q040-C4 ✓ | Q018-C4 ✓ | Q040-C1 ✓（15 列） | Q004-C2 ✓；Q049-C3 ✓（全表） | Q015-C6 ✓ | Q049-C2 ✓ | Q018-C2 ✓ |
@@ -132,7 +132,7 @@
 | `product_revenue` | 產業 | 剖析 | Q008-C5 ✓ | 剖析 | Q008-C2 ✓ | — | Q008-C1 ✗（[I022](issues/I022-product-revenue-negative-items-dropped.md)）；C3 ✓ | — | 剖析 | — |
 | `finmind_news` | 事件 | Q036-C1 ✓；Q061-C4 ✓(d) | 剖析 | Q036-C3 ✓；Q061-C3 ✓(d，全表) | Q036-C2 ✓；Q061-C2 ✓(d，全表) | N/A | N/A | N/A | 剖析；Q061-C1 ✓(d，全表) | N/A |
 
-其他範圍的觀察（不計入斷言通過率）：`raw_yearly_financials` 全表有 2 列 TTM 季度不連續（[I027](issues/I027-ttm-without-contiguity-check.md)），不在 Q035-C5 的窗口內；`dividend_yfinance` 上櫃 TPEx 抽查有 2 筆錯（[I026](issues/I026-yfinance-otc-dividend-wrong-and-missing.md)）。`monthly_revenue_twse` 的 3 組重複（[I023](issues/I023-mops-revenue-page-truncated.md)）及 `finmind_news` 的重複（[I018](issues/I018-finmind-news-duplicates-single-day.md)）見下方剖析基線。其他通過的官網抽查見 [Q008](questions/Q008-product-revenue-concentration.md)、[Q009](questions/Q009-sbl-fee-pressure.md)、[Q011](questions/Q011-technical-ma60-volatility.md)、[Q013](questions/Q013-monthly-revenue-two-sources.md)、[Q017](questions/Q017-basic-info-capital-listing.md)、[Q019](questions/Q019-liquidity-ratios-internal.md) 的 run。
+其他範圍的觀察（不計入斷言通過率）：`raw_yearly_financials` 全表 2 列 TTM 季度不連續（[I027](issues/I027-ttm-without-contiguity-check.md)）已在 2026-11-30 修好，Q035-C6 改成全表守住；`dividend_yfinance` 上櫃 TPEx 抽查有 2 筆錯（[I026](issues/I026-yfinance-otc-dividend-wrong-and-missing.md)）。`monthly_revenue_twse` 的 3 組重複（[I023](issues/I023-mops-revenue-page-truncated.md)）及 `finmind_news` 的重複（[I018](issues/I018-finmind-news-duplicates-single-day.md)）見下方剖析基線。其他通過的官網抽查見 [Q008](questions/Q008-product-revenue-concentration.md)、[Q009](questions/Q009-sbl-fee-pressure.md)、[Q011](questions/Q011-technical-ma60-volatility.md)、[Q013](questions/Q013-monthly-revenue-two-sources.md)、[Q017](questions/Q017-basic-info-capital-listing.md)、[Q019](questions/Q019-liquidity-ratios-internal.md) 的 run。
 
 ## 剖析基線（§7.5，2026-11-27 建立）
 

@@ -79,3 +79,7 @@ pop 沒有被凍結的列，不需要重爬。重啟 uvicorn 後：
 | `/api/company/2308/revenue/twse?as_of=2026-10-10` | found=false，26 頁全部 SSL 握手失敗 | found=true，2026/09、65,399,563,000 元，沒有 source_errors（第一次冷啟動 504 超過預算，第二次 200） |
 | `/api/company/1402/product-revenue?ym=11509`（t05st08） | — | found=true |
 | t163sb06、t51sb02 直接 POST | 握手失敗 | 200（232 KB／13.3 秒、1.09 MB／26.8 秒）。API 端點冷啟動仍回 `upstream_timeout`：上游本身慢，超過請求預算，與 TLS 無關 |
+
+## 提交與 CI
+
+- `537acfe` push 到 `enhance/data_quality`（PR #82）；run 46453260434 的 8 個 check 全部通過（`test-upstream` 1m16s，含新的 mopsov contract）。

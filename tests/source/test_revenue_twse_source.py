@@ -92,3 +92,76 @@ def test_mops_revenue_parser_accepts_pre_2013_ten_column_rows():
     assert _parse_mops_revenue_html(page([old]))["1103"]["當月營收"] == "112,508"
     assert _parse_mops_revenue_html(page([old]))["1103"]["備註"] == ""
     assert _parse_mops_revenue_html(page([new]))["1103"]["備註"] == "-"
+
+
+# --- I027: TTM must use 12 consecutive months / 4 consecutive quarters; a gap must not pull in an older period ---
+
+def _months_back(y, m, n):
+    out = []
+    for _ in range(n):
+        out.append((y, m))
+        m -= 1
+        if m == 0:
+            y, m = y - 1, 12
+    return out
+
+
+def test_revenue_twse_ttm_none_when_a_month_is_missing(monkeypatch):
+    months = {k: 100 for k in _months_back(2026, 10, 26)}
+    del months[(2026, 9)]                       # I023: the truncated MOPS page lost September
+    _patch_revenue(monkeypatch, months)
+    result = asyncio.run(service.query_revenue_twse("2308", "2026-11-10"))
+    assert result["latest_month_label"] == "2026/10"
+    assert result["ttm_value"] is None          # was 2025/10–2026/10 minus 2026/09 before the fix
+    assert result["ttm_yoy_pct"] is None
+
+
+def test_revenue_twse_ttm_present_when_months_are_consecutive(monkeypatch):
+    _patch_revenue(monkeypatch, {k: 100 for k in _months_back(2026, 10, 26)})
+    result = asyncio.run(service.query_revenue_twse("2308", "2026-11-10"))
+    assert result["ttm_value"] == 1200
+    assert result["ttm_yoy_pct"] == 0
+
+
+def test_quarterly_ttm_requires_four_consecutive_quarters():
+    from datetime import date
+    gap = {"2000-09-30": {"eps": 1}, "2000-06-30": {"eps": 1}, "1999-12-31": {"eps": 1}, "1999-09-30": {"eps": 1}}
+    value, quarters = service._ttm_value(gap, date(2001, 1, 1), "eps")
+    assert value is None and len(quarters) == 4        # I027: 2000Q1 missing → no TTM
+    ok = {"2000-09-30": {"eps": 1}, "2000-06-30": {"eps": 1}, "2000-03-31": {"eps": 1}, "1999-12-31": {"eps": 1}}
+    assert service._ttm_value(ok, date(2001, 1, 1), "eps")[0] == 4
+
+
+def test_finmind_revenue_ttm_none_when_a_month_is_missing(monkeypatch):
+    """I027: the FinMind monthly-revenue path had the same eligible[:12] pattern."""
+    import calendar
+
+    def rows(skip=()):
+        out = []
+        for y, m in _months_back(2026, 10, 26):
+            if (y, m) in skip:
+                continue
+            out.append({"date": f"{y:04d}-{m:02d}-{calendar.monthrange(y, m)[1]:02d}",
+                        "revenue_year": y, "revenue_month": m, "revenue": 100})
+        return out
+
+    async def gapped(stock_id, start, end):
+        return rows(skip={(2026, 9)})
+
+    async def full(stock_id, start, end):
+        return rows()
+
+    monkeypatch.setattr(service, "get_month_revenue", gapped)
+    result = asyncio.run(service.query_revenue("2330", "2026-11-10"))
+    assert result["ttm_value"] is None and result["ttm_yoy_pct"] is None
+
+    async def gap_in_prior_year(stock_id, start, end):
+        return rows(skip={(2025, 3)})
+
+    monkeypatch.setattr(service, "get_month_revenue", gap_in_prior_year)
+    result = asyncio.run(service.query_revenue("2330", "2026-11-10"))
+    assert result["ttm_value"] == 1200 and result["ttm_yoy_pct"] is None
+
+    monkeypatch.setattr(service, "get_month_revenue", full)
+    result = asyncio.run(service.query_revenue("2330", "2026-11-10"))
+    assert result["ttm_value"] == 1200 and result["ttm_yoy_pct"] == 0

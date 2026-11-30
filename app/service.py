@@ -136,6 +136,23 @@ def _is_quarter_before(quarter_date: str, as_of: date) -> bool:
     return qd is not None and pit.quarter_available_on(qd, as_of)
 
 
+def _quarters_consecutive(dates_desc: list[str]) -> bool:
+    """Quarter-end dates (newest first) step back exactly one quarter each (I027)."""
+    keys = []
+    for d in dates_desc:
+        qd = _parse_date(d)
+        if qd is None:
+            return False
+        keys.append(qd.year * 4 + (qd.month - 1) // 3)
+    return all(a - b == 1 for a, b in zip(keys, keys[1:]))
+
+
+def _months_consecutive(rows_desc: list[dict]) -> bool:
+    """Revenue rows (newest first) step back exactly one month each (I027／I023)."""
+    keys = [r["revenue_year"] * 12 + r["revenue_month"] for r in rows_desc]
+    return all(a - b == 1 for a, b in zip(keys, keys[1:]))
+
+
 def _ttm_value(quarter_map: dict[str, dict], as_of: date, field: str) -> tuple[Optional[float], list[str]]:
     eligible = [
         (d, vals[field])
@@ -145,6 +162,9 @@ def _ttm_value(quarter_map: dict[str, dict], as_of: date, field: str) -> tuple[O
     eligible.sort(key=lambda x: x[0], reverse=True)
     eligible = eligible[:4]
     if len(eligible) < 4:
+        return None, [d for d, _ in eligible]
+    # 上游缺一季時不能往前多拿一季湊滿 4 季（I027：1103／2330 2001-01-01 跨 5 季）
+    if not _quarters_consecutive([d for d, _ in eligible]):
         return None, [d for d, _ in eligible]
     return sum(v for _, v in eligible), [d for d, _ in eligible]
 
@@ -440,6 +460,11 @@ async def query_revenue(stock_id: str, as_of_str: Optional[str] = None) -> dict[
 
     last12 = eligible_mr[:12]
     prev12 = eligible_mr[12:24]
+    # 缺月時不能往前多拿一個月湊滿 12 個月（I027）
+    if not _months_consecutive(last12):
+        last12 = []
+    if not _months_consecutive(eligible_mr[:24]):
+        prev12 = []
     revenue_ttm = sum(m.get("revenue", 0) for m in last12) if len(last12) == 12 else None
 
     latest = eligible_mr[0] if eligible_mr else None
@@ -653,6 +678,11 @@ async def query_revenue_twse(stock_id: str, as_of_str: Optional[str] = None) -> 
 
     last12 = eligible[:12]
     prev12 = eligible[12:24]
+    # 缺月時（例：MOPS 彙總頁被截斷，I023）不能往前多拿一個月湊滿 12 個月（I027）
+    if not _months_consecutive(last12):
+        last12 = []
+    if not _months_consecutive(eligible[:24]):
+        prev12 = []
     revenue_ttm: Optional[int] = (
         sum(m["revenue"] for m in last12)
         if len(last12) == 12 and all(m["revenue"] is not None for m in last12)
