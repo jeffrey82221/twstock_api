@@ -960,7 +960,9 @@ def _parse_mops_table(html: str) -> dict:
         # 「(1)」～「(10)」、「其他」為產品項目
         is_item = bool(re.match(r"^\(\d+\)$", c1)) or c1 == "其他"
         if is_item:
-            if c2 and c3_amount is not None and c3_amount > 0:
+            # 負數列是合法的（I022）：一般公司是「產品別調整」，金融業是損失科目；丟掉會讓合計 > 營收淨額。
+            # 空白與 0 仍跳過（未使用的名次欄位，例：5206 民國 111/03）。
+            if c2 and c3_amount is not None and c3_amount != 0:
                 result["items"].append({
                     "rank": c1,
                     "name": c2,

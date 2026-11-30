@@ -114,3 +114,7 @@ GROUP BY stk_code, latest_month_label HAVING count(*) > 1
 - [Q002](../questions/Q002-growth-revenue-momentum.md)：新增 C7（全表營收月唯一），7／7 PASS（[run](../runs/2026-11-30_Q002.md)）。
 - 復發報警：Q002 C7、[Q013](../questions/Q013-monthly-revenue-two-sources.md) C3、§7.5 剖析的實體重複；截斷頁本身會變成 `source_errors`，Q002 C2 等 availability 斷言也抓得到。
 
+
+## 提交與 CI
+
+- `99afce1`（PR #82），run 46470640143：7／8 通過（`test-upstream` 含新的 mopsov t21sc03 完整性 contract 通過）。`test-live-sql` FAIL 3 個：`raw_sbl_history`、`sbl_history`（TWSE SBL 維護頁，同 [I027](I027-ttm-without-contiguity-check.md) 的紀錄）、`foreign_ownership`（45 秒逾時）。都不是本 commit 碰到的 endpoint。

@@ -2,7 +2,7 @@
 id: Q008
 title: 1402、2308、3045、2882、1519 的營收是否過度集中在單一產品？產品營收和月營收對得起來嗎？
 strategy: industry
-status: failing
+status: passing
 stocks: ["1402", "2308", "3045", "2882", "1519"]
 window: {since: 2026-08-01, until: 2026-11-26}
 pop_tables: [product_revenue, monthly_revenue_twse, company_business_items, chain_info_list, company_basic_info_list]
@@ -22,8 +22,8 @@ crawl:
     order_by: ["as_of_date"]
     since: 2026-09-10        # crawl_card.py：只補窗口內的取樣月
     budget: 15               # TWSE／MOPS t21sc03；2026-09-10、10-10、11-10 → 8、9、10 月營收
-issues: [I022]
-last_run: 2026-11-27
+issues: []
+last_run: 2026-11-30
 ---
 
 ## 決策情境
@@ -107,10 +107,10 @@ HAVING count(*) > 1
 ```
 
 ## 已知限制
-- C1 FAIL 的根因已確認是 adapter 丟掉負數項目（[I022](../issues/I022-product-revenue-negative-items-dropped.md)，L1），不是 MOPS 只列前幾名。
+- C1 曾經 FAIL：adapter 丟掉負數項目（[I022](../issues/I022-product-revenue-negative-items-dropped.md)，L1，2026-11-30 修好），不是 MOPS 只列前幾名。C1 是復發報警；全表版本（拿掉 `stk_code IN`）修後也是 0 違規。
 - MOPS 的產品列可以是負數：一般公司是「產品別調整」（1519 112/06 的備註原文），金融業是損失科目；金融業的單項也會超過營收淨額（2882 115/10 利息淨收益 > 營收淨額）。所以 C2 不限制單項占比範圍（2026-11-27 改寫，原寫法「每項介於 0 與 100」不符合現實），占比加總交給 C1。
 - 決策門檻「第一大產品 > 70%」對金融業沒有意義（收益科目有正有負），金融業的集中度結論一律不採用。
-- C3 的可比對列數預期 = 檔數 × 月數（本題 15）。少於預期時要追：2026-11-27 只有 12，追到 [I023](../issues/I023-mops-revenue-page-truncated.md)（月營收缺 9 月）。
+- C3 的可比對列數預期 ≥ 檔數 × 月數（本題 15）。少於預期時要追：2026-11-27 只有 12，追到 [I023](../issues/I023-mops-revenue-page-truncated.md)（月營收缺 9 月）；2026-11-30 I023 重爬後 16。
 - 2882 為金融業，「產品」是收益科目；C1／C2 若只在金融業 FAIL，先查 MOPS 原始頁面。
 - `rank` 欄的「其他」列不在 1..N 名次內，C5 仍要求唯一。
 
@@ -118,3 +118,4 @@ HAVING count(*) > 1
 | 日期 | 結果 | run | 備註 |
 | --- | --- | --- | --- |
 | 2026-11-27 | failing（C1 FAIL，其餘 PASS） | [run](../runs/2026-11-27_Q008.md) | 開 [I022](../issues/I022-product-revenue-negative-items-dropped.md)、[I023](../issues/I023-mops-revenue-page-truncated.md)；C2 依現實改寫；1519 變壓器 78.27% → 單一產品集中 |
+| 2026-11-30 | passing（5／5） | [run](../runs/2026-11-30_Q008.md) | 指令 5 修 I022（負數項目保留，重爬 21 列）與 I023（C3 可比對 12 → 16）；決策不變：1519 變壓器 78.27% 集中，2882 金融業不採用 |

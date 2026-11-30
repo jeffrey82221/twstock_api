@@ -4,7 +4,7 @@ title: MOPS 產品營收的負數項目（產品別調整、金融業損失科�
 severity: S2                 # 列存在的每個值都對，但少了負數列；合計／占比加總類的決策會高估
 dimension: 完整性
 layer: L1
-status: diagnosed
+status: closed
 pop_tables: [raw_product_revenue, product_revenue]
 seeds: [product_revenue_filer_list]
 found_by: [Q008]
@@ -79,4 +79,15 @@ MOPS 的產品列可以是負數：一般公司是「產品別調整」（MOPS �
 
 ## 修復紀錄
 
+- `app/sources.py` `_parse_mops_table`：產品列條件由 `c3_amount > 0` 改成 `c3_amount != 0`（保留負數；空白與 0 仍跳過）。占比公式不變，負數列得到負的占比。
+- 測試：`tests/source/test_product_revenue_at_source.py` 加 1519 112/06 的 fixture（兩個負數列＋空白名次＋「負數為產品別調整」備註），斷言 4 個項目、負數占比 < 0、合計 − 銷貨退回 = 營收淨額。8 passed（修前會只剩 2 個項目）。
+- 重啟 API 後 `/api/company/1519/product-revenue?as_of=2023-06-01`：6 個項目，含 (9) −29,043,000、(10) −59,269,000，合計 1,403,435,000 = 營收淨額。
+
 ## 重爬與驗證
+
+1. 先用 curl 逐一打 21 組的 API：21 個 found=true，合計 − 銷貨退回 − 營收淨額全部 0.0%。
+2. `crawl_delete_rows product_revenue_filer_list`，依 stk_code 分 13 次（filters `{stk_code, ym: [...]}`）：dry run 共 21 列、pin 21、`raw_product_revenue` 1:1（`product_revenue` 一列對多列，不是 1:1）→ 執行 deleted 21，0 次 HTTP。
+3. `crawl_insert_filtered` 同一批 filters：inserted 21（每批 0.01–0.04 秒，命中 API 快取）。MOPS 實際呼叫約 21×2 次（暖快取時），在 §8.3 預算內。
+4. 結果：全表 C1 版本違規 21 → 0；`product_revenue` 627 → 673 列（+46 個負數項目），(stk_code, ym) 仍 180 組。
+5. [Q008](../questions/Q008-product-revenue-concentration.md)：5／5 PASS（[run](../runs/2026-11-30_Q008.md)），題目改為 passing。C1 是復發報警。
+6. 未做：方案「決策面」的金融業門檻（排除金融業或改用正數項目中的占比）由使用者決定；問題卡已寫明金融業集中度不採用。
