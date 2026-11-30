@@ -91,3 +91,7 @@ MOPS 的產品列可以是負數：一般公司是「產品別調整」（MOPS �
 4. 結果：全表 C1 版本違規 21 → 0；`product_revenue` 627 → 673 列（+46 個負數項目），(stk_code, ym) 仍 180 組。
 5. [Q008](../questions/Q008-product-revenue-concentration.md)：5／5 PASS（[run](../runs/2026-11-30_Q008.md)），題目改為 passing。C1 是復發報警。
 6. 未做：方案「決策面」的金融業門檻（排除金融業或改用正數項目中的占比）由使用者決定；問題卡已寫明金融業集中度不採用。
+
+## 提交與 CI
+
+- `9b26582`（PR #82），run 46471658052：7／8 通過；`test-live-sql` 只剩 `raw_sbl_history`、`sbl_history` 兩個 FAIL（TWSE SBL 維護頁，見 [I027](I027-ttm-without-contiguity-check.md)），與本 commit 無關。

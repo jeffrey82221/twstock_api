@@ -283,7 +283,7 @@ ESTIMATE_OBSERVE_MINUTES=60 .venv/bin/python db/poc/scripts/estimate_seed_fill_a
 - 對應 [`/api/company/{stock_id}/quarterly-financials`](../../app/main.py) MOPS t163sb06 + t163sb04。
 - 設計理念（rule 14, 20）：季頻獨立 `_list`，不與既有 FinMind/yfinance 版季度母體混用（不同資料源分流）。
 - 設計理念（rule 13）：起點對齊到設立日所在季的季末月、步長 3 個月，不再逐月展開後用 WHERE 篩季末月（輸出相同，hidden 每 tick 少算 2/3 的列）。
-- **Point-in-time（2026-11-25，verify_questions I002）**：下游以 `as_of_date`（該季法定公告期限）呼叫 endpoint，endpoint 只回當天已公開的季度，所以每列恰好是 `quarter_end` 那一季且當時已公告。期限：Q1 5/15、Q2 8/31（金融業期限；一般公司 8/14 已公告）、Q3 11/14、Q4 隔年 3/31（`app/pit.py`）。未到期限的季度不產生（`WHERE as_of_date <= CURRENT_DATE`，rule 13 資料邊界）。舊版以季末日取樣，每列都拿到當天尚未公告的當季（Q002 C4 73/73 違規）。
+- **Point-in-time（2026-11-25，verify_questions I002）**：下游以 `as_of_date`（該季法定公告期限）呼叫 endpoint，endpoint 只回當天已公開的季度，所以每列恰好是 `quarter_end` 那一季且當時已公告。期限：Q1 5/15、Q2 8/31（金融業期限；一般公司 8/14 已公告）、Q3 11/14、Q4 隔年 3/31（`app/pit.py`）；上市金控的 Q1／Q3 是 5/30、11/29（2026-11-30，verify_questions I019：用 45 天取樣時金控的 Q3 還沒到期，凍結成重複的 Q2）。金控代號在 SQL 與 `app/pit.py FINANCIAL_HOLDING_CODES` 各寫一次，`tests/sql/test_pit_holding_codes_in_sync.py` 檢查兩邊相同。未到期限的季度不產生（`WHERE as_of_date <= CURRENT_DATE`，rule 13 資料邊界）。舊版以季末日取樣，每列都拿到當天尚未公告的當季（Q002 C4 73/73 違規）。
 
 | 欄位 | 型別 | 中文描述 | 來源 |
 | --- | --- | --- | --- |

@@ -13,16 +13,34 @@ early are therefore seen a few days late; nothing is ever seen early. Late filer
 Rules:
   * Monthly revenue: the 10th of the following month.
   * Quarterly financial reports (IFRS, 2013 onward):
-      Q1 / Q3: 45 days after quarter end (05-15, 11-14)
+      Q1 / Q3: 45 days after quarter end (05-15, 11-14); listed financial holding
+               companies (FINANCIAL_HOLDING_CODES) have 60 days (05-30, 11-29) —
+               TWSE deadline notices, e.g. 114Q3: 金控以外 11-14、13 家金控 11-29 (I019)
       Q2:      45 days (08-14); banks, insurers, securities firms and financial
                holding companies have two months (08-31)
       Q4:      the annual report, three months after year end (03-31 next year)
+
+Weekend / holiday postponement is not modelled (deadlines are never moved earlier).
 """
 from __future__ import annotations
 
 from datetime import date, timedelta
 
 REVENUE_DEADLINE_DAY = 10
+
+# Listed financial holding companies (上市金控). 2888 新光金 merged into 2887 in 2025 but keeps
+# the rule for its own history. Keep in sync with db/poc/mops_quarterly_financials_quarter_list.sql
+# (tests/sql/test_pit_holding_codes_in_sync.py).
+FINANCIAL_HOLDING_CODES = frozenset({
+    "2880", "2881", "2882", "2883", "2884", "2885", "2886", "2887", "2888",
+    "2889", "2890", "2891", "2892", "5880",
+})
+HOLDING_Q1_Q3_DAYS = 60
+GENERAL_Q1_Q3_DAYS = 45
+
+
+def is_financial_holding(stock_id: str) -> bool:
+    return str(stock_id).strip() in FINANCIAL_HOLDING_CODES
 
 
 def month_end(year: int, month: int) -> date:
@@ -49,17 +67,19 @@ def latest_available_revenue_month(as_of: date) -> tuple[int, int]:
     return year, month
 
 
-def quarterly_available_date(year: int, quarter: int, financial: bool = True) -> date:
+def quarterly_available_date(year: int, quarter: int, financial: bool = True, holding: bool = False) -> date:
     """Filing deadline of the (year, quarter) report.
 
     `financial=True` applies the longer Q2 deadline of financial companies. It is
     the default because it is the safe bound when the company type is unknown.
+    `holding=True` (a financial holding company, see `is_financial_holding`) applies the
+    60-day Q1 / Q3 deadline; it implies `financial`.
     """
     if quarter == 4:
         return date(year + 1, 3, 31)
     if quarter == 2:
-        return date(year, 8, 31) if financial else date(year, 8, 14)
-    return quarter_end(year, quarter) + timedelta(days=45)
+        return date(year, 8, 31) if (financial or holding) else date(year, 8, 14)
+    return quarter_end(year, quarter) + timedelta(days=HOLDING_Q1_Q3_DAYS if holding else GENERAL_Q1_Q3_DAYS)
 
 
 def quarter_of(period_end: date) -> tuple[int, int]:
@@ -76,9 +96,9 @@ def previous_quarter(year: int, quarter: int) -> tuple[int, int]:
     return (year - 1, 4) if quarter == 1 else (year, quarter - 1)
 
 
-def latest_available_quarter(as_of: date, financial: bool = False) -> tuple[int, int]:
+def latest_available_quarter(as_of: date, financial: bool = False, holding: bool = False) -> tuple[int, int]:
     """The most recent quarter whose filing deadline is on or before `as_of`."""
     year, quarter = quarter_of(as_of)
-    while quarterly_available_date(year, quarter, financial) > as_of:
+    while quarterly_available_date(year, quarter, financial, holding) > as_of:
         year, quarter = previous_quarter(year, quarter)
     return year, quarter

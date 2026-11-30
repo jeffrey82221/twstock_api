@@ -15,7 +15,7 @@ crawl:                       # 出題時：2882 估值只有 2026-06 起 6 個�
     filters: {stk_code: ["2891", "2886"]}
     order_by: ["quarter_end"]
     budget: 32               # 3 年 × 4 季 × 2 檔 + 窗口前 4 季（MOPS 上限 60）
-issues: [I019, I020]
+issues: [I020]
 last_run: null
 ---
 

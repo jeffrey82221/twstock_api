@@ -4,7 +4,8 @@ from __future__ import annotations
 import asyncio
 import gzip
 import json
-from datetime import date
+import time
+from datetime import date, timedelta
 from pathlib import Path
 from typing import Any, Optional
 
@@ -34,6 +35,10 @@ CACHE_ROOT = Path("/tmp/valuation_cache/mops_quarterly")
 # listed company, and an unbounded walk back to 2013 turned a single miss
 # into dozens of requests.
 MAX_LOOKBACK_QUARTERS = 4
+# I019: a full-market table cached before a late filer shows up would hide that company forever.
+# Tables of recent quarters (deadline within RECENT_PERIOD_DAYS) are re-downloaded after the TTL.
+RECENT_PERIOD_DAYS = 180
+RECENT_CACHE_TTL_S = 6 * 3600
 
 _OPERATING_COLUMNS = (
     "stock_id", "company_name", "revenue_millions", "gross_margin_pct",
@@ -144,6 +149,17 @@ def _cache_read(path: Path) -> Optional[dict]:
         return None
 
 
+def _cache_stale(path: Path, year_tw: int, quarter: int, today: Optional[date] = None) -> bool:
+    """True for a recent quarter's table older than RECENT_CACHE_TTL_S (late filers, I019)."""
+    period_end = pit.quarter_end(year_tw + 1911, quarter)
+    if ((today or date.today()) - period_end) > timedelta(days=RECENT_PERIOD_DAYS):
+        return False
+    try:
+        return time.time() - path.stat().st_mtime > RECENT_CACHE_TTL_S
+    except OSError:
+        return True
+
+
 def _cache_write(path: Path, payload: dict) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = path.with_suffix(path.suffix + ".tmp")
@@ -161,7 +177,7 @@ async def _fetch(kind: str, market: str, year_tw: int, quarter: int) -> Optional
     """
     path = _cache_path(kind, market, year_tw, quarter)
     cached = _cache_read(path)
-    if cached is not None:
+    if cached is not None and not _cache_stale(path, year_tw, quarter):
         return cached
     url = MOPS_OPERATING_URL if kind == "operating" else MOPS_INCOME_URL
     form = {"step": "1", "firstin": "1", "off": "1", "TYPEK": market, "year": str(year_tw), "season": str(quarter)}
@@ -255,11 +271,21 @@ async def _scan_quarters(stock: str, as_of: date) -> dict[str, Any]:
             ytd = _ytd_row(stock, operating, income)
             if ytd is None:
                 continue
-            # Financial companies are absent from t163sb06 (I009) and have a later Q2 deadline.
+            # Financial companies are absent from t163sb06 (I009) and have a later Q2 deadline;
+            # financial holding companies also have 60 days for Q1 / Q3 (I019).
             financial = stock not in operating
-            available = pit.quarterly_available_date(period_end.year, quarter, financial)
+            holding = pit.is_financial_holding(stock)
+            available = pit.quarterly_available_date(period_end.year, quarter, financial, holding)
             if available > as_of:
                 break  # filed in MOPS now, but not yet public on as_of: try the previous quarter
+            # I019: the company files, but the latest quarter already due on as_of is not on MOPS
+            # (late filer). Answering with an older quarter would freeze it as a duplicate.
+            due_year, due_quarter = pit.latest_available_quarter(as_of, financial, holding)
+            if (period_end.year, quarter) < (due_year, due_quarter):
+                missing = _not_found(stock, as_of, due_year - 1911, due_quarter,
+                                     pit.quarter_end(due_year, due_quarter), "not_yet_published")
+                missing["latest_filed_quarter"] = {"fiscal_year": period_end.year, "quarter": quarter}
+                return missing
             if quarter == 1:
                 data = dict(ytd)
             else:
