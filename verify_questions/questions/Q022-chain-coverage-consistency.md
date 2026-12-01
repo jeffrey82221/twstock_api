@@ -8,7 +8,7 @@ window: {since: null, until: 2026-11-27}
 pop_tables: [chain_info_list, company_basic_info_list]
 crawl: []                    # 只讀；母體覆蓋率是決策本身，不為了提高覆蓋率而補爬（company_list 每列打經濟部，§8.3）
 issues: []
-last_run: 2026-11-27
+last_run: 2026-12-01
 ---
 
 ## 決策情境
@@ -27,11 +27,12 @@ GROUP BY c.segment_key ORDER BY c.segment_key
 
 ## 斷言（每句回傳違規列，0 列 = PASS）
 
-### C1 completeness — 母體（`company_basic_info_list`）的每家公司都屬於至少一條產業鏈
-全表 872／872（2026-11-27）。母體是 `company_list` → `raw_company_info` 判定上市櫃的公司，產業鏈表涵蓋全部 2,250 家上市櫃公司，母體裡的公司不在產業鏈表就是代號或名單錯。
+### C1 completeness — 母體（`company_basic_info_list`）的每家公司都在產業鏈表或官方上市櫃清單裡
+2026-11-30 起（[I028](../issues/I028-company-list-only-ic-chain-members.md)）母體是「產業鏈公司 ∪ OpenAPI 上市櫃公司（`listed_company_list`）」，不在產業鏈上的上市櫃公司（KY 股、創新板、汽車、生技等，132 家）是合法的。兩邊都沒有的公司就是代號或名單錯。原寫法「每家都屬於至少一條產業鏈」是舊母體的定義（2026-11-27 全表 872／872）。
 ```sql
 SELECT b.stk_code, b.short_name, b.industry_name FROM pop.company_basic_info_list b
 WHERE NOT EXISTS (SELECT 1 FROM pop.chain_info_list c WHERE c.stk_code = b.stk_code)
+  AND NOT EXISTS (SELECT 1 FROM pop.listed_company_list l WHERE l.stk_code = b.stk_code)
 ```
 
 ### C2 cross-source — 產業鏈表的公司名稱 = 基本資料的公司簡稱（產業價值鏈平台 vs TWSE／TPEx 公司基本資料）
@@ -67,3 +68,4 @@ WHERE stk_code !~ '^[0-9]{4}[0-9A-Z]{0,2}$' OR left(top_code, 1) <> left(ic_code
 | 日期 | 結果 | run | 備註 |
 | --- | --- | --- | --- |
 | 2026-11-27 | passing（4／4） | [run](../runs/2026-11-27_Q022.md) | 三段覆蓋率 33–43%，還不能做段別比較 |
+| 2026-12-01 | passing（4／4） | [run](../runs/2026-12-01_Q022.md) | I028 擴大母體後 C1 原寫法（母體每家都在產業鏈上）不再成立，改成「在產業鏈或官方上市櫃清單裡」；C2 可比對 915 |

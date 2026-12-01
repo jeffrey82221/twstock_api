@@ -27,7 +27,7 @@
 | [Q019](questions/Q019-liquidity-ratios-internal.md) | 體質 | 2330、2317、2454、1101、6488 流動比率 > 150% 且負債比 < 50%；年度比率內部一致 | passing | 2026-11-27 | — |
 | [Q020](questions/Q020-dividend-dates-two-sources.md) | 股利 | 2454、6488、3045 公告→除息→發放天數；FinMind vs yfinance 除息日與金額 | passing | 2026-11-27 | — |
 | [Q021](questions/Q021-tsmc-monthly-revenue-accuracy.md) | 成長 | 2330 2026 年每月營收是否都年增；月營收與累計營收對照台積電公告 | passing | 2026-11-27 | — |
-| [Q022](questions/Q022-chain-coverage-consistency.md) | 產業 | 半導體產業鏈上中下游的母體覆蓋率；產業鏈名稱 vs 基本資料簡稱 | passing | 2026-11-27 | — |
+| [Q022](questions/Q022-chain-coverage-consistency.md) | 產業 | 半導體產業鏈上中下游的母體覆蓋率；產業鏈名稱 vs 基本資料簡稱 | passing | 2026-12-01 | — |
 | [Q023](questions/Q023-market-cap-vs-taiex.md) | 市場 | 大盤 PBR 近 12 個月百分位；估算總市值月變動 vs 加權指數 | passing | 2026-11-27 | — |
 | [Q024](questions/Q024-otc-semis-per-tpex.md) | 估值 | 上櫃半導體 5483、3105、3264 PER 百分位；TPEx 估值收盤 vs 日 K | passing | 2026-11-27 | — |
 | [Q025](questions/Q025-otc-revenue-quarterly-vs-monthly.md) | 成長 | 上櫃 5483、3105、3264、6488 月營收年增率；季營收 vs 三個月月營收（otc 頁） | passing | 2026-11-27 | — |
@@ -51,7 +51,7 @@
 | [Q043](questions/Q043-finmind-revenue-accuracy.md) | 成長 | 2330、2317 2026/04–09 月營收是否每月年增 > 20%；FinMind 月營收對照公司公告 | passing | 2026-11-29 | — |
 | [Q044](questions/Q044-finmind-quarter-eps-accuracy.md) | 體質 | 2330、2317、2454 第三季單季 EPS 是否年增；FinMind 最新一季 EPS 對照公司公布值 | passing | 2026-11-29 | — |
 | [Q045](questions/Q045-foreign-ratio-trend-availability.md) | 籌碼 | 2330、2317、2454、2882、1101 外資持股比 6 個月加碼或減碼；raw 可取得、月變動合理、股本（含特別股）對得起來 | passing | 2026-11-29 | — |
-| [Q046](questions/Q046-basic-info-listing-isin.md) | 產業 | 上市半導體業掛牌未滿 5 年的占比；上市日、產業別對照 TWSE ISIN | failing | 2026-11-29 | [I028](issues/I028-company-list-only-ic-chain-members.md) |
+| [Q046](questions/Q046-basic-info-listing-isin.md) | 產業 | 上市半導體業掛牌未滿 5 年的占比；上市日、產業別對照 TWSE ISIN | passing | 2026-12-01 | — |
 | [Q047](questions/Q047-market-yield-availability.md) | 市場 | 大盤殖利率是否高於近 5 年中位數；raw 可取得、家數穩定、計數自洽 | passing | 2026-11-29 | — |
 | [Q048](questions/Q048-sbl-returns-precision.md) | 籌碼 | 2330、2317 近 3 個月完成還券張數是否減少；費率／張數／價格精度、借券天數 = 日期差 | passing | 2026-11-29 | — |
 | [Q049](questions/Q049-foreign-flow-vs-price-calendar.md) | 籌碼 | 5 檔取樣日外資買賣超方向 vs 當天漲跌；法人與日 K raw 可取得、交易日曆一致 | passing | 2026-11-29 | — |
@@ -61,7 +61,7 @@
 | [Q053](questions/Q053-revenue-mom-two-sources.md) | 成長 | 2330、2317、1402 9 月營收月增率；FinMind 可取得、有效、與 TWSE 完全相同，兩邊月變動合理 | passing | 2026-11-30 | — |
 | [Q054](questions/Q054-yfinance-dividend-ttm-ex-marker.md) | 股利 | 5 檔近 12 個月現金股利 vs 前 12 個月；yfinance 可取得、有效、除息日 X 標記、參考價合理、PIT | passing | 2026-11-30 | — |
 | [Q055](questions/Q055-finmind-operating-margin-precision.md) | 體質 | 2330、2317、2454 近四季營業利益率是否提高；FinMind 精度、範圍、季 EPS = MOPS、MOPS raw 可取得 | passing | 2026-11-30 | — |
-| [Q056](questions/Q056-business-items-design-share.md) | 產業 | 上市半導體業登記產品設計業的比例；營業項目可取得、代碼有效、敘述裡的代碼有拆出 | passing | 2026-11-30 | — |
+| [Q056](questions/Q056-business-items-design-share.md) | 產業 | 上市半導體業登記產品設計業的比例；營業項目可取得、代碼有效、敘述裡的代碼有拆出 | failing | 2026-12-01 | [I031](issues/I031-gcis-empty-body-as-error.md) |
 | [Q057](questions/Q057-valuation-implied-roe.md) | 估值 | 5 檔隱含 ROE ≥ 20% 且 PBR ≤ 10；隱含 ROE 合理、對財報 ROE | passing | 2026-11-30 | — |
 | [Q058](questions/Q058-yfinance-dividend-accuracy-twt49u.md) | 股利 | 5 檔最近一次現金股利 vs 去年同期；yfinance 金額對照 TWSE TWT49U、精度、唯一 | passing | 2026-11-30 | — |
 | [Q059](questions/Q059-otc-valuation-accuracy-peqrystock.md) | 估值 | 上櫃 4 檔 PER 11 月是否修正 > 20%；上櫃估值對照櫃買中心個股查詢 | passing | 2026-11-30 | — |
@@ -92,18 +92,19 @@
 | [I016](issues/I016-yfinance-financials-ttm-always-null.md) | S2 | 完整性 | L0＋L3＋L1 | yfinance 季／年財報 TTM 全部 NULL（Yahoo 只留約 5 季，歷史 as_of 凍結成 found=true 空結果） | diagnosed（方案待決定） | [Q007](questions/Q007-quarterly-eps-yfinance-vs-mops.md)（指令 7 出題） | — |
 | [I017](issues/I017-sbl-window-overlap-duplicates.md) | S2 | 唯一性 | L1／L5 | 借券相鄰取樣的 31 日視窗重疊，同一筆還券紀錄存兩次（多 302 列） | closed（L5 過濾，0 次上游呼叫） | 指令 1 剖析、[Q009](questions/Q009-sbl-fee-pressure.md) | 指令 5、2026-11-27 |
 | [I018](issues/I018-finmind-news-duplicates-single-day.md) | S3 | 唯一性 | L0＋L3 | finmind_news 22% 是重複 link，且每月只收取樣日當天 | diagnosed（待使用者決定） | 指令 1 剖析 | — |
-| [I019](issues/I019-financial-q3-frozen-as-previous-quarter.md) | S2 | 唯一性／及時性 | L1＋L3＋L0 | 金融股 Q3 期限當天拿不到 Q3，回上一季並凍結（金控 Q1／Q3 期限其實是 60 天） | closed（金控期限 60 天、缺應有季度回 not_yet_published；2882 6 列改期重爬，重複 1 → 0） | 指令 1 剖析、[Q010](questions/Q010-financial-holding-valuation.md) | 指令 5 |
+| [I019](issues/I019-financial-q3-frozen-as-previous-quarter.md) | S2 | 唯一性／及時性 | L1＋L3＋L0 | 金融股 Q3 期限當天拿不到 Q3，回上一季並凍結（金控 Q1／Q3 期限其實是 60 天） | closed（金控期限 60 天、缺應有季度回 not_yet_published；2882 6 列改期重爬，重複 1 → 0） | 指令 1 剖析、[Q010](questions/Q010-financial-holding-valuation.md) | `d2388ed`（CI 7/8；live-sql 只因 SBL 維護／QFIIS 逾時） |
 | [I020](issues/I020-2882-twse-per-eps-vs-mops.md) | S2 | 一致性 | 待確認 L0／L7 | 2882 TWSE 隱含 EPS 比 MOPS 近四季低 6–7% | diagnosed（假說待確認） | README §12.1、[Q010](questions/Q010-financial-holding-valuation.md) | — |
 | [I021](issues/I021-ohlcv-current-month-frozen.md) | S3 | 及時性 | L3＋流程 | 日 K 當月那一列 insert 當天就凍結 | diagnosed（待使用者決定） | [Q011](questions/Q011-technical-ma60-volatility.md) | — |
-| [I022](issues/I022-product-revenue-negative-items-dropped.md) | S2 | 完整性 | L1 | MOPS 產品營收的負數項目被 adapter 丟掉，產品合計大於營收淨額（21／180 組） | closed（負數項目保留；21 列重爬，全表 C1 21 → 0） | [Q008](questions/Q008-product-revenue-concentration.md) | 指令 5 |
-| [I023](issues/I023-mops-revenue-page-truncated.md) | S1 | 完整性 | L0＋L1 | MOPS t21sc03 月營收頁被截斷仍當成完整頁，截斷點後的公司缺 9 月、TTM 跨 13 個月（6 列） | closed（截斷頁記 source error 不進 cache；6 列重爬，重複 3 → 0） | [Q008](questions/Q008-product-revenue-concentration.md) | 指令 5 |
+| [I022](issues/I022-product-revenue-negative-items-dropped.md) | S2 | 完整性 | L1 | MOPS 產品營收的負數項目被 adapter 丟掉，產品合計大於營收淨額（21／180 組） | closed（負數項目保留；21 列重爬，全表 C1 21 → 0） | [Q008](questions/Q008-product-revenue-concentration.md) | `9b26582`（CI 7/8；live-sql 只因 SBL 維護） |
+| [I023](issues/I023-mops-revenue-page-truncated.md) | S1 | 完整性 | L0＋L1 | MOPS t21sc03 月營收頁被截斷仍當成完整頁，截斷點後的公司缺 9 月、TTM 跨 13 個月（6 列） | closed（截斷頁記 source error 不進 cache；6 列重爬，重複 3 → 0） | [Q008](questions/Q008-product-revenue-concentration.md) | `99afce1`（CI 7/8；live-sql 只因 SBL 維護／QFIIS 逾時） |
 | [I024](issues/I024-dividend-rights-issue-as-event.md) | S3（＋S4） | 有效性 | L1＋L0 | FinMind 股利把增資／減資除權（金額全 0）當成股利事件；dividend 1 列，股利歷史另有 331 個待爬 | diagnosed（方案 A／B 待決定） | [Q014](questions/Q014-cash-dividend-accuracy.md)（指令 7 出題） | — |
 | [I025](issues/I025-valuation-drops-report-period.md) | S3 | 完整性 | L1 | company_valuation 丟掉 BWIBBU 的「財報年/季」「股利年度」，PBR 換季跳動與 [I020](issues/I020-2882-twse-per-eps-vs-mops.md) 的 EPS 基準無法驗證 | diagnosed | [Q016](questions/Q016-valuation-pbr-percentile.md)（指令 7 出題） | — |
 | [I026](issues/I026-yfinance-otc-dividend-wrong-and-missing.md) | S1 | 準確性 | L0 | yfinance 上櫃股利錯值（5483 2023-01-12 記 5.57、實際 3.20）與缺事件（3264 2023-06-20） | diagnosed（方案 A／B 待決定） | [Q029](questions/Q029-otc-dividend-two-sources.md) | — |
-| [I027](issues/I027-ttm-without-contiguity-check.md) | S1 | 一致性 | L1＋L0 | TTM 取最近 N 個有資料的期、不檢查連續：FinMind 季財報 2 列跨 5 季；[I023](issues/I023-mops-revenue-page-truncated.md) 月營收 TTM 錯值也是同一機制 | closed（季／月 TTM 不連續回 NULL；Q035 C6 0 違規） | [Q035](questions/Q035-finmind-ttm-eps-vs-mops.md)（指令 7 出題） | 指令 5 |
-| [I028](issues/I028-company-list-only-ic-chain-members.md) | S2 | 完整性 | L3＋L0 | company_list 的母體只有產業鏈平台收錄的公司，上市 100 家、上櫃 31 家永遠進不了管線（含 3661、6415） | diagnosed | [Q046](questions/Q046-basic-info-listing-isin.md)（指令 7） | — |
+| [I027](issues/I027-ttm-without-contiguity-check.md) | S1 | 一致性 | L1＋L0 | TTM 取最近 N 個有資料的期、不檢查連續：FinMind 季財報 2 列跨 5 季；[I023](issues/I023-mops-revenue-page-truncated.md) 月營收 TTM 錯值也是同一機制 | closed（季／月 TTM 不連續回 NULL；Q035 C6 0 違規） | [Q035](questions/Q035-finmind-ttm-eps-vs-mops.md)（指令 7 出題） | `2991947`（CI 7/8；live-sql 只因 TWSE SBL 維護失敗） |
+| [I028](issues/I028-company-list-only-ic-chain-members.md) | S2 | 完整性 | L3＋L0 | company_list 的母體只有產業鏈平台收錄的公司，上市 100 家、上櫃 31 家永遠進不了管線（含 3661、6415） | closed（listed_company_list 根節點 seed＋company_list 就地取聯集；母體多 132 家，Q046 C5 10 → 0） | [Q046](questions/Q046-basic-info-listing-isin.md)（指令 7） | 指令 5 |
 | [I029](issues/I029-business-item-code-in-description.md) | S3 | 完整性 | L1＋L0 | 經濟部把營業項目代碼寫在說明欄時 adapter 當成文字敘述，6695 少 6 個代碼 | closed（6695 拆出 6 個代碼，Q056 C2 0 違規） | [Q056](questions/Q056-business-items-design-share.md)（指令 7 出題） | — |
 | [I030](issues/I030-mopsov-tls-rsa-only.md) | S2 | 可取得性 | L0＋L1 | mopsov.twse.com.tw 只接受 RSA 金鑰交換的 AES256-GCM-SHA384，Python 預設 cipher 握手失敗，所有 MOPS 舊站 adapter 拿不到資料（pop 0 列被凍結） | closed（`app/mops_tls.py` 共用 TLS context） | 指令 5 前置條件（修 I023 前 curl 對照） | `537acfe`（CI 8/8 通過） |
+| [I031](issues/I031-gcis-empty-body-as-error.md) | S3 | 有效性 | L1＋L0 | 經濟部商工 API 對外國註冊公司回 200 空 body，adapter 記成 GCIS 錯誤（99 家營業項目帶 source_errors） | diagnosed | [I028](issues/I028-company-list-only-ic-chain-members.md) 重爬、[Q056](questions/Q056-business-items-design-share.md) | — |
 
 ## 維度矩陣（pop 表 × DAMA 維度）
 
@@ -127,8 +128,8 @@
 | `sbl_history` | 籌碼 | Q009-C3 ✓；Q048-C3 ✓ | Q009-C1 ✓ | Q048-C4 ✓（全表） | Q009-C5 ✓ | — | Q009-C2 ✓；Q048-C2 ✓（全表） | Q048-C1 ✓（全表） | Q009-C4 ✓ | Q009-C6 ✓ |
 | `ohlcv_daily` | 技術 | Q011-C1 ✓；Q042-C2 ✓；Q049-C4 ✓；Q060-C3 ✓ | Q011-C2 ✓；Q042-C3 ✓ | Q011-C6 ✓（重爬當月後） | Q018-C4 ✓；Q042-C4 ✓（全表） | Q042-C1 ✓（30 列）；Q060-C1 ✓（上櫃 12 列） | Q001-C4 ✓；Q011-C5 ✓；Q018-C3 ✓；Q060-C4 ✓ | Q011-C3 ✓；Q060-C2 ✓（上櫃量值 ≤ 500） | Q049-C1 ✓ | Q011-C4 ✓ |
 | `chain_info_list` | 產業 | Q017-C1 ✓；Q022-C1 ✓ | Q017-C3 ✓；Q022-C3 ✓ | N/A | Q022-C4 ✓ | N/A | Q022-C2 ✓（872 家） | N/A | Q008-C4 ✓ | N/A |
-| `company_basic_info_list` | 產業 | Q017-C1 ✓；Q046-C2 ✓（全表）；Q046-C5 ✗（[I028](issues/I028-company-list-only-ic-chain-members.md)，母體缺 10／96） | Q046-C3 ✓（全表） | N/A | Q017-C4 ✓ | Q046-C1 ✓（12 列） | Q017-C2 ✓（5 列）；Q045-C5 ✓ | N/A | 依賴鏈 | Q017-C5 ✓；Q046-C4 ✓（全表） |
-| `company_business_items` | 產業 | 剖析；Q056-C1 ✓；Q056-C2 ✓（I029 修好後） | 剖析（上游重複，合法） | N/A | Q056-C3 ✓（全表） | N/A | N/A | N/A | Q008-C4 ✓；Q056-C4 ✓ | N/A |
+| `company_basic_info_list` | 產業 | Q017-C1 ✓；Q046-C2 ✓（全表）；Q046-C5 ✓（[I028](issues/I028-company-list-only-ic-chain-members.md) 修後 96／96） | Q046-C3 ✓（全表） | N/A | Q017-C4 ✓ | Q046-C1 ✓（12 列） | Q017-C2 ✓（5 列）；Q045-C5 ✓ | N/A | 依賴鏈 | Q017-C5 ✓；Q046-C4 ✓（全表） |
+| `company_business_items` | 產業 | 剖析；Q056-C1 ✗（[I031](issues/I031-gcis-empty-body-as-error.md)）；Q056-C2 ✓（I029 修好後） | 剖析（上游重複，合法） | N/A | Q056-C3 ✓（全表） | N/A | N/A | N/A | Q008-C4 ✓；Q056-C4 ✗（I031） | N/A |
 | `product_revenue` | 產業 | 剖析 | Q008-C5 ✓ | 剖析 | Q008-C2 ✓ | — | Q008-C1 ✓（[I022](issues/I022-product-revenue-negative-items-dropped.md) 修後）；C3 ✓ | — | 剖析 | — |
 | `finmind_news` | 事件 | Q036-C1 ✓；Q061-C4 ✓(d) | 剖析 | Q036-C3 ✓；Q061-C3 ✓(d，全表) | Q036-C2 ✓；Q061-C2 ✓(d，全表) | N/A | N/A | N/A | 剖析；Q061-C1 ✓(d，全表) | N/A |
 
@@ -273,3 +274,6 @@
 | 2026-11-30 | `financial_month_twse_list` | `{stk_code: [2308, 2882, 3045], as_of_date: [2026-10-10, 2026-11-10]}` | 6 | 6 | as_of 2026-10-10 回 2026/09（修前 2026/08）、TTM 重算；重複 3 → 0；先 curl 暖快取 | [I023](issues/I023-mops-revenue-page-truncated.md)、[I027](issues/I027-ttm-without-contiguity-check.md) |
 | 2026-11-30 | `product_revenue_filer_list` | I022 全表 21 組（13 檔 × `{stk_code, ym: [...]}`） | 21 | 21 | 負數項目保留：`product_revenue` 627 → 673 列，全表 C1 違規 21 → 0；先 curl 暖快取 | [I022](issues/I022-product-revenue-negative-items-dropped.md) |
 | 2026-11-30 | `mops_quarterly_financials_quarter_list` | `{stk_code: 2882, as_of_date: [2024–2026 的 05-15、11-14]}` → 新期限 05-30、11-29 | 6 | 6 | seed 改金控期限（L3，replace_hidden_view）後舊列成孤兒；重複季度 1 → 0，2882 2026Q3 第一次進 pop | [I019](issues/I019-financial-q3-frozen-as-previous-quarter.md) |
+| 2026-11-30 | `listed_company_list`（新根節點 seed） | 全部（`/api/companies/listed` 1 次） | 0 | 0 | insert 1,997；排除 TDR 後刪 10 → 1,987 | [I028](issues/I028-company-list-only-ic-chain-members.md) |
+| 2026-12-01 | `company_list` | 不在產業鏈上的上市櫃公司 142 家（每批 20） | 0 | — | 142／142 found=true；109 家經濟部營業項目錯誤，刪 109（pin 218）重爬結果相同 → [I031](issues/I031-gcis-empty-body-as-error.md)；TDR 10 家刪除 | [I028](issues/I028-company-list-only-ic-chain-members.md) |
+| 2026-12-01 | `company_basic_info_list` | 同上 142 家 | 10（TDR） | 10 | yfinance 股利歷史 142 次、0 NULL；TDR 10 家刪除後母體多 132 家 | [I028](issues/I028-company-list-only-ic-chain-members.md) |

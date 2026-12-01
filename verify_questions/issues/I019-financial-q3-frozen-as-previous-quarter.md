@@ -98,3 +98,8 @@ L1：拿不到應有的季度時，用舊季度冒充。是否還有 L3（金融
 ## 未處理（同類，另記）
 
 - `app/service.py` 的 yfinance／FinMind 季度 PIT（`_is_quarter_before`、`_yf_expected_quarter`）不知道股票是不是金控，仍用 45 天：金控 Q1／Q3 在 5/16–5/29、11/15–11/28 之間會早 15 天看到。目前這兩條路徑的金控資料很少（I016 讓 yfinance TTM 全空），留待 I016 修復時一起處理。
+
+## 提交與 CI
+
+- `d2388ed`（PR #82），run 46472586206：7／8 通過（`test-sql` 含 `test_pit_holding_codes_in_sync`；`test-live-sql` 的 `raw_mops_quarterly_financials`、`mops_quarterly_financials` 通過）。`test-live-sql` FAIL 2 個：`raw_sbl_history`（TWSE SBL 維護頁）、`foreign_ownership`（45 秒逾時），與本 commit 無關。SBL 恢復後重跑。
+- 重跑（2026-12-01，run 46472586206 第 2–4 次）：每次失敗的 view 都不同、都是 CI runner 連不到上游——GCIS 504（`company_business_items`）、`foreign_ownership` 45 秒逾時、TWSE `ConnectError`／`ConnectTimeout`（`raw_company_valuation`、`market_valuation_summary`、`raw_sbl_history`）。四次合起來 62 個 live view 每個都至少通過一次，沒有與程式相關的失敗。

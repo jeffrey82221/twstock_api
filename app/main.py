@@ -161,6 +161,44 @@ async def api_list_chains():
     return {"chains": icchain.list_chains(), "status": icchain.status()}
 
 
+def _is_depositary_receipt(b: dict) -> bool:
+    """臺灣存託憑證（TDR，簡稱以「-DR」結尾，多數統編為 00000000）不是本國公司，排除在 company_list 母體外。"""
+    return (b.get("short_name") or "").strip().endswith("-DR") or (b.get("tax_id") or "").strip("0 ") == ""
+
+
+# 兩個市場的公司數下限：低於此數代表上游只回了一部分（或其中一個市場失敗），不可當成完整母體。
+_LISTED_MIN_COUNT = {"上市": 500, "上櫃": 300}
+
+
+@app.get(
+    "/api/companies/listed",
+    tags=["Company"],
+    summary="全部上市、上櫃公司代號（company_list 的官方母體）",
+    description=(
+        "**資料源**：TWSE OpenAPI `t187ap03_L`（上市公司基本資料）＋ TPEx OpenAPI `mopsfin_t187ap03_O`"
+        "（上櫃公司基本資料），與 `/api/company/{stock_id}/basic` 共用 `load_basic_table()`。\n\n"
+        "**用途**：`db/poc/listed_company_list.sql`（DAG 根節點 seed）讀它，讓 `company_list` 不再只有"
+        "產業價值鏈平台收錄的公司（verify_questions I028：上市 100、上櫃 31 家原本進不了管線）。\n\n"
+        "排除臺灣存託憑證（簡稱 `-DR`、統編 00000000），它們不是本國公司。\n\n"
+        "**錯誤**：任一市場的公司數低於下限（上市 500、上櫃 300）時回 503，不回部分清單。"
+    ),
+)
+async def api_list_listed_companies():
+    from .sources import load_basic_table
+
+    basic = await load_basic_table()
+    rows = sorted(
+        ({"stk_code": code, "company_name": (b.get("short_name") or b.get("company_name") or "").strip(),
+          "market": b.get("market")} for code, b in basic.items() if not _is_depositary_receipt(b)),
+        key=lambda r: r["stk_code"],
+    )
+    counts = {m: sum(1 for r in rows if r["market"] == m) for m in _LISTED_MIN_COUNT}
+    short = {m: n for m, n in counts.items() if n < _LISTED_MIN_COUNT[m]}
+    if short:
+        raise HTTPException(status_code=503, detail=f"上市櫃公司清單不完整：{short}")
+    return {"count": len(rows), "counts": counts, "companies": rows}
+
+
 @app.get(
     "/api/chain/{ic_code}",
     response_model=ChainResponse,

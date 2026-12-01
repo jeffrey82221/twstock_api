@@ -2,13 +2,13 @@
 id: Q056
 title: 上市半導體業中登記「產品設計業」（I501010）的公司占多少？營業項目都拿得到、代碼格式有效、敘述裡的代碼有拆出來嗎？
 strategy: industry           # §5.1 產業
-status: passing
+status: failing
 stocks: []
 window: {since: null, until: 2026-11-30}
 pop_tables: [company_business_items, raw_company_info, company_basic_info_list]
 crawl: []                    # 出題時（2026-11-30）company_basic_info_list 915 家的經濟部營業項目都已爬
-issues: []
-last_run: 2026-11-30
+issues: [I031]
+last_run: 2026-12-01
 ---
 
 ## 決策情境
@@ -75,3 +75,4 @@ WHERE stk_code IN (SELECT stk_code FROM pop.company_basic_info_list)
 | --- | --- | --- | --- |
 | 2026-11-30 | FAIL（d，C2） | — | 出題試跑：C2 6 列（6695 的 6 個代碼寫在敘述裡），其餘 0 違規；開 [I029](../issues/I029-business-item-code-in-description.md) |
 | 2026-11-30 | PASS | [run](../runs/2026-11-30_Q056.md) | I029 修好後 4／4 PASS；6695 的 6 個代碼拆出，設計業占比 48.2% |
+| 2026-12-01 | failing（C1 111、C4 99） | [run](../runs/2026-12-01_Q056.md) | I028 補進的外國註冊公司（KY、開曼控股）經濟部回 200 空 body，adapter 記成錯誤（[I031](../issues/I031-gcis-empty-body-as-error.md)） |

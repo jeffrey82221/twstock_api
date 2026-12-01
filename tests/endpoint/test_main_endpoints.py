@@ -259,3 +259,55 @@ def test_foreign_ownership_otc_reports_tpex_source(client, monkeypatch):
     body = client.get("/api/company/6488/foreign-ownership", params={"as_of": "2024-04-03"}).json()
     assert seen["market"] == "上櫃"
     assert body["source"] == "TPEx qfii" and body["found"] is True
+
+
+# --- I028: /api/companies/listed is the official listed/OTC population for company_list ---
+
+def _basic(n_listed, n_otc):
+    out = {f"1{i:03d}": {"market": "上市", "short_name": f"L{i}", "company_name": f"L{i} 股份有限公司"} for i in range(n_listed)}
+    out.update({f"6{i:03d}": {"market": "上櫃", "short_name": f"O{i}", "company_name": f"O{i}"} for i in range(n_otc)})
+    for b in out.values():
+        b["tax_id"] = "12345678"
+    out["910322"] = {"market": "上市", "short_name": "康師傅-DR", "tax_id": "00000000"}   # TDR: excluded
+    out["911608"] = {"market": "上市", "short_name": "明輝-DR", "tax_id": "26264842"}     # TDR with a tax id
+    return out
+
+
+def test_listed_companies_endpoint_returns_both_markets(client, monkeypatch):
+    import app.sources as sources
+
+    async def full():
+        return _basic(600, 350)
+
+    monkeypatch.setattr(sources, "load_basic_table", full)
+    response = client.get("/api/companies/listed")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["counts"] == {"上市": 600, "上櫃": 350} and body["count"] == 950
+    assert body["companies"][0] == {"stk_code": "1000", "company_name": "L0", "market": "上市"}
+    assert not any(c["company_name"].endswith("-DR") for c in body["companies"])
+
+
+def test_listed_companies_endpoint_rejects_partial_population(client, monkeypatch):
+    import app.sources as sources
+
+    async def otc_failed():
+        return _basic(600, 0)                      # TPEx down: only the 上市 half came back
+
+    monkeypatch.setattr(sources, "load_basic_table", otc_failed)
+    assert client.get("/api/companies/listed").status_code == 503
+
+
+def test_basic_table_not_cached_when_one_market_fails(monkeypatch):
+    import asyncio
+    import app.sources as sources
+
+    async def fake_get(url, **kwargs):
+        if url == sources.TPEX_BASIC_URL:
+            raise RuntimeError("TPEx down")
+        return [{"公司代號": "2330", "公司簡稱": "台積電"}]
+
+    monkeypatch.setattr(sources, "_http_get", fake_get)
+    sources._basic_cache.clear()
+    merged = asyncio.run(sources.load_basic_table())
+    assert "2330" in merged and "merged" not in sources._basic_cache

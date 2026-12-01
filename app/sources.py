@@ -360,7 +360,8 @@ async def load_basic_table() -> dict[str, dict]:
                     "english_name": (row.get("Symbol") or "").strip(),
                 }
 
-        if merged:
+        # 只有兩個市場都成功才快取：一邊失敗時快取會讓整段 TTL 都缺上市或上櫃（I028，與 I010 同型）。
+        if merged and not isinstance(twse_data, Exception) and not isinstance(tpex_data, Exception):
             _basic_cache["merged"] = merged
         return merged
 
