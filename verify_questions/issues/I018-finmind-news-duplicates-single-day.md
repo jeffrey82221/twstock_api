@@ -77,3 +77,8 @@ L0：FinMind 的新聞資料以「標題版本＋來源」為單位，同一個 
 4. 逐日：`finmind_news_daily_list` 2330、2026-11-01～11-30，每批 5：30／30 found、0 錯誤，1,325 則（月取樣同期只有 11-05 一天），同日重複 0、新聞日 = 取樣日。FinMind 本次共 125 次。
 5. [Q036](../questions/Q036-tsmc-news-heat.md) 新增 C5（全表唯一性），5／5 PASS（[run](../runs/2026-12-01_Q036.md)）；[Q061](../questions/Q061-news-heat-availability.md)（draft）4／4 PASS。決策不受影響（原本就 `count(DISTINCT link)`）。
 6. 復發報警：Q036 C5；§7.5 剖析的 `finmind_news (stk_code, link)` 實體鍵改成 (stk_code, as_of, link)。
+
+## 提交與 CI
+
+- `a2483b0`（PR #82），run 46669951213：7／8，`test-live-sql` 的 `raw_finmind_news_daily` 回應 NULL——**程式造成的**：新 view 的自然第一列是（第一家公司, 2019-01-01），那天沒有新聞（合法的 404 → NULL），live 測試要求回應非 NULL。月表 `raw_finmind_news` 早就有同樣的 WHERE override。
+- 修正：`tests/live_sql/test_sql_select_one_row.py` 對 `raw_finmind_news_daily`、`finmind_news_daily` 指定 2330 的 2026-11-26（已爬過，49 則新聞；`as_of` 是 seed 日期的直通欄位，會推到 seed，只打 1 次 FinMind）。

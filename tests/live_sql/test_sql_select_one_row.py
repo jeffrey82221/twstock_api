@@ -254,6 +254,11 @@ _VIEW_WHERE_OVERRIDES = {
     # Natural first row (1593) walks months of 404s until one has news;
     # 2330 has news in its first month. stk_code is a pass-through column.
     "finmind_news": ["stk_code = '2330'"],
+    # Daily news (I018): the natural first row is (first company, 2019-01-01), a legitimate 404 with no
+    # news. Pin a past weekday on which 2330 has news (crawled 2026-12-01: 2026-11-26 had items);
+    # `as_of` is a pass-through of news_date, so this pushes down to one FinMind call.
+    "raw_finmind_news_daily": ["stk_code = '2330' AND as_of = DATE '2026-11-26'"],
+    "finmind_news_daily": ["stk_code = '2330' AND as_of = DATE '2026-11-26'"],
 }
 
 
