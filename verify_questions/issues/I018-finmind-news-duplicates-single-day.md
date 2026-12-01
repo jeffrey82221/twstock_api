@@ -82,3 +82,4 @@ L0：FinMind 的新聞資料以「標題版本＋來源」為單位，同一個 
 
 - `a2483b0`（PR #82），run 46669951213：7／8，`test-live-sql` 的 `raw_finmind_news_daily` 回應 NULL——**程式造成的**：新 view 的自然第一列是（第一家公司, 2019-01-01），那天沒有新聞（合法的 404 → NULL），live 測試要求回應非 NULL。月表 `raw_finmind_news` 早就有同樣的 WHERE override。
 - 修正：`tests/live_sql/test_sql_select_one_row.py` 對 `raw_finmind_news_daily`、`finmind_news_daily` 指定 2330 的 2026-11-26（已爬過，49 則新聞；`as_of` 是 seed 日期的直通欄位，會推到 seed，只打 1 次 FinMind）。
+- `ec579ad`：8／8 通過。

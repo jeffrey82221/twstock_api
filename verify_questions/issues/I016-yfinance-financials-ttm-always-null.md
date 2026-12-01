@@ -105,3 +105,7 @@ API 語意（`app/yfinance_source.py`）：Yahoo 沒有 as_of 之前的季度時
 
 - 兩個 yfinance seed 沒有 cron 排程；期限過後 2 個期限內要爬到，否則該期限滾出母體。要自動化需 `crawl_set_schedule`（§8.3 規則 7，留給使用者）。
 - 從年報 EPS 推 Q4 單季 EPS（讓多數台股也有 EPS TTM）需要 adapter 多抓 Yahoo 年報，是新功能，另議。
+
+## 提交與 CI
+
+- `3968dac`（PR #82），run 46674041783：第一次 7／8，`test-live-sql` 的 `raw_ohlcv_current_day`（I021 的新 view，單日要冷抓 TWSE MI_INDEX 全市場 payload）45 秒逾時；`rerun --failed` 後 8／8 通過。

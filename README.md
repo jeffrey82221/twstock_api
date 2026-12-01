@@ -671,4 +671,11 @@ twstock_api/
 
 持續此循環至少30次。
 
-使用此 mac 指令來避免休眠：`caffeinate -dimsu -t 36000`
+使用此 mac 指令來避免休眠：`caffeinate -dimsu -t 86400`
+
+# Issues 修復：
+
+開始修復 verify_questions/LEDGER.md 提到的尚未closed 的 Issues。每修復完成一個就要 git commit push 做一次 CI check，如果 CI 有失敗的 Check 要進行修復。
+
+使用此 mac 指令來避免休眠：`caffeinate -dimsu -t 86400`
+
