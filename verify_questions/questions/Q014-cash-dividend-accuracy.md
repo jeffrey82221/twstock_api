@@ -2,13 +2,13 @@
 id: Q014
 title: 2330、2317、2882、1101 的現金股利是否逐年提高？DB 的每股現金股利和證交所除息結果一樣嗎？
 strategy: income             # §5.1 股利
-status: draft
+status: passing
 stocks: ["2330", "2317", "2882", "1101"]
 window: {since: 2023-01-01, until: 2026-11-27}
 pop_tables: [dividend, dividend_yfinance]
 crawl: []                    # 出題時（2026-11-27）27 個除息事件兩張表都已有，不需補爬
-issues: [I024]
-last_run: null
+issues: []
+last_run: 2026-12-01
 ---
 
 ## 決策情境
@@ -259,3 +259,4 @@ WHERE stk_code IN ('2330','2317','2882','1101') AND cash_dividend > 0
 ## 歷次結果
 | 日期 | 結果 | run | 備註 |
 | --- | --- | --- | --- |
+| 2026-12-01 | passing（6／6） | [run](../runs/2026-12-01_Q014.md) | 指令 5 修 I024 後第一次正式執行：C5 1 → 0；2317 現金股利逐年提高 |

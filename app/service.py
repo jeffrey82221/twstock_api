@@ -900,11 +900,16 @@ def _dividend_row_to_event(r: dict) -> Optional[dict]:
     ex_stock = r.get("StockExDividendTradingDate") or None
     if not ex_cash and not ex_stock:
         return None
+    cash = (r.get("CashEarningsDistribution", 0) or 0) + (r.get("CashStatutorySurplus", 0) or 0)
+    stock = (r.get("StockEarningsDistribution", 0) or 0) + (r.get("StockStatutorySurplus", 0) or 0)
+    # 現金與股票股利都是 0：FinMind 把現金增資／減資除權也列成一筆（year「不適用」），不是股利事件（I024）
+    if not cash and not stock:
+        return None
     return {
         "year": r.get("year"),
         "reference_date": ex_cash or ex_stock,
-        "cash_dividend": (r.get("CashEarningsDistribution", 0) or 0) + (r.get("CashStatutorySurplus", 0) or 0),
-        "stock_dividend": (r.get("StockEarningsDistribution", 0) or 0) + (r.get("StockStatutorySurplus", 0) or 0),
+        "cash_dividend": cash,
+        "stock_dividend": stock,
         "cash_ex_dividend_date": ex_cash,
         "cash_payment_date": r.get("CashDividendPaymentDate"),
         "stock_ex_dividend_date": ex_stock,

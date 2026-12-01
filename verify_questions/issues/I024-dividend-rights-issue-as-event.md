@@ -4,7 +4,7 @@ title: FinMind 股利把增資／減資除權（金額全 0）當成股利事件
 severity: S3                 # 金額是 0，加總類決策不受影響；「配息次數／連續配息年數」會多算。另有 S4：331 次必定作廢的 FinMind 呼叫
 dimension: 有效性
 layer: L1（＋L0：FinMind 把除權事件放在股利資料集）
-status: diagnosed
+status: closed
 pop_tables: [raw_dividend_history, dividend_event_list, raw_dividend, dividend]
 seeds: [company_finmind_list, dividend_event_list]
 found_by: [Q014]
@@ -60,8 +60,29 @@ FROM pop.dividend WHERE coalesce(cash_dividend, 0) = 0 AND coalesce(stock_divide
 
 ## db/poc 規則檢查
 
-方案 A 不動 SQL；選方案 B 時，指令 5 依 §10.1 逐條填寫（重點：rule 13 邊界寫進產生器、rule 16 不用 WHERE subquery、rule 18 是否需要 _v2）。
+使用者 2026-12-01 選 **B＋A 的 L1 修正**（SQL 排除既有的全 0 事件、adapter 不再產生新的）。
+
+| 規則 | 檢查結果 |
+| --- | --- |
+| 1、3 | `_list` 沒有新增 mutable 操作；`::NUMERIC` 轉型是 immutable |
+| 2、9、11 | 不呼叫 `http_get_content`（上游仍是 `raw_dividend_history` 已存的回應） |
+| 6、7、17 | key 仍是 (stk_code, reference_date)，只少掉 331 列 |
+| 13 | 排除條件就是事件母體的定義（「有股利金額的除權息事件」），寫在產生器的 WHERE；不是多產生再刪 |
+| 16 | seed 不經 pg_ivm 展開；WHERE 只用欄位運算，沒有 subquery |
+| 18 | 欄位不變、只修 bug（全 0 事件不是股利）→ 就地修改，不需要 `_v2` |
+
+`pytest tests/sql/ -q`：202 passed。
 
 ## 修復紀錄
 
+- `app/service.py` `_dividend_row_to_event`：現金與股票股利合計都是 0 時回 `None`（FinMind 與 yfinance 共用；yfinance 沒有全 0 事件）。
+- `db/poc/dividend_event_list.sql`：`WHERE cash_dividend <> 0 OR stock_dividend <> 0`。`raw_dividend_history` 已存的回應裡 5,451 個事件中 331 個全 0。
+- 測試：`tests/source/test_finmind_dividend.py` 加全 0 的「不適用」除權列（→ None）、純股票股利（保留）。25 passed。
+
 ## 重爬與驗證
+
+1. 重啟 API：`/api/company/2882/dividend/history` 25 個事件，2022 年只剩 07-04（2022-12-05 的減資除權不見了）。
+2. `poc_rebuild_views` → drift 有 `dividend_event_list`（另一個 `company_valuation` 是 I025 的工作中改動，本次不動）→ `replace_hidden_view` ok。`hidden.dividend_event_list` 5,451 → 5,120（−331），pop 沒有孤兒以外的列。
+3. `crawl_delete_rows dividend_event_list {stk_code: 2882, reference_date: 2022-12-05}`：dry run 1 列、pin 1、`dividend`／`raw_dividend` 1:1 → deleted 1（`dividend` 1 → 0、`raw_dividend` 7 → 6），0 次 HTTP。0 次 FinMind 呼叫（沒有選方案 A 的 423 次重爬）。
+4. 斷言：[Q014](../questions/Q014-cash-dividend-accuracy.md) 6／6 PASS（C5 1 → 0；[run](../runs/2026-12-01_Q014.md)），題目由 draft 改為 passing。其他股利題：Q020、Q031、Q051、Q054、Q058 全過；Q005 C1、Q029 C1／C2 是使用者保留的 FAIL。
+5. 復發報警：Q014 C5（至少一項 > 0）。

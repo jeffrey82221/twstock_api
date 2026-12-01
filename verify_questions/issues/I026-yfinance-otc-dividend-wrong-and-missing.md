@@ -78,3 +78,7 @@ A、C 不動 SQL；選 B 時指令 5 依 §10.1 填寫。
 - 使用者選 **C：只寫進已知限制**（不改資料、不新增權威來源）。L0 是 Yahoo 的資料錯，管線這邊沒有可修的程式。
 - [Q029](../questions/Q029-otc-dividend-two-sources.md) 的已知限制寫明：上櫃股利以 FinMind（`dividend`）為準，`dividend_yfinance` 的上櫃事件可能錯值或缺漏；C1、C2 的 FAIL 是刻意保留的提醒（同 [Q005](../questions/Q005-income-dividend-consistency.md) C1／[I003](I003-yfinance-dividend-adjusted.md)），`run_checks` 仍會報出來，Yahoo 若哪天改正，FAIL 會消失。
 - 0 次 API 呼叫，沒有重爬。
+
+## 提交與 CI
+
+- `4c41dfc`（PR #82），run 46648596682：8／8 通過（含 I027–I031 的全部程式；TWSE／GCIS 恢復後第一次全綠）。

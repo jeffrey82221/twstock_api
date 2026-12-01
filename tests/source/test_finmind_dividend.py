@@ -40,3 +40,15 @@ def test_event_after_as_of_is_not_returned(monkeypatch):
 
 def test_lag_constant_covers_record_date():
     assert service.FINMIND_DIVIDEND_RECORD_LAG_DAYS >= (date(2022, 7, 10) - date(2022, 7, 4)).days
+
+
+def test_all_zero_rights_issue_row_is_not_a_dividend_event():
+    """I024: FinMind lists a capital increase / reduction (year 「不適用」, every amount 0) as a row
+    with an ex-rights date; it is not a dividend event (2882 2022-12-05)."""
+    rights = {"date": "2022-12-09", "year": "不適用", "StockExDividendTradingDate": "2022-12-05",
+              "CashEarningsDistribution": 0, "CashStatutorySurplus": 0, "StockEarningsDistribution": 0,
+              "StockStatutorySurplus": 0, "AnnouncementDate": "2022-11-20"}
+    assert service._dividend_row_to_event(rights) is None
+    stock_only = dict(rights, year="111年", StockEarningsDistribution=0.5)
+    assert service._dividend_row_to_event(stock_only)["stock_dividend"] == 0.5
+    assert service._dividend_row_to_event(ROWS[0])["cash_dividend"] == 4.0
