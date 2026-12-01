@@ -681,7 +681,11 @@ twstock_api/
 
 # 檢核方式精進：
 
-執行一次 verify_questions/README.md 這裡的 AI 指令，可以的話同步思考流程文件 (verify_questions/README.md or verify_questions/DATA_QUALITY_DIMENSIONS.md) 哪裡可以寫得更好，讓前視偏誤的問題可以被系統性的解決。
+執行一次 verify_questions/README.md 這裡的 AI 指令，可以的話同步思考流程文件 (verify_questions/README.md or verify_questions/DATA_QUALITY_DIMENSIONS.md) 哪裡可以寫得更好，讓前視偏誤的問題可以被系統性的解決。必要的話，拉出一個獨立的系統性流程來解決前視偏誤的問題。
+
+研發完成以後，請發 PR 到 enhance/data_quality 這個分支 (先不要合併，要等我 Review)
+
+以下是一些解決此問題的方法，請你深入研究並理解：
 
 投資資料庫設計上避免前視偏誤的核心，是採用 Point-in-Time（PIT，時間點）架構，確保在歷史任一時間點查詢時，只能取得「當下已經公開且生效」的資料版本，而非事後重編或未來才公布的資訊。 [1] (https://www.tejwin.com/insight/%E4%BB%80%E9%BA%BC%E6%98%AF%E5%89%8D%E8%A6%96%E5%81%8F%E8%AA%A4%EF%BC%9F/), [2] (https://finlab.finance/glossary/look-ahead-bias), [3] (https://today.line.me/tw/v3/article/Oplzrkm)
 
@@ -706,7 +710,3 @@ twstock_api/
 • 股票代碼與公司沿革：公司更名、改制或股號變更應以主鍵映射與有效區間管理，避免因代碼異動造成資料錯置或遺漏。 [1] (https://medium.com/statementdog-engineering/the-common-mistakes-when-backtesting-your-investment-strategies-f7bf1a080d80)
 • 指數成分股歷史：若回測以特定指數成分股為標的，應記錄成分股「納入日」與「剔除日」，查詢歷史時只取當下在成分股名單內的標的。
 實務上若不想自行維護 PIT 邏輯與財報重編版本，可參考具備 PIT 架構的資料服務（如 TEJ台灣經濟新報 或申報日對齊機制的量化資料平台），並搭配嚴謹的回測檢核（如 Mr.Market市場先生 整理的回測防雷要點）。 [1] (https://rich01.com/limitation-of-backtesting/), [2] (https://www.tejwin.com/insight/%E4%BB%80%E9%BA%BC%E6%98%AF%E5%89%8D%E8%A6%96%E5%81%8F%E8%AA%A4%EF%BC%9F/), [3] (https://finlab.finance/glossary/look-ahead-bias), [4] (https://today.line.me/tw/v3/article/Oplzrkm)
-如果你想進一步落地，可以告訴我：
-• 你打算儲存的資料類型（例如台股／美股日K、財報、籌碼、新聞或另類數據）
-• 預計使用的資料庫系統（例如 PostgreSQL、TimescaleDB、ClickHouse 或 Parquet 檔案湖）
-我可以幫你設計對應的 資料表 Schema 與 PIT 查詢 SQL 範例。
