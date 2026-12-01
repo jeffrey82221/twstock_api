@@ -3,7 +3,7 @@ id: I016
 title: yfinance 季／年財報的 TTM 欄位全部是 NULL——Yahoo 只保留最近約 5 季，歷史 as_of 的列被凍結成「found=true 但全空」
 severity: S2
 layer: L0 + L3（seed 設計）+ L1（found 語意）
-status: diagnosed
+status: closed
 pop_tables: [raw_quarterly_financials_yfinance, financial_quarterly_yfinance, raw_yearly_financials_yfinance, financial_yearly_yfinance]
 seeds: [financial_year_yfinance_list, financial_quarter_yfinance_list]
 found_by: [Q007]
@@ -66,3 +66,42 @@ API 語意（`app/yfinance_source.py`）：Yahoo 沒有 as_of 之前的季度時
 建議 **A＋B**：保留 yfinance 當 MOPS 的即時交叉驗證來源（[Q007](../questions/Q007-quarterly-eps-yfinance-vs-mops.md) C3），但只在它答得出來的日期發查。若不需要 yfinance 的營益率／TTM，**C** 最簡單。
 
 不論選哪個，既有 1,331 列都要處理：A／B 要刪除重爬，C 直接刪除。
+
+## 修復紀錄（2026-12-01，指令 5；使用者選 A＋B）
+
+- **B（L1）早已在 `app/service.py`**（`_yf_anchored_ttm`、`_yf_financials_miss_reason`）：as_of 當天應已公告的最新一季起算、4 季連續才有 TTM；算不出來時 `found=false`＋reason（`not_covered_by_yahoo`／`expected_quarter_not_on_yahoo_yet`／`outside_yahoo_window`）。本次確認 `/financials/yfinance?as_of=2025-09-30` → `found=false, outside_yahoo_window`（修前 `found=true` 空結果）。
+- **新發現（L0）**：重爬後 1,540 列只有 2 列 `found=true`（2330）。原因不是窗口：1101 等公司的 4 季都在 Yahoo（淨利 TTM 算得出來），但 Yahoo 沒有 **2025Q4 的 EPS**——台股公司多半只公告全年 EPS，Q4 單季 EPS 要以全年減前三季，Yahoo 不一定提供；任何連續 4 季都含 Q4，所以多數公司的 EPS TTM 永遠是 NULL。原本這些列被標成 `outside_yahoo_window`（錯的原因），新增 `eps_not_reported_on_yahoo`：4 季都在 Yahoo、只是缺 EPS。要從年報 EPS 推 Q4 是新功能（多打 Yahoo 年報），沒有做；Q007 已知限制寫明 EPS TTM 用 MOPS。
+- **A（L3）**：
+  - `db/poc/financial_quarter_yfinance_list.sql` 改從 `company_basic_info_list` 產生「最近已過的公告期限」（Q1 5/15、Q2 8/31、Q3 11/14、Q4 隔年 3/31；與 `_yf_expected_quarter` 的 financial=True 安全界一致），期限 > 今天 − 150 天，每家最多 2 列（相鄰兩個期限間隔加總至少 153 天，不會有第 3 列）。欄位沿用 `quater`（raw 本來就以它當 as_of），只換值 → 就地修改，raw／正規化 SQL 不動、IMMV 不重建。
+  - `db/poc/financial_year_yfinance_list.sql` 改成最近已過的 3/31（上一個會計年度）。寫成單元素 `generate_series(GREATEST(期限, trunc_year(incorporation_date)), 期限)`，讓 LineageX 追得到上游欄位（第一版純 CURRENT_DATE 運算被 `tests/sql` 血緣測試擋下）。
+  - `db/poc/README.md` 兩段改寫；[Q007](../questions/Q007-quarterly-eps-yfinance-vs-mops.md) C2 改成只檢查 `found=true` 的列（join raw），並加可比對列數。
+- 測試：`tests/source/test_yfinance_financials_ttm.py` 加「4 季都在、缺 Q4 EPS → eps_not_reported」；`pytest tests/sql` 221 passed；`pytest -q` 全綠（見 commit）。
+
+## db/poc 規則檢查
+
+| 規則 | 檢查結果 |
+| --- | --- |
+| 1、3 | `CURRENT_DATE`、`date_trunc` 只在兩個 `_list` |
+| 2、9、11 | `_list` 不呼叫 `http_get_content`；季表上游由 `raw_yearly_financials_yfinance` 改成 `company_basic_info_list`（不再依賴另一個 raw 的回應產生母體） |
+| 6、7 | (stk_code, quater)、(stk_code, year_start_date) 唯一；主鍵仍取自 `_list` |
+| 13 | 期限與 150／366 天邊界寫在產生器（CASE＋WHERE 是母體定義：已過、且仍在 Yahoo 窗口內） |
+| 14、20 | 季／年兩張 `_list` 維持分開；與 FinMind 版分流不變 |
+| 16 | seed 不經 pg_ivm；raw／正規化沒有改 |
+| 18 | 欄位不變、值全換：issue 方案的「刪除既有 1,331 列後重爬」，就地修改 |
+| 22 | 沒有 JSON 路徑 |
+
+## 重爬與驗證
+
+1. `poc_rebuild_views`（69）→ drift 只有兩個 seed → `replace_hidden_view`。hidden：季表每家 2 列（2026-08-31、2026-11-14，共 2,094）、年表每家 1 列（2026-03-31，1,047）。
+2. 刪除既有 1,331 列（全部是孤兒）：季表 562（依 as_of 分 3 批）、年表 769（2 批），pin 全部、0 次 HTTP、兩張 IMMV 都 1:1。
+3. 季表重爬：原本有列的 770 家 × 2 個期限 = 1,540 列（每批 10 家 20 列；5 批 15 秒連線逾時重試成功）。加了 `eps_not_reported_on_yahoo` 後重啟 API，把被標成 `outside_yahoo_window` 的 690 列再刪除重爬一次（第一次的重做只做到 500 家：`server.select` 預設上限 1,000 列）。
+4. 結果（1,540 列）：`found=true` 2（2330，EPS TTM 86.27、98.26）、`eps_not_reported_on_yahoo` 1,363、`outside_yahoo_window` 139（例：1216 的 Yahoo 淨利只到 2025-12-31，2026-08-31 要的 2025-09-30 已滾出）、`expected_quarter_not_on_yahoo_yet` 32、`not_covered_by_yahoo` 4。正規化表淨利 TTM 1,334、營收 TTM 1,329、最新一季 EPS 1,536 列有值（修前 TTM 0 列）。
+5. 年表：2026-03-31 已在 Yahoo 窗口外（要的 2025Q1–Q4 已滾出），現在爬只會得到 `found=false`，沒有補爬；2027-03-31 起新列會在期限後 5 個月內可爬。
+6. [Q007](../questions/Q007-quarterly-eps-yfinance-vs-mops.md)（draft）：C2 PASS（可比對 2；修前 8／8 違規）、C3 8 組 PASS、C4、C5 PASS；C1 的 4 列是 7769 的 MOPS 季報還沒補爬（與本 issue 無關）。
+7. 復發報警：Q007 C2（`found=true` 卻沒有 TTM）；`pop_raw_quality` 現在會把窗口外的列算成不可用（found=false）。
+8. yfinance 呼叫：約 1,040 次 Yahoo（API 內 1 小時快取，同一家公司的兩個期限共用）。
+
+## 未處理
+
+- 兩個 yfinance seed 沒有 cron 排程；期限過後 2 個期限內要爬到，否則該期限滾出母體。要自動化需 `crawl_set_schedule`（§8.3 規則 7，留給使用者）。
+- 從年報 EPS 推 Q4 單季 EPS（讓多數台股也有 EPS TTM）需要 adapter 多抓 Yahoo 年報，是新功能，另議。

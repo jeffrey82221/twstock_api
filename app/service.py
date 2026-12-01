@@ -318,6 +318,7 @@ async def query_financials(stock_id: str, as_of_str: Optional[str] = None) -> di
 YF_MISS_NOT_COVERED = "not_covered_by_yahoo"          # Yahoo 沒有這家公司的季報（I014）
 YF_MISS_NOT_YET_ON_YAHOO = "expected_quarter_not_on_yahoo_yet"
 YF_MISS_OUTSIDE_WINDOW = "outside_yahoo_window"       # as_of 需要的季度已滾出 Yahoo 窗口
+YF_MISS_EPS_NOT_REPORTED = "eps_not_reported_on_yahoo"  # 4 季都在 Yahoo，但有一季沒有 EPS（台股多半沒有單獨的 Q4 EPS，I016）
 
 
 def _yf_expected_quarter(as_of: date) -> str:
@@ -371,6 +372,11 @@ def _yf_financials_miss_reason(
         return YF_MISS_NOT_COVERED
     if expected > max(quarter_map):
         return YF_MISS_NOT_YET_ON_YAHOO
+    chain = _yf_quarter_chain(expected)
+    if all(q in quarter_map for q in chain):
+        # 季度都在窗口內（淨利、營收 TTM 算得出來），只是 Yahoo 沒給其中一季的 EPS：多半是 Q4
+        # （台股公司通常只公告全年 EPS，Q4 單季 EPS 要以全年減前三季，Yahoo 不一定提供）。
+        return YF_MISS_EPS_NOT_REPORTED
     return YF_MISS_OUTSIDE_WINDOW
 
 

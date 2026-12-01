@@ -132,7 +132,7 @@ def main():
         scored.append((score, d, gap, yld, burden))
     for score, d, gap, yld, burden in sorted(scored, reverse=True):
         fixed, opened, _ = issues[d]
-        flag = "是" if burden >= avg_burden * REPAIR_FACTOR else ""
+        flag = "是" if burden > 0 and burden >= avg_burden * REPAIR_FACTOR else ""   # 沒有未結 issue 的維度不必先修
         print(f"| {FULL[d]} | {assertions[d]} | {cover[d]}／{applicable[d]} | {gap:.0%} "
               f"| {ok[d]}／{bad[d]} | {fixed + opened}（{fixed}／{opened}） | {burden} "
               f"| {yld:.0%} | {CONSEQUENCE[d]} | **{score:.2f}** | {flag} |")

@@ -1,25 +1,36 @@
 -- financial_quarter_yfinance_list
--- 上游：raw_yearly_financials_yfinance（yfinance Ticker.quarterly_financials 的 TTM 季度清單）
--- 事件母體（rule 15）：每家公司實際揭露過的季度 = eps.ttm_quarters ∪ net_income.ttm_quarters。
--- 唯一性（rule 6）：eps 與 net_income 的季度清單大多重疊（實測 16 列中 4 列重複，全部發生在
---   同一列 raw 內），因此在 LATERAL 子查詢內逐列 DISTINCT。DISTINCT 只作用在單列 raw 展開的
---   幾個元素上，不會像外層 DISTINCT 那樣逼 poc 的 LIMIT 1 先展開全部「公司 × 年度」（每列一次
---   yfinance 呼叫）才吐第一列。
---   殘餘限制：同公司不同年度列若帶回相同季度，仍可能跨列重複（目前資料未出現，因 yfinance 只有
---   最近 1 個年度列有資料）；這種跨列重複無法在不阻斷串流的前提下消除，由 seed insert 的 EXCEPT 去重。
--- WHERE（rule 13 例外）：只濾掉 NULL 季度（ttm_quarters 內含 null 元素時展開出的列），
---   這種列對下游 as_of 呼叫無意義；取代舊版 `quarter <> '[null]'`，舊版擋不住
---   [null, "2025-06-30"] 這類混合陣列。
--- 欄位名 `quater` 為既有 seed 欄位（rule 18：改名會讓 pop 表重建），保留不改。
+-- 上游：company_basic_info_list
+-- 用途：yfinance 季財報（含 TTM）的 as_of 母體，每 (stk_code, quater) 一列；`quater` 是 **as_of 取樣日**
+--   （raw 以它當 as_of；欄位名沿用既有 seed，rule 18：改名會讓 pop 表重建）。
+--
+-- 設計（verify_questions I016 方案 A，使用者 2026-12-01 選 A＋B）：
+--   Yahoo 的 Ticker.quarterly_financials 只保留最近約 5 季（滾動視窗）。舊版以「年表回應的 ttm_quarters 季末日」
+--   當 as_of：季末日當天該季尚未公告、往前的季又已滾出 Yahoo 窗口，1,331 列 TTM 全部 NULL 並凍結。
+--   改成「最近已過的公告期限」：期限當天要的 4 季（該季與前 3 季）都還在 Yahoo 窗口內，爬到的就是當時 PIT 正確的快照，
+--   之後凍結也沒關係。隨時間往前滾動：每過一個期限就多一列，已爬過的舊列留在 pop。
+-- 期限（與 app/service.py `_yf_expected_quarter`、`app/pit.py` financial=True 的安全界一致）：
+--   Q1 5/15、Q2 8/31、Q3 11/14、Q4 隔年 3/31。金控 60 天（I019）在 yfinance 路徑沒有套用，見 I019「未處理」。
+-- 邊界（rule 13）：期限 ≤ CURRENT_DATE 且 > CURRENT_DATE − 150 天 → 最多最近 2 個期限（相鄰兩個期限間隔加總至少 153 天）。
+--   更早的期限要的季度已滾出 Yahoo 窗口，產生了也只會得到 found=false（I016 方案 B）。
+-- 上線後要在期限過後 2 個期限內爬到（cron 或手動），否則該期限滾出母體、永遠不會被爬。
 SELECT
-	f.stk_code,
-	custom.parse_iso_date(q.value) AS quater
-FROM {{ schema }}.raw_yearly_financials_yfinance f
+    b.stk_code,
+    d.deadline AS quater
+FROM {{ schema }}.company_basic_info_list AS b
 CROSS JOIN LATERAL (
-	SELECT DISTINCT e.value
-	FROM jsonb_array_elements_text(
-		COALESCE((f.financials->'eps')->'ttm_quarters', '[]'::jsonb)
-		|| COALESCE((f.financials->'net_income')->'ttm_quarters', '[]'::jsonb)
-	) AS e(value)
-	WHERE e.value IS NOT NULL
-) AS q(value)
+    SELECT CASE EXTRACT(MONTH FROM q)::INT
+               WHEN 3 THEN (q + INTERVAL '45 days')::DATE                                -- 05-15
+               WHEN 6 THEN (q + INTERVAL '62 days')::DATE                                -- 08-31
+               WHEN 9 THEN (q + INTERVAL '45 days')::DATE                                -- 11-14
+               ELSE make_date(EXTRACT(YEAR FROM q)::INT + 1, 3, 31)                      -- 隔年 03-31
+           END AS deadline
+    FROM (
+        SELECT (generate_series(
+                    date_trunc('quarter', CURRENT_DATE - INTERVAL '15 months'),
+                    date_trunc('quarter', CURRENT_DATE),
+                    INTERVAL '3 months'
+                ) + INTERVAL '3 months' - INTERVAL '1 day')::DATE AS q
+    ) AS quarters
+) AS d
+WHERE d.deadline <= CURRENT_DATE
+  AND d.deadline > CURRENT_DATE - 150

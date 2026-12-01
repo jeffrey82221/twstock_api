@@ -19,7 +19,7 @@ crawl:
     filters: {stk_code: ["2330", "2454", "6488", "2882", "7769"]}
     order_by: ["quater"]
     budget: 25               # yfinance；季的 seed 由年表回應的 ttm_quarters 產生
-issues: [I016]
+issues: []
 last_run: null
 ---
 
@@ -62,15 +62,25 @@ WHERE NOT EXISTS (SELECT 1 FROM pop.mops_quarterly_financials m
   AND NOT (e.stk_code = '7769' AND e.quarter_end < DATE '2025-12-31')
 ```
 
-### C2 availability — yfinance 季表與年表的 TTM 欄位有值
+### C2 availability — yfinance 回 found=true 的列，TTM 與最新一季都有值（季表與年表）
+[I016](../issues/I016-yfinance-financials-ttm-always-null.md)（2026-12-01 修）：Yahoo 只保留約 5 季，as_of 落在窗口外時 API 回 `found=false`（`outside_yahoo_window` 等 reason，方案 B），不再是 `found=true` 的空結果；seed 改成「最近已過的公告期限」（方案 A）。所以這裡只檢查 `found=true` 的列——修前 1,331 列全部 `found=true` 而 TTM 為 NULL。
 ```sql
-SELECT 'quarterly' AS tbl, stk_code, as_of, latest_quarter_date, latest_quarter_eps, eps_ttm, revenue_ttm
-FROM pop.financial_quarterly_yfinance
-WHERE stk_code IN ('2330','2454','6488','2882','7769') AND (eps_ttm IS NULL OR latest_quarter_eps IS NULL)
+SELECT 'quarterly' AS tbl, n.stk_code, n.as_of, n.latest_quarter_date, n.latest_quarter_eps, n.eps_ttm, n.revenue_ttm
+FROM pop.financial_quarterly_yfinance n
+JOIN pop.raw_quarterly_financials_yfinance r ON r.stk_code = n.stk_code AND r.as_of = n.as_of
+WHERE n.stk_code IN ('2330','2454','6488','2882','7769') AND r.financials->>'found' = 'true'
+  AND (n.eps_ttm IS NULL OR n.latest_quarter_eps IS NULL)
 UNION ALL
-SELECT 'yearly', stk_code, as_of, latest_quarter_date, latest_quarter_eps, eps_ttm, revenue_ttm
-FROM pop.financial_yearly_yfinance
-WHERE stk_code IN ('2330','2454','6488','2882','7769') AND (eps_ttm IS NULL OR latest_quarter_eps IS NULL)
+SELECT 'yearly', n.stk_code, n.as_of, n.latest_quarter_date, n.latest_quarter_eps, n.eps_ttm, n.revenue_ttm
+FROM pop.financial_yearly_yfinance n
+JOIN pop.raw_yearly_financials_yfinance r ON r.stk_code = n.stk_code AND r.as_of = n.as_of
+WHERE n.stk_code IN ('2330','2454','6488','2882','7769') AND r.financials->>'found' = 'true'
+  AND (n.eps_ttm IS NULL OR n.latest_quarter_eps IS NULL)
+```
+可比對列數（必須 > 0，否則 INCONCLUSIVE）：
+```sql
+SELECT count(*) FROM pop.raw_quarterly_financials_yfinance
+WHERE stk_code IN ('2330','2454','6488','2882','7769') AND financials->>'found' = 'true'
 ```
 
 ### C3 cross-source — yfinance 最新一季 EPS = MOPS 同季單季 EPS（誤差 0.05 元或 2%）
@@ -128,7 +138,8 @@ WHERE stk_code IN ('2330','2454','6488','2882','7769') AND data_date >= DATE '20
 ## 已知限制
 - 決策 SQL 的 `rn` 假設季度連續；C1 FAIL 時決策結果不可信。
 - 7769 在 2025-11-27 上市，上市前的季度 MOPS 沒有，C1 從 2025Q4 起要求。
-- yfinance 的季資料只保留最近約 5 季（出題時實測 2330：2025-09-30 ～ 2026-09-30），as_of 早於這個窗口的列只會得到空結果，見 [I016](../issues/I016-yfinance-financials-ttm-always-null.md)。
+- yfinance 的季資料只保留最近約 5 季（出題時實測 2330：2025-09-30 ～ 2026-09-30）。[I016](../issues/I016-yfinance-financials-ttm-always-null.md) 修好後 seed 只在「最近已過的公告期限」取樣，窗口外回 `found=false`＋reason，不再是 `found=true` 的空結果。
+- **Yahoo 對多數台股沒有單獨的 Q4 EPS**（公司只公告全年 EPS），任何連續 4 季都含 Q4，所以 EPS TTM 只有 2330 這類單獨公告 Q4 的公司算得出來（2026-12-01：1,540 列中 2 列）；其餘回 `reason: eps_not_reported_on_yahoo`，淨利 TTM 仍有值（1,334 列）。C2 只檢查 `found=true` 的列，可比對列數因此很少；要 EPS TTM 用 MOPS（`mops_quarterly_financials`）。
 
 ## 歷次結果
 | 日期 | 結果 | run | 備註 |

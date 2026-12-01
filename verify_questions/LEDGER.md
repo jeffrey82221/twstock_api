@@ -12,7 +12,7 @@
 | [Q004](questions/Q004-flow-foreign-institutional.md) | 籌碼 | 2330、2317、6488 外資持股、法人買賣超、借券趨勢 | passing | 2026-11-26 | — |
 | [Q005](questions/Q005-income-dividend-consistency.md) | 股利 | 2330、2317、2882、1101 連 5 年配息與殖利率 | failing（C1 刻意保留） | 2026-11-26 | [I003](issues/I003-yfinance-dividend-adjusted.md)（使用者決定保留 FAIL 作提醒） |
 | [Q006](questions/Q006-market-per-percentile.md) | 市場 | 上市大盤本益比在近 5 年第幾百分位 | passing | 2026-11-27 | — |
-| [Q007](questions/Q007-quarterly-eps-yfinance-vs-mops.md) | 成長 | 2330、2454、6488、2882、7769 近四季 EPS 年增；yfinance vs MOPS 季 EPS | draft | — | [I016](issues/I016-yfinance-financials-ttm-always-null.md) |
+| [Q007](questions/Q007-quarterly-eps-yfinance-vs-mops.md) | 成長 | 2330、2454、6488、2882、7769 近四季 EPS 年增；yfinance vs MOPS 季 EPS | draft | — | —（[I016](issues/I016-yfinance-financials-ttm-always-null.md) 已修；C1 待補爬 7769 的 MOPS） |
 | [Q008](questions/Q008-product-revenue-concentration.md) | 產業 | 1402、2308、3045、2882、1519 產品營收集中度；產品營收 vs 月營收 | passing | 2026-11-30 | — |
 | [Q009](questions/Q009-sbl-fee-pressure.md) | 籌碼 | 2330、2317、6488 近 3 個月借券費率是否明顯上升 | passing | 2026-11-27 | — |
 | [Q010](questions/Q010-financial-holding-valuation.md) | 估值 | 金控 2882、2891、2886 PER 是否低於近 3 年中位數 | draft | — | —（I019、I020 已結；C1 待補爬 2891、2886 估值） |
@@ -89,7 +89,7 @@
 | [I013](issues/I013-mops-product-revenue-legit-pages-as-failure.md) | S3 | 有效性 | L1 | MOPS 產品營收把營收 0 與外國發行人免申報誤判成上游失敗 | closed | retry_failed 殘留 | 2026-11-26 |
 | [I014](issues/I014-empty-answers-treated-as-failures.md) | S3 | 有效性 | L1 | yfinance 空結果、上櫃零股日、FinMind 限流殘留的誤判 | closed（seed 範圍見 [I015](issues/I015-company-list-scope-unlisted-codes.md)） | 盤點剩餘不可用列 | 2026-11-26 |
 | [I015](issues/I015-company-list-scope-unlisted-codes.md) | S3 | 可取得性 | L4 | company_list 含興櫃／下市代號，兩條股利歷史路徑都對它們發查 | closed（yfinance、FinMind 都改只取上市櫃） | [I014](issues/I014-empty-answers-treated-as-failures.md) 後續 | 2026-11-26 |
-| [I016](issues/I016-yfinance-financials-ttm-always-null.md) | S2 | 完整性 | L0＋L3＋L1 | yfinance 季／年財報 TTM 全部 NULL（Yahoo 只留約 5 季，歷史 as_of 凍結成 found=true 空結果） | diagnosed（方案待決定） | [Q007](questions/Q007-quarterly-eps-yfinance-vs-mops.md)（指令 7 出題） | — |
+| [I016](issues/I016-yfinance-financials-ttm-always-null.md) | S2 | 完整性 | L0＋L3＋L1 | yfinance 季／年財報 TTM 全部 NULL（Yahoo 只留約 5 季，歷史 as_of 凍結成 found=true 空結果） | closed（A：seed 改在最近已過的公告期限取樣；B：窗口外 found=false＋reason；1,331 列刪除、1,540 列重爬，淨利 TTM 0 → 1,334） | [Q007](questions/Q007-quarterly-eps-yfinance-vs-mops.md)（指令 7 出題） | 指令 5 |
 | [I017](issues/I017-sbl-window-overlap-duplicates.md) | S2 | 唯一性 | L1／L5 | 借券相鄰取樣的 31 日視窗重疊，同一筆還券紀錄存兩次（多 302 列） | closed（L5 過濾，0 次上游呼叫） | 指令 1 剖析、[Q009](questions/Q009-sbl-fee-pressure.md) | 指令 5、2026-11-27 |
 | [I018](issues/I018-finmind-news-duplicates-single-day.md) | S3 | 唯一性 | L0＋L3 | finmind_news 22% 是重複 link，且每月只收取樣日當天 | closed（adapter 依 link 去重＋新增逐日 finmind_news_daily；2330 1,955 → 1,526 列，重複 321 → 0） | 指令 1 剖析 | 指令 5 |
 | [I019](issues/I019-financial-q3-frozen-as-previous-quarter.md) | S2 | 唯一性／及時性 | L1＋L3＋L0 | 金融股 Q3 期限當天拿不到 Q3，回上一季並凍結（金控 Q1／Q3 期限其實是 60 天） | closed（金控期限 60 天、缺應有季度回 not_yet_published；2882 6 列改期重爬，重複 1 → 0） | 指令 1 剖析、[Q010](questions/Q010-financial-holding-valuation.md) | `d2388ed`（CI 7/8；live-sql 只因 SBL 維護／QFIIS 逾時） |
@@ -117,8 +117,8 @@
 | `monthly_revenue_twse` | 成長 | Q002-C1 ✓ | Q013-C3 ✓；Q002-C7 ✓（全表） | Q002-C3 ✓；Q013-C4 ✓ | Q021-C5 ✓ | Q021-C1、C2 ✓；Q033-C1、C2 ✓ | Q002-C5、C6 ✓；Q013-C2 ✓ | Q013-C5 ✓ | Q002-C2 ✓ | Q053-C4 ✓(d，全表) |
 | `monthly_revenue` | 成長 | Q013-C1 ✓；Q043-C2 ✓；Q053-C6 ✓ | Q013-C3 ✓；Q043-C3 ✓（全表） | Q013-C4 ✓；Q043-C4 ✓（全表） | Q053-C2 ✓（全表） | Q043-C1 ✓（6 列） | Q013-C2 ✓（16 列）；Q053-C5 ✓（完全相等） | Q013-C5 ✓ | Q053-C1 ✓（全表） | Q053-C3 ✓（全表） |
 | `mops_quarterly_financials` | 成長 | Q012-C3 ✓；Q007-C1 ✗(d)；Q034-C4 ✓；Q039-C3 ✓；Q050-C4 ✓；Q063-C2 ✓(d) | Q012-C4 ✓；Q010-C3 ✓(d, [I019](issues/I019-financial-q3-frozen-as-previous-quarter.md) 修後)；Q034-C5 ✓；Q039-C4 ✓；Q063-C3 ✓(d) | Q002-C4 ✓；Q063-C4 ✓(d) | Q007-C5 ✓(d) | Q012-C2 ✓（8 列）；Q034-C1、C2、C3 ✓；Q037-C1、C2 ✓；Q039-C1、C2 ✓；Q050-C1 ✓（三率 7 個）；Q063-C1 ✓(d，上櫃 5 個值) | Q002-C5、Q003-C4 ✓；Q001-C6 ✓；Q050-C3 ✓（全表） | Q012-C5 ✓ | Q055-C4 ✓ | Q050-C2 ✓（全表） |
-| `financial_quarterly_yfinance` | 成長 | 剖析 | 剖析 | Q007-C4 ✓(d) | — | — | Q007-C3 ✓(d) | — | Q007-C2 ✗(d, [I016](issues/I016-yfinance-financials-ttm-always-null.md)) | — |
-| `financial_yearly_yfinance` | 體質 | 剖析 | — | 剖析 | — | — | — | — | Q007-C2 ✗(d, [I016](issues/I016-yfinance-financials-ttm-always-null.md)) | — |
+| `financial_quarterly_yfinance` | 成長 | 剖析 | 剖析 | Q007-C4 ✓(d) | — | — | Q007-C3 ✓(d) | — | Q007-C2 ✓(d, [I016](issues/I016-yfinance-financials-ttm-always-null.md) 修後，只看 found=true) | — |
+| `financial_yearly_yfinance` | 體質 | 剖析 | — | 剖析 | — | — | — | — | Q007-C2 ✓(d, 年表目前 0 列可比對) | — |
 | `financial_analysis` | 體質 | Q003-C1 ✓；Q012-C3 ✓；Q052-C4 ✓ | 剖析；Q052-C1 ✓（全表） | Q019-C5 ✓ | Q003-C3 ✓；Q019-C4 ✓；Q052-C3 ✓（全表） | Q012-C1 ✓（9 列） | Q003-C4 ✓；Q019-C3 ✓；Q052-C2 ✓（全表 84 組）；Q057-C2 ✓ | Q012-C5 ✓ | Q003-C2 ✓ | Q019-C2 ✓ |
 | `raw_yearly_financials`（FinMind，無正規化表） | 體質 | Q035-C1 ✓；Q044-C2 ✓；Q055-C5 ✓ | Q044-C3 ✓（全表） | Q035-C3 ✓ | Q044-C4 ✓（全表） | Q044-C1 ✓（6 列） | Q035-C2、C5、C6 ✓（C6 全表）；Q055-C3 ✓（24 組） | Q055-C1 ✓（全表） | Q035-C4 ✓ | Q055-C2 ✓（全表） |
 | `dividend` | 股利 | Q005-C2 ✓；Q020-C1 ✓；Q014-C3、C6 ✓；Q031-C2 ✓；Q051-C3 ✓ | Q020-C5 ✓；Q014-C4 ✓；Q031-C3 ✓ | Q020-C3 ✓；Q031-C4 ✓ | Q014-C5 ✓（[I024](issues/I024-dividend-rights-issue-as-event.md) 修後）；Q051-C4 ✓（全表） | Q014-C1 ✓（27 列）；Q031-C1 ✓ | Q005-C1 ✗（使用者決定保留，[I003](issues/I003-yfinance-dividend-adjusted.md)）；Q051-C1 ✓（59 個事件） | — | Q005-C4 ✓ | Q051-C2 ✓（全表） |
@@ -141,8 +141,8 @@
 
 | pop 表 | 欄位或實體鍵 | 現況 | 分類 | 依據 |
 | --- | --- | --- | --- | --- |
-| `financial_quarterly_yfinance`、`financial_yearly_yfinance` | `eps_ttm`、`net_income_ttm`、`operating_margin_pct`、`revenue_ttm` | 0% 非空（8 欄） | 缺陷 [I016](issues/I016-yfinance-financials-ttm-always-null.md) | Yahoo 只留約 5 季，歷史 as_of 凍結成 found=true 空結果 |
-| `financial_quarterly_yfinance` | `latest_quarter_date`、`latest_quarter_eps`（48.9%）、`latest_quarter_net_income`（5.3%） | 部分空值 | 缺陷 [I016](issues/I016-yfinance-financials-ttm-always-null.md) | 同上 |
+| `financial_quarterly_yfinance` | `eps_ttm`（0.1%）、`net_income_ttm`（86.6%）、`revenue_ttm`（86.3%） | 部分空值 | 合法（L0，[I016](issues/I016-yfinance-financials-ttm-always-null.md) closed） | 2026-12-01 修後：EPS TTM 只有單獨公告 Q4 EPS 的公司有（Yahoo 沒有多數台股的 Q4 EPS，`reason: eps_not_reported_on_yahoo`）；`financial_yearly_yfinance` 目前 0 列（2026-03-31 已出 Yahoo 窗口，2027-03-31 起） |
+| `financial_quarterly_yfinance` | `latest_quarter_eps`（99.7%） | 部分空值 | 合法 | 修前 48.9%；剩下 4 列是 Yahoo 沒收錄的公司 |
 | `financial_yearly_yfinance` | `latest_quarter_*`（99.7%） | 部分空值 | 合法 | 2 檔 Yahoo 未收錄（[I014](issues/I014-empty-answers-treated-as-failures.md)） |
 | `company_valuation`、`financial_analysis` | `reason` | 0% 非空 | 結構性 | 只有 found=false 才有值（`app/valuation_source.py` 551 行），正規化表的列都是成功的回應 |
 | `dividend_yfinance` | `cash_payment_date`、`stock_ex_dividend_date`、`announcement_date` | 0% 非空 | 結構性 | 共用轉換 `_dividend_row_to_event`（`app/service.py`）讀 FinMind 的鍵名，yfinance 的列沒有這三個欄位 |
@@ -283,3 +283,5 @@
 | 2026-12-01 | `ohlcv_monthly_list` | `{month_start_date: 2026-11-01}`（11 月中 insert 的 15 列） | 15 | 15 | 全部補到 11-30（21 個交易日）；重試條件少了 stk_code，多補 36 檔原本沒爬的 11 月 | [I021](issues/I021-ohlcv-current-month-frozen.md) |
 | 2026-12-01 | `finmind_news_monthly_list` | `{stk_code: 2330}`（95 個取樣日，每批 5） | 95 | 95 | adapter 去重後重爬：69 列有新聞、26 列 404（同修前）；`finmind_news` 1,955 → 1,526 列，同日重複 0；FinMind 95 次 | [I018](issues/I018-finmind-news-duplicates-single-day.md) |
 | 2026-12-01 | `finmind_news_daily_list`（新） | `{stk_code: 2330, news_date: 2026-11-01..30}` | 0 | — | 30／30 found、1,325 則；FinMind 30 次 | [I018](issues/I018-finmind-news-duplicates-single-day.md) |
+| 2026-12-01 | `financial_quarter_yfinance_list` | 舊母體 562 列（as_of 季末日）→ 新母體 770 家 × 最近 2 個期限 | 562＋690 | 1,252 | seed 改期限取樣；1,540 列：found 2、eps_not_reported 1,363、outside 139、not_yet 32、not_covered 4；淨利 TTM 0 → 1,334 | [I016](issues/I016-yfinance-financials-ttm-always-null.md) |
+| 2026-12-01 | `financial_year_yfinance_list` | 舊母體 769 列（as_of 1/1） | 769 | 769 | 全刪；新母體 2026-03-31 已出 Yahoo 窗口，不補爬（2027-03-31 起） | [I016](issues/I016-yfinance-financials-ttm-always-null.md) |

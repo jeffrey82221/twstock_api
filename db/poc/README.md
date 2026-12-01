@@ -930,16 +930,14 @@ ESTIMATE_OBSERVE_MINUTES=60 .venv/bin/python db/poc/scripts/estimate_seed_fill_a
 ## financial_year_yfinance_list
 
 - **上游 SQL**：[company_basic_info_list](#company_basic_info_list)
-- **HTTP API endpoint**：無（純 SQL `generate_series`）
-- **邊界（rule 13）**：只產生「今年 1/1」（`GREATEST(trunc_year(incorporation_date), trunc_year(CURRENT_DATE))`）。yfinance `quarterly_financials` 只保留最近幾季的滾動視窗，實測 pop 300 列中只有最新一年的列帶回季度、更早年度全是空陣列；每跨一年自然多一列，已爬過的舊列留在 pop。
-- **設計理念（rule 20）**：結構同 `financial_year_list`（只差上述下限）,拆成兩張目的在於「分流爬取」：`raw_yearly_financials`（FinMind）與 `raw_yearly_financials_yfinance` 對應到不同 `pop.<seed>` 空表，可各自以不同的 doubling limit 進度填充。yfinance 限流寬（每小時可數千次），可以先拉高 LIMIT 快速拉齊；FinMind 慢，保持保守進度，兩邊互不阻塞。
+- **HTTP API endpoint**：無（純 SQL）
+- **邊界（rule 13，verify_questions I016 方案 A）**：最近已過的年報期限（隔年 3/31），每家公司 1 列；那天要的 4 季就是上一個會計年度。舊版取「今年 1/1」，往前在 Yahoo 窗口內只有 1 季，769 列 TTM 全部 NULL。3/31 之後約 5 個月內爬才在 Yahoo 窗口內；之後爬會得到 `found=false`（`outside_yahoo_window`），不是假的空結果（方案 B）。
+- **設計理念（rule 20）**：結構同 `financial_year_list`，拆兩張是為了分流爬取（FinMind 與 yfinance 限流不同）。
 
 | 欄位 | 型別 | 中文描述 | 來源 |
 | --- | --- | --- | --- |
 | `stk_code` | TEXT | 股票代號 | `company_basic_info_list.stk_code` |
-| `year_start_date` | DATE | 今年 1 月 1 日（yfinance 只有近幾季，舊年度不產生） | `generate_series(GREATEST(trunc_year(incorporation_date), trunc_year(CURRENT_DATE)), CURRENT_DATE, '1 year')` |
-
----
+| `year_start_date` | DATE | **as_of 取樣日**＝最近已過的 3/31（欄位名沿用舊 seed，rule 18） | 單元素 `generate_series(GREATEST(期限, trunc_year(incorporation_date)), 期限)` |
 
 ## raw_yearly_financials_yfinance
 
@@ -1275,20 +1273,15 @@ ESTIMATE_OBSERVE_MINUTES=60 .venv/bin/python db/poc/scripts/estimate_seed_fill_a
 
 ## financial_quarter_yfinance_list
 
-- **上游 SQL**：[raw_yearly_financials_yfinance](#raw_yearly_financials_yfinance)
-- **HTTP API endpoint**：無（純 JSONB 展開）
-- 設計理念（規則 14, 15）：季度屬離散事件（每公司只有真正揭露的那幾季有資料）。事件母體由 `raw_yearly_financials_yfinance.financials.eps.ttm_quarters ∪ net_income.ttm_quarters` 告訴我們,而非規則性時間格點。與 `financial_quarter_list` (FinMind 版) 結構完全一致,只差資料源。
-- 設計理念（rule 13 例外）：只以 `WHERE value IS NOT NULL` 濾掉陣列內的 null 季度（取代舊版 `quarter <> '[null]'`，舊版擋不住 `[null, "2025-06-30"]` 這類混合陣列）。
-- 設計理念（rule 6）：eps 與 net_income 的季度清單在同一列 raw 內大量重疊（實測 16 列中 4 列重複），故在 `LATERAL` 子查詢內**逐列** `DISTINCT`；不在外層 DISTINCT，因為外層 DISTINCT 會讓 poc 的 `LIMIT 1` 無法提早結束。殘餘限制：同公司不同年度列帶回相同季度的跨列重複（目前資料未出現）無法在不阻斷串流下消除，由 seed insert 的 `EXCEPT` 去重。
+- **上游 SQL**：[company_basic_info_list](#company_basic_info_list)（2026-12-01 前是 `raw_yearly_financials_yfinance` 的 `ttm_quarters`）
+- **HTTP API endpoint**：無（純 SQL）
+- **設計（verify_questions I016 方案 A）**：Yahoo `quarterly_financials` 只保留最近約 5 季。舊版以季末日當 as_of：季末當天該季未公告、更早的季又滾出窗口，1,331 列 TTM 全部 NULL 並凍結成 found=true。改成「**最近已過的公告期限**」（Q1 5/15、Q2 8/31、Q3 11/14、Q4 隔年 3/31，與 `_yf_expected_quarter` 的 financial=True 安全界一致），期限 ≤ 今天且 > 今天 − 150 天，每家最多 2 列；那天要的 4 季都還在 Yahoo 窗口內，爬到的是 PIT 正確的快照。隨時間滾動，已爬的舊列留在 pop。
+- **注意**：期限過後要在 2 個期限內爬到，否則滾出母體。Yahoo 對多數台股沒有單獨的 Q4 EPS，EPS TTM 仍常是 NULL（API 回 `found=false`、`reason: eps_not_reported_on_yahoo`；淨利、營收 TTM 有值）。
 
-| 欄位 | 型別 | 中文描述 | 來源 JSON 路徑 |
+| 欄位 | 型別 | 中文描述 | 來源 |
 | --- | --- | --- | --- |
-| `stk_code` | TEXT | 股票代號 | `raw_yearly_financials_yfinance.stk_code` |
-| `quater` | DATE | 該季最後一日（如 `2024-12-31`、`2024-09-30`） | `financials.eps.ttm_quarters[] ∪ financials.net_income.ttm_quarters[]` |
-
-> 註：欄位名 `quater` 沿用 [financial_quarter_list](#financial_quarter_list) 現有拼字以維持下游 align。
-
----
+| `stk_code` | TEXT | 股票代號 | `company_basic_info_list.stk_code` |
+| `quater` | DATE | **as_of 取樣日**＝該季的公告期限（欄位名沿用舊 seed，rule 18） | 近 15 個月的季末日 → 期限（CASE），篩近 150 天 |
 
 ## raw_quarterly_financials_yfinance
 
