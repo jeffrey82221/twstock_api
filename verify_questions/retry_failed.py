@@ -62,6 +62,8 @@ RAW = {
                                        {"stk_code": "stk_code", "year_start_date": "as_of"}),
     "raw_finmind_news": ("finmind_news", "finmind_news_monthly_list",
                          {"stk_code": "stk_code", "month_start_date": "as_of"}),
+    "raw_finmind_news_daily": ("finmind_news", "finmind_news_daily_list",      # I018：逐日
+                               {"stk_code": "stk_code", "news_date": "as_of"}),
     "raw_product_revenue": ("product_revenue", "product_revenue_filer_list",
                             {"stk_code": "stk_code", "ym": "ym", "report_month": "report_month"}),
     "raw_ohlcv_monthly": ("ohlcv", "ohlcv_monthly_list",

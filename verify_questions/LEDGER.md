@@ -91,10 +91,10 @@
 | [I015](issues/I015-company-list-scope-unlisted-codes.md) | S3 | 可取得性 | L4 | company_list 含興櫃／下市代號，兩條股利歷史路徑都對它們發查 | closed（yfinance、FinMind 都改只取上市櫃） | [I014](issues/I014-empty-answers-treated-as-failures.md) 後續 | 2026-11-26 |
 | [I016](issues/I016-yfinance-financials-ttm-always-null.md) | S2 | 完整性 | L0＋L3＋L1 | yfinance 季／年財報 TTM 全部 NULL（Yahoo 只留約 5 季，歷史 as_of 凍結成 found=true 空結果） | diagnosed（方案待決定） | [Q007](questions/Q007-quarterly-eps-yfinance-vs-mops.md)（指令 7 出題） | — |
 | [I017](issues/I017-sbl-window-overlap-duplicates.md) | S2 | 唯一性 | L1／L5 | 借券相鄰取樣的 31 日視窗重疊，同一筆還券紀錄存兩次（多 302 列） | closed（L5 過濾，0 次上游呼叫） | 指令 1 剖析、[Q009](questions/Q009-sbl-fee-pressure.md) | 指令 5、2026-11-27 |
-| [I018](issues/I018-finmind-news-duplicates-single-day.md) | S3 | 唯一性 | L0＋L3 | finmind_news 22% 是重複 link，且每月只收取樣日當天 | diagnosed（待使用者決定） | 指令 1 剖析 | — |
+| [I018](issues/I018-finmind-news-duplicates-single-day.md) | S3 | 唯一性 | L0＋L3 | finmind_news 22% 是重複 link，且每月只收取樣日當天 | closed（adapter 依 link 去重＋新增逐日 finmind_news_daily；2330 1,955 → 1,526 列，重複 321 → 0） | 指令 1 剖析 | 指令 5 |
 | [I019](issues/I019-financial-q3-frozen-as-previous-quarter.md) | S2 | 唯一性／及時性 | L1＋L3＋L0 | 金融股 Q3 期限當天拿不到 Q3，回上一季並凍結（金控 Q1／Q3 期限其實是 60 天） | closed（金控期限 60 天、缺應有季度回 not_yet_published；2882 6 列改期重爬，重複 1 → 0） | 指令 1 剖析、[Q010](questions/Q010-financial-holding-valuation.md) | `d2388ed`（CI 7/8；live-sql 只因 SBL 維護／QFIIS 逾時） |
 | [I020](issues/I020-2882-twse-per-eps-vs-mops.md) | S2 | 一致性 | L0＋L7 | 2882 TWSE 隱含 EPS 比 MOPS 近四季低 6–7% | closed（L0：TWSE PER 分母含特別股、分子未扣特別股股利；Q010 C2 改用普通股比例區間，0 違規） | README §12.1、[Q010](questions/Q010-financial-holding-valuation.md) | `0e5b6c0`（CI 8/8） |
-| [I021](issues/I021-ohlcv-current-month-frozen.md) | S3 | 及時性 | L3＋流程 | 日 K 當月那一列 insert 當天就凍結 | closed（方案 B：月表只到上個月、當月由 ohlcv_current_day_list 逐日補；11 月 15 列重爬到 11-30） | [Q011](questions/Q011-technical-ma60-volatility.md) | 指令 5 |
+| [I021](issues/I021-ohlcv-current-month-frozen.md) | S3 | 及時性 | L3＋流程 | 日 K 當月那一列 insert 當天就凍結 | closed（方案 B：月表只到上個月、當月由 ohlcv_current_day_list 逐日補；11 月 15 列重爬到 11-30） | [Q011](questions/Q011-technical-ma60-volatility.md) | `342edeb`＋`b10a20c`（月初空表的 CI 失敗已修，8/8） |
 | [I022](issues/I022-product-revenue-negative-items-dropped.md) | S2 | 完整性 | L1 | MOPS 產品營收的負數項目被 adapter 丟掉，產品合計大於營收淨額（21／180 組） | closed（負數項目保留；21 列重爬，全表 C1 21 → 0） | [Q008](questions/Q008-product-revenue-concentration.md) | `9b26582`（CI 7/8；live-sql 只因 SBL 維護） |
 | [I023](issues/I023-mops-revenue-page-truncated.md) | S1 | 完整性 | L0＋L1 | MOPS t21sc03 月營收頁被截斷仍當成完整頁，截斷點後的公司缺 9 月、TTM 跨 13 個月（6 列） | closed（截斷頁記 source error 不進 cache；6 列重爬，重複 3 → 0） | [Q008](questions/Q008-product-revenue-concentration.md) | `99afce1`（CI 7/8；live-sql 只因 SBL 維護／QFIIS 逾時） |
 | [I024](issues/I024-dividend-rights-issue-as-event.md) | S3（＋S4） | 有效性 | L1＋L0 | FinMind 股利把增資／減資除權（金額全 0）當成股利事件；dividend 1 列，股利歷史另有 331 個待爬 | closed（方案 B＋A 的 L1：SQL 排除全 0 事件、adapter 不再產生；331 → 0，dividend 刪 1） | [Q014](questions/Q014-cash-dividend-accuracy.md)（指令 7 出題） | `9368763`（CI 8/8） |
@@ -131,7 +131,7 @@
 | `company_basic_info_list` | 產業 | Q017-C1 ✓；Q046-C2 ✓（全表）；Q046-C5 ✓（[I028](issues/I028-company-list-only-ic-chain-members.md) 修後 96／96） | Q046-C3 ✓（全表） | N/A | Q017-C4 ✓ | Q046-C1 ✓（12 列） | Q017-C2 ✓（5 列）；Q045-C5 ✓ | N/A | 依賴鏈 | Q017-C5 ✓；Q046-C4 ✓（全表） |
 | `company_business_items` | 產業 | 剖析；Q056-C1 ✓（[I031](issues/I031-gcis-empty-body-as-error.md) 修後）；Q056-C2 ✓（I029 修好後） | 剖析（上游重複，合法） | N/A | Q056-C3 ✓（全表） | N/A | N/A | N/A | Q008-C4 ✓；Q056-C4 ✓（I031 修後） | N/A |
 | `product_revenue` | 產業 | 剖析 | Q008-C5 ✓ | 剖析 | Q008-C2 ✓ | — | Q008-C1 ✓（[I022](issues/I022-product-revenue-negative-items-dropped.md) 修後）；C3 ✓ | — | 剖析 | — |
-| `finmind_news` | 事件 | Q036-C1 ✓；Q061-C4 ✓(d) | 剖析 | Q036-C3 ✓；Q061-C3 ✓(d，全表) | Q036-C2 ✓；Q061-C2 ✓(d，全表) | N/A | N/A | N/A | 剖析；Q061-C1 ✓(d，全表) | N/A |
+| `finmind_news` | 事件 | Q036-C1 ✓；Q061-C4 ✓(d) | Q036-C5 ✓（全表，含 finmind_news_daily） | Q036-C3 ✓；Q061-C3 ✓(d，全表) | Q036-C2 ✓；Q061-C2 ✓(d，全表) | N/A | N/A | N/A | 剖析；Q061-C1 ✓(d，全表) | N/A |
 
 其他範圍的觀察（不計入斷言通過率）：`raw_yearly_financials` 全表 2 列 TTM 季度不連續（[I027](issues/I027-ttm-without-contiguity-check.md)）已在 2026-11-30 修好，Q035-C6 改成全表守住；`dividend_yfinance` 上櫃 TPEx 抽查有 2 筆錯（[I026](issues/I026-yfinance-otc-dividend-wrong-and-missing.md)）。`monthly_revenue_twse` 的 3 組重複（[I023](issues/I023-mops-revenue-page-truncated.md)）已在 2026-11-30 重爬歸零；`finmind_news` 的重複（[I018](issues/I018-finmind-news-duplicates-single-day.md)）見下方剖析基線。其他通過的官網抽查見 [Q008](questions/Q008-product-revenue-concentration.md)、[Q009](questions/Q009-sbl-fee-pressure.md)、[Q011](questions/Q011-technical-ma60-volatility.md)、[Q013](questions/Q013-monthly-revenue-two-sources.md)、[Q017](questions/Q017-basic-info-capital-listing.md)、[Q019](questions/Q019-liquidity-ratios-internal.md) 的 run。
 
@@ -159,7 +159,7 @@
 | `ohlcv_daily` | `open`／`high`／`low`／`close`（99.9%） | 部分空值 | 合法 | 無成交日 |
 | `ohlcv_daily` | `change`（99.5%） | 部分空值 | 結構性 | 除權息日 TWSE 標 `X`，解析成 NULL（README §7.1） |
 | `sbl_history` | `completion_close_price`（92.1%） | 部分空值 | 結構性 | 全部是 2005–2012 的紀錄，早期 t13sa870 沒有這欄 |
-| `finmind_news` | `(stk_code, link)` | 321 組、多 431 列 | 缺陷 [I018](issues/I018-finmind-news-duplicates-single-day.md) | 上游同一份回應就重複 |
+| `finmind_news` | `(stk_code, as_of, link)` | 0（2026-12-01 前 321 組、多 431 列） | 缺陷 [I018](issues/I018-finmind-news-duplicates-single-day.md)，closed | 上游同一份回應就重複；adapter 改成依 link 留最新一列。跨取樣日同一 link（CMoney 個股概覽）是合法的 |
 | `sbl_history` | 7 欄實體鍵，跨 as_of | 0（2026-11-27 前 290 組、多 302 列） | 已修 [I017](issues/I017-sbl-window-overlap-duplicates.md) | 31 日視窗重疊；正規化 SQL 只留 `(as_of − 1 個月, as_of]` |
 | `sbl_history` | 同上，同一 as_of 內 | 325 組、多 445 列 | 合法（上游如此） | 上游沒有交易序號，條件相同的多筆合約無法分辨 |
 | `company_business_items` | `(stock_id, code)` | 261 組、多 263 列 | 合法（上游如此） | seed 沒有重複代號，重複來自經濟部清單；用到時去重 |
@@ -281,3 +281,5 @@
 | 2026-12-01 | `dividend_event_list` | `{stk_code: 2882, reference_date: 2022-12-05}` | 1 | 1 | seed 排除全 0 事件後（hidden 5,451 → 5,120）刪掉 pop 唯一一列；`dividend` 1 → 0，0 次 HTTP | [I024](issues/I024-dividend-rights-issue-as-event.md) |
 | 2026-12-01 | `company_valuation_monthly_list` | 全部 83 檔（逐檔刪、每批 12 列重爬；先預熱 BWIBBU／TPEx 230 次） | 1,798 | 1,798 | raw 全部帶 `financial_report_period`／`dividend_year`；正規化以 pin 重建（0 次 HTTP），上市 1,551 列有財報年/季、上櫃 247 列 NULL | [I025](issues/I025-valuation-drops-report-period.md) |
 | 2026-12-01 | `ohlcv_monthly_list` | `{month_start_date: 2026-11-01}`（11 月中 insert 的 15 列） | 15 | 15 | 全部補到 11-30（21 個交易日）；重試條件少了 stk_code，多補 36 檔原本沒爬的 11 月 | [I021](issues/I021-ohlcv-current-month-frozen.md) |
+| 2026-12-01 | `finmind_news_monthly_list` | `{stk_code: 2330}`（95 個取樣日，每批 5） | 95 | 95 | adapter 去重後重爬：69 列有新聞、26 列 404（同修前）；`finmind_news` 1,955 → 1,526 列，同日重複 0；FinMind 95 次 | [I018](issues/I018-finmind-news-duplicates-single-day.md) |
+| 2026-12-01 | `finmind_news_daily_list`（新） | `{stk_code: 2330, news_date: 2026-11-01..30}` | 0 | — | 30／30 found、1,325 則；FinMind 30 次 | [I018](issues/I018-finmind-news-duplicates-single-day.md) |

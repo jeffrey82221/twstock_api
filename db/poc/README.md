@@ -631,6 +631,14 @@ ESTIMATE_OBSERVE_MINUTES=60 .venv/bin/python db/poc/scripts/estimate_seed_fill_a
 
 ---
 
+## finmind_news_daily_list
+
+- **上游 SQL**：[company_basic_info_list](#company_basic_info_list)
+- **角色**：seed — FinMind 新聞的逐日母體，每 `(stk_code, news_date)` 一列，GREATEST(上市日, 2019-01-01) 到昨天（verify_questions I018）。不含今天：當天的新聞還沒收完，insert 當下會凍結成半天。
+- **下游**：`raw_finmind_news_daily`（`/api/company/{id}/news/finmind?as_of=news_date`）→ `finmind_news_daily`（欄位同 `finmind_news`）。adapter 依 link 去重（同一 link 留最新的標題版本）。
+- **成本**：每列一次 FinMind（免費層 300 req/hr，與其他 FinMind seed 共用）；母體約 1,000 檔 × 2,800 天，只依題目指定股票與窗口補爬，不要整表排程。
+- 月取樣的 `finmind_news_monthly_list` 保留；兩張表在每月 5 日重疊、值相同，合併時以 `(stk_code, as_of, link)` 去重。
+
 ## finmind_news_monthly_list
 
 - **上游 SQL**：[company_basic_info_list](#company_basic_info_list)
