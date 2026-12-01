@@ -2,12 +2,12 @@
 id: Q056
 title: 上市半導體業中登記「產品設計業」（I501010）的公司占多少？營業項目都拿得到、代碼格式有效、敘述裡的代碼有拆出來嗎？
 strategy: industry           # §5.1 產業
-status: failing
+status: passing
 stocks: []
 window: {since: null, until: 2026-11-30}
 pop_tables: [company_business_items, raw_company_info, company_basic_info_list]
 crawl: []                    # 出題時（2026-11-30）company_basic_info_list 915 家的經濟部營業項目都已爬
-issues: [I031]
+issues: []
 last_run: 2026-12-01
 ---
 
@@ -29,13 +29,15 @@ WHERE b.market = '上市' AND b.industry_code = '24'
 
 ## 斷言（每句回傳違規列，0 列 = PASS）
 
-### C1 field — 每家公司的經濟部營業項目至少有代碼或文字敘述其中一種（全表 915 家）
+### C1 field — 每家公司的經濟部營業項目至少有代碼或文字敘述其中一種（全表；上游本來就沒有營業項目的外國公司除外）
+外國註冊公司（KY、開曼控股）不在經濟部公司登記（API 回 200 空 body），或有登記（外國公司認許）但 `Cmp_Business` 是空清單；I031 起回應帶 `registry_status`（`not_in_gcis`／`no_business_items`），這些公司在上游本來就沒有營業項目，不算違規。
 ```sql
 SELECT r.stk_code
 FROM pop.raw_company_info r
 WHERE r.stk_code IN (SELECT stk_code FROM pop.company_basic_info_list)
   AND jsonb_array_length(coalesce(r.business_items->'categories', '[]'::jsonb)) = 0
   AND jsonb_array_length(coalesce(r.business_items->'narrative', '[]'::jsonb)) = 0
+  AND coalesce(r.business_items->>'registry_status', '') NOT IN ('not_in_gcis', 'no_business_items')
 ```
 
 ### C2 completeness — 文字敘述裡以營業項目代碼開頭的條目，都有拆進代碼表（全表；與 C1 範圍不同）
@@ -66,6 +68,7 @@ WHERE stk_code IN (SELECT stk_code FROM pop.company_basic_info_list)
 ```
 
 ## 已知限制
+- `not_in_gcis` 只表示經濟部查無這個統編，沒有另外驗證它真的是外國公司；I031 修復時 99 家全部是 KY／開曼／控股公司（見 [I031](../issues/I031-gcis-empty-body-as-error.md)）。
 - **沒有錯值防線**：營業項目只有經濟部一個來源。試過「TWSE 半導體業都登記 CC01080 或 I501010」，不成立：129 家有代碼的半導體業中 15 家沒有（設備商、控股公司，例：3711 日月光投控只有 H201010 一般投資業），不是錯值。
 - 沒有寫唯一性：`(stock_id, code)` 有 261 組重複是經濟部清單本身重複（剖析基線：合法）；6123 的 I199990 有兩個不同說明，也是上游如此。
 - 7 家早年登記的公司只有文字敘述、沒有代碼（2329、2337、2436、5490、6904、8083、8291），決策的分母只算有代碼的公司。
@@ -76,3 +79,4 @@ WHERE stk_code IN (SELECT stk_code FROM pop.company_basic_info_list)
 | 2026-11-30 | FAIL（d，C2） | — | 出題試跑：C2 6 列（6695 的 6 個代碼寫在敘述裡），其餘 0 違規；開 [I029](../issues/I029-business-item-code-in-description.md) |
 | 2026-11-30 | PASS | [run](../runs/2026-11-30_Q056.md) | I029 修好後 4／4 PASS；6695 的 6 個代碼拆出，設計業占比 48.2% |
 | 2026-12-01 | failing（C1 111、C4 99） | [run](../runs/2026-12-01_Q056.md) | I028 補進的外國註冊公司（KY、開曼控股）經濟部回 200 空 body，adapter 記成錯誤（[I031](../issues/I031-gcis-empty-body-as-error.md)） |
+| 2026-12-01 | passing（4／4） | [run](../runs/2026-12-01_Q056b.md) | 指令 5 修 I031：外國公司的空營業項目改帶 `registry_status`，C1 改成排除上游本來就沒有營業項目的公司；C1 111 → 0、C4 99 → 0 |

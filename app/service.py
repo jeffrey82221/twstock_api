@@ -26,6 +26,7 @@ from .industry import industry_name
 from .sources import (
     ensure_source_errors_buffer,
     get_business_scope,
+    business_scope_registry_status,
     get_dividend,
     get_financial_statements,
     get_month_revenue,
@@ -250,7 +251,7 @@ async def query_business_items(stock_id: str) -> dict[str, Any]:
     items = await get_business_scope(tax_id) if tax_id else []
     narrative = [b for b in items if b["is_narrative"]]
     categories = [b for b in items if not b["is_narrative"]]
-    return {
+    out = {
         "found": True,
         "stock_id": stock_id,
         "tax_id": tax_id,
@@ -258,6 +259,11 @@ async def query_business_items(stock_id: str) -> dict[str, Any]:
         "categories": [{"code": b["code"], "desc": b["desc"]} for b in categories],
         "source": "經濟部商工登記公示資料 · 公司登記基本資料 (236EE382-...025E7C)",
     }
+    # 外國註冊公司（KY、開曼控股）不在經濟部公司登記，或有登記但沒有營業項目：空清單是合法的（I031）
+    status = business_scope_registry_status(tax_id) if (not items and tax_id) else None
+    if status:
+        out["registry_status"] = status
+    return out
 
 
 # =====================================================================

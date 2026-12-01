@@ -234,6 +234,8 @@ _basic_cache: TTLCache = TTLCache(maxsize=4, ttl=60 * 60 * 24)
 _finmind_cache: TTLCache = TTLCache(maxsize=2048, ttl=60 * 60)
 # 所營事業：每天刷新（資料每天更新一次）
 _business_cache: TTLCache = TTLCache(maxsize=4096, ttl=60 * 60 * 24)
+_business_not_registered: set[str] = set()   # 經濟部查無此統編的公司（I031）
+_business_no_items: set[str] = set()         # 有登記但 Cmp_Business 是空清單（多為外國公司認許，I031）
 # MOPS 產品營收：6 小時（月報性質，不需頻繁重取）
 _product_revenue_cache: TTLCache = TTLCache(maxsize=2048, ttl=60 * 60 * 6)
 # MOPS (YM, TYPEK) → (set of co_ids, form_fields, step2_url)，6 小時；同月清單跨使用者共用
@@ -261,6 +263,7 @@ async def _http_get(
     retries: int = 3,
     source_name: Optional[str] = None,
     verify: bool = True,
+    empty_ok: bool = False,
 ) -> Any:
     """通用 HTTP GET，內建重試 + 錯誤記錄。
 
@@ -278,6 +281,9 @@ async def _http_get(
             ) as client:
                 r = await client.get(url, params=params)
                 r.raise_for_status()
+                # empty_ok：HTTP 200 空 body 是合法的「查無資料」（GCIS 對外國註冊公司，I031），回 None 不記錯
+                if empty_ok and not r.content.strip():
+                    return None
                 return r.json()
         except Exception as e:
             last_exc = e
@@ -753,6 +759,22 @@ async def get_mops_revenue_history(
 # ---------- 商工：所營事業 ----------
 _BUSINESS_CODE_IN_DESC = re.compile(r"^([A-Z]{1,2}\d{5,6})\s+(\S.*)$")
 
+def business_scope_not_registered(tax_id: str) -> bool:
+    """True 表示經濟部公司登記查無此統編（get_business_scope 回空清單的原因，I031）。"""
+    return (tax_id or "").strip() in _business_not_registered
+
+
+def business_scope_registry_status(tax_id: str) -> Optional[str]:
+    """get_business_scope 回空清單的合法原因：`not_in_gcis`（查無登記）／`no_business_items`（有登記、沒有營業項目），
+    其他情況 None（I031）。"""
+    t = (tax_id or "").strip()
+    if t in _business_not_registered:
+        return "not_in_gcis"
+    if t in _business_no_items:
+        return "no_business_items"
+    return None
+
+
 async def get_business_scope(tax_id: str) -> list[dict]:
     """以營利事業統一編號查詢商工 API，回傳 Cmp_Business 列表。
 
@@ -781,15 +803,20 @@ async def get_business_scope(tax_id: str) -> list[dict]:
             retries=2,
             source_name="GCIS",
             verify=False,
+            empty_ok=True,
         )
     except Exception:
         return []
 
     if not isinstance(data, list) or not data:
+        # 200 空 body 或 []：經濟部公司登記查無此統編（外國註冊的 KY／開曼控股公司，I031），不是上游失敗
         _business_cache[tax_id] = []
+        _business_not_registered.add(tax_id)
         return []
 
     items = data[0].get("Cmp_Business") or []
+    if not items:
+        _business_no_items.add(tax_id)
     out: list[dict] = []
     for it in items:
         code = (it.get("Business_Item") or "").strip()

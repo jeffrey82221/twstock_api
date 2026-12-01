@@ -4,7 +4,7 @@ title: 經濟部商工 API 對外國註冊公司（KY、開曼控股）回 HTTP 
 severity: S3                 # 不是錯值；可取得性斷言與 retry 會一直把它當失敗
 dimension: 有效性
 layer: L1（＋L0：外國公司不在經濟部公司登記資料）
-status: diagnosed
+status: closed
 pop_tables: [raw_company_info, company_business_items]
 seeds: [company_list]
 found_by: [I028 重爬, Q056]
@@ -50,4 +50,15 @@ GROUP BY 1, 2
 
 ## 修復紀錄
 
+- `app/sources.py`：`_http_get` 加 `empty_ok`（HTTP 200 空 body 回 `None`、不記錯）；`get_business_scope` 用 `empty_ok=True`。空 body 或 `[]` → `not_in_gcis`；有登記但 `Cmp_Business` 是空清單 → `no_business_items`（重爬時發現的第二種情況：12 家外國公司認許，例 2929 淘帝-KY `英屬開曼群島商淘帝國際控股有限公司`、`Cmp_Business: []`）。`business_scope_registry_status()` 回這兩種原因。
+- `app/service.py` `query_business_items`：營業項目為空且有原因時，回應加 `registry_status`。
+- 與方案的差異：方案只有 `not_in_gcis`，實作多了 `no_business_items`；[Q056](../questions/Q056-business-items-design-share.md) C1 兩種都排除（上游本來就沒有營業項目），仍然抓得到「上游有、adapter 沒拆出來」的情況。
+- 測試：`tests/source/test_business_scope_source.py` 加 3 個（空 body 不記錯、回應帶 `not_in_gcis`、有登記無營業項目）。4 passed。
+
 ## 重爬與驗證
+
+1. 重啟 API：`/api/company/1256/business-items` → `found=true`、`error=null`、`registry_status=not_in_gcis`（修前 found=false＋GCIS `JSONDecodeError`）。
+2. `crawl_delete_rows company_list`：營業項目全空的 111 家（99 家錯誤＋12 家空清單）→ deleted 111（pin 222、0 HTTP）→ 每批 10 重爬；一批 15 秒逾時 rollback，重試成功。
+3. 再發現 12 家 `Cmp_Business: []` → 加 `no_business_items` 後刪 12（pin 24）重爬。
+4. 結果：`raw_company_info` 的 GCIS source_errors 99 → 0；`registry_status` `not_in_gcis` 99 家（名稱全是 -KY）、`no_business_items` 12 家。
+5. [Q056](../questions/Q056-business-items-design-share.md)：4／4 PASS（C1 111 → 0、C4 99 → 0；[run](../runs/2026-12-01_Q056b.md)），題目回到 passing。C1、C4 是復發報警。
