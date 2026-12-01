@@ -414,6 +414,9 @@ def build_constituent_row(
             "included_in_per": eps is not None,
             "included_in_pbr": bvps is not None,
             "included_in_yield": dps is not None,
+            # I025：TWSE 換季（PER／PBR 跳動）的基準；TPEx peQryDate 沒有財報年/季，為 None
+            "financial_report_period": row.get("financial_report_period"),
+            "dividend_year": row.get("dividend_year"),
         },
         None,
     )

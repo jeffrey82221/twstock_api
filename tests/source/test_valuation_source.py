@@ -776,3 +776,18 @@ def test_bwibbu_pre_2017_04_layout_is_parsed_by_field_name():
                                  "data": [["2330", "台積電", "15.88", "4.89", "3.25"]]})
     assert out["2330"]["per"] == 15.88 and out["2330"]["dividend_yield"] == 4.89 and out["2330"]["pbr"] == 3.25
     assert out["2330"]["close_price"] is None and out["2330"]["dividend_year"] is None
+
+
+def test_constituent_keeps_report_period_and_dividend_year():
+    """I025: BWIBBU 的「財報年/季」「股利年度」要進回應，才分得出 PBR 換季跳動與錯值。"""
+    from app.valuation_source import _parse_bwibbu_payload, build_constituent_row
+
+    payload = {
+        "stat": "OK",
+        "fields": ["證券代號", "證券名稱", "收盤價", "殖利率(%)", "股利年度", "本益比", "股價淨值比", "財報年/季"],
+        "data": [["2882", "國泰金", "69.30", "3.61", "114", "10.50", "1.66", "115/2"]],
+    }
+    row = _parse_bwibbu_payload(payload)["2882"]
+    c, reason = build_constituent_row("2882", row, {"paid_in_capital": 146_000_000_000, "short_name": "國泰金"})
+    assert reason is None
+    assert c["financial_report_period"] == "115/2" and c["dividend_year"] == "114"

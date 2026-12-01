@@ -18,7 +18,7 @@ crawl:                       # 出題時（2026-11-27）1101、2882 只有 2026-
     since: 2025-06-01
     budget: 54               # TWSE STOCK_DAY；3 檔 × 18 個月（兩個 seed 合計 96，§8.3 TWSE 上限 120）
 issues: []
-last_run: 2026-11-27
+last_run: 2026-12-01
 ---
 
 ## 決策情境
@@ -95,8 +95,25 @@ SELECT stk_code, as_of, data_date FROM pop.company_valuation
 WHERE stk_code IN ('2454','2882','1101') AND (data_date > as_of OR data_date < as_of - 12)
 ```
 
+### C6 reasonableness — 全表：同一份財報基準（BWIBBU「財報年/季」相同）的相鄰兩個月，隱含每股淨值（收盤價 ÷ PBR）只差 PBR 的捨入
+PBR 公布到小數第二位，兩個月各自最多差 0.005，所以隱含每股淨值的相對變動上限約 0.005／PBR＋0.005／前月 PBR（再加 0.05% 緩衝）。換季（財報年/季不同）的相鄰月份不比。[I025](../issues/I025-valuation-drops-report-period.md) 修好前沒有這個欄位，用公告期限推換季日會把提早公告的公司誤判（49／1,065 組）；修好後全表 995 組同基準 0 違規（2026-12-01）。上櫃（TPEx 沒有財報年/季）不在範圍內。
+```sql
+WITH v AS (
+  SELECT stk_code, as_of, financial_report_period AS frp, close_price, pbr,
+         lag(close_price) OVER w AS pc, lag(pbr) OVER w AS ppbr, lag(financial_report_period) OVER w AS pfrp
+  FROM pop.company_valuation
+  WHERE pbr > 0 AND close_price > 0 AND financial_report_period IS NOT NULL
+  WINDOW w AS (PARTITION BY stk_code ORDER BY as_of)
+)
+SELECT stk_code, as_of, frp, pc, ppbr, close_price, pbr,
+       round(((close_price / pbr) / (pc / ppbr) - 1)::numeric, 4) AS bvps_chg
+FROM v
+WHERE pfrp = frp
+  AND abs((close_price / pbr) / (pc / ppbr) - 1) > 0.005 / pbr + 0.005 / ppbr + 0.0005
+```
+
 ## 已知限制
-- **還沒有合理性斷言**：想寫「同一財報季內，隱含每股淨值（收盤價 ÷ PBR）只差捨入」，但 `company_valuation` 沒有 BWIBBU 的「財報年/季」欄（[I025](../issues/I025-valuation-drops-report-period.md)），用公告期限推換季日會誤判提早公告的公司（全表 49／1,065 組）。[I025](../issues/I025-valuation-drops-report-period.md) 修好後補上，`issues` 不列 [I025](../issues/I025-valuation-drops-report-period.md)，因為現有斷言不依賴它。
+- C6 只涵蓋上市：TPEx peQryDate 沒有「財報年/季」，上櫃的 `financial_report_period` 是 NULL。
 - PBR 換季時會跳動（2882 2026-08 → 09：2.01 → 1.66，財報基準 115/1 → 115/2，TWSE 原始資料如此），百分位反映的是「股價相對最新淨值」，不是純價格。
 - 18 個月窗口只有 18 個點，百分位粒度約 5.6 個百分點。
 
@@ -104,3 +121,4 @@ WHERE stk_code IN ('2454','2882','1101') AND (data_date > as_of OR data_date < a
 | 日期 | 結果 | run | 備註 |
 | --- | --- | --- | --- |
 | 2026-11-27 | passing（5／5） | [run](../runs/2026-11-27_Q016.md) | 補爬 TWSE 96 列；1101 PBR 第 100 百分位 → 不追價；官網抽查一致 |
+| 2026-12-01 | passing（6／6） | [run](../runs/2026-12-01_Q016.md) | 指令 5 修 I025：新增 C6（全表，同財報基準隱含每股淨值只差捨入），995 組 0 違規 |

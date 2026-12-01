@@ -86,3 +86,7 @@ FROM pop.dividend WHERE coalesce(cash_dividend, 0) = 0 AND coalesce(stock_divide
 3. `crawl_delete_rows dividend_event_list {stk_code: 2882, reference_date: 2022-12-05}`：dry run 1 列、pin 1、`dividend`／`raw_dividend` 1:1 → deleted 1（`dividend` 1 → 0、`raw_dividend` 7 → 6），0 次 HTTP。0 次 FinMind 呼叫（沒有選方案 A 的 423 次重爬）。
 4. 斷言：[Q014](../questions/Q014-cash-dividend-accuracy.md) 6／6 PASS（C5 1 → 0；[run](../runs/2026-12-01_Q014.md)），題目由 draft 改為 passing。其他股利題：Q020、Q031、Q051、Q054、Q058 全過；Q005 C1、Q029 C1／C2 是使用者保留的 FAIL。
 5. 復發報警：Q014 C5（至少一項 > 0）。
+
+## 提交與 CI
+
+- `9368763`（PR #82）：8／8 通過。
