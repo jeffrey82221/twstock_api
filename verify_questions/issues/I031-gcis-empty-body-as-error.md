@@ -62,3 +62,7 @@ GROUP BY 1, 2
 3. 再發現 12 家 `Cmp_Business: []` → 加 `no_business_items` 後刪 12（pin 24）重爬。
 4. 結果：`raw_company_info` 的 GCIS source_errors 99 → 0；`registry_status` `not_in_gcis` 99 家（名稱全是 -KY）、`no_business_items` 12 家。
 5. [Q056](../questions/Q056-business-items-design-share.md)：4／4 PASS（C1 111 → 0、C4 99 → 0；[run](../runs/2026-12-01_Q056b.md)），題目回到 passing。C1、C4 是復發報警。
+
+## 提交與 CI
+
+- `44a8d7f`（PR #82），run 46567317710：6／8 通過。`test-live-sql` 2 個 FAIL（`raw_company_valuation`、`foreign_ownership`）、`test-upstream` 4 個 FAIL（TWSE `STOCK_DAY`、`T86`、`MI_QFIIS`、`BWIBBU` 讀取逾時／connection reset），都是 CI runner 連 TWSE 的問題；`raw_company_info`、`company_business_items` 的 live view 通過。

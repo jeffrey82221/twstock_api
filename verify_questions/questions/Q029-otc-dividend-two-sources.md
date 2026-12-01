@@ -109,6 +109,7 @@ JOIN (SELECT DISTINCT stk_code, reference_date FROM pop.dividend_yfinance WHERE 
 - 補爬前依 README §8.3 規則 6 數 `http_log` 的 FinMind 請求。
 
 - C2 FAIL（5483 2023-01-12：FinMind 3.20 vs yfinance 5.57）與 C1 剩下的 3264 2023-06-20（yfinance 沒有）都是 Yahoo 的資料錯，TPEx 除權除息結果表確認 FinMind 正確（[I026](../issues/I026-yfinance-otc-dividend-wrong-and-missing.md)，L0）。
+- **C1、C2 刻意保留 FAIL**（使用者 2026-12-01 決定，[I026](../issues/I026-yfinance-otc-dividend-wrong-and-missing.md) 方案 C）：上櫃股利、殖利率以 FinMind `dividend` 為準，`dividend_yfinance` 的上櫃事件只作交叉比對。重跑只會得到同樣的 FAIL，指令 7 挑題時視同 passing（同 Q005 C1）；Yahoo 改正時 FAIL 會消失。
 
 ## 歷次結果
 | 日期 | 結果 | run | 備註 |

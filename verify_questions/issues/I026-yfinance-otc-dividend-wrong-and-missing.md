@@ -4,7 +4,7 @@ title: yfinance 上櫃股利有錯值與缺事件（5483 2023-01-12 記成 5.57�
 severity: S1                 # 錯值看起來正常（5.57 是乾淨的兩位小數），用 yfinance 算殖利率或配息總額會直接算錯
 dimension: 準確性
 layer: L0
-status: diagnosed
+status: closed               # 使用者 2026-12-01 選 C：只寫進已知限制；Q029 C1、C2 保留 FAIL 作提醒
 pop_tables: [raw_dividend_history_yfinance, dividend_event_yfinance_list, raw_dividend_yfinance, dividend_yfinance]
 seeds: [company_basic_info_list, dividend_event_yfinance_list]
 found_by: [Q029]
@@ -72,3 +72,9 @@ A、C 不動 SQL；選 B 時指令 5 依 §10.1 填寫。
 ## 修復紀錄
 
 ## 重爬與驗證
+
+## 決策與處理（2026-12-01，指令 5）
+
+- 使用者選 **C：只寫進已知限制**（不改資料、不新增權威來源）。L0 是 Yahoo 的資料錯，管線這邊沒有可修的程式。
+- [Q029](../questions/Q029-otc-dividend-two-sources.md) 的已知限制寫明：上櫃股利以 FinMind（`dividend`）為準，`dividend_yfinance` 的上櫃事件可能錯值或缺漏；C1、C2 的 FAIL 是刻意保留的提醒（同 [Q005](../questions/Q005-income-dividend-consistency.md) C1／[I003](I003-yfinance-dividend-adjusted.md)），`run_checks` 仍會報出來，Yahoo 若哪天改正，FAIL 會消失。
+- 0 次 API 呼叫，沒有重爬。

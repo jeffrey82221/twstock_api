@@ -34,7 +34,7 @@
 | [Q026](questions/Q026-otc-foreign-ratio-internal.md) | 籌碼 | 上櫃 5483、3105、3264 外資持股比；TPEx qfii 股數／比率／上限內部一致 | passing | 2026-11-27 | — |
 | [Q027](questions/Q027-otc-sbl-fee-pressure.md) | 籌碼 | 上櫃 5483、3105、3264 近 3 個月借券費率是否上升 | passing | 2026-11-27 | — |
 | [Q028](questions/Q028-otc-institutional-share-of-volume.md) | 籌碼 | 上櫃 5483、3105、3264 法人買賣超占成交量；TPEx 買賣超 ≤ 成交量、均價在漲跌停內 | passing | 2026-11-27 | — |
-| [Q029](questions/Q029-otc-dividend-two-sources.md) | 股利 | 上櫃 5483、3105、3264 除息到發放天數；FinMind vs yfinance（上櫃） | failing | 2026-11-27 | [I026](issues/I026-yfinance-otc-dividend-wrong-and-missing.md) |
+| [Q029](questions/Q029-otc-dividend-two-sources.md) | 股利 | 上櫃 5483、3105、3264 除息到發放天數；FinMind vs yfinance（上櫃） | failing（C1、C2 刻意保留） | 2026-11-27 | [I026](issues/I026-yfinance-otc-dividend-wrong-and-missing.md)（使用者決定保留 FAIL 作提醒） |
 | [Q030](questions/Q030-bank-pbr-percentile.md) | 估值 | 銀行股 5880、2886、2892 PBR 近 12 個月百分位；估值收盤 vs 日 K | passing | 2026-11-27 | — |
 | [Q031](questions/Q031-otc-dividend-accuracy-tpex.md) | 股利 | 上櫃 5483、3105、3264、6488 現金股利是否逐年提高；FinMind 對照櫃買中心除息結果 | passing | 2026-11-27 | — |
 | [Q032](questions/Q032-otc-basic-info-capital.md) | 產業 | 上櫃 5483、3105、3264、6488 掛牌年數、資本額；資本額 vs TPEx 發行股數 | passing | 2026-11-27 | — |
@@ -99,12 +99,12 @@
 | [I023](issues/I023-mops-revenue-page-truncated.md) | S1 | 完整性 | L0＋L1 | MOPS t21sc03 月營收頁被截斷仍當成完整頁，截斷點後的公司缺 9 月、TTM 跨 13 個月（6 列） | closed（截斷頁記 source error 不進 cache；6 列重爬，重複 3 → 0） | [Q008](questions/Q008-product-revenue-concentration.md) | `99afce1`（CI 7/8；live-sql 只因 SBL 維護／QFIIS 逾時） |
 | [I024](issues/I024-dividend-rights-issue-as-event.md) | S3（＋S4） | 有效性 | L1＋L0 | FinMind 股利把增資／減資除權（金額全 0）當成股利事件；dividend 1 列，股利歷史另有 331 個待爬 | diagnosed（方案 A／B 待決定） | [Q014](questions/Q014-cash-dividend-accuracy.md)（指令 7 出題） | — |
 | [I025](issues/I025-valuation-drops-report-period.md) | S3 | 完整性 | L1 | company_valuation 丟掉 BWIBBU 的「財報年/季」「股利年度」，PBR 換季跳動與 [I020](issues/I020-2882-twse-per-eps-vs-mops.md) 的 EPS 基準無法驗證 | diagnosed | [Q016](questions/Q016-valuation-pbr-percentile.md)（指令 7 出題） | — |
-| [I026](issues/I026-yfinance-otc-dividend-wrong-and-missing.md) | S1 | 準確性 | L0 | yfinance 上櫃股利錯值（5483 2023-01-12 記 5.57、實際 3.20）與缺事件（3264 2023-06-20） | diagnosed（方案 A／B 待決定） | [Q029](questions/Q029-otc-dividend-two-sources.md) | — |
+| [I026](issues/I026-yfinance-otc-dividend-wrong-and-missing.md) | S1 | 準確性 | L0 | yfinance 上櫃股利錯值（5483 2023-01-12 記 5.57、實際 3.20）與缺事件（3264 2023-06-20） | closed（使用者選方案 C：只寫進已知限制；Q029 C1、C2 保留 FAIL 作提醒） | [Q029](questions/Q029-otc-dividend-two-sources.md) | 指令 5（0 次 API） |
 | [I027](issues/I027-ttm-without-contiguity-check.md) | S1 | 一致性 | L1＋L0 | TTM 取最近 N 個有資料的期、不檢查連續：FinMind 季財報 2 列跨 5 季；[I023](issues/I023-mops-revenue-page-truncated.md) 月營收 TTM 錯值也是同一機制 | closed（季／月 TTM 不連續回 NULL；Q035 C6 0 違規） | [Q035](questions/Q035-finmind-ttm-eps-vs-mops.md)（指令 7 出題） | `2991947`（CI 7/8；live-sql 只因 TWSE SBL 維護失敗） |
 | [I028](issues/I028-company-list-only-ic-chain-members.md) | S2 | 完整性 | L3＋L0 | company_list 的母體只有產業鏈平台收錄的公司，上市 100 家、上櫃 31 家永遠進不了管線（含 3661、6415） | closed（listed_company_list 根節點 seed＋company_list 就地取聯集；母體多 132 家，Q046 C5 10 → 0） | [Q046](questions/Q046-basic-info-listing-isin.md)（指令 7） | `f75ea4c`（CI：live-sql／upstream 只有 TWSE 逾時、TPEx 525；新 view 通過） |
 | [I029](issues/I029-business-item-code-in-description.md) | S3 | 完整性 | L1＋L0 | 經濟部把營業項目代碼寫在說明欄時 adapter 當成文字敘述，6695 少 6 個代碼 | closed（6695 拆出 6 個代碼，Q056 C2 0 違規） | [Q056](questions/Q056-business-items-design-share.md)（指令 7 出題） | — |
 | [I030](issues/I030-mopsov-tls-rsa-only.md) | S2 | 可取得性 | L0＋L1 | mopsov.twse.com.tw 只接受 RSA 金鑰交換的 AES256-GCM-SHA384，Python 預設 cipher 握手失敗，所有 MOPS 舊站 adapter 拿不到資料（pop 0 列被凍結） | closed（`app/mops_tls.py` 共用 TLS context） | 指令 5 前置條件（修 I023 前 curl 對照） | `537acfe`（CI 8/8 通過） |
-| [I031](issues/I031-gcis-empty-body-as-error.md) | S3 | 有效性 | L1＋L0 | 經濟部商工 API 對外國註冊公司回 200 空 body，adapter 記成 GCIS 錯誤（99 家營業項目帶 source_errors） | closed（空 body／空清單改帶 registry_status；GCIS 錯誤 99 → 0） | [I028](issues/I028-company-list-only-ic-chain-members.md) 重爬、[Q056](questions/Q056-business-items-design-share.md) | 指令 5 |
+| [I031](issues/I031-gcis-empty-body-as-error.md) | S3 | 有效性 | L1＋L0 | 經濟部商工 API 對外國註冊公司回 200 空 body，adapter 記成 GCIS 錯誤（99 家營業項目帶 source_errors） | closed（空 body／空清單改帶 registry_status；GCIS 錯誤 99 → 0） | [I028](issues/I028-company-list-only-ic-chain-members.md) 重爬、[Q056](questions/Q056-business-items-design-share.md) | `44a8d7f`（CI 6/8；只有 TWSE 逾時） |
 
 ## 維度矩陣（pop 表 × DAMA 維度）
 
