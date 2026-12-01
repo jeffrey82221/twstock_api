@@ -74,3 +74,8 @@ L3：母體包含尚未結束的期間，而期間型的回應在 insert 當下�
 ## 未處理
 
 - `ohlcv_current_day_list` 沒有 cron 排程（目前所有 cron 都沒啟用）。之後若要自動每日補，要 `crawl_set_schedule`（§8.3 規則 7，留給使用者決定）。
+
+## 提交與 CI
+
+- `342edeb`（PR #82），run 46667155370：7／8，`test-live-sql` 的 `ohlcv_current_day_list`、`raw_ohlcv_current_day`、`ohlcv_daily_current` 回 0 列——**程式造成的**：今天是 12-01，「當月 1 號到昨天」是空的，而 live view 測試要求每個 view 至少 1 列；月初的最新日 K 也會因此拿不到。
+- 修正：起點改成「當月 1 號」與「7 天前」較早者（`LEAST(date_trunc('month', CURRENT_DATE), CURRENT_DATE − 7)`），至少 5 個平日；回看到上個月的日子與 `ohlcv_monthly_list` 重疊、值相同（查詢端 UNION 去重）。`tests/sql` 的測試改成這個範圍並要求 ≥ 5 天；`replace_hidden_view` 後 hidden 有 11-24～11-30 共 5 天。

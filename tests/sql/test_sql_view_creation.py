@@ -147,7 +147,8 @@ def test_foreign_ownership_monthly_samples_respect_supported_date(pipeline):
 
 def test_ohlcv_monthly_list_excludes_current_month_and_day_list_covers_it(pipeline):
     """I021: the month row of an unfinished month froze the day it was inserted. The monthly seed must
-    stop at last month; the current month comes from ohlcv_current_day_list (weekdays, 1st..yesterday)."""
+    stop at last month; the current month comes from ohlcv_current_day_list (weekdays from the earlier of
+    the 1st and 7 days ago, up to yesterday)."""
     from datetime import date, timedelta
 
     schema = "test_ohlcv_current_month"
@@ -174,7 +175,9 @@ def test_ohlcv_monthly_list_excludes_current_month_and_day_list_covers_it(pipeli
         days = [r[0] for r in pipeline._db_tool.fetch_all(
             f"SELECT trade_date FROM {schema}.ohlcv_current_day_list ORDER BY 1;"
         )]
-        expected = [first_of_month + timedelta(days=i) for i in range((today - first_of_month).days)]
+        start = min(first_of_month, today - timedelta(days=7))
+        expected = [start + timedelta(days=i) for i in range((today - start).days)]
         assert days == [d for d in expected if d.isoweekday() < 6]
+        assert len(days) >= 5                     # never empty, even on the 1st of a month
     finally:
         pipeline._db_tool.execute_query(f"DROP SCHEMA IF EXISTS {schema} CASCADE;")
