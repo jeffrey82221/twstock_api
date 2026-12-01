@@ -143,3 +143,38 @@ def test_foreign_ownership_monthly_samples_respect_supported_date(pipeline):
         assert otc[0][0].isoformat() == "2007-05-05"
     finally:
         pipeline._db_tool.execute_query(f"DROP SCHEMA IF EXISTS {schema} CASCADE;")
+
+
+def test_ohlcv_monthly_list_excludes_current_month_and_day_list_covers_it(pipeline):
+    """I021: the month row of an unfinished month froze the day it was inserted. The monthly seed must
+    stop at last month; the current month comes from ohlcv_current_day_list (weekdays, 1st..yesterday)."""
+    from datetime import date, timedelta
+
+    schema = "test_ohlcv_current_month"
+    pipeline._db_tool.execute_query(f"DROP SCHEMA IF EXISTS {schema} CASCADE;")
+    pipeline._db_tool.execute_query(f"CREATE SCHEMA {schema};")
+    try:
+        pipeline._db_tool.execute_query(
+            f"CREATE TABLE {schema}.company_basic_info_list (stk_code TEXT, listing_date DATE, market TEXT);"
+        )
+        pipeline._db_tool.execute_query(
+            f"INSERT INTO {schema}.company_basic_info_list VALUES ('TEST', DATE '2020-01-15', '上市');"
+        )
+        for sql_file in ("ohlcv_monthly_list.sql", "ohlcv_current_day_list.sql"):
+            pipeline._db_tool.execute_query(pipeline._get_view_create_sql(schema, sql_file, target_schema=schema))
+
+        today = pipeline._db_tool.fetch_all("SELECT CURRENT_DATE;")[0][0]
+        first_of_month = today.replace(day=1)
+        last_month = (first_of_month - timedelta(days=1)).replace(day=1)
+        months = pipeline._db_tool.fetch_all(
+            f"SELECT min(month_start_date), max(month_start_date) FROM {schema}.ohlcv_monthly_list;"
+        )[0]
+        assert months[0] == date(2020, 1, 1) and months[1] == last_month
+
+        days = [r[0] for r in pipeline._db_tool.fetch_all(
+            f"SELECT trade_date FROM {schema}.ohlcv_current_day_list ORDER BY 1;"
+        )]
+        expected = [first_of_month + timedelta(days=i) for i in range((today - first_of_month).days)]
+        assert days == [d for d in expected if d.isoweekday() < 6]
+    finally:
+        pipeline._db_tool.execute_query(f"DROP SCHEMA IF EXISTS {schema} CASCADE;")

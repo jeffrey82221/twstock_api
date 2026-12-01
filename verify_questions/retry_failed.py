@@ -66,6 +66,8 @@ RAW = {
                             {"stk_code": "stk_code", "ym": "ym", "report_month": "report_month"}),
     "raw_ohlcv_monthly": ("ohlcv", "ohlcv_monthly_list",
                           {"stk_code": "stk_code", "month_start_date": "month_start_date"}),
+    "raw_ohlcv_current_day": ("ohlcv", "ohlcv_current_day_list",            # I021：當月逐日
+                              {"stk_code": "stk_code", "trade_date": "trade_date"}),
 }
 
 # What counts as "said no data" for --include-not-found, when it is not `found = false`.

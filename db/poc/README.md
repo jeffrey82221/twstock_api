@@ -1325,12 +1325,20 @@ ESTIMATE_OBSERVE_MINUTES=60 .venv/bin/python db/poc/scripts/estimate_seed_fill_a
 - **上游 SQL**：[company_basic_info_list](#company_basic_info_list)
 - **HTTP API endpoint**：無（純 SQL `generate_series`）
 - **角色**：seed（`_list`）— 每 `(stk_code, month_start_date)` 一列，作為 `/api/ohlcv` 事件母體。上市 + 上櫃 **統一在同一張 seed**，不再分流（v3 曾經拆為 `ohlcv_daily_twse_list` / `ohlcv_daily_tpex_list` 兩張，v4 已合併）。
-- **設計理念（rule 15 · 母體大小）**：從 `GREATEST(listing_date 所屬月, 2010-02-01)` 起，月粒度 `generate_series` 到 `CURRENT_DATE`。~1900 檔（上市 + 上櫃）× 平均 12 年 × 12 月 ≈ 270k 列 seed 上限。
+- **設計理念（rule 15 · 母體大小）**：從 `GREATEST(listing_date 所屬月, 2010-02-01)` 起，月粒度 `generate_series` 到**上個月**（`CURRENT_DATE − 1 month`；verify_questions I021，2026-12-01）。~1900 檔（上市 + 上櫃）× 平均 12 年 × 12 月 ≈ 270k 列 seed 上限。
 - **設計理念（rule 20 · 資料源分流）**：seed 層**不做**分流。backend `/api/ohlcv` 統一 endpoint 內部依 `company_basic_info_list.market` 分發到 TWSE STOCK_DAY 或 TPEx tradingStock 上游，分流已下沉到 backend 層。單一 `batch_size.json` → `ohlcv_monthly_list` 條目控制 refresh 節奏。
 - **設計理念（rule 6 · rows 唯一）**：`(stk_code, month_start_date)` 天然唯一 — `generate_series` step `INTERVAL '1 month'` 且起點為月初。
 - **設計理念（rule 13）**：`listing_date IS NOT NULL` 為技術性 guard（`GREATEST` 會忽略 NULL），非業務過濾。
 - **起點 2010-02-01（commit 614005c）**：backend 對上市股 `from < 2010-01-04`（STOCK_DAY hard block）會改走 MI_INDEX 逐日全市場 payload（每月 ~20 次呼叫）；起點設在 2010-02-01 讓所有月份都走 STOCK_DAY 一月一次。代價是 2004-02 ~ 2010-01 不在母體內；要補齊時把下限改回 `2004-02-01`（backend 已支援）。
-- **每日新月觸發機制**：每月 1 日 `CURRENT_DATE` 推進到新月 → `generate_series` 上界改變 → 每檔股票多一列新的 `month_start_date` → pipeline `EXCEPT` anti-join 判定為新列並 INSERT → 觸發 raw 拉該股該月最新日 K。
+- **每月觸發機制（I021 後）**：每月 1 日上界推進到剛結束的月份 → 每檔多一列 → INSERT 時該月已結束，拉到的是完整的一個月。原本上界是 `CURRENT_DATE`，當月那一列 insert 當天就凍結、缺之後的交易日（I021：2026-11 的 15 列停在 11-25／11-27）。
+- **當月日 K**：由 [ohlcv_current_day_list](#ohlcv_current_day_list) → `raw_ohlcv_current_day` → `ohlcv_daily_current` 逐日補（rule 14 時間粒度、rule 20 更新節奏不同，各自一張 `_list`）。
+
+## ohlcv_current_day_list
+
+- **上游 SQL**：[company_basic_info_list](#company_basic_info_list)
+- **角色**：seed — 當月 1 號到昨天、週一到週五、掛牌日之後，每 `(stk_code, trade_date)` 一列（verify_questions I021）。每一列都是已收盤的日子，insert 後凍結不會缺資料。每月 1 號為空（上個月由 `ohlcv_monthly_list` 涵蓋）。
+- **下游**：`raw_ohlcv_current_day` 打 `/api/ohlcv?from=D&to=D`（單日 → backend `per_day_market`，同一天的全市場 TWSE MI_INDEX／TPEx dailyQuotes 磁碟快取、所有股票共用：每個交易日每個市場約 1 次上游呼叫）→ `ohlcv_daily_current`（欄位同 `ohlcv_daily`）。
+- **查詢**：要「歷史＋當月」時 `SELECT * FROM pop.ohlcv_daily UNION SELECT * FROM pop.ohlcv_daily_current`（月份結束後同一天兩張表都有、值相同，UNION 去重）。不能做成 view：pg_ivm 不支援 UNION（rule 16）。國定假日的列回空 rows（0 筆），不是失敗。
 - **傳遞欄位**：SELECT 出 `listing_date`，向下游 `raw_ohlcv_monthly` 傳遞（未來若需以 listing_date 為條件過濾早於上市日的空月，可在下游使用）。
 
 | 欄位 | 型別 | 中文描述 | 來源 |

@@ -10,7 +10,7 @@
 --   * 上櫃：一律走 TPEx tradingStock (per-stock-per-month)
 --
 -- 設計理念（rule 15 · 母體大小）：seed 從 max(listing_date 所屬月, 2010-02-01) 起
---   generate_series 到 CURRENT_DATE，月粒度。
+--   generate_series 到上個月（I021：不含尚未結束的當月），月粒度。
 --
 -- 資料可得性與起點選擇（rule 13）：
 --   * TWSE STOCK_DAY: hard block 「查詢日期小於 99 年 1 月 4 日 (2010-01-04)」
@@ -34,7 +34,9 @@ SELECT
             make_date(EXTRACT(YEAR FROM listing_date)::INT, EXTRACT(MONTH FROM listing_date)::INT, 1),
             DATE '2010-02-01'
         ),
-        CURRENT_DATE,
+        -- 只產生已結束的月份（I021）：當月那一列 insert 當天就凍結、缺之後的交易日。
+        -- 上限 CURRENT_DATE − 1 個月 → 最後一個月初就是上個月；當月改由 ohlcv_current_day_list 逐日處理。
+        (CURRENT_DATE - INTERVAL '1 month')::DATE,
         INTERVAL '1 month'
     )::DATE AS month_start_date,
     listing_date

@@ -70,3 +70,7 @@ found_by: [2026-11-26 README §12.1 補盤, Q010]
 - [Q010](../questions/Q010-financial-holding-valuation.md) C2 改寫：比值落在「普通股比例 − 1%」到 1.02 之間；普通股比例 = `foreign_ownership.issued_shares` ÷（`paid_in_capital` ÷ 10）；四季用 `financial_report_period` 對齊（不再排除 3 月）。沒有特別股的公司下限 0.99，仍是嚴格比對（2330、2454、2317 實測 0.994–1.000，0 違規）。已知限制同步改寫。
 - 驗證：Q010 C2 0 違規、可比對 12 列（修前 17／17 違規）；C3–C5 PASS；C1 仍 FAIL 81 列是 2891、2886 的估值還沒補爬（draft，與本 issue 無關）。
 - 同類掃描：`company_valuation` 裡有特別股的公司都會有同樣的比值（目前有估值與季報的只有 2882）；Q001 的三檔都沒有特別股。0 次 API 呼叫（比對用的 4 次 MOPS／估值查詢走 API 快取）。
+
+## 提交與 CI
+
+- `0e5b6c0`（PR #82）：8／8 通過。
