@@ -15,7 +15,7 @@ crawl:                       # 出題時：2882 估值只有 2026-06 起 6 個�
     filters: {stk_code: ["2891", "2886"]}
     order_by: ["quarter_end"]
     budget: 32               # 3 年 × 4 季 × 2 檔 + 窗口前 4 季（MOPS 上限 60）
-issues: [I020]
+issues: []
 last_run: null
 ---
 
@@ -54,44 +54,56 @@ FROM e LEFT JOIN pop.company_valuation v ON v.stk_code = e.stk_code AND v.as_of 
 WHERE v.stk_code IS NULL
 ```
 
-### C2 cross-source — 估值隱含 EPS（收盤價 ÷ PER，TWSE BWIBBU）= MOPS 近四季單季 EPS 合計（誤差 2% 或 0.05 元，排除 3 月取樣）
-同 README §6.1 C4。金控目前違規，見 [I020](../issues/I020-2882-twse-per-eps-vs-mops.md)。
+### C2 cross-source — 估值隱含 EPS（收盤價 ÷ PER，TWSE BWIBBU）÷ MOPS 同四季單季 EPS 合計，落在「普通股比例 − 1%」到 1.02 之間
+[I020](../issues/I020-2882-twse-per-eps-vs-mops.md)（2026-12-01 確認，L0）：TWSE 的 PER 分母是「近四季稅後淨利（未扣特別股股利）÷（普通股＋特別股）」，公告 EPS 是「扣掉特別股股利 ÷ 普通股」。所以比值 = 1（沒有特別股），或介於普通股比例（`foreign_ownership.issued_shares` ÷ 實收資本額 ÷ 10；2882 0.905）與 1 之間（加回的特別股股利讓它高於普通股比例）。季度用 BWIBBU 的「財報年/季」（[I025](../issues/I025-valuation-drops-report-period.md)）對齊，不必再排除 3 月取樣。沒有特別股的公司下限就是 0.99，仍是 ±1–2% 的嚴格比對（2330、2454、2317 實測 0.994–1.000）。
 ```sql
 WITH q AS (
-  SELECT DISTINCT stk_code, fiscal_year, quarter, eps, available_date
+  SELECT DISTINCT stk_code, fiscal_year, quarter, eps
   FROM pop.mops_quarterly_financials WHERE stk_code IN ('2882','2891','2886') AND eps IS NOT NULL
-), m AS (
-  SELECT v.stk_code, v.as_of, v.eps_ttm, s.n_q, s.span, s.mops_4q
+), v AS (
+  SELECT v.stk_code, v.as_of, v.eps_ttm, v.financial_report_period AS frp,
+         split_part(v.financial_report_period, '/', 1)::INT + 1911 AS fy,
+         split_part(v.financial_report_period, '/', 2)::INT AS fq,
+         f.issued_shares::NUMERIC / (b.paid_in_capital / 10.0) AS common_ratio
   FROM pop.company_valuation v
-  CROSS JOIN LATERAL (
-    SELECT count(*) AS n_q, sum(eps) AS mops_4q,
-           max(fiscal_year * 4 + quarter) - min(fiscal_year * 4 + quarter) AS span
-    FROM (SELECT fiscal_year, quarter, eps FROM q
-          WHERE q.stk_code = v.stk_code AND q.available_date <= v.as_of
-          ORDER BY fiscal_year DESC, quarter DESC LIMIT 4) last4) s
+  JOIN pop.company_basic_info_list b ON b.stk_code = v.stk_code
+  JOIN pop.foreign_ownership f ON f.stk_code = v.stk_code AND f.as_of = v.as_of
   WHERE v.stk_code IN ('2882','2891','2886') AND v.as_of >= DATE '2023-11-05'
-    AND v.eps_ttm IS NOT NULL AND extract(month FROM v.as_of) <> 3
+    AND v.eps_ttm IS NOT NULL AND v.financial_report_period IS NOT NULL
+), m AS (
+  SELECT v.*, s.n_q, s.mops_4q
+  FROM v CROSS JOIN LATERAL (
+    SELECT count(*) AS n_q, sum(eps) AS mops_4q FROM q
+    WHERE q.stk_code = v.stk_code AND q.fiscal_year * 4 + q.quarter BETWEEN v.fy * 4 + v.fq - 3 AND v.fy * 4 + v.fq) s
 )
-SELECT stk_code, as_of, round(eps_ttm, 3) AS twse_implied_eps, mops_4q
-FROM m WHERE n_q = 4 AND span = 3 AND abs(eps_ttm - mops_4q) > greatest(0.05, 0.02 * abs(mops_4q))
+SELECT stk_code, as_of, frp, round(eps_ttm, 3) AS twse_implied_eps, mops_4q, round(common_ratio, 4) AS common_ratio,
+       round(eps_ttm / mops_4q, 4) AS ratio
+FROM m
+WHERE n_q = 4 AND mops_4q > 0
+  AND (eps_ttm / mops_4q < common_ratio - 0.01 OR eps_ttm / mops_4q > 1.02)
 ```
-可比對列數（必須 > 0，否則 INCONCLUSIVE）：
+可比對列數（必須 > 0，否則 INCONCLUSIVE；2026-12-01：2882 12 列）：
 ```sql
 WITH q AS (
-  SELECT DISTINCT stk_code, fiscal_year, quarter, eps, available_date
+  SELECT DISTINCT stk_code, fiscal_year, quarter, eps
   FROM pop.mops_quarterly_financials WHERE stk_code IN ('2882','2891','2886') AND eps IS NOT NULL
-), m AS (
-  SELECT v.stk_code, v.as_of, s.n_q, s.span
+), v AS (
+  SELECT v.stk_code, v.as_of, v.eps_ttm, v.financial_report_period AS frp,
+         split_part(v.financial_report_period, '/', 1)::INT + 1911 AS fy,
+         split_part(v.financial_report_period, '/', 2)::INT AS fq,
+         f.issued_shares::NUMERIC / (b.paid_in_capital / 10.0) AS common_ratio
   FROM pop.company_valuation v
-  CROSS JOIN LATERAL (
-    SELECT count(*) AS n_q, max(fiscal_year * 4 + quarter) - min(fiscal_year * 4 + quarter) AS span
-    FROM (SELECT fiscal_year, quarter FROM q
-          WHERE q.stk_code = v.stk_code AND q.available_date <= v.as_of
-          ORDER BY fiscal_year DESC, quarter DESC LIMIT 4) last4) s
+  JOIN pop.company_basic_info_list b ON b.stk_code = v.stk_code
+  JOIN pop.foreign_ownership f ON f.stk_code = v.stk_code AND f.as_of = v.as_of
   WHERE v.stk_code IN ('2882','2891','2886') AND v.as_of >= DATE '2023-11-05'
-    AND v.eps_ttm IS NOT NULL AND extract(month FROM v.as_of) <> 3
+    AND v.eps_ttm IS NOT NULL AND v.financial_report_period IS NOT NULL
+), m AS (
+  SELECT v.*, s.n_q, s.mops_4q
+  FROM v CROSS JOIN LATERAL (
+    SELECT count(*) AS n_q, sum(eps) AS mops_4q FROM q
+    WHERE q.stk_code = v.stk_code AND q.fiscal_year * 4 + q.quarter BETWEEN v.fy * 4 + v.fq - 3 AND v.fy * 4 + v.fq) s
 )
-SELECT count(*) FROM m WHERE n_q = 4 AND span = 3
+SELECT count(*) FROM m WHERE n_q = 4 AND mops_4q > 0
 ```
 
 ### C3 uniqueness — 每檔每季只有一列季報（[I019](../issues/I019-financial-q3-frozen-as-previous-quarter.md)）
@@ -119,8 +131,8 @@ WHERE stk_code IN ('2882','2891','2886') AND as_of >= DATE '2023-11-05'
 
 ## 已知限制
 - 虧損期間 PER 為 NULL，中位數只算非 NULL 月份。
-- 金控的 TWSE 隱含 EPS 與 MOPS EPS 有 6–7% 的系統性落差（[I020](../issues/I020-2882-twse-per-eps-vs-mops.md)，待確認是否為 TWSE 的股數口徑）。[I020](../issues/I020-2882-twse-per-eps-vs-mops.md) 確認前，C2 對金控的 FAIL 不代表決策用的 PER 錯，決策只用 TWSE 公布的 PER。
-- 2882 2026Q3 在 2026-11-14 取樣時被凍結成 Q2（[I019](../issues/I019-financial-q3-frozen-as-previous-quarter.md)），C3 會 FAIL；決策 SQL 用 `DISTINCT` 取季度，不受重複影響，但近四季 EPS 會少了 Q3。
+- 金控的 TWSE 隱含 EPS 比 MOPS EPS 低 2–7%，是 TWSE 的 PER 口徑（分母含特別股、分子未扣特別股股利），不是錯值（[I020](../issues/I020-2882-twse-per-eps-vs-mops.md)，L0）。決策只用 TWSE 公布的 PER，金控之間比較 PER 時要知道有特別股的金控 PER 會偏高。
+- 2882 2026Q3 曾在 2026-11-14 取樣時被凍結成 Q2（[I019](../issues/I019-financial-q3-frozen-as-previous-quarter.md)，2026-12-01 修好：金控期限 11-29），C3 現在 PASS。
 - 金融業沒有毛利率等科目（[I009](../issues/I009-mops-quarterly-financial-companies.md)），本題不用。
 
 ## 歷次結果

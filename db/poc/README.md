@@ -624,6 +624,10 @@ ESTIMATE_OBSERVE_MINUTES=60 .venv/bin/python db/poc/scripts/estimate_seed_fill_a
 | `calculation_method` | TEXT | 計算方法標記 | `company_valuation.calculation_method` |
 | `stock_name` | TEXT | 股票名稱 | `company_valuation.constituent.stock_name` |
 | `close_price` … `dps` | NUMERIC | `MarketValuationConstituent` 其餘反推數值欄位 | `company_valuation.constituent.*` |
+| `financial_report_period` | TEXT | BWIBBU「財報年/季」（民國，例 `115/2`）：PER／PBR 用的財報基準；上櫃（TPEx）為 NULL（I025） | `company_valuation.constituent.financial_report_period` |
+| `dividend_year` | TEXT | 「股利年度」：殖利率用的股利年度（I025） | `company_valuation.constituent.dividend_year` |
+
+- **`eps_ttm` 不一定等於公司公告的 EPS（verify_questions I020）**：`eps_ttm` = 收盤價 ÷ TWSE PER。TWSE 的 PER 分母是「近四季稅後淨利（未扣特別股股利）÷（普通股＋特別股股數，即實收資本額 ÷ 10）」，公告的基本 EPS 是「扣掉特別股股利 ÷ 普通股」。沒有特別股的公司兩者相同（2330、2886 比值 1.000），有特別股的金控偏低（2882 0.930–0.948、2881 0.926–0.936、2891 0.979–0.981）。比對 MOPS EPS 時，比值的下限是普通股 ÷（實收資本額 ÷ 10），見 Q010 C2。
 
 ---
 

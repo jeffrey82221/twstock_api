@@ -91,3 +91,7 @@ L1：adapter 解析了「財報年/季」與「股利年度」，但 `company_va
 6. `company_valuation`：1,798 列，`financial_report_period` 有值 1,551（NULL 的 247 列全是上櫃），`dividend_year` 1,798。
 7. 斷言：[Q016](../questions/Q016-valuation-pbr-percentile.md) 新增 C6（全表、同財報基準隱含每股淨值只差捨入），995 組 0 違規（修前用公告期限推換季日會誤判 49 組），6／6 PASS（[run](../runs/2026-12-01_Q016.md)）；Q001 6／6 PASS。[I020](I020-2882-twse-per-eps-vs-mops.md) 的假說現在可以用這一欄驗證。
 8. 復發報警：Q016 C6（欄位又不見時 C6 會變成 0 組可比對，run 紀錄要看可比對數）。
+
+## 提交與 CI
+
+- `13b15a3`（PR #82），run 46663630723：第一次 7／8，`test-live-sql` 的 `listed_company_list`（I028 的新根節點，排在最前面、要冷抓 TWSE＋TPEx OpenAPI）45 秒逾時；`rerun --failed` 後 8／8 通過。
