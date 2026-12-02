@@ -410,7 +410,7 @@ found_by: [Q005]
 | --- | --- | --- | --- | --- |
 | 完整性 Completeness | 期望的每個格點都有列，而且有列的必要欄位有值。`found=true` 也可能整欄是空的（I010、I016），所以要看欄位，不能只看 found | `completeness`（格點）、`field`（欄位） | 格點：`generate_series` 產生期望格點 `LEFT JOIN` 實際表，取 NULL（§6.1 C1）。欄位：`SELECT stk_code, as_of FROM pop.financial_quarterly_yfinance WHERE stk_code IN (...) AND eps_ttm IS NULL` | L3 seed 漏格點；L1 把失敗當成功；L0 來源本來就沒有 |
 | 唯一性 Uniqueness | 同一個實體（交易日、事件、季度、新聞、借券交易）只算一次。有唯一索引的表主鍵不會重複，要查的是**實體鍵**：同一事實被兩個 as_of 取到、上游清單重複、相鄰取樣窗口重疊。重複會讓百分位、次數、加總多算 | `uniqueness` | `SELECT stk_code, fiscal_year, quarter, array_agg(as_of ORDER BY as_of) FROM pop.mops_quarterly_financials WHERE fiscal_year IS NOT NULL GROUP BY 1, 2, 3 HAVING count(*) > 1`。各表的實體鍵見 `snapshot.py` 的 `ENTITY_KEYS` | L3 兩個格點對到同一期；L5 攤平沒去重；L0 上游重複 |
-| 及時性 Timeliness | 決策時點拿得到，而且夠新：不早於公告（前視偏誤）、資料日不落後取樣日太多、最新一期已經進來 | `point-in-time`、`timeliness`、`freshness` | PIT：`available_date > as_of`（Q002 C3）。落後：`WHERE data_date < as_of - 12`。最新一期：見下方 freshness | L2／L3 as_of 設計；還沒爬；L0 上游晚公告 |
+| 及時性 Timeliness | 決策時點拿得到，而且夠新：不早於公告（前視偏誤）、資料日不落後取樣日太多、最新一期已經進來 | `point-in-time`、`timeliness`、`freshness` | PIT：`available_date > as_of`（Q002 C3）；PIT 的完整防線（四個時間、查詢原則、`pit_audit.py`）見 §13。落後：`WHERE data_date < as_of - 12`。最新一期：見下方 freshness | L2／L3 as_of 設計；還沒爬；L0 上游晚公告 |
 | 有效性 Validity | 格式、型態、代碼、數值範圍符合規格 | `validity` | `WHERE per <= 0 OR per > 300 OR pbr <= 0 OR pbr > 50`（§6.1 C2）；`WHERE stk_code !~ '^[0-9]{4}[0-9A-Z]{0,2}$'` | L1 parser；L5 型別轉換 |
 | 準確性 Accuracy | 值和現實相符。只有對照**管線以外**的權威參考值才算：公司公告、年報、官網頁面上的 golden 值，或指令 3 的官網抽查。兩個來源一致屬於一致性，因為兩邊可能同錯 | `accuracy` | golden 值骨架見下方 | L1 單位、欄位對錯；L0 上游錯 |
 | 一致性 Consistency | 同一事實在同表欄位、不同來源、不同時間點之間一致，單位與定義相同。兩邊必須獨立（§7.2） | `internal`、`cross-source`、`temporal`、`unit` | internal：三大法人合計（上游提供）= 各法人加總（Q004 C2）。cross-source：估值隱含 EPS = MOPS 近四季 EPS（§6.1 C4）。temporal：TTM = 分次抓到的 12 個月加總（Q002 C6）。unit：季營收 vs 三個月月營收合計，比值偏離 1 一個數量級以上就算違規 | L1 單位、民國年；L5 日期對齊；raw 與正規化分歧（I011） |
@@ -818,7 +818,7 @@ python verify_questions/retry_failed.py raw_monthly_revenue_twse --apply --inclu
 ```text
 依 verify_questions/README.md §4 步驟 1 盤點資料庫：執行 .venv/bin/python verify_questions/snapshot.py
 （crawl_pop_tables、pop_raw_quality、crawl_status(lookback_minutes=1440)、http_stats(minutes=1440) 加上 §7.5 維度剖析），
-存成 snapshots/<今天>.json。與上一份 snapshot 及 LEDGER「剖析基線」比較，更新 LEDGER.md 的品質趨勢、維度矩陣與剖析基線；
+存成 snapshots/<今天>.json；再執行指令 9 的 PIT 稽核（.venv/bin/python verify_questions/pit_audit.py）。與上一份 snapshot 及 LEDGER「剖析基線」比較，更新 LEDGER.md 的品質趨勢、維度矩陣與剖析基線；
 基線裡還沒分類的欄位與實體重複，依 §7.5 分類。最後依上方「品質提升總結的維護」更新 DATA_QUALITY_DIMENSIONS.md §4。列出：usable% 下降的 raw、新的全空欄位或非空率下降的欄位、
 新出現或變多的實體重複、最新資料日異常的表、維度矩陣的空格（準確、唯一優先）、可疑的新現象（各附一句證據）。
 ```
@@ -829,6 +829,7 @@ python verify_questions/retry_failed.py raw_monthly_revenue_twse --apply --inclu
 依 verify_questions/README.md §5 出 <N> 題新問題卡（status: draft），格式照 §6.1。
 優先填 DATA_QUALITY_DIMENSIONS.md §4.3 排在前面的維度與 LEDGER 維度矩陣的空格（準確、唯一優先；`quality_summary.py --gaps` 列出每張表還沒有斷言的維度），再來是沒被覆蓋的 pop 表與 §12 的候選 issue。
 每題照 §5.2：斷言標題用 §7.1 的標籤、至少 3 個 DAMA 維度、至少一道錯值防線（先查 adapter，確認比對的兩邊獨立，§7.2）、
+§13.5 的 PIT 檢查清單（決策 SQL 寫出決策時點 T、週期性資料以 known ≤ T 篩選、至少一條 point-in-time 斷言）、
 至少一個邊界案例，補爬量要在 §8.3 預算內。accuracy 的 golden 值從管線以外的權威來源取得，註解寫出處與取得日期。
 門檻依 §7.2 寫出理由；新規則先對全表跑一次。每句 SQL 都先用 select 確認可執行；用 run_checks.py 試跑時，draft 少了完整性、不到 3 個維度或斷言數不在 3–8 會印 `WARN §5.2`，要補到沒有警告。
 寫完更新 DATA_QUALITY_DIMENSIONS.md §4（題數、斷言數、表覆蓋），列出清單（標題、策略、覆蓋的表 × 維度、預估補爬列數）給我審，不要補爬。
@@ -881,7 +882,7 @@ python verify_questions/retry_failed.py raw_monthly_revenue_twse --apply --inclu
 
 ```text
 依 verify_questions/README.md 跑一輪：
-§2 前置條件 → 指令 1 → 挑一題（優先順序：failing > 最久未跑的 draft > 最久未跑的 passing；跳過的題見下方）執行指令 3 →
+§2 前置條件 → 指令 1 → 指令 9（PIT 稽核）→ 挑一題（優先順序：failing > 最久未跑的 draft > 最久未跑的 passing；跳過的題見下方）執行指令 3 →
 對新開的 issue 執行指令 4 → 可跑的 draft（扣掉下方「挑題時跳過」的）少於 3 題時執行指令 2，補到 3 題，但每輪最多 2 題（指令 7 不修 issue，被擋住的 draft 會越積越多，不設上限的話出題會吃掉整輪；優先填維度矩陣的空格）。補爬遵守 §8.3。
 不要執行指令 5，把建議修復的 issue 依 §7.4 嚴重度排好（附維度）列給我。最後執行指令 8（commit、push、確認 PR check 全過）。
 ```
@@ -895,6 +896,17 @@ python verify_questions/retry_failed.py raw_monthly_revenue_twse --apply --inclu
 - 補爬依賴的上游正在出錯、會把錯的回應凍結進 pop 的題目（例：I023 的 MOPS 截斷頁還沒恢復時的 Q013）。先用 `upstream_peek.py` 確認恢復。
 
 跳過的題與理由寫進 LEDGER「最新盤點發現」。
+
+### 指令 9：PIT 稽核（指令 1 之後執行；新增資料源、改 seed 的 as_of 設計後也要執行）
+
+```text
+依 verify_questions/README.md §13 執行 PIT 稽核：.venv/bin/python verify_questions/pit_audit.py。
+K1（known > as_of）或 K2 有違規：依 §7.3 開 S1 issue（dimension 及時性，layer 多半是 L2／L3），附 pit_audit 的輸出。
+K5 有未登記的表：在 PIT_REGISTRY 補登（event、known、known_src、rule），不確定公告時間時查法定期限並寫進 app/pit.py。
+K3 回填比例、K4 存活者偏差記一行到 LEDGER 品質趨勢；比上一輪變差（例：新表 K3 100%、K4 差額變大）時寫進「最新盤點發現」。
+同時檢查本輪新出或執行的題目是否符合 §13.5 的清單；不符合的題目在「最新盤點發現」列出並在下一次執行時修正。
+最後依「品質提升總結的維護」更新 DATA_QUALITY_DIMENSIONS.md §5（PIT 指標）。
+```
 
 ### 指令 8：提交並確認 PR check 全過（每次改 pipeline 邏輯或解完一個 issue 都要做）
 
@@ -963,3 +975,92 @@ python verify_questions/retry_failed.py raw_monthly_revenue_twse --apply --inclu
 | 完整性 | 13 個全空欄位：8 個是 I016 的 TTM 欄位，其餘 5 個待分類（`company_valuation.reason`、`financial_analysis.reason`、`dividend_yfinance` 的 3 個日期欄位） | `snapshot.py` 剖析 | 下一次指令 1 依 §7.5 分類 |
 
 已驗證通過（新增的回歸基準）：收盤價升降單位、漲跌幅限制、月營收最新一期（§7.1 範例），以及估值隱含 EPS vs MOPS 近四季 EPS（§6.1 C4，2330 34 列）。
+
+## 13. 前視偏誤（Point-in-Time）防線
+
+### 13.1 為什麼另立一節
+
+前視偏誤不是「值錯」，是「時間錯」：值本身是官方的、兩個來源也一致，只是決策當時還看不到。§7 的斷言大多比對值，所以抓不到它；DAMA 的及時性問的是「夠不夠新」，前視偏誤問的是「當時看不看得到」，兩者方向相反。過去的 PIT 問題（I002 營收／季報前視、I016 yfinance TTM、I019 金控期限、I021 當月日 K、I027 TTM 不連續）都是一題一題撞到的。本節把它變成每張表都要回答、每輪都會檢查的固定流程。
+
+### 13.2 四個時間
+
+| 時間 | 意思 | 本系統的欄位（例） |
+| --- | --- | --- |
+| 事件時間 event | 資料代表的期間或發生日 | 季末 `data_date`、營收月 `latest_month_label`、`trade_date`、除息基準日 `reference_date` |
+| 公告時間 known | 市場最早取得的時點 | `available_date`（月營收、季報）、`announcement_date`（股利）、交易日收盤後（行情、法人、估值）；沒有欄位的表用公告期限規則推（`app/pit.py`） |
+| 查詢時點 as_of | 本系統回答「as_of 當天看得到什麼」 | 各表的 `as_of`（seed 日期，I004） |
+| 記錄時間 record | 這一列第一次被抓下來的時間 | 目前只有 `job_control.http_log` 推得出來（[I035](issues/I035-record-time-not-stored-backfill.md)） |
+
+PIT 正確 = `known ≤ as_of`（看得到）且 `record ≈ known`（看到的是當時的版本）。前者由 API 的 as_of 語意保證（I002 起），後者只有「在公告時點附近爬」才成立：pop 的列 insert 後就凍結，等於免費的版本化；事後回填拿到的則是上游現在的版本，可能含更正。
+
+### 13.3 查詢原則（出題、寫決策 SQL、回測都適用）
+
+1. **只取 `known ≤ T`**。T 是決策時點：寫死的日期或 `(now() AT TIME ZONE 'Asia/Taipei')::date`。不可用期間結束日、事件月、`report_month` 當作可用日（I002、[I032](issues/I032-pit-no-known-time-product-revenue-financial-analysis.md)）。
+2. **盤後資料隔日成交**。收盤價、三大法人、估值、借券都是 T 收盤後才確定；用 T 的這些資料產生的訊號，成交價用 T+1（開盤或收盤）。決策情境要寫明。
+3. **低頻對高頻用公告日對齊**（as-of join），不用期間對齊：
+   ```sql
+   -- 每個交易日 d，取 d 當天已公告的最新一期月營收
+   SELECT o.stk_code, o.trade_date, o.close, r.latest_month_label, r.latest_month_yoy_pct
+   FROM pop.ohlcv_daily o
+   CROSS JOIN LATERAL (
+     SELECT latest_month_label, latest_month_yoy_pct FROM pop.monthly_revenue_twse m
+     WHERE m.stk_code = o.stk_code AND m.available_date <= o.trade_date
+     ORDER BY m.available_date DESC LIMIT 1) r
+   ```
+4. **滾動指標從 T 當天應已公告的最新一期起算，而且期數連續**（I016、I027）。缺期就回 NULL，不拿更舊的一期湊數。
+5. **不覆寫、不更新**。pop 只 insert；上游更正以新的 as_of 進來。重爬（§10.2）會換掉舊版本，只在「舊版本本身是錯的」時才做，並記進 issue。
+6. **企業行動**：日 K（`ohlcv_daily`）是原始成交價；yfinance 股利是還原值（I003）。要還原報酬時用除權息事件（`dividend`）自己算，不用外部的還原價；還原只能用 T 以前已發生的事件。
+7. **母體與屬性用當時的版本**。現行上市清單沒有已下市公司（存活者偏差），產業別、名稱、股數都是現在的值（[I033](issues/I033-market-valuation-uses-current-shares.md)、[I034](issues/I034-population-survivorship-and-current-attributes.md)）。歷史橫斷面的題目要在已知限制寫出偏差大小（§13.4 K4）。
+
+### 13.4 登記表與稽核：`pit_audit.py`
+
+每張承載決策值的 pop 表都要在 [`pit_audit.py`](pit_audit.py) 的 `PIT_REGISTRY` 登記：
+
+| 欄位 | 意思 |
+| --- | --- |
+| `kind` | `snapshot`（有 as_of）／`event_key`（沒有 as_of，查詢端套規則）／`entity`（屬性表） |
+| `event`、`known` | 事件時間、公告時間的 SQL 運算式 |
+| `known_src` | `column`（表裡有）／`derived`（由公告期限推）／`close`（收盤後即公開） |
+| `future_event` | 事前公告的未來事件（除權息）：公告早於事件是正常的 |
+| `rule` | 一句話的公告規則，報告直接引用 |
+
+`tests/pipeline/test_pit_registry.py` 檢查 `db/poc/` 每個非 `raw_`、非 `_list` 的 view 都登記了——新的正規化表沒登記，CI 就會失敗。
+
+```bash
+.venv/bin/python verify_questions/pit_audit.py          # Markdown 報告；K1／K2 有違規或有未登記的表時 exit 1
+.venv/bin/python verify_questions/pit_audit.py --json
+```
+
+| 檢查 | 內容 | 期望 |
+| --- | --- | --- |
+| K1 | `known > as_of` 的列（看得到還沒公布的資料） | 0 |
+| K2 | 期間型：`known < event`；未來事件：`known > event` | 0 |
+| K3 | 記錄時間：第一次抓取距查詢時點 > 14 天＝回填 | 回報比例；隨每期準時爬而下降 |
+| K4 | 存活者偏差：當天 TWSE 上市家數中，不在現行清單（之後下市）的家數 | 回報；修 I033 後大盤估值應為 0 |
+| K5 | pop 裡沒有登記的表 | 無 |
+
+K1、K2 是硬性檢查（違規就開 S1 issue）；K3、K4 是揭露用的量測，記進 LEDGER 品質趨勢。
+
+### 13.5 PIT 檢查清單
+
+出題（指令 2）：
+
+- 決策 SQL 寫出決策時點 T，所有週期性資料以 `known ≤ T` 篩選（§13.3 第 1 條）；沒有 `available_date` 欄位的表用 `pit_audit.py` 登記的規則。
+- 題目用到週期性資料（營收、財報、股利）時，至少一條 `point-in-time` 斷言（`available_date ≤ as_of`、`announcement_date ≤ as_of` 等）。
+- 歷史橫斷面或回測題：已知限制寫出 K3 回填比例與 K4 存活者偏差；成交價用 T+1。
+- 斷言的期望格點不可超過今天（台北）：每月 5 日取樣的格點上限寫 `CURRENT_DATE - 4`，或加 `WHERE <格點> <= (now() AT TIME ZONE 'Asia/Taipei')::date`。否則每月 1–4 日都會期待「還沒到的取樣日」（第 52 輪 Q004 C1、C3 在 12-02 FAIL）。DB 的 `CURRENT_DATE` 是 UTC，台北 00:00–08:00 仍是前一天，要和「今天」比的斷言用台北日期（§7.2）。
+
+執行（指令 3）：決策結論改變時，先確認決策 SQL 沒有用到 T 之後才公告的列（把 T 改成前一天重跑，結果只應少、不應多）。
+
+新增資料源或正規化表（§10.1）：先在 `PIT_REGISTRY` 登記，寫清楚公告時間從哪裡來；上游沒有公告時間時，用法定期限，並在 `app/pit.py` 寫成函式。
+
+### 13.6 現況（2026-12-01，第一次 PIT 稽核）
+
+| 項目 | 結果 |
+| --- | --- |
+| 登記 | 21 張表（snapshot 14、event_key 4、entity 3），K5 未登記 0 |
+| 公告時間來源 | 表內欄位 3（月營收 TWSE、季報、股利）、由規則推 6、收盤後 9；`product_revenue`、`financial_analysis` 沒有欄位（I032） |
+| K1／K2 | 0／0（I002、I016、I019、I021 修好後） |
+| K3 回填 | 幾乎 100%：資料庫 2026-11-25 重建，所有歷史 as_of 都是這週抓的（I035） |
+| K4 存活者偏差 | 2017-05 上市 896 家中 54 家（6.0%）之後下市、不在現行清單；2026-05 2 家（I033、I034） |
+| 未結 PIT issue | I032（S2）、I033（S1）、I034（S2）、I035（S3） |

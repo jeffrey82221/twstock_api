@@ -2,7 +2,7 @@
 id: Q007
 title: 2330、2454、6488、2882、7769 近四季 EPS 年增是否 > 20%？yfinance 與 MOPS 的季 EPS 對得起來嗎？
 strategy: growth
-status: draft
+status: passing
 stocks: ["2330", "2454", "6488", "2882", "7769"]
 window: {since: 2024-10-01, until: 2026-11-26}
 pop_tables: [mops_quarterly_financials, financial_quarterly_yfinance, financial_yearly_yfinance]
@@ -11,16 +11,13 @@ crawl:
     filters: {stk_code: ["2330", "2454", "6488", "2882", "7769"]}
     order_by: ["quarter_end"]
     budget: 20               # MOPS；每檔最近 8 季，已有的不重爬（2330／2454／6488 已有 2024Q3 起）
-  - seed: financial_year_yfinance_list
-    filters: {stk_code: ["2330", "2454", "6488", "2882", "7769"]}
-    order_by: ["year_start_date"]
-    budget: 5                # yfinance
   - seed: financial_quarter_yfinance_list
     filters: {stk_code: ["2330", "2454", "6488", "2882", "7769"]}
     order_by: ["quater"]
-    budget: 25               # yfinance；季的 seed 由年表回應的 ttm_quarters 產生
+    budget: 10               # yfinance；I016 後 seed 是最近 2 個已過的公告期限（每檔 2 列）
+  # financial_year_yfinance_list 不補爬：I016 後只產生最近的 3/31，2026-03-31 已在 Yahoo 窗口外（只會凍結成 found=false）
 issues: []
-last_run: null
+last_run: 2026-12-01
 ---
 
 ## 決策情境
@@ -28,20 +25,27 @@ last_run: null
 yfinance 只當交叉驗證。上櫃（6488）、金融（2882）、近一年新上市（7769，2025-11-27 上市）都要算得出來。
 
 ## 決策 SQL
+決策時點 T＝台北時間今天；只用 `available_date <= T` 的季度（PIT，README §13），依會計季排序，並檢查 8 季連續（[I027](../issues/I027-ttm-without-contiguity-check.md)）。2026-12-01 改寫：舊版不看 `available_date`、以 `data_date` 排序，空列（NULL）排在最前面讓 2882、6488、7769 的 TTM 錯位。
 ```sql
-WITH q AS (
-  SELECT stk_code, data_date, eps,
-         row_number() OVER (PARTITION BY stk_code ORDER BY data_date DESC) AS rn
-  FROM pop.mops_quarterly_financials
-  WHERE stk_code IN ('2330','2454','6488','2882','7769')
+WITH t AS (SELECT (now() AT TIME ZONE 'Asia/Taipei')::date AS decision_date),
+q AS (
+  SELECT DISTINCT m.stk_code, m.fiscal_year, m.quarter, m.data_date, m.eps
+  FROM pop.mops_quarterly_financials m CROSS JOIN t
+  WHERE m.stk_code IN ('2330','2454','6488','2882','7769')
+    AND m.eps IS NOT NULL AND m.available_date <= t.decision_date
+), r AS (
+  SELECT *, fiscal_year * 4 + quarter AS k,
+         row_number() OVER (PARTITION BY stk_code ORDER BY fiscal_year DESC, quarter DESC) AS rn
+  FROM q
 )
 SELECT stk_code,
        max(data_date) FILTER (WHERE rn = 1) AS latest_quarter,
        sum(eps) FILTER (WHERE rn <= 4) AS eps_ttm,
        sum(eps) FILTER (WHERE rn BETWEEN 5 AND 8) AS eps_ttm_prev,
        round(100 * (sum(eps) FILTER (WHERE rn <= 4) / NULLIF(sum(eps) FILTER (WHERE rn BETWEEN 5 AND 8), 0) - 1), 1) AS ttm_yoy_pct,
-       count(*) FILTER (WHERE rn <= 8) AS quarters_used
-FROM q
+       count(*) FILTER (WHERE rn <= 8) AS quarters_used,
+       max(k) FILTER (WHERE rn = 1) - min(k) FILTER (WHERE rn <= 8) = 7 AS consecutive_8q
+FROM r
 GROUP BY stk_code
 ORDER BY stk_code
 ```
@@ -133,6 +137,7 @@ SELECT stk_code, data_date, eps
 FROM pop.mops_quarterly_financials
 WHERE stk_code IN ('2330','2454','6488','2882','7769') AND data_date >= DATE '2024-10-01'
   AND (eps IS NULL OR eps NOT BETWEEN -50 AND 200)
+  AND NOT (stk_code = '7769' AND data_date < DATE '2025-12-31')   -- 同 C1：7769 上市前的季度（2024Q4 只有營益分析、沒有 EPS）
 ```
 
 ## 已知限制
@@ -144,3 +149,4 @@ WHERE stk_code IN ('2330','2454','6488','2882','7769') AND data_date >= DATE '20
 ## 歷次結果
 | 日期 | 結果 | run | 備註 |
 | --- | --- | --- | --- |
+| 2026-12-01 | passing（5／5） | [run](../runs/2026-12-01_Q007.md) | 指令 7 第一次執行：決策 SQL 改成 PIT（只用 available_date ≤ T、會計季排序、8 季連續）；2330、2882、6488 列入觀察 |

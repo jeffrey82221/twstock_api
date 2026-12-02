@@ -2,7 +2,7 @@
 id: Q001
 title: 2330、2317、6488 目前本益比在自身近 3 年的第幾百分位？
 strategy: valuation
-status: passing
+status: failing
 stocks: ["2330", "2317", "6488"]
 window: {since: 2023-11-01, until: 2026-11-29}
 pop_tables: [company_valuation, ohlcv_daily, mops_quarterly_financials]
@@ -17,8 +17,8 @@ crawl:
     order_by: ["month_start_date"]
     since: 2023-11-01
     budget: 40               # TWSE／TPEx；2026-11-29 補 2317、6488 窗口內缺的 37 個月，讓 C4 涵蓋整個窗口
-issues: [I005]
-last_run: 2026-11-29
+issues: [I036]
+last_run: 2026-12-02
 ---
 
 ## 決策情境
@@ -152,3 +152,4 @@ SELECT count(*) FROM m WHERE n_q = 4 AND span = 3
 | 2026-11-25 | FAIL（C2） | — | 指令 5 後重跑：C1 PASS（[I004](../issues/I004-normalized-as-of-from-response.md) 修正）；C2 仍為 [I005](../issues/I005-otc-valuation-missing.md)（上櫃無估值） |
 | 2026-11-26 | PASS | — | 資料庫重建＋retry_failed 後：5／5 PASS（[I005](../issues/I005-otc-valuation-missing.md) 上櫃估值補上，6488 可用） |
 | 2026-11-29 | PASS | [run](../runs/2026-11-29_Q001.md) | 6／6 PASS。C3 改寫成只驗範圍（原互推必定成立），新增 C6（TWSE 隱含 EPS vs MOPS，78 列可比對） |
+| 2026-12-02 | failing（C6 FAIL，其餘 PASS） | [run](../runs/2026-12-02_Q001.md) | 第 52 輪回歸：Q007 補爬 6488 舊季度後 C6 多出 3 列，6488 增資 → 隱含 EPS 用期末股數（[I036](../issues/I036-implied-eps-vs-share-count-change.md)） |

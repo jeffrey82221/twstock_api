@@ -7,7 +7,7 @@ stocks: []
 window: {since: 2021-11-05, until: 2026-11-26}
 pop_tables: [market_valuation_summary, company_valuation, company_basic_info_list]
 crawl: []                    # 出題時（2026-11-26）資料已齊：market_valuation_date_list 2017-05 起 115 個月 pending 0；C4 用的 2330 估值 2021-12 起已在 pop
-issues: []
+issues: [I033]
 last_run: 2026-11-27
 ---
 
@@ -88,6 +88,7 @@ WHERE data_date > as_of OR data_date < as_of - 12 OR data_date IS NULL
 ```
 
 ## 已知限制
+- **存活者偏差與現行股數（[I033](../issues/I033-market-valuation-uses-current-shares.md)，未修）**：大盤本益比以現行上市清單取股數，之後下市的股票被排除（2017-05 54／896 家、2020-05 35 家、2023-05 11 家），其餘以今天的實收資本額加權。越早的月份偏差越大，近 5 年百分位的分母（2021–2026）受影響約 0.2–2.6% 的家數。結論要搭配這個限制看。
 - 估流通股數 = `paid_in_capital / 10`，`paid_in_capital` 取自**今天**的公司基本資料（`app/main.py` 市場估值說明）。歷史月份的市值因此用今天的股本估算：股本有變動的公司（增資、減資、面額非 10 元的 KY 股）在早年月份的權重會失真。百分位只看大盤 PER 的相對位置，影響有限；C4 只用股本多年未變的 2330。
 - 範圍只有上市（TWSE BWIBBU_d），不含上櫃。
 - C5 容忍 12 天：春節最長休市。
