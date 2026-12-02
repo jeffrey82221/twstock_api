@@ -4,7 +4,7 @@ title: 股本變動（現金增資）時，TWSE／TPEx PER 反推的 EPS（期�
 severity: S3                 # 值是上游定義，不是錯值；但 C6 的 2% 容忍度會把它判成不一致，決策（PER 百分位）不受影響
 dimension: 一致性
 layer: L0（TWSE／TPEx PER 口徑）＋L7（Q001 C6 的期望值）
-status: diagnosed
+status: closed               # 2026-12-02 指令 5：Q001 C6 改成股數變動區間，Q010 C2 合併同一寫法；不改程式
 pop_tables: [company_valuation, mops_quarterly_financials]
 seeds: [company_valuation_monthly_list, mops_quarterly_financials_quarter_list]
 found_by: [第 52 輪指令 7 回歸（Q007 補爬 6488 的舊季度後 C6 多了可比對列）]
@@ -49,6 +49,19 @@ found_by: [第 52 輪指令 7 回歸（Q007 補爬 6488 的舊季度後 C6 多�
 
 不動 SQL，不適用。
 
-## 修復紀錄
+## 修復紀錄（2026-12-02，指令 5）
+
+- [Q001](../questions/Q001-valuation-per-percentile.md) C6：比值 = 隱含 EPS ÷ MOPS 近四季 EPS，期望區間
+  `[least(1, 最少股數 ÷ 當時股數) − 0.02, greatest(1, 最多股數 ÷ 當時股數) + 0.02]`，股數取 `foreign_ownership.issued_shares`，期間 = 四季中最早一季的季初到 as_of；差距 ≤ 0.05 元不算違規。股本沒變時就是原本的 ±2%。
+  - 和方案原文的差別：不用「12 個月前 ÷ 現在」單一比值，改取期間內的最少／最多股數，減資（比值 > 1）也涵蓋，取樣日剛好落在增資前後也不會把區間算窄。
+- [Q010](../questions/Q010-financial-holding-valuation.md) C2：同一個股數因子，下限 = 普通股比例 × least(1, 最少股數 ÷ 當時股數) − 0.01；期間沒有股數取樣時因子是 1，等於原本的區間。
+- README §6.1 範例 C4 的已知限制補上這條規則（範例本身是 2330、2317，股本變動 < 1%，±2% 仍成立）。
+- 不改程式、不動 `db/poc`。
 
 ## 重爬與驗證
+
+1. 補爬 `foreign_ownership_monthly_list`（2330、2317、6488，2022-07-05～2025-08-05）113 列（TWSE 74、TPEx 39）：上游日檔請求 TWSE 24 次（其餘已在 I033 重爬時快取）、TPEx 59 次（非交易日往前回溯，一列可能多於一次）。
+2. Q001：6／6 PASS（[run](../runs/2026-12-02_Q001b.md)）。C6 可比對 92 列（2330 34、2317 30、6488 28），全部有股數；舊規則 6 列違規（6488 as_of 2024-09～2025-02，比值 0.928–0.951，區間下限 0.890）→ 0。決策不變（三檔都在 20–80 百分位）。
+3. Q010 C2（draft）：0 違規，12 列可比對（2882 比值 0.930–0.948，期間股本沒變）。
+4. 敏感度：股本沒變的列（65 列）區間仍是 0.98–1.02，C6 抓錯值的能力不變；2317 有變動的 12 列下限最低 0.968。
+5. 復發報警：Q001 C6、Q010 C2（每輪回歸）。

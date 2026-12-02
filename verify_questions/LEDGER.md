@@ -6,7 +6,7 @@
 
 | ID | 策略 | 標題 | 狀態 | 最後執行 | 未結 issue |
 | --- | --- | --- | --- | --- | --- |
-| [Q001](questions/Q001-valuation-per-percentile.md) | 估值 | 2330、2317、6488 本益比在近 3 年第幾百分位；TWSE 隱含 EPS vs MOPS | failing | 2026-11-29 | [I036](issues/I036-implied-eps-vs-share-count-change.md)（C6：6488 增資，隱含 EPS 用期末股數） |
+| [Q001](questions/Q001-valuation-per-percentile.md) | 估值 | 2330、2317、6488 本益比在近 3 年第幾百分位；TWSE 隱含 EPS vs MOPS | passing | 2026-12-02 | [I036](issues/I036-implied-eps-vs-share-count-change.md)（closed：C6 改成股數變動區間，6／6 PASS） |
 | [Q002](questions/Q002-growth-revenue-momentum.md) | 成長 | 2330、2454、6488 月營收 YoY 連 3 月 > 20%，季營收對得起來 | passing | 2026-11-30 | — |
 | [Q003](questions/Q003-quality-roe-debt.md) | 體質 | 2330、2882、1101 連 3 年 ROE > 15% 且負債比 < 50% | passing | 2026-11-26 | — |
 | [Q004](questions/Q004-flow-foreign-institutional.md) | 籌碼 | 2330、2317、6488 外資持股、法人買賣超、借券趨勢 | passing | 2026-11-26 | — |
@@ -108,8 +108,8 @@
 | [I032](issues/I032-pit-no-known-time-product-revenue-financial-analysis.md) | S2 | 及時性 | L3＋L5 | product_revenue 與 financial_analysis 沒有公告時點；product_revenue 的 raw 以營收月 1 號當 as_of（前視約 40 天） | closed（兩張表加 available_date＝公告期限，pin 重建 0 HTTP；Q008 C6、Q052 C5） | 指令 9 PIT 稽核（2026-12-01） | `e9ef8e3`（CI 8/8） |
 | [I033](issues/I033-market-valuation-uses-current-shares.md) | S1 | 及時性 | L1＋L0 | 大盤估值用現行上市清單與實收資本額算歷史市值權重：之後下市的股票被排除（2017 年 54／896），其餘以今天的股數加權 | closed（股數改用當天 MI_QFIIS；115 列重爬，排除家數 54 → 0，Q006 C6） | 指令 9 PIT 稽核 K4 | `3bade7a`（CI 8/8） |
 | [I034](issues/I034-population-survivorship-and-current-attributes.md) | S2 | 完整性 | L0＋L3 | 個股母體只有現行上市櫃公司（存活者偏差），產業別、名稱、股數只有現在的值 | diagnosed（方案 A／B／C 待決定） | 指令 9 PIT 稽核 K4 | — |
-| [I035](issues/I035-record-time-not-stored-backfill.md) | S3 | 及時性 | L3＋流程 | 沒有記錄第一次抓取時間，歷史列幾乎全是回填（上游現在的版本，可能含事後更正） | closed（`job_control.fetch_record` 記第一次抓取與改版次數，K3 改讀、K3b 報警；回填列無法補救，cron 待使用者決定） | 指令 9 PIT 稽核 K3 | 指令 5 |
-| [I036](issues/I036-implied-eps-vs-share-count-change.md) | S3 | 一致性 | L0＋L7 | 股本變動時 TWSE／TPEx PER 反推的 EPS（期末股數）低於公告 EPS（加權平均股數）：6488 差 4.9%，Q001 C6 3 列 | diagnosed | 第 52 輪回歸（Q001 C6） | — |
+| [I035](issues/I035-record-time-not-stored-backfill.md) | S3 | 及時性 | L3＋流程 | 沒有記錄第一次抓取時間，歷史列幾乎全是回填（上游現在的版本，可能含事後更正） | closed（`job_control.fetch_record` 記第一次抓取與改版次數，K3 改讀、K3b 報警；回填列無法補救，cron 待使用者決定） | 指令 9 PIT 稽核 K3 | `13c7c0f`（CI 8/8，重跑 2 個上游失敗：TPEx DNS、MOPS 504） |
+| [I036](issues/I036-implied-eps-vs-share-count-change.md) | S3 | 一致性 | L0＋L7 | 股本變動時 TWSE／TPEx PER 反推的 EPS（期末股數）低於公告 EPS（加權平均股數）：6488 差 4.9%，Q001 C6 3 列 | closed（Q001 C6 改成股數變動區間、Q010 C2 合併同一寫法；補爬 foreign_ownership 113 列，舊規則 6 列 → 0） | 第 52 輪回歸（Q001 C6） | 指令 5 |
 
 ## 維度矩陣（pop 表 × DAMA 維度）
 
@@ -303,3 +303,4 @@
 | 2026-12-01 | `financial_quarter_yfinance_list` | 舊母體 562 列（as_of 季末日）→ 新母體 770 家 × 最近 2 個期限 | 562＋690 | 1,252 | seed 改期限取樣；1,540 列：found 2、eps_not_reported 1,363、outside 139、not_yet 32、not_covered 4；淨利 TTM 0 → 1,334 | [I016](issues/I016-yfinance-financials-ttm-always-null.md) |
 | 2026-12-01 | `financial_year_yfinance_list` | 舊母體 769 列（as_of 1/1） | 769 | 769 | 全刪；新母體 2026-03-31 已出 Yahoo 窗口，不補爬（2027-03-31 起） | [I016](issues/I016-yfinance-financials-ttm-always-null.md) |
 | 2026-12-02 | `market_valuation_date_list` | 全部 115 個取樣日（每批 12；先預熱 MI_QFIIS 115 天） | 115 | 115 | 股數改用當天 MI_QFIIS：缺股數排除 54（2017-05）→ 0，下市家數改記在 `not_in_current_list` | [I033](issues/I033-market-valuation-uses-current-shares.md) |
+| 2026-12-02 | `foreign_ownership_monthly_list` | `{stk_code: [2330, 2317, 6488], month_start_date: 2022-07-05..2025-08-05}`（新補，不刪） | 0 | 113 | Q001 C6 股數區間用：三檔 2022-07～2026-11 每月都有 `issued_shares`；上游日檔 TWSE 24＋TPEx 59 次 | [I036](issues/I036-implied-eps-vs-share-count-change.md) |

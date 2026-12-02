@@ -303,6 +303,7 @@ WHERE stk_code IN ('2330','2317') AND data_date < as_of - 12
 - 虧損期間 PER 為 NULL，這是定義上的空值，不是缺值；百分位只算非 NULL 月份。
 - `eps_ttm`、`bvps`、`dps` 是 adapter 由 PER、PBR、殖利率反推的（`app/valuation_source.py`），彼此互推必定成立，所以不拿來寫一致性斷言。C4 改和 MOPS 季報比：不同發布者、不同 adapter。
 - C4 排除 3 月取樣：公司常在 3/31 期限前就公告年報，TWSE 會先換 EPS 基準，本系統的 PIT 則以期限為準。2330 在 2020–2026 每年 3 月的取樣都對不上，其他月份 0 違規。
+- C4 的 ±2% 只對「四季內股本不變、沒有特別股」的公司成立：交易所 PER 的分母是當時的股數（含特別股），公告 EPS 是加權平均的普通股。股本有變動或有特別股時改用比值區間，寫法見 [Q001](questions/Q001-valuation-per-percentile.md) C6（股數變動，[I036](issues/I036-implied-eps-vs-share-count-change.md)）與 [Q010](questions/Q010-financial-holding-valuation.md) C2（特別股，[I020](issues/I020-2882-twse-per-eps-vs-mops.md)）。
 - C5 容忍 12 天：2022-02-05 取樣日的實際資料日是 2022-01-26（春節休市 10 天）。
 
 ## 歷次結果
