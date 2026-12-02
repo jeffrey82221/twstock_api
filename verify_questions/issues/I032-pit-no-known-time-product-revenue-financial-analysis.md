@@ -4,7 +4,7 @@ title: product_revenue 與 financial_analysis 沒有公告時點；product_reven
 severity: S2                 # 目前的題目都以事件月／年度對齊，沒有拿它當可得時點；但欄位語意會誘導回測誤用
 dimension: 及時性（PIT）
 layer: L3（seed 的 as_of 取錯時點）＋L5（正規化表沒有 available_date）
-status: diagnosed
+status: closed
 pop_tables: [raw_product_revenue, product_revenue, raw_financial_analysis, financial_analysis]
 seeds: [product_revenue_filer_list, financial_analysis_year_list]
 found_by: [pit_audit.py（README §13，2026-12-01 第一次 PIT 稽核）]
@@ -48,8 +48,28 @@ FROM pop.raw_product_revenue r WHERE r.stk_code = '1519' ORDER BY r.ym DESC LIMI
 
 ## db/poc 規則檢查
 
-修復時依 §10.1 逐條填寫（重點：rule 1／3 公告期限要寫成 immutable function、rule 18 加欄）。
+| 規則 | 檢查結果 |
+| --- | --- |
+| 1、3 | 公告期限寫成 `db/setting.sql` 的 IMMUTABLE function：`custom.revenue_available_date(date)`（`custom.month_end(p) + 10`）、`custom.annual_report_available_date(int)`（`make_date(y+1, 3, 31)`）；正規化 view 只呼叫它們，沒有 `::DATE`／`CURRENT_DATE` |
+| 2、9、11 | 正規化 view，不呼叫 `http_get_content`；上游不變 |
+| 6、7 | 主鍵不變；`available_date` 由事件鍵（`report_month`、`year`）算出 |
+| 16 | 沒有新的 JOIN／window／GROUP BY |
+| 18 | 新增欄位屬規格變動；比照 I025（使用者同意就地加欄），以 §10.5 pin 流程重建，0 次 HTTP |
+| 22 | 函式參數是欄位，不是巢狀 JSON 路徑；`tests/sql` 血緣測試通過 |
 
-## 修復紀錄
+## 修復紀錄（2026-12-02，指令 5）
+
+- `db/setting.sql`：新增上述兩個函式（與 `app/pit.py` 同規則）；live DB 以 psql 套用。
+- `db/poc/product_revenue.sql`：`custom.revenue_available_date(report_month) AS available_date`；`db/poc/financial_analysis.sql`：`custom.annual_report_available_date(year) AS available_date`。
+- raw 的 URL 不改：`/product-revenue?as_of=<report_month>` 的 as_of 在這支 API 是事件月，`db/poc/README.md` 兩段寫明，查詢一律以 `available_date` 篩選。
+- `verify_questions/pit_audit.py`：兩張表的 `known` 改成 `available_date`（`known_src="column"`）。
+- 測試：`pytest tests/sql tests/pipeline/test_pit_registry.py`：223 passed（含新欄位的血緣）。
 
 ## 重爬與驗證
+
+1. `poc_rebuild_views` → drift 只有 `product_revenue`、`financial_analysis`（recreate_immv）。
+2. §10.5 pin 流程：`pin_seed_responses(product_revenue_filer_list)` 182 個 URL → `pop_update_mat_views(['product_revenue'])` → unpin；`financial_analysis_year_list` 300 個 URL 同樣。重建期間 `http_log` **0 次**呼叫；drift 0。
+3. `product_revenue` 673 列全部有 `available_date`，全部是營收月的次月 10 日；`financial_analysis` 300 列全部有，最大 2026-03-31（2025 年度）。
+4. 斷言：[Q008](../questions/Q008-product-revenue-concentration.md) 新增 C6、[Q052](../questions/Q052-roe-trend-financial-analysis-uniqueness.md) 新增 C5（全表 `available_date` 符合規則）；兩題決策 SQL 加 `available_date ≤ T`。Q008 6／6、Q052 5／5、Q003、Q012、Q019、Q057 全過，決策不變。
+5. `pit_audit.py`：兩張表 K2 0（公告晚於事件）。
+6. 復發報警：Q008 C6、Q052 C5、`pit_audit.py` K2、`tests/pipeline/test_pit_registry.py`。

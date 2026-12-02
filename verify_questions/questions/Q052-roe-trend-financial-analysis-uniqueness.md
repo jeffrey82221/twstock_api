@@ -8,7 +8,7 @@ window: {since: 2023, until: 2025}
 pop_tables: [financial_analysis, mops_quarterly_financials]
 crawl: []                    # 出題時（2026-11-29）5 檔 2023–2025 年都已爬（Q003、Q012、Q019）
 issues: []
-last_run: 2026-11-29
+last_run: 2026-12-02
 ---
 
 ## 決策情境
@@ -21,6 +21,7 @@ SELECT c.stk_code, p.roe AS roe_2024, c.roe AS roe_2025, round(c.roe - p.roe, 2)
 FROM pop.financial_analysis c
 JOIN pop.financial_analysis p ON p.stk_code = c.stk_code AND p.year = 2024
 WHERE c.stk_code IN ('2330','2317','2454','2882','1101') AND c.year = 2025
+  AND c.available_date <= (now() AT TIME ZONE 'Asia/Taipei')::date   -- PIT（README §13.3，I032）：2025 年度在 2026-03-31 才公開
 ORDER BY c.stk_code
 ```
 
@@ -75,6 +76,13 @@ WHERE NOT EXISTS (SELECT 1 FROM pop.financial_analysis f WHERE f.stk_code = s.st
                   AND f.roe IS NOT NULL AND f.debt_ratio IS NOT NULL)
 ```
 
+### C5 point-in-time — 全表：`available_date` 是年報期限（隔年 3/31），晚於會計年度結束
+[I032](../issues/I032-pit-no-known-time-product-revenue-financial-analysis.md)：表裡原本只有 `year`，查詢端要自己知道「2025 年度要到 2026-03-31 才看得到」；改成欄位後由這條守住。
+```sql
+SELECT stk_code, year, available_date FROM pop.financial_analysis
+WHERE available_date IS NULL OR available_date <> make_date(year + 1, 3, 31)
+```
+
 ## 已知限制
 - 沒有 `accuracy`：年度比率的 accuracy 由 [Q012](Q012-annual-eps-accuracy.md) C1（EPS）負責；ROE 沒有找公司公布值。
 - 沒有寫「ROE ≥ ROA」：全表兩者都為正的 252 列有 8 列 ROE < ROA（台灣的 ROA 分子加回稅後利息，高負債公司可以反過來），不是錯值。
@@ -85,3 +93,4 @@ WHERE NOT EXISTS (SELECT 1 FROM pop.financial_analysis f WHERE f.stk_code = s.st
 | --- | --- | --- | --- |
 | 2026-11-29 | PASS（d） | — | 出題試跑：C1–C4 0 違規，C2 可比對 84 組；只有 2330 體質強化（35.39%，2024 年 30.29%） |
 | 2026-11-29 | PASS | [run](../runs/2026-11-29_Q052.md) | 4／4 PASS；2330 體質強化（ROE 抽查 35.4% 相符） |
+| 2026-12-02 | passing（5／5） | [run](../runs/2026-12-02_Q052.md) | 指令 5 修 I032：新增 C5（available_date＝隔年 3/31）；決策加 available_date ≤ T |

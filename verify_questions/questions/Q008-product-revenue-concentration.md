@@ -23,7 +23,7 @@ crawl:
     since: 2026-09-10        # crawl_card.py：只補窗口內的取樣月
     budget: 15               # TWSE／MOPS t21sc03；2026-09-10、10-10、11-10 → 8、9、10 月營收
 issues: []
-last_run: 2026-11-30
+last_run: 2026-12-02
 ---
 
 ## 決策情境
@@ -37,6 +37,7 @@ WITH latest AS (
   SELECT DISTINCT ON (stk_code) stk_code, ym, report_month
   FROM pop.product_revenue
   WHERE stk_code IN ('1402','2308','3045','2882','1519')
+    AND available_date <= (now() AT TIME ZONE 'Asia/Taipei')::date   -- PIT（README §13.3，I032）：只用當時已公開的月份
   ORDER BY stk_code, report_month DESC
 )
 SELECT l.stk_code, l.ym,
@@ -106,6 +107,15 @@ GROUP BY stk_code, ym, rank
 HAVING count(*) > 1
 ```
 
+### C6 point-in-time — 全表：`available_date` 是營收月的次月 10 日（晚於營收月結束）
+[I032](../issues/I032-pit-no-known-time-product-revenue-financial-analysis.md)：`report_month` 是事件月（月初），raw 也以它當 API 的 as_of；可用日只看 `available_date`。這條守住欄位存在且規則正確，決策 SQL 以 `available_date ≤ T` 篩選。
+```sql
+SELECT stk_code, ym, report_month, available_date FROM pop.product_revenue
+WHERE available_date IS NULL
+   OR available_date <> (report_month + INTERVAL '1 month' + INTERVAL '9 days')::date
+   OR available_date <= (report_month + INTERVAL '1 month' - INTERVAL '1 day')::date
+```
+
 ## 已知限制
 - C1 曾經 FAIL：adapter 丟掉負數項目（[I022](../issues/I022-product-revenue-negative-items-dropped.md)，L1，2026-11-30 修好），不是 MOPS 只列前幾名。C1 是復發報警；全表版本（拿掉 `stk_code IN`）修後也是 0 違規。
 - MOPS 的產品列可以是負數：一般公司是「產品別調整」（1519 112/06 的備註原文），金融業是損失科目；金融業的單項也會超過營收淨額（2882 115/10 利息淨收益 > 營收淨額）。所以 C2 不限制單項占比範圍（2026-11-27 改寫，原寫法「每項介於 0 與 100」不符合現實），占比加總交給 C1。
@@ -119,3 +129,4 @@ HAVING count(*) > 1
 | --- | --- | --- | --- |
 | 2026-11-27 | failing（C1 FAIL，其餘 PASS） | [run](../runs/2026-11-27_Q008.md) | 開 [I022](../issues/I022-product-revenue-negative-items-dropped.md)、[I023](../issues/I023-mops-revenue-page-truncated.md)；C2 依現實改寫；1519 變壓器 78.27% → 單一產品集中 |
 | 2026-11-30 | passing（5／5） | [run](../runs/2026-11-30_Q008.md) | 指令 5 修 I022（負數項目保留，重爬 21 列）與 I023（C3 可比對 12 → 16）；決策不變：1519 變壓器 78.27% 集中，2882 金融業不採用 |
+| 2026-12-02 | passing（6／6） | [run](../runs/2026-12-02_Q008.md) | 指令 5 修 I032：新增 C6（available_date＝次月 10 日）；決策只取 available_date ≤ T |

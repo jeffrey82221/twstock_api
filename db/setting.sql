@@ -101,6 +101,26 @@ AS $$
   END - 1
 $$;
 
+-- Point-in-time publication deadlines (verify_questions README §13, I032). Same rules as
+-- app/pit.py; IMMUTABLE so normalized (non-_list) views can expose an available_date column.
+-- Monthly revenue / product revenue for the month containing p_month: the 10th of the next month.
+CREATE OR REPLACE FUNCTION custom.revenue_available_date(p_month date)
+RETURNS date
+LANGUAGE sql
+IMMUTABLE
+AS $$
+  SELECT custom.month_end(p_month) + 10
+$$;
+
+-- Annual report (and the annual financial-analysis ratios) for fiscal year p_year: March 31 of the next year.
+CREATE OR REPLACE FUNCTION custom.annual_report_available_date(p_year integer)
+RETURNS date
+LANGUAGE sql
+IMMUTABLE
+AS $$
+  SELECT make_date(p_year + 1, 3, 31)
+$$;
+
 -- Format a date as 'YYYY-MM-DD' text without depending on DateStyle.
 -- Replaces implicit date->text conversion ('foo' || date_value), which
 -- relies on date_out() (STABLE) and changes output under non-ISO

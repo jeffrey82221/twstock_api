@@ -83,3 +83,7 @@ FROM pop.raw_market_valuation_summary WHERE extract(month FROM valuation_date) =
 4. 結果：115 列 `excluded_no_shares` 全部 0、`shares_from_current_basic` 全部 0；`not_in_current_list` 2017-05 54、2021-05 25、2026-11 0。
 5. 斷言：[Q006](../questions/Q006-market-per-percentile.md) 新增 C6（缺股數而排除 < 1%），6／6 PASS（[run](../runs/2026-12-02_Q006.md)）；決策 PER 百分位 73.8 → 75.4、殖利率 9.8 → 11.5，結論不變。Q023、Q038 的「估算總市值月變動 ÷ 加權指數月變動 0.97–1.03」（12、60 組）、Q047、Q062 全部 PASS。
 6. 復發報警：Q006 C6；`pit_audit.py` K4 的「大盤估值排除」欄。
+
+## 提交與 CI
+
+- `3bade7a`（PR #85）：8／8 通過。

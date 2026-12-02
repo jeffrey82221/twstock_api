@@ -368,6 +368,8 @@ ESTIMATE_OBSERVE_MINUTES=60 .venv/bin/python db/poc/scripts/estimate_seed_fill_a
 
 ## financial_analysis
 
+- **`available_date`（PIT，verify_questions I032）**：`custom.annual_report_available_date(year)`＝隔年 3/31（年報期限）。`year` 是事件鍵；查詢以 `available_date ≤ T` 篩選。
+
 - **上游 SQL**：[raw_financial_analysis](#raw_financial_analysis)
 - **HTTP API endpoint**：無（純 JSON 攤平）
 - 欄位 align `FinancialAnalysisResponse` + `FinancialAnalysisData`（t51sb02 21 欄財務比率）。
@@ -813,6 +815,8 @@ ESTIMATE_OBSERVE_MINUTES=60 .venv/bin/python db/poc/scripts/estimate_seed_fill_a
 ---
 
 ## product_revenue
+
+- **`available_date`（PIT，verify_questions I032）**：`custom.revenue_available_date(report_month)`＝營收月的次月 10 日。`report_month`（與 raw 呼叫 API 的 as_of）是**事件月**，不是可用日；查詢以 `available_date ≤ T` 篩選。
 
 - **上游 SQL**：[raw_product_revenue](#raw_product_revenue)
 - **HTTP API endpoint**：無（純 JSON 攤平）

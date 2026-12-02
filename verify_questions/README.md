@@ -995,7 +995,7 @@ PIT 正確 = `known ≤ as_of`（看得到）且 `record ≈ known`（看到的�
 
 ### 13.3 查詢原則（出題、寫決策 SQL、回測都適用）
 
-1. **只取 `known ≤ T`**。T 是決策時點：寫死的日期或 `(now() AT TIME ZONE 'Asia/Taipei')::date`。不可用期間結束日、事件月、`report_month` 當作可用日（I002、[I032](issues/I032-pit-no-known-time-product-revenue-financial-analysis.md)）。
+1. **只取 `known ≤ T`**。T 是決策時點：寫死的日期或 `(now() AT TIME ZONE 'Asia/Taipei')::date`。不可用期間結束日、事件月、`report_month` 當作可用日，有 `available_date` 就用它（I002、[I032](issues/I032-pit-no-known-time-product-revenue-financial-analysis.md)）。
 2. **盤後資料隔日成交**。收盤價、三大法人、估值、借券都是 T 收盤後才確定；用 T 的這些資料產生的訊號，成交價用 T+1（開盤或收盤）。決策情境要寫明。
 3. **低頻對高頻用公告日對齊**（as-of join），不用期間對齊：
    ```sql
@@ -1059,8 +1059,8 @@ K1、K2 是硬性檢查（違規就開 S1 issue）；K3、K4 是揭露用的量�
 | 項目 | 結果 |
 | --- | --- |
 | 登記 | 21 張表（snapshot 14、event_key 4、entity 3），K5 未登記 0 |
-| 公告時間來源 | 表內欄位 3（月營收 TWSE、季報、股利）、由規則推 6、收盤後 9；`product_revenue`、`financial_analysis` 沒有欄位（I032） |
+| 公告時間來源 | 表內欄位 5（月營收 TWSE、季報、股利；2026-12-02 起加 `product_revenue`、`financial_analysis`，I032）、由規則推 4、收盤後 9 |
 | K1／K2 | 0／0（I002、I016、I019、I021 修好後） |
 | K3 回填 | 幾乎 100%：資料庫 2026-11-25 重建，所有歷史 as_of 都是這週抓的（I035） |
 | K4 存活者偏差 | 2017-05 上市 896 家中 54 家（6.0%）之後下市、不在現行清單；2026-05 2 家（I033、I034） |
-| 未結 PIT issue | I032（S2）、I034（S2）、I035（S3）；I033（S1）2026-12-02 已修（大盤估值改用當天股數） |
+| 未結 PIT issue | I034（S2）、I035（S3）；I033（S1）、I032（S2）2026-12-02 已修 |
