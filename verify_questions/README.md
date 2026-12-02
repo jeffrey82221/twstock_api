@@ -1051,7 +1051,7 @@ K1、K2 是硬性檢查（違規就開 S1 issue），K3b 也是（寫入點漏�
 
 - 決策 SQL 寫出決策時點 T，所有週期性資料以 `known ≤ T` 篩選（§13.3 第 1 條）；沒有 `available_date` 欄位的表用 `pit_audit.py` 登記的規則。
 - 題目用到週期性資料（營收、財報、股利）時，至少一條 `point-in-time` 斷言（`available_date ≤ as_of`、`announcement_date ≤ as_of` 等）。
-- 歷史橫斷面或回測題：已知限制寫出 K3 回填比例與 K4 存活者偏差；成交價用 T+1。
+- 歷史橫斷面或回測題：已知限制寫出 K3 回填比例與 K4 存活者偏差；成交價用 T+1。母體只有現行上市櫃公司（[I034](issues/I034-population-survivorship-and-current-attributes.md)）：已下市公司的市場資料（日 K、估值、法人、借券、外資）上游仍有，但 app 目前查不到；MOPS 系列（月營收彙總、季報、財務分析、基本資料）上游已移除下市公司，補不回來。用 `verify_questions/delisted_probe.py` 可重測哪些 endpoint 拿得到。
 - 斷言的期望格點不可超過今天（台北）：每月 5 日取樣的格點上限寫 `CURRENT_DATE - 4`，或加 `WHERE <格點> <= (now() AT TIME ZONE 'Asia/Taipei')::date`。否則每月 1–4 日都會期待「還沒到的取樣日」（第 52 輪 Q004 C1、C3 在 12-02 FAIL）。DB 的 `CURRENT_DATE` 是 UTC，台北 00:00–08:00 仍是前一天，要和「今天」比的斷言用台北日期（§7.2）。
 
 執行（指令 3）：決策結論改變時，先確認決策 SQL 沒有用到 T 之後才公告的列（把 T 改成前一天重跑，結果只應少、不應多）。
