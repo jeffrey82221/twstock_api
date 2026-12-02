@@ -2,7 +2,7 @@
 id: I033
 title: 大盤估值（market_valuation_summary）用「現在」的上市清單與實收資本額算歷史市值權重：已下市股票被排除（2017 年 54／896 家），其餘以今天的股數加權
 severity: S1                 # 值看起來正常；Q006 的大盤本益比百分位以它為準
-dimension: 及時性（PIT）／準確性
+dimension: 時點正確性／準確性            # 2026-12-03 時點正確性從及時性拆出（使用者決定 3A）
 layer: L1（adapter 用現行 basic 表）＋L0（OpenAPI 只有現行上市公司）
 status: closed
 pop_tables: [raw_market_valuation_summary, market_valuation_summary]

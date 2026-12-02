@@ -10,11 +10,12 @@ import re
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-DIMS = ["完整", "唯一", "及時", "有效", "準確", "一致", "精確", "可取得", "合理"]
+# 時點正確（PIT）2026-12-03 起從及時性拆出（使用者決定 3A）：看得到當時還沒公布的資料，後果與錯值同級
+DIMS = ["完整", "唯一", "及時", "時點正確", "有效", "準確", "一致", "精確", "可取得", "合理"]
 FULL = {d: d + "性" for d in DIMS}
 TAG_TO_DIM = {
     "completeness": "完整", "field": "完整", "uniqueness": "唯一",
-    "point-in-time": "及時", "timeliness": "及時", "freshness": "及時",
+    "point-in-time": "時點正確", "timeliness": "及時", "freshness": "及時",
     "validity": "有效", "accuracy": "準確", "internal": "一致",
     "cross-source": "一致", "temporal": "一致", "unit": "一致",
     "consistency": "一致", "precision": "精確", "availability": "可取得",
@@ -22,7 +23,7 @@ TAG_TO_DIM = {
 }
 SEV_BURDEN = {"S1": 8, "S2": 4, "S3": 2, "S4": 1}
 # 維度後果係數：README §7.4 的預設嚴重度（S1=4、S2=3、S3=2），有效／合理／精確「看後果」取 2
-CONSEQUENCE = {"可取得": 4, "準確": 4, "一致": 4, "唯一": 3, "完整": 3,
+CONSEQUENCE = {"可取得": 4, "準確": 4, "一致": 4, "時點正確": 4, "唯一": 3, "完整": 3,
                "有效": 3, "合理": 2, "及時": 2, "精確": 1}
 REPAIR_FACTOR = 1.5  # 未結負擔 ≥ 平均 × 此值，新題斷言不得落在已有未結 issue 的表上
 

@@ -329,7 +329,7 @@ WHERE stk_code IN ('2330','2317') AND data_date < as_of - 12
 | C1 | 完整性 | PASS | 0 | — | |
 
 ## 維度結論
-（九個維度各一行：PASS／FAIL／未驗證。未驗證要寫原因；只有推導欄位互推、沒有獨立比對的，寫「未驗證」）
+（十個維度各一行：PASS／FAIL／未驗證（時點正確性 2026-12-03 起從及時性拆出）。未驗證要寫原因；只有推導欄位互推、沒有獨立比對的，寫「未驗證」）
 | 維度 | 狀態 | 依據 |
 | --- | --- | --- |
 | 準確性 | 未驗證 | 沒有 accuracy 斷言；C4 是獨立來源互證，屬一致性 |
@@ -411,7 +411,8 @@ found_by: [Q005]
 | --- | --- | --- | --- | --- |
 | 完整性 Completeness | 期望的每個格點都有列，而且有列的必要欄位有值。`found=true` 也可能整欄是空的（I010、I016），所以要看欄位，不能只看 found | `completeness`（格點）、`field`（欄位） | 格點：`generate_series` 產生期望格點 `LEFT JOIN` 實際表，取 NULL（§6.1 C1）。欄位：`SELECT stk_code, as_of FROM pop.financial_quarterly_yfinance WHERE stk_code IN (...) AND eps_ttm IS NULL` | L3 seed 漏格點；L1 把失敗當成功；L0 來源本來就沒有 |
 | 唯一性 Uniqueness | 同一個實體（交易日、事件、季度、新聞、借券交易）只算一次。有唯一索引的表主鍵不會重複，要查的是**實體鍵**：同一事實被兩個 as_of 取到、上游清單重複、相鄰取樣窗口重疊。重複會讓百分位、次數、加總多算 | `uniqueness` | `SELECT stk_code, fiscal_year, quarter, array_agg(as_of ORDER BY as_of) FROM pop.mops_quarterly_financials WHERE fiscal_year IS NOT NULL GROUP BY 1, 2, 3 HAVING count(*) > 1`。各表的實體鍵見 `snapshot.py` 的 `ENTITY_KEYS` | L3 兩個格點對到同一期；L5 攤平沒去重；L0 上游重複 |
-| 及時性 Timeliness | 決策時點拿得到，而且夠新：不早於公告（前視偏誤）、資料日不落後取樣日太多、最新一期已經進來 | `point-in-time`、`timeliness`、`freshness` | PIT：`available_date > as_of`（Q002 C3）；PIT 的完整防線（四個時間、查詢原則、`pit_audit.py`）見 §13。落後：`WHERE data_date < as_of - 12`。最新一期：見下方 freshness | L2／L3 as_of 設計；還沒爬；L0 上游晚公告 |
+| 及時性 Timeliness | 資料夠新：資料日不落後取樣日太多、最新一期已經進來 | `timeliness`、`freshness` | 落後：`WHERE data_date < as_of - 12`。最新一期：見下方 freshness | 還沒爬；L0 上游晚公告；L6 排程 |
+| 時點正確性 Point-in-time（2026-12-03 起從及時性拆出，後果係數 4） | 決策時點只看得到當時已公布、而且是當時版本的資料：不早於公告（前視）、母體含之後下市的公司（存活者）、不是事後更正的版本 | `point-in-time` | `available_date > as_of`（Q002 C3）；大盤估值用當天股數（Q006 C6）。完整防線（四個時間、查詢原則、`pit_audit.py`）見 §13 | L2／L3 as_of 設計；L0 上游只有現行母體（I034） |
 | 有效性 Validity | 格式、型態、代碼、數值範圍符合規格 | `validity` | `WHERE per <= 0 OR per > 300 OR pbr <= 0 OR pbr > 50`（§6.1 C2）；`WHERE stk_code !~ '^[0-9]{4}[0-9A-Z]{0,2}$'` | L1 parser；L5 型別轉換 |
 | 準確性 Accuracy | 值和現實相符。只有對照**管線以外**的權威參考值才算：公司公告、年報、官網頁面上的 golden 值，或指令 3 的官網抽查。兩個來源一致屬於一致性，因為兩邊可能同錯 | `accuracy` | golden 值骨架見下方 | L1 單位、欄位對錯；L0 上游錯 |
 | 一致性 Consistency | 同一事實在同表欄位、不同來源、不同時間點之間一致，單位與定義相同。兩邊必須獨立（§7.2） | `internal`、`cross-source`、`temporal`、`unit` | internal：三大法人合計（上游提供）= 各法人加總（Q004 C2）。cross-source：估值隱含 EPS = MOPS 近四季 EPS（§6.1 C4）。temporal：TTM = 分次抓到的 12 個月加總（Q002 C6）。unit：季營收 vs 三個月月營收合計，比值偏離 1 一個數量級以上就算違規 | L1 單位、民國年；L5 日期對齊；raw 與正規化分歧（I011） |
@@ -841,7 +842,7 @@ python verify_questions/retry_failed.py raw_monthly_revenue_twse --apply --inclu
 ```text
 依 verify_questions/README.md §4 步驟 3–5 執行 <Q###>：
 先 select 現有資料 → 依 §8 補爬（先 dry run，遵守 §8.1 依賴鏈與 §8.3 預算）→ 跑決策 SQL → 跑全部斷言。
-寫 runs/<今天>_<Q###>.md（格式 §6.2），含維度結論：九個維度各是 PASS、FAIL 或未驗證。
+寫 runs/<今天>_<Q###>.md（格式 §6.2），含維度結論：十個維度各是 PASS、FAIL 或未驗證。
 補爬用 crawl_card.py（先 --dry-run）。決策結論會觸發動作時（例：列入觀察），對觸發結論的 1–2 個關鍵值做準確性抽查：查官網或公司公告（MOPS 可用 upstream_peek.py），
 算進 §8.3 預算，上游封鎖時記 INCONCLUSIVE。更新問題卡的 status、last_run、歷次結果，以及 LEDGER（含維度矩陣）。
 斷言失敗依 §7.3 分流，需要時開 issue（格式 §6.3，填 dimension）。最後依「品質提升總結的維護」更新 DATA_QUALITY_DIMENSIONS.md §4（缺陷產出率、通過率）。不要修改程式。

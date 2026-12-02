@@ -2,6 +2,7 @@
 id: I002
 title: as_of 看得到尚未公布的月營收與季報（前視偏誤）
 severity: S1
+dimension: 時點正確性            # 2026-12-03 時點正確性從及時性拆出（使用者決定 3A）
 layer: L2／L3（設計）
 status: closed
 pop_tables: [monthly_revenue_twse, mops_quarterly_financials]

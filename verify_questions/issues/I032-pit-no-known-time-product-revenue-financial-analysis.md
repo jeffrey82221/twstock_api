@@ -2,7 +2,7 @@
 id: I032
 title: product_revenue 與 financial_analysis 沒有公告時點；product_revenue 的 raw 以「營收月 1 號」當 as_of 呼叫 API，那天該月還沒結束（前視 40 天）
 severity: S2                 # 目前的題目都以事件月／年度對齊，沒有拿它當可得時點；但欄位語意會誘導回測誤用
-dimension: 及時性（PIT）
+dimension: 時點正確性            # 2026-12-03 時點正確性從及時性拆出（使用者決定 3A）
 layer: L3（seed 的 as_of 取錯時點）＋L5（正規化表沒有 available_date）
 status: closed
 pop_tables: [raw_product_revenue, product_revenue, raw_financial_analysis, financial_analysis]
