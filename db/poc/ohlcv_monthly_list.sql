@@ -52,5 +52,6 @@ SELECT
         LEAST((CURRENT_DATE - INTERVAL '1 month')::DATE, delisting_date - 1),
         INTERVAL '1 month'
     )::DATE AS month_start_date,
-    NULL::DATE AS listing_date
+    -- 上游沒有已下市公司的上市日；crawl_insert_filtered 要求 seed 每欄非 NULL，填補爬起點（不是真的上市日，下游沒有用它做邏輯）
+    DATE '2017-05-01' AS listing_date
 FROM {{ schema }}.delisted_company_list;

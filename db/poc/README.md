@@ -1352,7 +1352,7 @@ ESTIMATE_OBSERVE_MINUTES=60 .venv/bin/python db/poc/scripts/estimate_seed_fill_a
 ## ohlcv_monthly_list
 
 - **上游 SQL**：[company_basic_info_list](#company_basic_info_list)
-- **已下市公司（I034 方案 A，2026-12-03）**：另以 `UNION ALL` 讀 [delisted_company_list](#delisted_company_list)，取樣日從 2017-05-01（月初；上限仍是上個月） 起、到終止日前（`LEAST(上限, delisting_date - 1)`）。上游沒有上市日，所以一律從 2017-05-01（月初；上限仍是上個月） 起；上市日晚於起點的公司，上市前的列會回 found=false。backend 在現行清單查不到時改查已下市名單（`app/delisted_source.py`）。
+- **已下市公司（I034 方案 A，2026-12-03）**：另以 `UNION ALL` 讀 [delisted_company_list](#delisted_company_list)，取樣日從 2017-05-01（月初；上限仍是上個月） 起、到終止日前（`LEAST(上限, delisting_date - 1)`）。上游沒有上市日，所以一律從 2017-05-01（月初；上限仍是上個月） 起；上市日晚於起點的公司，上市前的列會回 found=false。backend 在現行清單查不到時改查已下市名單（`app/delisted_source.py`）。已下市公司的 `listing_date` 填補爬起點 2017-05-01（不是真的上市日；`crawl_insert_filtered` 要求 seed 每欄非 NULL，下游沒有用它做邏輯）。
 - **HTTP API endpoint**：無（純 SQL `generate_series`）
 - **角色**：seed（`_list`）— 每 `(stk_code, month_start_date)` 一列，作為 `/api/ohlcv` 事件母體。上市 + 上櫃 **統一在同一張 seed**，不再分流（v3 曾經拆為 `ohlcv_daily_twse_list` / `ohlcv_daily_tpex_list` 兩張，v4 已合併）。
 - **設計理念（rule 15 · 母體大小）**：從 `GREATEST(listing_date 所屬月, 2010-02-01)` 起，月粒度 `generate_series` 到**上個月**（`CURRENT_DATE − 1 month`；verify_questions I021，2026-12-01）。~1900 檔（上市 + 上櫃）× 平均 12 年 × 12 月 ≈ 270k 列 seed 上限。

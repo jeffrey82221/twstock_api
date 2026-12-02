@@ -190,11 +190,11 @@ def test_ohlcv_monthly_list_excludes_current_month_and_day_list_covers_it(pipeli
             f"SELECT min(month_start_date), max(month_start_date) FROM {schema}.ohlcv_monthly_list WHERE stk_code = 'TEST';"
         )[0]
         assert months[0] == date(2020, 1, 1) and months[1] == last_month
-        # I034: delisted company — 2017-05 .. the month containing the day before delisting, no listing_date
+        # I034: delisted company — 2017-05 .. the month containing the day before delisting
         dm = pipeline._db_tool.fetch_all(
             f"SELECT min(month_start_date), max(month_start_date), count(*), count(listing_date) FROM {schema}.ohlcv_monthly_list WHERE stk_code = 'DEL';"
         )[0]
-        assert dm == (date(2017, 5, 1), date(2018, 4, 1), 12, 0)
+        assert dm == (date(2017, 5, 1), date(2018, 4, 1), 12, 12)   # listing_date = crawl start (seed columns must be non-NULL)
 
         days = [r[0] for r in pipeline._db_tool.fetch_all(
             f"SELECT trade_date FROM {schema}.ohlcv_current_day_list ORDER BY 1;"
