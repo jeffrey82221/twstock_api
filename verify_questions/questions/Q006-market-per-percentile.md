@@ -7,8 +7,8 @@ stocks: []
 window: {since: 2021-11-05, until: 2026-11-26}
 pop_tables: [market_valuation_summary, company_valuation, company_basic_info_list]
 crawl: []                    # 出題時（2026-11-26）資料已齊：market_valuation_date_list 2017-05 起 115 個月 pending 0；C4 用的 2330 估值 2021-12 起已在 pop
-issues: [I033]
-last_run: 2026-11-27
+issues: []
+last_run: 2026-12-02
 ---
 
 ## 決策情境
@@ -87,8 +87,16 @@ FROM pop.market_valuation_summary
 WHERE data_date > as_of OR data_date < as_of - 12 OR data_date IS NULL
 ```
 
+### C6 point-in-time — 全表：大盤估值用當天的股數，缺股數而被排除的家數 < 當日上市家數的 1%（I033 復發報警）
+[I033](../issues/I033-market-valuation-uses-current-shares.md) 修好前用現行上市清單的實收資本額：之後下市的股票沒有股數而被排除（2017-05 54／896＝6.0%），其餘以今天的股數加權。修好後股數取自當天的 TWSE MI_QFIIS（含之後下市的股票）。
+```sql
+SELECT as_of, data_date, total_rows, excluded_no_shares
+FROM pop.market_valuation_summary
+WHERE total_rows > 0 AND excluded_no_shares > 0.01 * total_rows
+```
+
 ## 已知限制
-- **存活者偏差與現行股數（[I033](../issues/I033-market-valuation-uses-current-shares.md)，未修）**：大盤本益比以現行上市清單取股數，之後下市的股票被排除（2017-05 54／896 家、2020-05 35 家、2023-05 11 家），其餘以今天的實收資本額加權。越早的月份偏差越大，近 5 年百分位的分母（2021–2026）受影響約 0.2–2.6% 的家數。結論要搭配這個限制看。
+- 大盤估值的股數取自當天的 TWSE MI_QFIIS（[I033](../issues/I033-market-valuation-uses-current-shares.md)，2026-12-02 修）；MI_QFIIS 的「發行股數」是普通股，有特別股的公司（金控）以 TWSE 隱含 EPS × 普通股估淨利，會略低（I020 的口徑）。
 - 估流通股數 = `paid_in_capital / 10`，`paid_in_capital` 取自**今天**的公司基本資料（`app/main.py` 市場估值說明）。歷史月份的市值因此用今天的股本估算：股本有變動的公司（增資、減資、面額非 10 元的 KY 股）在早年月份的權重會失真。百分位只看大盤 PER 的相對位置，影響有限；C4 只用股本多年未變的 2330。
 - 範圍只有上市（TWSE BWIBBU_d），不含上櫃。
 - C5 容忍 12 天：春節最長休市。
@@ -98,3 +106,4 @@ WHERE data_date > as_of OR data_date < as_of - 12 OR data_date IS NULL
 | 日期 | 結果 | run | 備註 |
 | --- | --- | --- | --- |
 | 2026-11-27 | PASS 5／5 | [run](../runs/2026-11-27_Q006.md) | 無需補爬；C2 改寫成 field（原本的互推必定成立）；準確性未驗證 |
+| 2026-12-02 | passing（6／6） | [run](../runs/2026-12-02_Q006.md) | 指令 5 修 I033：股數改用當天 MI_QFIIS，115 列重爬；新增 C6；PER 百分位 73.8 → 75.4、殖利率 9.8 → 11.5，結論不變 |

@@ -791,3 +791,44 @@ def test_constituent_keeps_report_period_and_dividend_year():
     c, reason = build_constituent_row("2882", row, {"paid_in_capital": 146_000_000_000, "short_name": "國泰金"})
     assert reason is None
     assert c["financial_report_period"] == "115/2" and c["dividend_year"] == "114"
+
+
+# --- I033: historical market cap weights use the shares of that day, not today's paid-in capital ---
+
+def test_market_summary_uses_shares_on_date_and_keeps_delisted():
+    payload = {
+        "A": {"close_price": 100.0, "per": 10.0, "pbr": 2.0, "dividend_yield": 5.0},
+        "X": {"close_price": 20.0, "per": 5.0, "pbr": 1.0, "dividend_yield": 0.0},   # later delisted
+    }
+    basic = {"A": {"paid_in_capital": 2000, "short_name": "A"}}                      # today: 200 shares
+    agg = aggregate_market_summary(payload, basic, shares_on_date={"A": 100.0, "X": 50.0})
+    assert agg["excluded_no_shares"] == 0 and agg["constituent_count"] == 2
+    assert agg["total_market_cap"] == 100 * 100 + 20 * 50                            # 100 shares that day, not 200
+    assert agg["shares_from_date"] == 2 and agg["shares_from_current_basic"] == 0
+    assert agg["not_in_current_list"] == 1
+
+
+def test_market_summary_falls_back_to_current_basic_and_counts_it():
+    payload = {"A": {"close_price": 100.0, "per": 10.0, "pbr": 2.0, "dividend_yield": 5.0}}
+    agg = aggregate_market_summary(payload, {"A": {"paid_in_capital": 1000}}, shares_on_date={})
+    assert agg["shares_from_current_basic"] == 1 and agg["total_market_cap"] == 100 * 100
+
+
+@pytest.mark.asyncio
+async def test_market_summary_qfiis_failure_is_upstream_error(monkeypatch):
+    import app.foreign_ownership_source as fo
+
+    async def bwibbu(d):
+        return {"A": {"close_price": 100.0, "per": 10.0, "pbr": 2.0, "dividend_yield": 5.0}}
+
+    async def basic():
+        return {"A": {"paid_in_capital": 1000}}
+
+    async def qfiis_down(d):
+        raise RuntimeError("TWSE blocked")
+
+    monkeypatch.setattr(vs, "_fetch_twse_bwibbu_day", bwibbu)
+    monkeypatch.setattr(vs, "load_basic_table", basic)
+    monkeypatch.setattr(fo, "_fetch_day", qfiis_down)
+    r = await vs.get_market_valuation_summary(date(2017, 5, 5))
+    assert r["found"] is False and r["reason"] == "upstream_error"

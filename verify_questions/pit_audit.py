@@ -156,7 +156,10 @@ def run(server) -> dict:
     out["k4"] = _q(server, """
         SELECT s.valuation_date,
                (s.market_valuation_summary->'summary'->>'total_rows')::INT AS twse_listed,
-               (s.market_valuation_summary->'summary'->>'excluded_no_shares')::INT AS no_shares,
+               -- I033 修好後大盤估值不再排除下市股；下市家數改看 not_in_current_list（舊列沒有這欄，退回 excluded_no_shares）
+               coalesce((s.market_valuation_summary->'summary'->>'not_in_current_list')::INT,
+                        (s.market_valuation_summary->'summary'->>'excluded_no_shares')::INT) AS no_shares,
+               (s.market_valuation_summary->'summary'->>'excluded_no_shares')::INT AS excluded,
                (SELECT count(*) FROM pop.company_basic_info_list b
                 WHERE b.market = '上市' AND b.listing_date <= s.valuation_date) AS in_population
         FROM pop.raw_market_valuation_summary s
@@ -184,11 +187,11 @@ def report(res: dict) -> str:
         pct = 100.0 * r["backfilled"] / r["urls"] if r["urls"] else 0
         lines.append(f"| `{r['ep']}` | {r['urls']} | {r['backfilled']} | {pct:.1f}% | {r['earliest_as_of']} | {r['last_fetch']} |")
     lines += ["", "K4 存活者偏差（上市，每年 5 月 5 日）：", "",
-              "| 日期 | TWSE 當日上市家數 | 之後下市（不在現行清單，大盤估值排除） | 下市比例 | 本系統已爬母體當時已上市 |",
-              "| --- | ---: | ---: | ---: | ---: |"]
+              "| 日期 | TWSE 當日上市家數 | 之後下市（不在現行清單） | 下市比例 | 大盤估值排除（缺股數，I033 修後應為 0） | 本系統已爬母體當時已上市 |",
+              "| --- | ---: | ---: | ---: | ---: | ---: |"]
     for r in res["k4"] or []:
         pct = 100.0 * r["no_shares"] / r["twse_listed"] if r["twse_listed"] else 0
-        lines.append(f"| {r['valuation_date']} | {r['twse_listed']} | {r['no_shares']} | {pct:.1f}% | {r['in_population']} |")
+        lines.append(f"| {r['valuation_date']} | {r['twse_listed']} | {r['no_shares']} | {pct:.1f}% | {r['excluded']} | {r['in_population']} |")
     lines += ["", "K5 未登記的表：" + ("、".join(f"`{t}`" for t in res["unregistered"]) if res["unregistered"] else "無")]
     return "\n".join(lines)
 

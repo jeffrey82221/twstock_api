@@ -4,7 +4,7 @@ title: 大盤估值（market_valuation_summary）用「現在」的上市清單�
 severity: S1                 # 值看起來正常；Q006 的大盤本益比百分位以它為準
 dimension: 及時性（PIT）／準確性
 layer: L1（adapter 用現行 basic 表）＋L0（OpenAPI 只有現行上市公司）
-status: diagnosed
+status: closed
 pop_tables: [raw_market_valuation_summary, market_valuation_summary]
 seeds: [market_valuation_date_list]
 found_by: [pit_audit.py K4（2026-12-01）]
@@ -62,6 +62,24 @@ FROM pop.raw_market_valuation_summary WHERE extract(month FROM valuation_date) =
 
 只改 L1，不動 SQL。
 
-## 修復紀錄
+## 修復紀錄（2026-12-02，指令 5）
+
+- `app/valuation_source.py`：`get_market_valuation_summary` 先取當天（`data_date`）的 TWSE MI_QFIIS（`foreign_ownership_source._fetch_day`，全市場、磁碟快取），`aggregate_market_summary(..., shares_on_date=...)` 以當天的發行股數計市值權重；MI_QFIIS 沒有的股票才退回現行 `paid_in_capital / 10`。MI_QFIIS 失敗時回 `found=false, reason=upstream_error`（不退回現行股數，否則錯的權重會被凍結）。
+- 新欄位：`shares_from_date`、`shares_from_current_basic`（退回現行股數的家數）、`not_in_current_list`（當天有交易、但不在現行清單＝之後下市，存活者偏差的量測）。`calculation_method` 改成說明股數來源（另立 `_MARKET_CALCULATION_METHOD`，個股估值的說明不變）。
+- `verify_questions/pit_audit.py` K4 改讀 `not_in_current_list`（下市家數），另列「大盤估值排除」欄（修後應為 0）。
+- 測試：`tests/source/test_valuation_source.py` 加 3 個（用當天股數且保留下市股、MI_QFIIS 沒有時退回並計數、MI_QFIIS 失敗回 upstream_error）。85 passed。
+- 與方案的差異：`company_valuation` 個股的 `estimated_shares`／`market_cap` 仍是現行股數（方案寫「可延後」）。個股的 PER／PBR／殖利率是 TWSE 公布值，不受影響；要修時同一個做法（上市 MI_QFIIS、上櫃 TPEx qfii），但 1,798 列要重爬。
+- MI_QFIIS 的「發行股數」是普通股：有特別股的公司（金控）以 TWSE 隱含 EPS（分母含特別股，I020）× 普通股估淨利，大盤淨利會略低，量級很小。
+
+## db/poc 規則檢查
+
+只改 L1，不動 SQL。
 
 ## 重爬與驗證
+
+1. 重啟 API：`/api/market-valuation-summary?date=2017-05-05` → 896 列、成分股 889、`excluded_no_shares` **0**（修前 54）、`shares_from_date` 889、`not_in_current_list` 54；大盤 PER 14.53 → 14.63、PBR 1.649 → 1.669、殖利率 4.38% → 4.24%。
+2. 以 3 秒間隔預熱 115 個交易日的 MI_QFIIS（0 失敗）。
+3. `crawl_delete_rows market_valuation_date_list`（115 列、pin 115、兩張 IMMV 1:1）→ deleted 115，0 次 HTTP → 每批 12 重爬，115／115。
+4. 結果：115 列 `excluded_no_shares` 全部 0、`shares_from_current_basic` 全部 0；`not_in_current_list` 2017-05 54、2021-05 25、2026-11 0。
+5. 斷言：[Q006](../questions/Q006-market-per-percentile.md) 新增 C6（缺股數而排除 < 1%），6／6 PASS（[run](../runs/2026-12-02_Q006.md)）；決策 PER 百分位 73.8 → 75.4、殖利率 9.8 → 11.5，結論不變。Q023、Q038 的「估算總市值月變動 ÷ 加權指數月變動 0.97–1.03」（12、60 組）、Q047、Q062 全部 PASS。
+6. 復發報警：Q006 C6；`pit_audit.py` K4 的「大盤估值排除」欄。
