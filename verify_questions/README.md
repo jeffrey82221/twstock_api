@@ -989,7 +989,7 @@ K3 回填比例、K4 存活者偏差記一行到 LEDGER 品質趨勢；比上一
 | 事件時間 event | 資料代表的期間或發生日 | 季末 `data_date`、營收月 `latest_month_label`、`trade_date`、除息基準日 `reference_date` |
 | 公告時間 known | 市場最早取得的時點 | `available_date`（月營收、季報）、`announcement_date`（股利）、交易日收盤後（行情、法人、估值）；沒有欄位的表用公告期限規則推（`app/pit.py`） |
 | 查詢時點 as_of | 本系統回答「as_of 當天看得到什麼」 | 各表的 `as_of`（seed 日期，I004） |
-| 記錄時間 record | 這一列第一次被抓下來的時間 | 目前只有 `job_control.http_log` 推得出來（[I035](issues/I035-record-time-not-stored-backfill.md)） |
+| 記錄時間 record | 這一列第一次被抓下來的時間 | `job_control.fetch_record.first_at`（每個 URL 第一次成功抓取；`custom.http_get_content_logged` 寫入，IMMV 重建不會清掉；之後再抓內容不同時 `n_changes` +1＝上游改版，[I035](issues/I035-record-time-not-stored-backfill.md)） |
 
 PIT 正確 = `known ≤ as_of`（看得到）且 `record ≈ known`（看到的是當時的版本）。前者由 API 的 as_of 語意保證（I002 起），後者只有「在公告時點附近爬」才成立：pop 的列 insert 後就凍結，等於免費的版本化；事後回填拿到的則是上游現在的版本，可能含更正。
 
@@ -1027,7 +1027,7 @@ PIT 正確 = `known ≤ as_of`（看得到）且 `record ≈ known`（看到的�
 `tests/pipeline/test_pit_registry.py` 檢查 `db/poc/` 每個非 `raw_`、非 `_list` 的 view 都登記了——新的正規化表沒登記，CI 就會失敗。
 
 ```bash
-.venv/bin/python verify_questions/pit_audit.py          # Markdown 報告；K1／K2 有違規或有未登記的表時 exit 1
+.venv/bin/python verify_questions/pit_audit.py          # Markdown 報告；K1／K2 有違規、K3b 不是 0 或有未登記的表時 exit 1
 .venv/bin/python verify_questions/pit_audit.py --json
 ```
 
@@ -1035,11 +1035,14 @@ PIT 正確 = `known ≤ as_of`（看得到）且 `record ≈ known`（看到的�
 | --- | --- | --- |
 | K1 | `known > as_of` 的列（看得到還沒公布的資料） | 0 |
 | K2 | 期間型：`known < event`；未來事件：`known > event` | 0 |
-| K3 | 記錄時間：第一次抓取距查詢時點 > 14 天＝回填 | 回報比例；隨每期準時爬而下降 |
+| K3 | 記錄時間（`fetch_record.first_at`）：第一次抓取距查詢時點 > 14 天＝回填、0–14 天＝即時；再抓時內容不同＝上游改版 | 回報比例；即時比例隨每期準時爬而上升 |
+| K3b | `http_log` 有成功紀錄、`fetch_record` 沒有的 URL（寫入點漏掉） | 0 |
 | K4 | 存活者偏差：當天 TWSE 上市家數中，不在現行清單（之後下市）的家數 | 回報；修 I033 後大盤估值應為 0 |
 | K5 | pop 裡沒有登記的表 | 無 |
 
-K1、K2 是硬性檢查（違規就開 S1 issue）；K3、K4 是揭露用的量測，記進 LEDGER 品質趨勢。
+K1、K2 是硬性檢查（違規就開 S1 issue），K3b 也是（寫入點漏掉，開 L3 issue）；K3、K4 是揭露用的量測，記進 LEDGER 品質趨勢。
+
+回填列不算錯值：accuracy 抽查發現「上游現在的值 ≠ 當時公告的值」時，先看 `fetch_record`——第一次抓取在公告之後很久，就記為 L0 更正（上游事後改版），寫進題卡已知限制，不開 issue。要讓之後的列是當時的版本，公告型 seed（月營收、季報、yfinance 財報）要在公告期限當天由 cron 爬（排程由使用者決定，§8.3 規則 7）。
 
 ### 13.5 PIT 檢查清單
 
@@ -1061,6 +1064,6 @@ K1、K2 是硬性檢查（違規就開 S1 issue）；K3、K4 是揭露用的量�
 | 登記 | 21 張表（snapshot 14、event_key 4、entity 3），K5 未登記 0 |
 | 公告時間來源 | 表內欄位 5（月營收 TWSE、季報、股利；2026-12-02 起加 `product_revenue`、`financial_analysis`，I032）、由規則推 4、收盤後 9 |
 | K1／K2 | 0／0（I002、I016、I019、I021 修好後） |
-| K3 回填 | 幾乎 100%：資料庫 2026-11-25 重建，所有歷史 as_of 都是這週抓的（I035） |
+| K3 回填 | 幾乎 100%：資料庫 2026-11-25 重建，所有歷史 as_of 都是這週抓的。2026-12-02 起記錄時間存在 `job_control.fetch_record`（I035，從 `http_log` 回填 15,389 個 URL）：10,684 個帶日期的 URL 中即時 31（0.29%），K3b 0 |
 | K4 存活者偏差 | 2017-05 上市 896 家中 54 家（6.0%）之後下市、不在現行清單；2026-05 2 家（I033、I034） |
-| 未結 PIT issue | I034（S2）、I035（S3）；I033（S1）、I032（S2）2026-12-02 已修 |
+| 未結 PIT issue | I034（S2）；I033（S1）、I032（S2）、I035（S3）2026-12-02 已修 |

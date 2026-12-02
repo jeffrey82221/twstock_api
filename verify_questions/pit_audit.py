@@ -13,6 +13,9 @@
      行情）；事前公告的未來事件（除權息：公告日早於除息日是正常的）登記 future_event=True，改查 known ≤ event。
   K3 記錄時間：第一次抓取距 known 超過 GRACE_DAYS 天的比例 =「回填」列。回填列拿到的是上游**現在**的版本，
      若上游事後更正（財報重編、營收更正），as_of 那天其實看不到這個值。無法事後補救，只能量測並在決策時揭露。
+     記錄時間來自 job_control.fetch_record（I035：每個 URL 第一次成功抓取的時間，IMMV 重建不會清掉）；
+     同一 URL 之後再抓、內容不同時 n_changes +1 =「上游改版」，列為 revised。從 http_log 回填的舊 URL
+     沒有內容雜湊（hashed 不算它們），要再抓一次才開始偵測改版。
   K4 母體：歷史上市家數（TWSE BWIBBU 每月 5 日的 total_rows）vs 本系統母體在該日已上市的家數，
      差額是之後下市、不在現行清單的公司（存活者偏差）。
   K5 登記完整：pop 裡沒有登記的表（新表必須先登記才算 PIT 檢核完成）。
@@ -20,7 +23,7 @@
 用法（repo 根目錄）：
     .venv/bin/python verify_questions/pit_audit.py            # 印出報告
     .venv/bin/python verify_questions/pit_audit.py --json     # 機器可讀
-K1／K2 有違規或 K5 有未登記的表時 exit code 1。
+K1／K2 有違規、K3b 不是 0 或 K5 有未登記的表時 exit code 1。
 """
 from __future__ import annotations
 
@@ -138,19 +141,26 @@ def run(server) -> dict:
                     FROM pop.{t} WHERE ({ev}) IS NOT NULL""")[0]
                 res.update(k1=row["k1"], k1_worst_days=row["worst_days"])
         out["tables"][t] = res
-    # K3：記錄時間（第一次抓取）vs 查詢時點。http_log 的 URL 帶 as_of／date／from 參數。
+    # K3：記錄時間（fetch_record.first_at，I035）vs 查詢時點。URL 帶 as_of／date／from 參數。
     k3 = _q(server, f"""
         WITH u AS (
           SELECT substring(url FROM '/api/(?:company/[^/]+/)?([a-z-]+(?:/[a-z]+)?)') AS ep,
                  url, (substring(url FROM '(?:as_of|date|from)=([0-9]{{4}}-[0-9]{{2}}-[0-9]{{2}})'))::date AS q,
-                 min(started_at AT TIME ZONE 'Asia/Taipei')::date AS first_fetch
-          FROM job_control.http_log
-          WHERE success AND url ~ '(as_of|date|from)=[0-9]{{4}}-' GROUP BY url)
+                 (first_at AT TIME ZONE 'Asia/Taipei')::date AS first_fetch, n_changes, last_hash
+          FROM job_control.fetch_record
+          WHERE url ~ '(as_of|date|from)=[0-9]{{4}}-')
         SELECT ep, count(*) AS urls,
                count(*) FILTER (WHERE first_fetch - q > {GRACE_DAYS}) AS backfilled,
+               count(*) FILTER (WHERE first_fetch - q BETWEEN 0 AND {GRACE_DAYS}) AS on_time,
+               count(*) FILTER (WHERE last_hash IS NOT NULL) AS hashed,
+               count(*) FILTER (WHERE n_changes > 0) AS revised,
                min(q) AS earliest_as_of, max(first_fetch) AS last_fetch
         FROM u WHERE q IS NOT NULL GROUP BY ep ORDER BY urls DESC""")
     out["k3"] = k3
+    # K3b：http_log 有成功紀錄、fetch_record 沒有的 URL —— 必須 0（I035：寫入點只有 http_get_content_logged）
+    out["k3_missing"] = _q(server, """
+        SELECT count(DISTINCT l.url) AS n FROM job_control.http_log l
+        WHERE l.success AND NOT EXISTS (SELECT 1 FROM job_control.fetch_record f WHERE f.url = l.url)""")[0]["n"]
     # K4：存活者偏差（上市）。大盤估值以「現行」上市清單（load_basic_table）取股數，該日 BWIBBU 有、現行清單沒有的股票
     #     被排除成 excluded_no_shares —— 這就是之後下市的家數。另列本系統已爬母體當時已上市的家數（差額含尚未補爬的公司）。
     out["k4"] = _q(server, """
@@ -181,11 +191,15 @@ def report(res: dict) -> str:
         lines.append(f"| `{t}` | {r['kind']} | {r.get('known_src') or '—'} | {r.get('n', '—')} | {k1} | {k2} | {r['rule']} |")
     lines.append("")
     lines.append("K1＝known > as_of 的列（as_of 當天看得到還沒公布的資料）；K2＝期間型 known < event、未來事件 known > event。")
-    lines += ["", f"K3 記錄時間（第一次抓取距查詢時點 > {GRACE_DAYS} 天＝回填；回填列是上游現在的版本，可能含事後更正）：", "",
-              "| endpoint | URL 數 | 回填 | 回填比例 | 最早 as_of | 最後抓取 |", "| --- | ---: | ---: | ---: | --- | --- |"]
+    lines += ["", f"K3 記錄時間（job_control.fetch_record；第一次抓取距查詢時點 > {GRACE_DAYS} 天＝回填，0–{GRACE_DAYS} 天＝即時；"
+              "回填列是上游現在的版本，可能含事後更正；再抓過的 URL 內容變了＝上游改版）：", "",
+              "| endpoint | URL 數 | 即時 | 回填 | 回填比例 | 有雜湊（可偵測改版） | 上游改版 | 最早 as_of | 最後抓取 |",
+              "| --- | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |"]
     for r in res["k3"]:
         pct = 100.0 * r["backfilled"] / r["urls"] if r["urls"] else 0
-        lines.append(f"| `{r['ep']}` | {r['urls']} | {r['backfilled']} | {pct:.1f}% | {r['earliest_as_of']} | {r['last_fetch']} |")
+        lines.append(f"| `{r['ep']}` | {r['urls']} | {r['on_time']} | {r['backfilled']} | {pct:.1f}% | {r['hashed']} | {r['revised']} "
+                     f"| {r['earliest_as_of']} | {r['last_fetch']} |")
+    lines += ["", f"K3b 有抓取紀錄、沒有記錄時間的 URL：{res['k3_missing']}（必須 0）"]
     lines += ["", "K4 存活者偏差（上市，每年 5 月 5 日）：", "",
               "| 日期 | TWSE 當日上市家數 | 之後下市（不在現行清單） | 下市比例 | 大盤估值排除（缺股數，I033 修後應為 0） | 本系統已爬母體當時已上市 |",
               "| --- | ---: | ---: | ---: | ---: | ---: |"]
@@ -203,7 +217,7 @@ def main() -> int:
     import server
     res = run(server)
     print(json.dumps(res, ensure_ascii=False, default=str, indent=1) if args.json else report(res))
-    bad = any(r.get("k1") or r.get("k2") for r in res["tables"].values()) or res["unregistered"]
+    bad = any(r.get("k1") or r.get("k2") for r in res["tables"].values()) or res["unregistered"] or res["k3_missing"]
     return 1 if bad else 0
 
 

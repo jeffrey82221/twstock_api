@@ -176,6 +176,32 @@ CREATE TABLE IF NOT EXISTS job_control.http_log (
 CREATE INDEX IF NOT EXISTS http_log_started_at_idx
     ON job_control.http_log (started_at);
 
+-- Record time per URL (verify_questions I035, README §13.2): when this system FIRST got a
+-- usable response for the URL, and whether later fetches returned different content.
+--   * first_at   = record time of the version frozen into pop (seed rows are insert-only);
+--                  pit_audit.py K3 compares it with the URL's as_of to tell "snapshot taken
+--                  around publication" from "backfilled years later" (may contain revisions).
+--   * n_changes  = later fetches whose JSON differed from the previous one: an upstream
+--                  revision (restated financials, corrected revenue) or a volatile field.
+-- Written only on real requests (not cache / pin hits). Never deleted by IMMV rebuilds.
+-- first_hash is NULL for rows backfilled from http_log (no body was kept there).
+CREATE TABLE IF NOT EXISTS job_control.fetch_record (
+    url        text PRIMARY KEY,
+    first_at   timestamptz NOT NULL,
+    first_hash text,
+    last_at    timestamptz NOT NULL,
+    last_hash  text,
+    n_fetches  int NOT NULL DEFAULT 1,
+    n_changes  int NOT NULL DEFAULT 0
+);
+
+-- One-time backfill from the audit log (idempotent): earliest successful request per URL.
+INSERT INTO job_control.fetch_record (url, first_at, last_at, n_fetches)
+SELECT url, min(started_at), max(started_at), count(*)
+FROM job_control.http_log WHERE success
+GROUP BY url
+ON CONFLICT (url) DO NOTHING;
+
 -- Response cache keyed by URL.
 --
 -- Why: pg_ivm inlines the IMMUTABLE http_get_content() into every
@@ -295,6 +321,20 @@ BEGIN
          v_json IS NOT NULL, v_status,
          CASE WHEN v_status BETWEEN 200 AND 299 AND v_json IS NULL
               THEN 'response body is not valid JSON' END);
+
+    -- 3b. Record time (I035): first successful fetch per URL + revision counter.
+    IF v_json IS NOT NULL THEN
+        INSERT INTO job_control.fetch_record (url, first_at, first_hash, last_at, last_hash)
+        VALUES (p_url, v_started_at, md5(v_json::text), v_started_at, md5(v_json::text))
+        ON CONFLICT (url) DO UPDATE
+           SET last_at   = EXCLUDED.last_at,
+               n_fetches = job_control.fetch_record.n_fetches + 1,
+               n_changes = job_control.fetch_record.n_changes
+                           + CASE WHEN job_control.fetch_record.last_hash IS DISTINCT FROM EXCLUDED.last_hash
+                                   AND job_control.fetch_record.last_hash IS NOT NULL THEN 1 ELSE 0 END,
+               first_hash = COALESCE(job_control.fetch_record.first_hash, EXCLUDED.first_hash),
+               last_hash = EXCLUDED.last_hash;
+    END IF;
 
     -- 4. Cache 2xx (valid JSON) and 4xx; skip 5xx so it is retried.
     --    Also skip 2xx bodies that report upstream failures (non-empty

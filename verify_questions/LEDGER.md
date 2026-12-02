@@ -105,10 +105,10 @@
 | [I029](issues/I029-business-item-code-in-description.md) | S3 | 完整性 | L1＋L0 | 經濟部把營業項目代碼寫在說明欄時 adapter 當成文字敘述，6695 少 6 個代碼 | closed（6695 拆出 6 個代碼，Q056 C2 0 違規） | [Q056](questions/Q056-business-items-design-share.md)（指令 7 出題） | — |
 | [I030](issues/I030-mopsov-tls-rsa-only.md) | S2 | 可取得性 | L0＋L1 | mopsov.twse.com.tw 只接受 RSA 金鑰交換的 AES256-GCM-SHA384，Python 預設 cipher 握手失敗，所有 MOPS 舊站 adapter 拿不到資料（pop 0 列被凍結） | closed（`app/mops_tls.py` 共用 TLS context） | 指令 5 前置條件（修 I023 前 curl 對照） | `537acfe`（CI 8/8 通過） |
 | [I031](issues/I031-gcis-empty-body-as-error.md) | S3 | 有效性 | L1＋L0 | 經濟部商工 API 對外國註冊公司回 200 空 body，adapter 記成 GCIS 錯誤（99 家營業項目帶 source_errors） | closed（空 body／空清單改帶 registry_status；GCIS 錯誤 99 → 0） | [I028](issues/I028-company-list-only-ic-chain-members.md) 重爬、[Q056](questions/Q056-business-items-design-share.md) | `44a8d7f`（CI 6/8；只有 TWSE 逾時） |
-| [I032](issues/I032-pit-no-known-time-product-revenue-financial-analysis.md) | S2 | 及時性 | L3＋L5 | product_revenue 與 financial_analysis 沒有公告時點；product_revenue 的 raw 以營收月 1 號當 as_of（前視約 40 天） | closed（兩張表加 available_date＝公告期限，pin 重建 0 HTTP；Q008 C6、Q052 C5） | 指令 9 PIT 稽核（2026-12-01） | 指令 5 |
+| [I032](issues/I032-pit-no-known-time-product-revenue-financial-analysis.md) | S2 | 及時性 | L3＋L5 | product_revenue 與 financial_analysis 沒有公告時點；product_revenue 的 raw 以營收月 1 號當 as_of（前視約 40 天） | closed（兩張表加 available_date＝公告期限，pin 重建 0 HTTP；Q008 C6、Q052 C5） | 指令 9 PIT 稽核（2026-12-01） | `e9ef8e3`（CI 8/8） |
 | [I033](issues/I033-market-valuation-uses-current-shares.md) | S1 | 及時性 | L1＋L0 | 大盤估值用現行上市清單與實收資本額算歷史市值權重：之後下市的股票被排除（2017 年 54／896），其餘以今天的股數加權 | closed（股數改用當天 MI_QFIIS；115 列重爬，排除家數 54 → 0，Q006 C6） | 指令 9 PIT 稽核 K4 | `3bade7a`（CI 8/8） |
 | [I034](issues/I034-population-survivorship-and-current-attributes.md) | S2 | 完整性 | L0＋L3 | 個股母體只有現行上市櫃公司（存活者偏差），產業別、名稱、股數只有現在的值 | diagnosed（方案 A／B／C 待決定） | 指令 9 PIT 稽核 K4 | — |
-| [I035](issues/I035-record-time-not-stored-backfill.md) | S3 | 及時性 | L3＋流程 | 沒有記錄第一次抓取時間，歷史列幾乎全是回填（上游現在的版本，可能含事後更正） | diagnosed | 指令 9 PIT 稽核 K3 | — |
+| [I035](issues/I035-record-time-not-stored-backfill.md) | S3 | 及時性 | L3＋流程 | 沒有記錄第一次抓取時間，歷史列幾乎全是回填（上游現在的版本，可能含事後更正） | closed（`job_control.fetch_record` 記第一次抓取與改版次數，K3 改讀、K3b 報警；回填列無法補救，cron 待使用者決定） | 指令 9 PIT 稽核 K3 | 指令 5 |
 | [I036](issues/I036-implied-eps-vs-share-count-change.md) | S3 | 一致性 | L0＋L7 | 股本變動時 TWSE／TPEx PER 反推的 EPS（期末股數）低於公告 EPS（加權平均股數）：6488 差 4.9%，Q001 C6 3 列 | diagnosed | 第 52 輪回歸（Q001 C6） | — |
 
 ## 維度矩陣（pop 表 × DAMA 維度）
