@@ -171,7 +171,17 @@ def run(server) -> dict:
                         (s.market_valuation_summary->'summary'->>'excluded_no_shares')::INT) AS no_shares,
                (s.market_valuation_summary->'summary'->>'excluded_no_shares')::INT AS excluded,
                (SELECT count(*) FROM pop.company_basic_info_list b
-                WHERE b.market = '上市' AND b.listing_date <= s.valuation_date) AS in_population
+                WHERE b.market = '上市' AND b.listing_date <= s.valuation_date)
+             + (SELECT count(*) FROM pop.delisted_company_list x                      -- I034 方案 A
+                WHERE x.market = '上市' AND x.delisting_date > s.valuation_date) AS in_population,
+               (SELECT count(*) FROM pop.delisted_company_list x
+                WHERE x.market = '上市' AND x.delisting_date > s.valuation_date) AS delisted_in_population,
+               -- 當天真的有估值資料的上市股（現行＋已下市）：方案 A 補爬後應接近 TWSE 當日上市家數
+               (SELECT count(*) FROM pop.company_valuation v
+                WHERE v.as_of = s.valuation_date
+                  AND (EXISTS (SELECT 1 FROM pop.company_basic_info_list b WHERE b.stk_code = v.stk_code AND b.market = '上市')
+                       OR EXISTS (SELECT 1 FROM pop.delisted_company_list x WHERE x.stk_code = v.stk_code AND x.market = '上市'))
+               ) AS with_valuation
         FROM pop.raw_market_valuation_summary s
         WHERE extract(month FROM s.valuation_date) = 5 ORDER BY 1""")
     return out
@@ -201,11 +211,12 @@ def report(res: dict) -> str:
                      f"| {r['earliest_as_of']} | {r['last_fetch']} |")
     lines += ["", f"K3b 有抓取紀錄、沒有記錄時間的 URL：{res['k3_missing']}（必須 0）"]
     lines += ["", "K4 存活者偏差（上市，每年 5 月 5 日）：", "",
-              "| 日期 | TWSE 當日上市家數 | 之後下市（不在現行清單） | 下市比例 | 大盤估值排除（缺股數，I033 修後應為 0） | 本系統已爬母體當時已上市 |",
-              "| --- | ---: | ---: | ---: | ---: | ---: |"]
+              "| 日期 | TWSE 當日上市家數 | 之後下市（不在現行清單） | 下市比例 | 大盤估值排除（缺股數，I033 修後應為 0） | 母體當時已上市（含已下市） | 其中已下市 | 當天有估值的上市股 |",
+              "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |"]
     for r in res["k4"] or []:
         pct = 100.0 * r["no_shares"] / r["twse_listed"] if r["twse_listed"] else 0
-        lines.append(f"| {r['valuation_date']} | {r['twse_listed']} | {r['no_shares']} | {pct:.1f}% | {r['excluded']} | {r['in_population']} |")
+        lines.append(f"| {r['valuation_date']} | {r['twse_listed']} | {r['no_shares']} | {pct:.1f}% | {r['excluded']} "
+                     f"| {r['in_population']} | {r['delisted_in_population']} | {r['with_valuation']} |")
     lines += ["", "K5 未登記的表：" + ("、".join(f"`{t}`" for t in res["unregistered"]) if res["unregistered"] else "無")]
     return "\n".join(lines)
 

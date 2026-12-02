@@ -38,6 +38,7 @@ from typing import Any, Optional
 
 import httpx
 
+from .delisted_source import delisted_on
 from .sources import (
     SourceError,
     _classify_http_exc,
@@ -485,10 +486,15 @@ def _parse_tpex_daily_quotes(data: dict, d: date) -> dict[str, dict]:
 # 對外主函式
 # =============================================================================
 
-async def _resolve_market(stk_code: str) -> Optional[str]:
-    """回傳 '上市' / '上櫃' / None（查無）。"""
+async def _resolve_market(stk_code: str, on: Optional[date] = None) -> Optional[str]:
+    """回傳 '上市' / '上櫃' / None（查無）。
+
+    現行清單查不到時，退回已下市名單（`on` 早於終止日才算，I034）。
+    """
     basic = await load_basic_table()
     row = basic.get(stk_code)
+    if not row and on is not None:
+        row = await delisted_on(stk_code, on)
     if not row:
         return None
     return row.get("market")
@@ -516,7 +522,7 @@ async def get_ohlcv(
 
     交易日排序遞增。單位統一：volume=股、trade_value=元、金額欄位 float。
     """
-    market = await _resolve_market(stk_code)
+    market = await _resolve_market(stk_code, from_date)
     if not market:
         return {
             "found": False,

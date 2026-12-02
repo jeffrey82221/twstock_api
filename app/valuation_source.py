@@ -58,6 +58,7 @@ from typing import Any, Iterator, Optional
 
 import httpx
 
+from .delisted_source import delisted_on
 from .sources import (
     SourceError,
     _classify_http_exc,
@@ -557,6 +558,20 @@ def aggregate_market_summary(
 # 對外主函式
 # =============================================================================
 
+async def _basic_with_shares_on(code: str, row: dict, d: date, market: str) -> dict:
+    """已下市公司沒有現行實收資本額：用 d 當天的發行股數（上市 MI_QFIIS、上櫃 TPEx qfii）換算（I034）。
+
+    取不到股數時回原列（paid_in_capital=None），`build_constituent_row` 會回 `no_shares`。
+    """
+    from .foreign_ownership_source import _fetch_day as _fetch_qfiis_day, _fetch_tpex_day
+    try:
+        day = await (_fetch_tpex_day(d) if market == "上櫃" else _fetch_qfiis_day(d))
+    except Exception:  # noqa: BLE001 - share count is best-effort; missing → no_shares
+        return row
+    shares = ((day or {}).get(code) or {}).get("issued_shares")
+    return {**row, "paid_in_capital": shares * PAR_VALUE} if shares else row
+
+
 async def get_market_valuation_summary(d: date, sample_size: int = 5) -> dict:
     """取得 d 當日（或之前最近交易日）全市場 PER / 殖利率 / 股價淨值比彙總。
 
@@ -615,7 +630,9 @@ async def get_company_valuation(stock_id: str, d: date) -> dict:
     """
     code = (stock_id or "").strip()
     basic = await load_basic_table()
-    market = (basic.get(code) or {}).get("market") or "上市"
+    # 已下市公司（I034）：現行清單沒有 → 已下市名單（終止日前）；股數改用當天的發行股數（同 I033）
+    delisted = None if (not code or code in basic) else await delisted_on(code, d)
+    market = ((basic.get(code) or delisted) or {}).get("market") or "上市"
 
     def _result(found: bool, reason: Optional[str], data_date: Optional[date] = None,
                 constituent: Optional[dict] = None) -> dict:
@@ -643,7 +660,10 @@ async def get_company_valuation(stock_id: str, d: date) -> dict:
     if row is None:
         return _result(False, "stock_id_not_listed", data_date)
 
-    c, reason = build_constituent_row(code, row, basic.get(code))
+    shares_basic = basic.get(code)
+    if delisted is not None and data_date is not None:
+        shares_basic = await _basic_with_shares_on(code, delisted, data_date, market)
+    c, reason = build_constituent_row(code, row, shares_basic)
     # 當天沒有整股成交（只有零股）→ 收盤價「---」：在同一個回溯窗口內往前找這檔最近一個有收盤價的
     # 交易日，與「非交易日回溯」同語意（例：1264 德麥 2025-09-05 只有零股成交）。
     # 舊版 BWIBBU_d（2017-04 前）整張表都沒有收盤價欄，往前找也不會有 → 只在「別檔有收盤價」時回溯。
@@ -658,7 +678,9 @@ async def get_company_valuation(stock_id: str, d: date) -> dict:
         if not prev_payload or code not in prev_payload:
             break
         data_date = prev_date
-        c, reason = build_constituent_row(code, prev_payload[code], basic.get(code))
+        if delisted is not None:
+            shares_basic = await _basic_with_shares_on(code, delisted, data_date, market)
+        c, reason = build_constituent_row(code, prev_payload[code], shares_basic)
     if c is None:
         return _result(False, reason, data_date)
     return _result(True, None, data_date, c)

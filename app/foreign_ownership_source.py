@@ -12,6 +12,7 @@ from typing import Any, Optional
 
 import httpx
 
+from .delisted_source import delisted_on
 from .sources import (
     SourceError,
     UpstreamFetchError,
@@ -244,9 +245,12 @@ async def _fetch_tpex_day(report_date: date) -> dict[str, dict]:
     return payload
 
 
-async def market_of(stock_id: str) -> Optional[str]:
-    """`上市` / `上櫃` / None（基本資料查無）。"""
-    return ((await load_basic_table()).get(stock_id) or {}).get("market")
+async def market_of(stock_id: str, on: Optional[date] = None) -> Optional[str]:
+    """`上市` / `上櫃` / None（基本資料查無）。現行清單查不到時退回已下市名單（`on` 早於終止日，I034）。"""
+    row = (await load_basic_table()).get(stock_id)
+    if not row and on is not None:
+        row = await delisted_on(stock_id, on)
+    return (row or {}).get("market")
 
 
 def source_name(market: Optional[str]) -> str:

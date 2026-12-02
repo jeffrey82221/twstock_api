@@ -2,7 +2,7 @@
 id: I034
 title: 個股母體只有現行上市櫃公司（存活者偏差），公司屬性（產業別、名稱、實收資本額）也只有現在的值，套到歷史會有事後視角
 severity: S2                 # 目前的題目多是「現在」的決策或指定個股；歷史橫斷面（例：某年的產業分布、因子回測）會被系統性美化
-dimension: 完整性／及時性（PIT）
+dimension: 完整性／時點正確性            # 2026-12-03 時點正確性從及時性拆出（使用者決定 3A）
 layer: L0（OpenAPI 只有現行上市櫃）＋L3（母體與屬性沒有有效區間）
 status: diagnosed            # 2026-12-02 使用者選 A＋C；C 已生效（README §13.5），A 已完成 endpoint 實測，實作待使用者確認範圍
 pop_tables: [company_list, company_basic_info_list, company_business_items, chain_info_list]
@@ -90,10 +90,32 @@ A＋C。先實測各 endpoint 拿不拿得到已下市股票，再定補爬範�
 
 README §13.5 出題清單已規定：歷史橫斷面或回測題，已知限制要寫出 K4 存活者偏差（`pit_audit.py`）。A 完成前，財報類題目仍適用；A 完成後，市場資料類題目改成要求母體包含已下市公司。
 
-## db/poc 規則檢查
+## db/poc 規則檢查（方案 A，2026-12-03）
 
-A／B 動 SQL 時依 §10.1 逐條填寫。
+| 規則 | 檢查結果 |
+| --- | --- |
+| 1、3 | 只動 `_list`；非 `_list` 的 view 沒有改。`delisted_company_list` 用 `custom.parse_iso_date` 轉日期 |
+| 2 | `delisted_company_list` 是 DAG 根節點 seed（不引用 `{{ schema }}`），只打一個不帶參數的 URL `/api/companies/delisted`，與 `listed_company_list` 同一個例外；5 個月取樣 seed 讀已物化的 `pop.delisted_company_list`，不呼叫 `http_get_content` |
+| 6、7 | `delisted_company_list.stk_code` 唯一（endpoint 依代號合併），與 `company_basic_info_list` 不重疊（endpoint 排除現行上市櫃），所以 5 個 seed 的 `(stk_code, 日期)` 仍唯一 |
+| 13 | 邊界寫在產生器：`generate_series(2017-05 取樣日, LEAST(原上限, delisting_date - 1), 1 month)`，沒有 WHERE；終止日早於 2017-05 的公司自然產生 0 列。起點對齊使用者決定的補爬範圍，不是資料源下限（上游沒有上市日，上市前的列會 found=false，已量測） |
+| 14、15、20、21 | 時間維度、資料源都不變：已下市公司走原本的 seed 與 raw，同一個上游 |
+| 16 | `_list` 是 hidden view，不是 IMMV；`UNION ALL` 與 `company_list` 同寫法 |
+| 18 | 5 個 seed 欄位規格不變（`ohlcv_monthly_list` 的 `listing_date` 對已下市公司是 NULL）；`pop_update_mat_views` 的動作是 `replace_hidden_view`，已爬資料保留（更新前後列數相同：估值 1,798、日 K 1,341、借券 406、法人 605、外資 274），不重建 IMMV |
+| 22 | 沒有包在函式裡的巢狀 JSON 路徑 |
 
-## 修復紀錄
+## 修復紀錄（2026-12-03，方案 A＋C）
+
+- **app**（L1，重啟 uvicorn）：
+  - 新增 `app/delisted_source.py`：TWSE OpenAPI `suspendListingCsvAndHtml` 與 TPEx `company/deListed`（POST、帶 `paging-size`）合併成已下市名單，只收不在現行清單的代號；同一代號先上櫃、轉上市、再下市時保留 `market_history`；兩邊都成功、而且 TPEx 沒有被截斷（`totalCount`）才快取 24 小時。
+  - 新增 `/api/companies/delisted`（排除 `-DR`；任一市場筆數低於下限回 503）。
+  - 日 K、估值、法人、借券、外資持股的 adapter：現行清單查不到時改查已下市名單，取樣日早於終止日才算上市，市場別依當天（`delisted_on`）。現行公司的行為不變。
+  - 估值：已下市公司沒有現行實收資本額，股數改用當天的 MI_QFIIS／TPEx qfii 發行股數（同 I033）。
+- **db/poc**（L3）：新增 `delisted_company_list`；`company_valuation_monthly_list`、`ohlcv_monthly_list`、`institutional_monthly_list`、`sbl_history_monthly_list`、`foreign_ownership_monthly_list` 加一段 `UNION ALL`，為已下市公司產生 2017-05 起到終止日前的列。`poc_rebuild_views` → `pop_check_definitions`（drift 只有這 6 張）→ 先建 `delisted_company_list`、再 `replace_hidden_view` 5 張 → drift 0。
+- **稽核**：`pit_audit.py` K4 多兩欄：母體當時已上市（含已下市）、當天有估值的上市股。
+- **測試**：`tests/source/test_delisted_source.py`（名單解析與合併、轉上市的市場別、截斷或一邊失敗不快取、5 個 adapter 的退回查詢、估值用當天股數）、`tests/endpoint` 2 個 `/api/companies/delisted` 測試；`tests/source`、`tests/endpoint` 加 autouse fixture，讓既有測試的已下市名單為空、不打網路。
+- **方案 C**：README §13.5 的揭露規則（2026-12-02 已補）；財報類（MOPS、FinMind）題目仍要揭露存活者偏差。
+- 實作時順手發現、不在本 issue 範圍（未開 issue，使用者 2026-12-03 對 yfinance 卡住選不處理）：
+  - yfinance 對已下市股會卡 240 秒。
+  - 現行上市、但以前是上櫃的公司（轉上市），歷史日期仍用現行市場別查——轉上市前的列會拿不到資料。`market_history` 已經有資料可以修，但會改變現行公司的行為，另議。
 
 ## 重爬與驗證

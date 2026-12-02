@@ -116,7 +116,7 @@ def test_get_ohlcv_reports_upstream_error(fake_http, monkeypatch):
     calls, responses = fake_http
     responses["STOCK_DAY"] = {"stat": "查詢過於頻繁"}
 
-    async def fake_market(code):
+    async def fake_market(code, on=None):
         return "上市"
 
     monkeypatch.setattr(ohlcv, "_resolve_market", fake_market)
@@ -189,7 +189,7 @@ def test_get_ohlcv_per_day_failure_reports_upstream_error(fake_http, monkeypatch
     calls, responses = fake_http
     responses["dailyQuotes"] = {"stat": "error"}
 
-    async def fake_market(code):
+    async def fake_market(code, on=None):
         return "上櫃"
 
     monkeypatch.setattr(ohlcv, "_resolve_market", fake_market)
