@@ -6,7 +6,8 @@
   GATE     0.5 秒內回 found=false／404：app 沒有呼叫上游就拒絕（通常是 load_basic_table() 查不到）
   TIMEOUT  上游 504／timeout：要重跑才知道
   NODATA   有呼叫上游、上游沒有資料
-方案 A 修好後重跑：GATE 應該全部消失。
+方案 A（2026-12-03）後：日 K、估值、法人、借券、外資持股 5 個 endpoint 應全部 OK（借券可能是快取命中的無資料，
+回應 404 但不是 app 擋）；基本資料、營業項目、財務分析等 MOPS 系列仍是 GATE／NODATA——上游已移除下市公司（L0）。
 
 用法（repo 根目錄；只用標準函式庫）：
     python3 -I verify_questions/delisted_probe.py out.json            # 不含 yfinance

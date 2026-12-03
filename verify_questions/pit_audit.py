@@ -176,12 +176,9 @@ def run(server) -> dict:
                 WHERE x.market = '上市' AND x.delisting_date > s.valuation_date) AS in_population,
                (SELECT count(*) FROM pop.delisted_company_list x
                 WHERE x.market = '上市' AND x.delisting_date > s.valuation_date) AS delisted_in_population,
-               -- 當天真的有估值資料的上市股（現行＋已下市）：方案 A 補爬後應接近 TWSE 當日上市家數
-               (SELECT count(*) FROM pop.company_valuation v
-                WHERE v.as_of = s.valuation_date
-                  AND (EXISTS (SELECT 1 FROM pop.company_basic_info_list b WHERE b.stk_code = v.stk_code AND b.market = '上市')
-                       OR EXISTS (SELECT 1 FROM pop.delisted_company_list x WHERE x.stk_code = v.stk_code AND x.market = '上市'))
-               ) AS with_valuation
+               -- 已下市股當天有估值的家數：方案 A 補爬後應等於「其中已下市」（現行公司的估值只爬了題目用到的股票，不比）
+               (SELECT count(*) FROM pop.company_valuation v JOIN pop.delisted_company_list x USING (stk_code)
+                WHERE x.market = '上市' AND v.as_of = s.valuation_date) AS with_valuation
         FROM pop.raw_market_valuation_summary s
         WHERE extract(month FROM s.valuation_date) = 5 ORDER BY 1""")
     return out
@@ -211,7 +208,7 @@ def report(res: dict) -> str:
                      f"| {r['earliest_as_of']} | {r['last_fetch']} |")
     lines += ["", f"K3b 有抓取紀錄、沒有記錄時間的 URL：{res['k3_missing']}（必須 0）"]
     lines += ["", "K4 存活者偏差（上市，每年 5 月 5 日）：", "",
-              "| 日期 | TWSE 當日上市家數 | 之後下市（不在現行清單） | 下市比例 | 大盤估值排除（缺股數，I033 修後應為 0） | 母體當時已上市（含已下市） | 其中已下市 | 當天有估值的上市股 |",
+              "| 日期 | TWSE 當日上市家數 | 之後下市（不在現行清單） | 下市比例 | 大盤估值排除（缺股數，I033 修後應為 0） | 母體當時已上市（含已下市） | 其中已下市 | 已下市股當天有估值 |",
               "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |"]
     for r in res["k4"] or []:
         pct = 100.0 * r["no_shares"] / r["twse_listed"] if r["twse_listed"] else 0

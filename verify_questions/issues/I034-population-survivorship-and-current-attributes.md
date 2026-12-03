@@ -118,4 +118,36 @@ README §13.5 出題清單已規定：歷史橫斷面或回測題，已知限制
   - yfinance 對已下市股會卡 240 秒。
   - 現行上市、但以前是上櫃的公司（轉上市），歷史日期仍用現行市場別查——轉上市前的列會拿不到資料。`market_history` 已經有資料可以修，但會改變現行公司的行為，另議。
 
-## 重爬與驗證
+## 重爬與驗證（2026-12-03）
+
+使用者決定：補爬 2017-05 起、一口氣跑完。腳本依序跑 `delisted_company_list`（1 次 HTTP，653 家）→ 外資 → 估值 → 法人 → 日 K → 借券，每批 50 列、批間停 10 秒。
+
+1. **補爬結果**（124 家 2017-05 以後下市：上市 58、上櫃 66）：
+
+   | seed | 已下市列數 | 有資料 | 沒資料的原因 |
+   | --- | ---: | ---: | --- |
+   | `foreign_ownership_monthly_list` | 6,255 | 6,035（96.5%） | 上市前或停止交易（found=false） |
+   | `company_valuation_monthly_list` | 6,255 | 5,818（93.0%） | 437 列都是 404 `stock_id_not_listed`：當天不在 BWIBBU／peQryDate（例：6131 2018-09 停止交易、整月沒有成交） |
+   | `institutional_monthly_list` | 6,255 | 4,211 有當日明細 | T86／TPEx 只列當天有法人交易的股票（例：6289 2021-07-05 不在 T86 的 13,227 列中），L0 |
+   | `ohlcv_monthly_list` | 6,271 | 5,872 個月有日 K（121 家、118,681 個交易日） | 上市前、停止交易 |
+   | `sbl_history_monthly_list` | 6,255 | 2,065（85 家、21,907 筆還券） | 4,150 列 404：t13sa870 只列有還券的股票，小型股多半沒有；40 列仍是 502（見下） |
+
+2. **上游失敗與重試**：
+   - Docker Desktop 從容器連 host 的轉發偶爾卡住 15 秒（`Connection timed out after 15000 ms`）：同時從 host 打 app 280 次都不慢，從容器打則每 150 秒約 3 次失敗，所以不是 app 被卡住。失敗的批整批 rollback，腳本 20 秒後重試；全程 86 次，沒有留下半套資料。
+   - 借券第一輪有 5,136 列被 TWSE 回 502 凍結成 NULL（75 分鐘 10,348 次失敗請求，限流）。`retry_failed.py raw_sbl_history --apply --batch 10 --pause 5` 慢速重爬：5,786 列重新插入、0 次 502；178 列在刪除後重插時遇到 Docker 連線逾時，另以 `crawl_insert_filtered` 補回（pending 0）。剩 40 列的 raw 是 NULL、但 `sbl_history` 當初拿到的回應不同（I011 情況），`crawl_delete_rows` rollback；依 §10.5 要 `refresh_immv` 兩張表、重打全部約 6,600 次借券請求，會再觸發 TWSE 限流，為 0.6% 的列不做，記為已知限制。
+   - `ohlcv_monthly_list` 已下市列的 `listing_date` 原本是 NULL，被 `crawl_insert_filtered` 的 `IS NOT NULL` 條件全部排除（pending 0）；改填補爬起點 2017-05-01（`3e373e1`）。
+3. **驗收**：
+   - `delisted_probe.py`：日 K、估值、法人、借券、外資 5 個 endpoint 在 6 檔樣本全部 OK（修前全部 GATE）；剩下的 GATE 是基本資料、營業項目、財務分析（MOPS 已移除，L0）與無資料的快取命中。
+   - `pit_audit.py` K4：每年 5 月取樣日「已下市股當天有估值」= 母體中的已下市家數（2017-05 58／58、2020-05 37／37、2023-05 12／12）；母體已下市家數比 TWSE「之後下市」多 1–4 家，是先上櫃後轉上市的公司（`market` 取最後一段）。K1／K2／K3b／K5 仍為 0。
+   - 已爬的現行公司列數在 seed 更新前後不變（估值 1,798、日 K 1,341、借券 406、法人 605、外資 274）。
+4. **復發報警**：`pit_audit.py` K4 的「其中已下市」與「已下市股當天有估值」；`tests/source/test_delisted_source.py`、`tests/sql` 的兩個 seed 測試；`delisted_probe.py`（手動）。
+
+## 已知限制
+
+- 2017-05 以前只有現行公司（使用者決定的補爬範圍）。
+- 借券 40 列（已下市股）被 TWSE 限流時的 502 凍結成 NULL，因 raw／正規化 IMMV 回應不同無法單列重爬（見上）；要補時對 `raw_sbl_history`、`sbl_history` 依序 `refresh_immv`，並分時段跑。
+- 上游沒有上市日：上市日晚於 2017-05 的已下市公司，上市前的列是 found=false（外資 220 列、估值 437 列中的一部分）。
+- 財報類（MOPS 月營收彙總、季報、財務分析、產品營收、基本資料）上游已移除下市公司，FinMind 對部分下市股不完整（2325 營收停在 2012）——財報類橫斷面仍有存活者偏差，依方案 C 揭露。
+- 產業別、名稱只有現值（方案 B 未做）；已下市公司沒有產業別。
+- 先上櫃、轉上市、再下市的公司，`delisted_company_list.market` 是最後一段（上市）；adapter 依日期用 `market_history`，但 K4 的家數會把它們算成上市。
+
