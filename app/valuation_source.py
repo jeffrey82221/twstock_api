@@ -561,13 +561,10 @@ def aggregate_market_summary(
 async def _basic_with_shares_on(code: str, row: dict, d: date, market: str) -> dict:
     """已下市公司沒有現行實收資本額：用 d 當天的發行股數（上市 MI_QFIIS、上櫃 TPEx qfii）換算（I034）。
 
-    取不到股數時回原列（paid_in_capital=None），`build_constituent_row` 會回 `no_shares`。
+    成功取得日檔但沒有該股股數時回原列；上游失敗直接傳遞，讓 endpoint 回 502。
     """
     from .foreign_ownership_source import _fetch_day as _fetch_qfiis_day, _fetch_tpex_day
-    try:
-        day = await (_fetch_tpex_day(d) if market == "上櫃" else _fetch_qfiis_day(d))
-    except Exception:  # noqa: BLE001 - share count is best-effort; missing → no_shares
-        return row
+    day = await (_fetch_tpex_day(d) if market == "上櫃" else _fetch_qfiis_day(d))
     shares = ((day or {}).get(code) or {}).get("issued_shares")
     return {**row, "paid_in_capital": shares * PAR_VALUE} if shares else row
 

@@ -500,6 +500,19 @@ async def _resolve_market(stk_code: str, on: Optional[date] = None) -> Optional[
     return row.get("market")
 
 
+def _market_ranges(row: dict, from_date: date, to_date: date) -> list[tuple[str, date, date]]:
+    ranges = []
+    start = from_date
+    for segment in row.get("market_history") or []:
+        end_of_segment = min(to_date, date.fromisoformat(segment["until"]) - timedelta(days=1))
+        if start <= end_of_segment:
+            ranges.append((segment["market"], start, end_of_segment))
+        start = max(start, date.fromisoformat(segment["until"]))
+        if start > to_date:
+            break
+    return ranges
+
+
 async def get_ohlcv(
     stk_code: str,
     from_date: date,
@@ -522,8 +535,23 @@ async def get_ohlcv(
 
     交易日排序遞增。單位統一：volume=股、trade_value=元、金額欄位 float。
     """
-    market = await _resolve_market(stk_code, from_date)
-    if not market:
+    try:
+        basic = await load_basic_table()
+        company = basic.get(stk_code)
+        if company:
+            current_market = company.get("market")
+            ranges = [(current_market, from_date, to_date)] if current_market else []
+        else:
+            delisted = await delisted_on(stk_code, from_date)
+            ranges = _market_ranges(delisted, from_date, to_date) if delisted else []
+    except UpstreamFetchError:
+        return {
+            "found": False, "stk_code": stk_code, "market": None,
+            "from_date": from_date.isoformat(), "to_date": to_date.isoformat(),
+            "strategy": "", "rows": [], "source": None, "reason": "upstream_error",
+        }
+
+    if not ranges:
         return {
             "found": False,
             "stk_code": stk_code,
@@ -535,20 +563,19 @@ async def get_ohlcv(
             "source": "basic_table_lookup",
         }
 
-    range_days = (to_date - from_date).days + 1
-    strategy = "per_day_market" if range_days <= SMART_SWITCH_DAY_THRESHOLD else "per_stock_month"
-
-    # Override：TWSE 個股在 STOCK_DAY hard-block 下限（2010-01-04）以前 →
-    # 強制走 per_day_market（MI_INDEX），下限延伸到 2004-02-11。
-    # TPEx endpoint 無官方下限，不需 override。
-    if market == "上市" and from_date < TWSE_STOCK_DAY_MIN_DATE:
-        strategy = "per_day_market"
-
     try:
-        if strategy == "per_day_market":
-            rows = await _collect_per_day_market(stk_code, market, from_date, to_date)
-        else:
-            rows = await _collect_per_stock_month(stk_code, market, from_date, to_date)
+        rows = []
+        strategies = []
+        for market, range_start, range_end in ranges:
+            range_days = (range_end - range_start).days + 1
+            strategy = "per_day_market" if range_days <= SMART_SWITCH_DAY_THRESHOLD else "per_stock_month"
+            if market == "上市" and range_start < TWSE_STOCK_DAY_MIN_DATE:
+                strategy = "per_day_market"
+            strategies.append(strategy)
+            if strategy == "per_day_market":
+                rows.extend(await _collect_per_day_market(stk_code, market, range_start, range_end))
+            else:
+                rows.extend(await _collect_per_stock_month(stk_code, market, range_start, range_end))
     except UpstreamFetchError:
         # route 回 502：不被 DB http_cache 快取，也不會以「該月無交易」凍結進 pop
         return {
@@ -558,6 +585,8 @@ async def get_ohlcv(
         }
 
     rows.sort(key=lambda x: x["trade_date"])
+    market = ranges[0][0]
+    strategy = strategies[0] if len(strategies) == 1 else "per_market_segments"
     return {
         "found": True,
         "stk_code": stk_code,
@@ -567,6 +596,7 @@ async def get_ohlcv(
         "strategy": strategy,
         "rows": rows,
         "source": (
+            "TWSE + TPEx (market-history segments)" if strategy == "per_market_segments" else
             "TWSE MI_INDEX (per-day)" if strategy == "per_day_market" and market == "上市" else
             "TPEx dailyQuotes (per-day)" if strategy == "per_day_market" and market == "上櫃" else
             "TWSE STOCK_DAY (per-stock-per-month)" if market == "上市" else

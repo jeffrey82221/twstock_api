@@ -725,7 +725,7 @@ class OhlcvResponse(BaseModel):
     to_date: str = Field(..., description="查詢結束日（`YYYY-MM-DD`，含）。")
     strategy: str = Field(
         ...,
-        description="採用的取樣策略：`per_day_market`（≤7 天）或 `per_stock_month`（>7 天）；查無市場時為空字串。",
+        description="採用的取樣策略：`per_day_market`（≤7 天）、`per_stock_month`（>7 天），或已下市公司跨市場時的 `per_market_segments`；查無市場時為空字串。",
     )
     rows: list[OhlcvBar] = Field(
         default_factory=list,

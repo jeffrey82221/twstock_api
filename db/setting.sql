@@ -267,6 +267,7 @@ DECLARE
     v_content     text;
     v_cached      job_control.http_cache%ROWTYPE;
     v_json        jsonb;
+    v_success     boolean := false;
     v_memo_key    text := 'twstock_http.u' || md5(p_url);
     v_memo        text;
 BEGIN
@@ -314,16 +315,21 @@ BEGIN
         v_json := v_content::jsonb;
     END IF;
 
+    v_success := v_json IS NOT NULL
+        AND NOT (CASE WHEN jsonb_typeof(v_json -> 'source_errors') = 'array'
+                      THEN jsonb_array_length(v_json -> 'source_errors') > 0
+                      ELSE false END);
+
     INSERT INTO job_control.http_log
         (url, started_at, finished_at, success, status_code, error_message)
     VALUES
         (p_url, v_started_at, clock_timestamp(),
-         v_json IS NOT NULL, v_status,
+         v_success, v_status,
          CASE WHEN v_status BETWEEN 200 AND 299 AND v_json IS NULL
               THEN 'response body is not valid JSON' END);
 
     -- 3b. Record time (I035): first successful fetch per URL + revision counter.
-    IF v_json IS NOT NULL THEN
+    IF v_success THEN
         INSERT INTO job_control.fetch_record (url, first_at, first_hash, last_at, last_hash)
         VALUES (p_url, v_started_at, md5(v_json::text), v_started_at, md5(v_json::text))
         ON CONFLICT (url) DO UPDATE
@@ -346,10 +352,7 @@ BEGIN
     --    without "source_errors" -- and jsonb_array_length never sees a
     --    non-array (no EXCEPTION block may catch that error here).
     IF v_ttl_s > 0
-       AND (v_json IS NOT NULL OR v_status BETWEEN 400 AND 499)
-       AND NOT (CASE WHEN jsonb_typeof(v_json -> 'source_errors') = 'array'
-                     THEN jsonb_array_length(v_json -> 'source_errors') > 0
-                     ELSE false END) THEN
+       AND (v_success OR v_status BETWEEN 400 AND 499) THEN
         INSERT INTO job_control.http_cache (url, status_code, content, fetched_at)
         VALUES (p_url, v_status, v_json, clock_timestamp())
         ON CONFLICT (url) DO UPDATE

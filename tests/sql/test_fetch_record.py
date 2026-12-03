@@ -19,6 +19,7 @@ def conn(pg_dsn):
             LANGUAGE sql VOLATILE AS $$ SELECT f.status, f.body FROM public.fake_body f WHERE f.url = p_url $$;
         """)
         cur.execute("DELETE FROM job_control.fetch_record WHERE url LIKE %s", (BASE + "%",))
+        cur.execute("DELETE FROM job_control.http_log WHERE url LIKE %s", (BASE + "%",))
         cur.execute("SELECT value FROM job_control.http_config WHERE key = 'cache_ttl_seconds'")
         old_ttl = cur.fetchone()[0]
         cur.execute("UPDATE job_control.http_config SET value = '0' WHERE key = 'cache_ttl_seconds'")   # every call is a real request
@@ -29,6 +30,7 @@ def conn(pg_dsn):
         c.close()
         with setup.cursor() as cur:
             cur.execute("DELETE FROM job_control.fetch_record WHERE url LIKE %s", (BASE + "%",))
+            cur.execute("DELETE FROM job_control.http_log WHERE url LIKE %s", (BASE + "%",))
             cur.execute("UPDATE job_control.http_config SET value = %s WHERE key = 'cache_ttl_seconds'", (old_ttl,))
             cur.execute("DROP FUNCTION IF EXISTS public.http_get(text)")
             cur.execute("DROP TABLE IF EXISTS public.fake_body")
@@ -63,3 +65,14 @@ def test_first_fetch_is_kept_and_revisions_are_counted(conn):
 def test_failed_fetch_leaves_no_record(conn):
     _set(conn, "down", 503, "unavailable")
     assert _fetch(conn, "down") is None
+
+
+def test_200_source_error_is_not_a_successful_fetch(conn):
+    _set(conn, "wrapped-error", 200, '{"found": false, "source_errors": [{"status": 429}]}')
+    assert _fetch(conn, "wrapped-error") is None
+    with conn.cursor() as cur:
+        cur.execute(
+            "SELECT success FROM job_control.http_log WHERE url = %s ORDER BY started_at DESC LIMIT 1",
+            (BASE + "wrapped-error",),
+        )
+        assert cur.fetchone() == (False,)

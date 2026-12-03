@@ -39,6 +39,12 @@ def test_roc_to_iso(raw, iso):
     assert ds.roc_to_iso(raw) == iso
 
 
+@pytest.mark.parametrize("payload", [[], {}, {"error": "temporarily unavailable"}])
+def test_twse_delisted_rejects_empty_or_invalid_payload(payload):
+    with pytest.raises(ValueError):
+        ds.parse_twse_delisted(payload)
+
+
 def test_merge_skips_current_codes_and_orders_market_history():
     assert set(DELISTED) == {"2325", "2448", "5820", "9999"}        # 2301、6488 仍上市櫃
     t = DELISTED["9999"]
@@ -63,6 +69,15 @@ def test_delisted_on(monkeypatch):
     assert asyncio.run(ds.delisted_on("2330", date(2018, 5, 5))) is None
 
 
+def test_incomplete_delisted_lookup_is_not_reported_as_missing(monkeypatch):
+    async def incomplete():
+        raise ds.UpstreamFetchError("temporary source failure")
+
+    monkeypatch.setattr(ds, "load_delisted_table", incomplete)
+    with pytest.raises(ds.UpstreamFetchError, match="temporary source failure"):
+        asyncio.run(ds.delisted_on("unknown", date(2018, 5, 5)))
+
+
 @pytest.mark.real_delisted
 def test_load_caches_only_complete_lists(monkeypatch):
     async def basic():
@@ -78,10 +93,12 @@ def test_load_caches_only_complete_lists(monkeypatch):
         return payloads.pop(0)
 
     monkeypatch.setattr(ds, "load_basic_table", basic)
+    monkeypatch.setattr(ds, "_current_table_is_complete", lambda current: True)
     monkeypatch.setattr(ds, "_fetch_twse_rows", twse)
     monkeypatch.setattr(ds, "_fetch_tpex_payload", tpex)
-    first = asyncio.run(ds.load_delisted_table())
-    assert "5820" in first and "merged" not in ds._cache            # 只拿到部分（totalCount 99）→ 不快取
+    with pytest.raises(ds.UpstreamFetchError):
+        asyncio.run(ds.load_delisted_table())
+    assert "merged" not in ds._cache                                # TPEx 截斷 → 不快取或回傳部分清單
     second = asyncio.run(ds.load_delisted_table())
     assert second == DELISTED and ds._cache["merged"] == DELISTED
 
@@ -98,10 +115,26 @@ def test_load_does_not_cache_when_one_market_fails(monkeypatch):
         return TPEX_PAYLOAD
 
     monkeypatch.setattr(ds, "load_basic_table", basic)
+    monkeypatch.setattr(ds, "_current_table_is_complete", lambda current: True)
     monkeypatch.setattr(ds, "_fetch_twse_rows", twse)
     monkeypatch.setattr(ds, "_fetch_tpex_payload", tpex)
-    out = asyncio.run(ds.load_delisted_table())
-    assert set(out) == {"5820", "9999"} and "merged" not in ds._cache
+    with pytest.raises(ds.UpstreamFetchError):
+        asyncio.run(ds.load_delisted_table())
+    assert "merged" not in ds._cache
+
+
+@pytest.mark.real_delisted
+def test_load_does_not_cache_when_current_list_is_incomplete(monkeypatch):
+    async def basic():
+        return CURRENT
+
+    monkeypatch.setattr(ds, "load_basic_table", basic)
+    monkeypatch.setattr(ds, "_current_table_is_complete", lambda current: False)
+    monkeypatch.setattr(ds, "_fetch_twse_rows", lambda: asyncio.sleep(0, result=TWSE_ROWS))
+    monkeypatch.setattr(ds, "_fetch_tpex_payload", lambda: asyncio.sleep(0, result=TPEX_PAYLOAD))
+    with pytest.raises(ds.UpstreamFetchError, match="current listed-company table is incomplete"):
+        asyncio.run(ds.load_delisted_table())
+    assert "merged" not in ds._cache
 
 
 # ---------- adapter：現行清單查不到 → 已下市名單 ----------
@@ -197,3 +230,22 @@ def test_company_valuation_delisted_without_shares_is_no_shares(monkeypatch):
     monkeypatch.setattr(fo, "_fetch_tpex_day", tpex_day)
     out = asyncio.run(vs.get_company_valuation("5820", d))
     assert out["found"] is False and out["reason"] == "no_shares"
+
+
+def test_company_valuation_propagates_share_source_failure(monkeypatch):
+    from app.sources import UpstreamFetchError
+
+    _patch_delisted(monkeypatch)
+    monkeypatch.setattr(vs, "load_basic_table", _no_basic)
+    d = date(2022, 5, 5)
+
+    async def fake_latest(day, *args, market="上市", **kwargs):
+        return d, {"5820": {"stock_name": "日盛金", "close_price": 11.65, "per": 4.45, "pbr": 0.89, "dividend_yield": 0.7}}
+
+    async def failed_tpex_day(day):
+        raise UpstreamFetchError("temporary timeout")
+
+    monkeypatch.setattr(vs, "_fetch_latest_trading_day", fake_latest)
+    monkeypatch.setattr(fo, "_fetch_tpex_day", failed_tpex_day)
+    with pytest.raises(UpstreamFetchError, match="temporary timeout"):
+        asyncio.run(vs.get_company_valuation("5820", d))

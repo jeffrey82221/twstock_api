@@ -29,10 +29,11 @@ yfinance 只當交叉驗證。上櫃（6488）、金融（2882）、近一年新
 ```sql
 WITH t AS (SELECT (now() AT TIME ZONE 'Asia/Taipei')::date AS decision_date),
 q AS (
-  SELECT DISTINCT m.stk_code, m.fiscal_year, m.quarter, m.data_date, m.eps
+  SELECT m.stk_code, m.fiscal_year, m.quarter, max(m.data_date) AS data_date, max(m.eps) AS eps
   FROM pop.mops_quarterly_financials m CROSS JOIN t
   WHERE m.stk_code IN ('2330','2454','6488','2882','7769')
     AND m.eps IS NOT NULL AND m.available_date <= t.decision_date
+  GROUP BY m.stk_code, m.fiscal_year, m.quarter
 ), r AS (
   SELECT *, fiscal_year * 4 + quarter AS k,
          row_number() OVER (PARTITION BY stk_code ORDER BY fiscal_year DESC, quarter DESC) AS rn
@@ -42,9 +43,16 @@ SELECT stk_code,
        max(data_date) FILTER (WHERE rn = 1) AS latest_quarter,
        sum(eps) FILTER (WHERE rn <= 4) AS eps_ttm,
        sum(eps) FILTER (WHERE rn BETWEEN 5 AND 8) AS eps_ttm_prev,
-       round(100 * (sum(eps) FILTER (WHERE rn <= 4) / NULLIF(sum(eps) FILTER (WHERE rn BETWEEN 5 AND 8), 0) - 1), 1) AS ttm_yoy_pct,
+       CASE WHEN count(*) FILTER (WHERE rn <= 8) = 8
+                  AND count(DISTINCT k) FILTER (WHERE rn <= 8) = 8
+                  AND max(k) FILTER (WHERE rn = 1) - min(k) FILTER (WHERE rn <= 8) = 7
+            THEN round(100 * (sum(eps) FILTER (WHERE rn <= 4)
+                              / NULLIF(sum(eps) FILTER (WHERE rn BETWEEN 5 AND 8), 0) - 1), 1)
+            ELSE NULL END AS ttm_yoy_pct,
        count(*) FILTER (WHERE rn <= 8) AS quarters_used,
-       max(k) FILTER (WHERE rn = 1) - min(k) FILTER (WHERE rn <= 8) = 7 AS consecutive_8q
+       count(*) FILTER (WHERE rn <= 8) = 8
+         AND count(DISTINCT k) FILTER (WHERE rn <= 8) = 8
+         AND max(k) FILTER (WHERE rn = 1) - min(k) FILTER (WHERE rn <= 8) = 7 AS consecutive_8q
 FROM r
 GROUP BY stk_code
 ORDER BY stk_code
@@ -141,7 +149,7 @@ WHERE stk_code IN ('2330','2454','6488','2882','7769') AND data_date >= DATE '20
 ```
 
 ## 已知限制
-- 決策 SQL 的 `rn` 假設季度連續；C1 FAIL 時決策結果不可信。
+- 決策 SQL 只有在 8 個不同且連續季度齊全時才回傳 TTM 年增率；缺季時 `consecutive_8q=false`、`ttm_yoy_pct=NULL`。
 - 7769 在 2025-11-27 上市，上市前的季度 MOPS 沒有，C1 從 2025Q4 起要求。
 - yfinance 的季資料只保留最近約 5 季（出題時實測 2330：2025-09-30 ～ 2026-09-30）。[I016](../issues/I016-yfinance-financials-ttm-always-null.md) 修好後 seed 只在「最近已過的公告期限」取樣，窗口外回 `found=false`＋reason，不再是 `found=true` 的空結果。
 - **Yahoo 對多數台股沒有單獨的 Q4 EPS**（公司只公告全年 EPS），任何連續 4 季都含 Q4，所以 EPS TTM 只有 2330 這類單獨公告 Q4 的公司算得出來（2026-12-01：1,540 列中 2 列）；其餘回 `reason: eps_not_reported_on_yahoo`，淨利 TTM 仍有值（1,334 列）。C2 只檢查 `found=true` 的列，可比對列數因此很少；要 EPS TTM 用 MOPS（`mops_quarterly_financials`）。

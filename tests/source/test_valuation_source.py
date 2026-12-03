@@ -601,6 +601,12 @@ class TestLatestTradingDayFallback:
     @pytest.mark.asyncio
     async def test_market_summary_falls_back(self, monkeypatch):
         self._patch_days(monkeypatch, {self.FRIDAY: self._payload})
+        from app import foreign_ownership_source
+
+        async def fake_qfiis_day(day):
+            return {"2330": {"issued_shares": 10}}
+
+        monkeypatch.setattr(foreign_ownership_source, "_fetch_day", fake_qfiis_day)
         r = await vs.get_market_valuation_summary(self.SATURDAY)
         assert r["found"] is True
         assert r["date"] == "2026-09-05"

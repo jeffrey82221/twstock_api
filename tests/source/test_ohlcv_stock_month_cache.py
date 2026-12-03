@@ -116,10 +116,10 @@ def test_get_ohlcv_reports_upstream_error(fake_http, monkeypatch):
     calls, responses = fake_http
     responses["STOCK_DAY"] = {"stat": "查詢過於頻繁"}
 
-    async def fake_market(code, on=None):
-        return "上市"
+    async def fake_basic():
+        return {"2330": {"market": "上市"}}
 
-    monkeypatch.setattr(ohlcv, "_resolve_market", fake_market)
+    monkeypatch.setattr(ohlcv, "load_basic_table", fake_basic)
     out = _run(ohlcv.get_ohlcv("2330", date(2020, 3, 1), date(2020, 3, 31)))
     assert out["found"] is False and out["reason"] == "upstream_error" and out["rows"] == []
 
@@ -189,13 +189,60 @@ def test_get_ohlcv_per_day_failure_reports_upstream_error(fake_http, monkeypatch
     calls, responses = fake_http
     responses["dailyQuotes"] = {"stat": "error"}
 
-    async def fake_market(code, on=None):
-        return "上櫃"
+    async def fake_basic():
+        return {"5483": {"market": "上櫃"}}
 
-    monkeypatch.setattr(ohlcv, "_resolve_market", fake_market)
+    monkeypatch.setattr(ohlcv, "load_basic_table", fake_basic)
     out = _run(ohlcv.get_ohlcv("5483", date(2020, 3, 2), date(2020, 3, 4)))
     assert out["found"] is False and out["reason"] == "upstream_error"
     assert out["strategy"] == "per_day_market"
+
+
+def test_delisted_ohlcv_splits_range_at_market_change(monkeypatch):
+    calls = []
+
+    async def no_current_companies():
+        return {}
+
+    async def delisted_on(stock_id, on):
+        assert stock_id == "9999" and on == date(2016, 2, 25)
+        return {
+            "market_history": [
+                {"market": "上櫃", "until": "2016-03-01"},
+                {"market": "上市", "until": "2024-01-02"},
+            ],
+        }
+
+    async def collect(stock_id, market, start, end):
+        calls.append((market, start, end))
+        return [{"trade_date": start.isoformat(), "stk_code": stock_id}]
+
+    monkeypatch.setattr(ohlcv, "load_basic_table", no_current_companies)
+    monkeypatch.setattr(ohlcv, "delisted_on", delisted_on)
+    monkeypatch.setattr(ohlcv, "_collect_per_day_market", collect)
+    result = _run(ohlcv.get_ohlcv("9999", date(2016, 2, 25), date(2016, 3, 5)))
+
+    assert calls == [
+        ("上櫃", date(2016, 2, 25), date(2016, 2, 29)),
+        ("上市", date(2016, 3, 1), date(2016, 3, 5)),
+    ]
+    assert [row["trade_date"] for row in result["rows"]] == ["2016-02-25", "2016-03-01"]
+    assert result["strategy"] == "per_market_segments"
+
+
+def test_incomplete_delisted_lookup_returns_upstream_error(monkeypatch):
+    from app.sources import UpstreamFetchError
+
+    async def no_current_companies():
+        return {}
+
+    async def failed_delisted_lookup(stock_id, on):
+        raise UpstreamFetchError("temporary source failure")
+
+    monkeypatch.setattr(ohlcv, "load_basic_table", no_current_companies)
+    monkeypatch.setattr(ohlcv, "delisted_on", failed_delisted_lookup)
+    result = _run(ohlcv.get_ohlcv("unknown", date(2018, 4, 27), date(2018, 4, 27)))
+    assert result["found"] is False and result["reason"] == "upstream_error"
 
 
 # ---- stat OK but rows unparseable (layout change) ≠ no trading: raise, never cache ----

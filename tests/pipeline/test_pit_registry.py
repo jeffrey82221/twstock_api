@@ -27,3 +27,25 @@ def test_registry_entries_are_well_formed():
             assert spec_.get("event") and spec_.get("known") and spec_.get("known_src") in ("column", "derived", "close"), name
         if spec_["kind"] == "snapshot":
             assert spec_.get("as_of"), name
+
+
+def test_k3_uses_endpoint_data_availability_and_k4_counts_valid_rows():
+    class Server:
+        queries = []
+
+        def select(self, sql, limit=100000):
+            self.queries.append(sql)
+            if "information_schema.tables" in sql:
+                return []
+            if "FROM job_control.http_log" in sql:
+                return [{"n": 0}]
+            return []
+
+    server = Server()
+    pit_audit.run(server)
+    k3_sql = next(sql for sql in server.queries if "FROM job_control.fetch_record" in sql)
+    k4_sql = next(sql for sql in server.queries if "FROM pop.raw_market_valuation_summary" in sql)
+    assert "ep = 'product-revenue'" in k3_sql
+    assert "date_trunc('month', q)" in k3_sql
+    assert "COALESCE(window_end, q)" in k3_sql
+    assert "v.close_price > 0 AND v.estimated_shares > 0" in k4_sql

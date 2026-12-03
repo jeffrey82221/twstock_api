@@ -33,3 +33,13 @@ SELECT
     stk_code,
     generate_series(DATE '2017-05-05', LEAST(CURRENT_DATE, delisting_date - 1), INTERVAL '1 month')::DATE AS month_start_date
 FROM {{ schema }}.delisted_company_list
+
+-- 最後一個月的 5 日格點最多只涵蓋到該日；補一個終止日前的最後取樣日，
+-- 覆蓋最後格點之後、終止日前的還券事件。
+UNION ALL
+SELECT
+    stk_code,
+    (delisting_date - 1)::DATE AS month_start_date
+FROM {{ schema }}.delisted_company_list
+WHERE delisting_date - 1 >= DATE '2017-05-05'
+  AND EXTRACT(DAY FROM delisting_date - 1) <> 5

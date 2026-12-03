@@ -141,21 +141,35 @@ def run(server) -> dict:
                     FROM pop.{t} WHERE ({ev}) IS NOT NULL""")[0]
                 res.update(k1=row["k1"], k1_worst_days=row["worst_days"])
         out["tables"][t] = res
-    # K3：記錄時間（fetch_record.first_at，I035）vs 查詢時點。URL 帶 as_of／date／from 參數。
+    # K3：記錄時間（fetch_record.first_at，I035）vs endpoint 資料可用時點。
     k3 = _q(server, f"""
-        WITH u AS (
+        WITH parsed AS (
           SELECT substring(url FROM '/api/(?:company/[^/]+/)?([a-z-]+(?:/[a-z]+)?)') AS ep,
-                 url, (substring(url FROM '(?:as_of|date|from)=([0-9]{{4}}-[0-9]{{2}}-[0-9]{{2}})'))::date AS q,
+                 url,
+                 (substring(url FROM '(?:as_of|date|from)=([0-9]{{4}}-[0-9]{{2}}-[0-9]{{2}})'))::date AS q,
+                 (substring(url FROM 'to=([0-9]{{4}}-[0-9]{{2}}-[0-9]{{2}})'))::date AS window_end,
                  (first_at AT TIME ZONE 'Asia/Taipei')::date AS first_fetch, n_changes, last_hash
           FROM job_control.fetch_record
-          WHERE url ~ '(as_of|date|from)=[0-9]{{4}}-')
+          WHERE url ~ '(as_of|date|from)=[0-9]{{4}}-'
+        ), u AS (
+          SELECT ep, url,
+                 CASE
+                   WHEN ep = 'product-revenue'
+                     THEN (date_trunc('month', q) + INTERVAL '1 month' + INTERVAL '9 days')::date
+                   WHEN ep = 'ohlcv' THEN COALESCE(window_end, q)
+                   ELSE q
+                 END AS available_date,
+                 first_fetch, n_changes, last_hash
+          FROM parsed
+          WHERE q IS NOT NULL
+        )
         SELECT ep, count(*) AS urls,
-               count(*) FILTER (WHERE first_fetch - q > {GRACE_DAYS}) AS backfilled,
-               count(*) FILTER (WHERE first_fetch - q BETWEEN 0 AND {GRACE_DAYS}) AS on_time,
+               count(*) FILTER (WHERE first_fetch - available_date > {GRACE_DAYS}) AS backfilled,
+               count(*) FILTER (WHERE first_fetch - available_date BETWEEN 0 AND {GRACE_DAYS}) AS on_time,
                count(*) FILTER (WHERE last_hash IS NOT NULL) AS hashed,
                count(*) FILTER (WHERE n_changes > 0) AS revised,
-               min(q) AS earliest_as_of, max(first_fetch) AS last_fetch
-        FROM u WHERE q IS NOT NULL GROUP BY ep ORDER BY urls DESC""")
+               min(available_date) AS earliest_available, max(first_fetch) AS last_fetch
+        FROM u GROUP BY ep ORDER BY urls DESC""")
     out["k3"] = k3
     # K3b：http_log 有成功紀錄、fetch_record 沒有的 URL —— 必須 0（I035：寫入點只有 http_get_content_logged）
     out["k3_missing"] = _q(server, """
@@ -178,7 +192,8 @@ def run(server) -> dict:
                 WHERE x.market = '上市' AND x.delisting_date > s.valuation_date) AS delisted_in_population,
                -- 已下市股當天有估值的家數：方案 A 補爬後應等於「其中已下市」（現行公司的估值只爬了題目用到的股票，不比）
                (SELECT count(*) FROM pop.company_valuation v JOIN pop.delisted_company_list x USING (stk_code)
-                WHERE x.market = '上市' AND v.as_of = s.valuation_date) AS with_valuation
+                WHERE x.market = '上市' AND v.as_of = s.valuation_date
+                  AND v.close_price > 0 AND v.estimated_shares > 0) AS with_valuation
         FROM pop.raw_market_valuation_summary s
         WHERE extract(month FROM s.valuation_date) = 5 ORDER BY 1""")
     return out
@@ -200,12 +215,12 @@ def report(res: dict) -> str:
     lines.append("K1＝known > as_of 的列（as_of 當天看得到還沒公布的資料）；K2＝期間型 known < event、未來事件 known > event。")
     lines += ["", f"K3 記錄時間（job_control.fetch_record；第一次抓取距查詢時點 > {GRACE_DAYS} 天＝回填，0–{GRACE_DAYS} 天＝即時；"
               "回填列是上游現在的版本，可能含事後更正；再抓過的 URL 內容變了＝上游改版）：", "",
-              "| endpoint | URL 數 | 即時 | 回填 | 回填比例 | 有雜湊（可偵測改版） | 上游改版 | 最早 as_of | 最後抓取 |",
+              "| endpoint | URL 數 | 即時 | 回填 | 回填比例 | 有雜湊（可偵測改版） | 上游改版 | 最早資料可用日 | 最後抓取 |",
               "| --- | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |"]
     for r in res["k3"]:
         pct = 100.0 * r["backfilled"] / r["urls"] if r["urls"] else 0
         lines.append(f"| `{r['ep']}` | {r['urls']} | {r['on_time']} | {r['backfilled']} | {pct:.1f}% | {r['hashed']} | {r['revised']} "
-                     f"| {r['earliest_as_of']} | {r['last_fetch']} |")
+                     f"| {r['earliest_available']} | {r['last_fetch']} |")
     lines += ["", f"K3b 有抓取紀錄、沒有記錄時間的 URL：{res['k3_missing']}（必須 0）"]
     lines += ["", "K4 存活者偏差（上市，每年 5 月 5 日）：", "",
               "| 日期 | TWSE 當日上市家數 | 之後下市（不在現行清單） | 下市比例 | 大盤估值排除（缺股數，I033 修後應為 0） | 母體當時已上市（含已下市） | 其中已下市 | 已下市股當天有估值 |",

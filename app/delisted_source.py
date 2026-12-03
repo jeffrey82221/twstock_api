@@ -30,7 +30,7 @@ from typing import Any, Optional
 import httpx
 from cachetools import TTLCache
 
-from .sources import _http_get, load_basic_table
+from .sources import UpstreamFetchError, _basic_cache, _http_get, load_basic_table
 
 logger = logging.getLogger(__name__)
 
@@ -55,12 +55,17 @@ def roc_to_iso(value: Any) -> Optional[str]:
 
 
 def parse_twse_delisted(rows: Any) -> list[dict]:
+    if not isinstance(rows, list) or not rows:
+        raise ValueError("TWSE delisted list is empty or invalid")
     out = []
-    for r in rows if isinstance(rows, list) else []:
+    for r in rows:
+        if not isinstance(r, dict):
+            raise ValueError("TWSE delisted list contains an invalid row")
         code, day = str(r.get("Code") or "").strip(), roc_to_iso(r.get("DelistingDate"))
-        if code and day:
-            out.append({"stk_code": code, "company_name": str(r.get("Company") or "").strip(),
-                        "market": "上市", "delisting_date": day, "reason": None})
+        if not code or not day:
+            raise ValueError("TWSE delisted list contains an invalid row")
+        out.append({"stk_code": code, "company_name": str(r.get("Company") or "").strip(),
+                    "market": "上市", "delisting_date": day, "reason": None})
     return out
 
 
@@ -90,6 +95,16 @@ def tpex_total_count(payload: Any) -> Optional[int]:
         return int(payload["tables"][0]["totalCount"])
     except (KeyError, IndexError, TypeError, ValueError):
         return None
+
+
+def _current_table_is_complete(current: dict[str, dict]) -> bool:
+    counts = {market: sum(row.get("market") == market for row in current.values())
+              for market in ("上市", "上櫃")}
+    return (
+        "merged" in _basic_cache
+        and counts["上市"] >= 500
+        and counts["上櫃"] >= 300
+    )
 
 
 def merge_delisted(events: list[dict], current_codes: set[str]) -> dict[str, dict]:
@@ -133,34 +148,38 @@ async def _fetch_tpex_payload() -> Any:
 
 
 async def load_delisted_table() -> dict[str, dict]:
-    """代號 → 已下市公司資料（不含現行上市櫃）。兩邊上游都成功才快取（同 I028 的 basic 快取規則）。"""
+    """代號 → 已下市公司資料（不含現行上市櫃）；不完整來源不得回傳或快取。"""
     if "merged" in _cache:
         return _cache["merged"]
     async with _lock:
         if "merged" in _cache:
             return _cache["merged"]
         events: list[dict] = []
-        ok = True
         try:
-            events += parse_twse_delisted(await _fetch_twse_rows())
+            twse_rows = parse_twse_delisted(await _fetch_twse_rows())
+            events += twse_rows
         except Exception as e:  # noqa: BLE001 - one market failing must not hide the other
-            ok = False
             logger.warning("TWSE delisted list failed: %s", e)
+            raise UpstreamFetchError(f"TWSE delisted list failed: {e}") from e
         try:
             payload = await _fetch_tpex_payload()
             rows = parse_tpex_delisted(payload)
             total = tpex_total_count(payload)
-            if total is not None and total > len(rows):
-                ok = False
-                logger.warning("TPEx delisted list truncated: %s of %s", len(rows), total)
+            if total is None or total <= 0 or total != len(rows):
+                raise ValueError(f"TPEx delisted list incomplete: {len(rows)} of {total}")
             events += rows
         except Exception as e:  # noqa: BLE001
-            ok = False
             logger.warning("TPEx delisted list failed: %s", e)
-        current = set((await load_basic_table()).keys())
-        merged = merge_delisted(events, current)
-        if ok and current:
-            _cache["merged"] = merged
+            raise UpstreamFetchError(f"TPEx delisted list failed: {e}") from e
+        try:
+            current_table = await load_basic_table()
+        except Exception as e:  # noqa: BLE001
+            logger.warning("current listed-company list failed: %s", e)
+            raise UpstreamFetchError(f"current listed-company list failed: {e}") from e
+        if not _current_table_is_complete(current_table):
+            raise UpstreamFetchError("current listed-company table is incomplete")
+        merged = merge_delisted(events, set(current_table))
+        _cache["merged"] = merged
         return merged
 
 

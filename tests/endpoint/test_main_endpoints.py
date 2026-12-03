@@ -352,3 +352,32 @@ def test_delisted_companies_endpoint_rejects_partial_list(client, monkeypatch):
 
     monkeypatch.setattr(ds, "load_delisted_table", otc_failed)
     assert client.get("/api/companies/delisted").status_code == 503
+
+
+def test_delisted_source_failures_remain_retryable(client, monkeypatch):
+    from app.sources import UpstreamFetchError
+    import app.delisted_source as ds
+
+    async def failed(*args, **kwargs):
+        raise UpstreamFetchError("temporary source failure")
+
+    monkeypatch.setattr(ds, "load_delisted_table", failed)
+    assert client.get("/api/companies/delisted").status_code == 503
+
+    monkeypatch.setattr(main.foreign_ownership_source, "market_of", failed)
+    foreign = client.get(
+        "/api/company/2325/foreign-ownership", params={"as_of": "2018-04-27"},
+    )
+    assert foreign.status_code == 502
+
+    monkeypatch.setattr(main.institutional_source, "get_institutional_net_buy_sell", failed)
+    institutional = client.get(
+        "/api/institutional-net-buy-sell", params={"stk_code": "2325", "date": "2018-04-27"},
+    )
+    assert institutional.status_code == 502
+
+    monkeypatch.setattr(main.valuation_source, "get_company_valuation", failed)
+    valuation = client.get(
+        "/api/company-valuation", params={"stock_id": "2325", "date": "2018-04-27"},
+    )
+    assert valuation.status_code == 502

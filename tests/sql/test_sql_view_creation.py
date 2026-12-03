@@ -63,10 +63,7 @@ def test_view_can_be_created(poc_schema, sql_path):
 
 
 def test_sbl_history_drops_records_from_overlapping_window(pipeline):
-    """I017: the backend window is [as_of - 30, as_of] but samples are a month
-    apart, so a completion on the previous sample date shows up in both
-    responses. The normalized view keeps a record only under the as_of whose
-    (as_of - 1 month, as_of] range contains its completion date."""
+    """Regular monthly samples and a final pre-delisting sample must not overlap."""
     schema = "test_sbl_history_overlap"
     pipeline._db_tool.execute_query(f"DROP SCHEMA IF EXISTS {schema} CASCADE;")
     pipeline._db_tool.execute_query(f"CREATE SCHEMA {schema};")
@@ -83,11 +80,11 @@ def test_sbl_history_drops_records_from_overlapping_window(pipeline):
         pipeline._db_tool.execute_query(
             f"CREATE TABLE {schema}.raw_sbl_history (stk_code TEXT, as_of DATE, sbl_history JSONB);"
         )
-        # 2025-10-05's window starts 2025-09-05, the previous sample date.
+        # A regular sample and the final pre-delisting sample share the April 5 boundary.
         pipeline._db_tool.execute_query(
             f"INSERT INTO {schema}.raw_sbl_history VALUES "
-            f"('2317', DATE '2025-09-05', '{resp('2025-09-05', ['2025-08-06', '2025-09-05'])}'), "
-            f"('2317', DATE '2025-10-05', '{resp('2025-10-05', ['2025-09-05', '2025-09-06', '2025-10-03'])}');"
+            f"('2317', DATE '2025-04-05', '{resp('2025-04-05', ['2025-03-06', '2025-04-05'])}'), "
+            f"('2317', DATE '2025-04-29', '{resp('2025-04-29', ['2025-04-05', '2025-04-06', '2025-04-29'])}');"
         )
         pipeline._db_tool.execute_query(
             pipeline._get_view_create_sql(schema, "sbl_history.sql", target_schema=schema)
@@ -96,11 +93,41 @@ def test_sbl_history_drops_records_from_overlapping_window(pipeline):
             f"SELECT as_of, completion_date FROM {schema}.sbl_history ORDER BY as_of, completion_date;"
         )
         assert [(a.isoformat(), c.isoformat()) for a, c in rows] == [
-            ("2025-09-05", "2025-08-06"),
-            ("2025-09-05", "2025-09-05"),
-            ("2025-10-05", "2025-09-06"),
-            ("2025-10-05", "2025-10-03"),
+            ("2025-04-05", "2025-03-06"),
+            ("2025-04-05", "2025-04-05"),
+            ("2025-04-29", "2025-04-06"),
+            ("2025-04-29", "2025-04-29"),
         ]
+    finally:
+        pipeline._db_tool.execute_query(f"DROP SCHEMA IF EXISTS {schema} CASCADE;")
+
+
+def test_sbl_history_monthly_list_adds_final_delisted_sample(pipeline):
+    schema = "test_sbl_history_final_sample"
+    pipeline._db_tool.execute_query(f"DROP SCHEMA IF EXISTS {schema} CASCADE;")
+    pipeline._db_tool.execute_query(f"CREATE SCHEMA {schema};")
+    try:
+        pipeline._db_tool.execute_query(
+            f"CREATE TABLE {schema}.company_basic_info_list "
+            "(stk_code TEXT, listing_date DATE);"
+        )
+        pipeline._db_tool.execute_query(
+            f"CREATE TABLE {schema}.delisted_company_list (stk_code TEXT, delisting_date DATE);"
+        )
+        pipeline._db_tool.execute_query(
+            f"INSERT INTO {schema}.delisted_company_list "
+            "VALUES ('2325', DATE '2018-04-30');"
+        )
+        pipeline._db_tool.execute_query(
+            pipeline._get_view_create_sql(
+                schema, "sbl_history_monthly_list.sql", target_schema=schema,
+            )
+        )
+        rows = pipeline._db_tool.fetch_all(
+            f"SELECT month_start_date FROM {schema}.sbl_history_monthly_list "
+            "WHERE stk_code = '2325' ORDER BY month_start_date DESC LIMIT 2;"
+        )
+        assert [row[0].isoformat() for row in rows] == ["2018-04-29", "2018-04-05"]
     finally:
         pipeline._db_tool.execute_query(f"DROP SCHEMA IF EXISTS {schema} CASCADE;")
 
