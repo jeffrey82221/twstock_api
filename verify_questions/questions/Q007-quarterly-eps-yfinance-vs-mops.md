@@ -26,35 +26,64 @@ yfinance 只當交叉驗證。上櫃（6488）、金融（2882）、近一年新
 
 ## 決策 SQL
 決策時點 T＝台北時間今天；只用 `available_date <= T` 的季度（PIT，README §13），依會計季排序，並檢查 8 季連續（[I027](../issues/I027-ttm-without-contiguity-check.md)）。2026-12-01 改寫：舊版不看 `available_date`、以 `data_date` 排序，空列（NULL）排在最前面讓 2882、6488、7769 的 TTM 錯位。
+2026-12-04 再改（PR #85 review）：舊版先濾掉 `eps IS NULL`，T 應已公告的最新一季缺值時會拿更舊的八季湊數，仍回 `consecutive_8q = true` 與年增率，違反 README §13.3 第 4 點。現在先依法定期限算出每檔 T 應已公告的最新一季（`due_quarter`，`app/pit.py` 的 `latest_available_quarter`：Q1 5/15、Q2 8/14、Q3 11/14、Q4 隔年 3/31；2882 是金控，Q1／Q3 5/30、11/29，Q2 8/31），EPS 為 NULL 的季度也留在排序裡；最新一季不是 `due_quarter`、或八季中有缺值，年增率回 NULL、連續性回 false。
 ```sql
 WITH t AS (SELECT (now() AT TIME ZONE 'Asia/Taipei')::date AS decision_date),
+s AS (SELECT unnest(ARRAY['2330','2454','6488','2882','7769']) AS stk_code),
+due AS (
+  SELECT s.stk_code, max(p.y * 4 + p.qtr) AS k_due
+  FROM s CROSS JOIN t
+  CROSS JOIN LATERAL (
+    SELECT extract(year FROM g)::int AS y, extract(quarter FROM g)::int AS qtr
+    FROM generate_series(date_trunc('quarter', t.decision_date) - INTERVAL '2 years', t.decision_date, INTERVAL '3 months') AS g
+  ) p
+  WHERE CASE p.qtr
+          WHEN 4 THEN make_date(p.y + 1, 3, 31)
+          WHEN 2 THEN make_date(p.y, 8, CASE WHEN s.stk_code = '2882' THEN 31 ELSE 14 END)
+          ELSE make_date(p.y, p.qtr * 3 + 1, 1) - 1 + CASE WHEN s.stk_code = '2882' THEN 60 ELSE 45 END
+        END <= t.decision_date
+  GROUP BY s.stk_code
+),
 q AS (
   SELECT m.stk_code, m.fiscal_year, m.quarter, max(m.data_date) AS data_date, max(m.eps) AS eps
   FROM pop.mops_quarterly_financials m CROSS JOIN t
   WHERE m.stk_code IN ('2330','2454','6488','2882','7769')
-    AND m.eps IS NOT NULL AND m.available_date <= t.decision_date
+    AND m.available_date <= t.decision_date
   GROUP BY m.stk_code, m.fiscal_year, m.quarter
 ), r AS (
   SELECT *, fiscal_year * 4 + quarter AS k,
          row_number() OVER (PARTITION BY stk_code ORDER BY fiscal_year DESC, quarter DESC) AS rn
   FROM q
+), agg AS (
+  SELECT d.stk_code, d.k_due,
+         max(r.data_date) FILTER (WHERE r.rn = 1) AS latest_quarter,
+         max(r.k) FILTER (WHERE r.rn = 1) AS k_latest,
+         sum(r.eps) FILTER (WHERE r.rn <= 4) AS eps_4q,
+         sum(r.eps) FILTER (WHERE r.rn BETWEEN 5 AND 8) AS eps_prev_4q,
+         count(r.k) FILTER (WHERE r.rn <= 8) AS quarters_used,
+         count(r.eps) FILTER (WHERE r.rn <= 4) AS eps_n_4q,
+         count(r.eps) FILTER (WHERE r.rn <= 8) AS eps_n_8q,
+         count(DISTINCT r.k) FILTER (WHERE r.rn <= 8) AS distinct_8q,
+         min(r.k) FILTER (WHERE r.rn <= 4) AS k_oldest_4q,
+         min(r.k) FILTER (WHERE r.rn <= 8) AS k_oldest_8q
+  FROM due d LEFT JOIN r ON r.stk_code = d.stk_code
+  GROUP BY d.stk_code, d.k_due
+), c AS (
+  SELECT *,
+         coalesce(k_latest = k_due AND eps_n_4q = 4 AND k_latest - k_oldest_4q = 3, false) AS ttm_ok,
+         coalesce(k_latest = k_due AND quarters_used = 8 AND eps_n_8q = 8 AND distinct_8q = 8
+                  AND k_latest - k_oldest_8q = 7, false) AS consecutive_8q
+  FROM agg
 )
 SELECT stk_code,
-       max(data_date) FILTER (WHERE rn = 1) AS latest_quarter,
-       sum(eps) FILTER (WHERE rn <= 4) AS eps_ttm,
-       sum(eps) FILTER (WHERE rn BETWEEN 5 AND 8) AS eps_ttm_prev,
-       CASE WHEN count(*) FILTER (WHERE rn <= 8) = 8
-                  AND count(DISTINCT k) FILTER (WHERE rn <= 8) = 8
-                  AND max(k) FILTER (WHERE rn = 1) - min(k) FILTER (WHERE rn <= 8) = 7
-            THEN round(100 * (sum(eps) FILTER (WHERE rn <= 4)
-                              / NULLIF(sum(eps) FILTER (WHERE rn BETWEEN 5 AND 8), 0) - 1), 1)
-            ELSE NULL END AS ttm_yoy_pct,
-       count(*) FILTER (WHERE rn <= 8) AS quarters_used,
-       count(*) FILTER (WHERE rn <= 8) = 8
-         AND count(DISTINCT k) FILTER (WHERE rn <= 8) = 8
-         AND max(k) FILTER (WHERE rn = 1) - min(k) FILTER (WHERE rn <= 8) = 7 AS consecutive_8q
-FROM r
-GROUP BY stk_code
+       (k_due - 1) / 4 || 'Q' || ((k_due - 1) % 4 + 1) AS due_quarter,
+       latest_quarter,
+       CASE WHEN ttm_ok THEN eps_4q END AS eps_ttm,
+       CASE WHEN consecutive_8q THEN eps_prev_4q END AS eps_ttm_prev,
+       CASE WHEN consecutive_8q THEN round(100 * (eps_4q / NULLIF(eps_prev_4q, 0) - 1), 1) END AS ttm_yoy_pct,
+       quarters_used,
+       consecutive_8q
+FROM c
 ORDER BY stk_code
 ```
 

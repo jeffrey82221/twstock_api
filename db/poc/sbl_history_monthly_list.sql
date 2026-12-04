@@ -35,11 +35,13 @@ SELECT
 FROM {{ schema }}.delisted_company_list
 
 -- 最後一個月的 5 日格點最多只涵蓋到該日；補一個終止日前的最後取樣日，
--- 覆蓋最後格點之後、終止日前的還券事件。
+-- 覆蓋最後格點之後、終止日前的還券事件（例：2325 終止日 2018-04-30，最後格點 04-05，補 04-29）。
+-- sbl_history.sql 以「該取樣日之前最近的 5 日」為去重邊界，與最後格點不重疊；終止日前一天剛好是 5 日時格點已涵蓋，不補。
 UNION ALL
 SELECT
     stk_code,
     (delisting_date - 1)::DATE AS month_start_date
 FROM {{ schema }}.delisted_company_list
 WHERE delisting_date - 1 >= DATE '2017-05-05'
+  AND delisting_date - 1 <= CURRENT_DATE
   AND EXTRACT(DAY FROM delisting_date - 1) <> 5

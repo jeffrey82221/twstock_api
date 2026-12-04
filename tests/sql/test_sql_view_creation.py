@@ -102,6 +102,22 @@ def test_sbl_history_drops_records_from_overlapping_window(pipeline):
         pipeline._db_tool.execute_query(f"DROP SCHEMA IF EXISTS {schema} CASCADE;")
 
 
+def test_sbl_history_filter_is_immutable_for_pg_ivm(pipeline):
+    """pop.sbl_history 是 pg_ivm 的 IMMV：WHERE 裡只能有 IMMUTABLE 運算。`date_trunc('month', <date>)`
+    會把 DATE 隱式轉成 timestamptz、選到 STABLE overload，pg_ivm 建 IMMV 時會拒絕。測試用的 Postgres 沒有
+    pg_ivm，改用同一個 contain_mutable_functions 檢查的索引運算式：把 view 的 WHERE 原樣建成索引。"""
+    schema = "test_sbl_history_immutable"
+    sql = pipeline._get_matview_select_sqls(schema, "sbl_history.sql")
+    where = sql.rsplit("\nWHERE ", 1)[1]
+    pipeline._db_tool.execute_query(f"DROP SCHEMA IF EXISTS {schema} CASCADE;")
+    pipeline._db_tool.execute_query(f"CREATE SCHEMA {schema};")
+    try:
+        pipeline._db_tool.execute_query(f"CREATE TABLE {schema}.t (as_of DATE, record JSONB);")
+        pipeline._db_tool.execute_query(f"CREATE INDEX ON {schema}.t (({where}));")
+    finally:
+        pipeline._db_tool.execute_query(f"DROP SCHEMA IF EXISTS {schema} CASCADE;")
+
+
 def test_sbl_history_monthly_list_adds_final_delisted_sample(pipeline):
     schema = "test_sbl_history_final_sample"
     pipeline._db_tool.execute_query(f"DROP SCHEMA IF EXISTS {schema} CASCADE;")

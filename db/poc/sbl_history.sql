@@ -6,10 +6,13 @@
 --   WHERE 只有單純比較，沒有 subquery。
 -- 去重（verify_questions I017）：backend 的視窗固定 31 天（[as_of − 30, as_of]），但 seed 每月 5 日取樣、
 --   相鄰取樣只差 28–31 天，視窗會重疊 1–3 天，同一筆還券紀錄被兩個 as_of 各存一次（實測 290 組、多 302 列）。
---   標準格點保留還券日晚於「上一個月 5 日」的紀錄；終止日前補爬格點則沿用當月 5 日作邊界，
---   避免最後取樣與標準月格點重疊，同時完整覆蓋最後一段。
+--   邊界＝「as_of 之前最近的 5 日」：標準格點（每月 5 日）是上一個月 5 日；已下市公司終止日前的補爬取樣
+--   （sbl_history_monthly_list，日 ≠ 5）是它之前最近的格點（日 > 5 為當月 5 日，日 < 5 為上個月 5 日），
+--   不與標準月格點重疊，同時完整覆蓋最後一段。
 --   這是正規化層的資料品質清理，不是隱藏母體邊界（rule 13 管的是 _list）。
---   `date - interval` 是 immutable 運算子（rule 1）。found=false 或 records=[] 的月份仍自然攤平 0 列。
+--   `date - interval` 是 immutable 運算子（rule 1）。date_trunc 一定要吃 `as_of::TIMESTAMP`：DATE 直接丟進去
+--   會被隱式轉成 timestamptz、選到依賴 TimeZone 的 STABLE overload，pg_ivm 建立 IMMV 時會拒絕。
+--   found=false 或 records=[] 的月份仍自然攤平 0 列。
 -- as_of 直接沿用 raw_sbl_history.as_of（= 呼叫時帶入的 month_start_date，與回應 JSON 的
 --   as_of 相同）而非從 JSON 解析：plain pass-through 欄位可讓 `WHERE as_of >= ...` 下推到
 --   sbl_history_monthly_list，只打需要的月份（與 foreign_ownership 同做法）。
@@ -30,7 +33,7 @@ FROM {{ schema }}.raw_sbl_history
 CROSS JOIN LATERAL jsonb_array_elements(COALESCE(sbl_history->'records', '[]'::jsonb)) AS record
 WHERE custom.parse_iso_date(record->>'completion_date') >
       CASE WHEN EXTRACT(DAY FROM as_of) > 5
-           THEN (date_trunc('month', as_of) + INTERVAL '4 days')::DATE
-           ELSE (date_trunc('month', as_of) - INTERVAL '1 month' + INTERVAL '4 days')::DATE
+           THEN (date_trunc('month', as_of::TIMESTAMP) + INTERVAL '4 days')::DATE
+           ELSE (date_trunc('month', as_of::TIMESTAMP) - INTERVAL '1 month' + INTERVAL '4 days')::DATE
       END
   AND custom.parse_iso_date(record->>'completion_date') <= as_of

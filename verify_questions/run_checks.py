@@ -27,20 +27,13 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
 
+from verify_questions import quality_summary  # noqa: E402
+
 _SQL_BLOCK = re.compile(r"```sql\n(.*?)```", re.DOTALL)
 
-# 斷言標籤 → DAMA 維度（README §7.1）。標題的第一個字是標籤；不在表內的印成「?」，代表要改標籤。
-TAG_DIMENSION = {
-    "completeness": "完整性", "field": "完整性",
-    "uniqueness": "唯一性",
-    "point-in-time": "及時性", "timeliness": "及時性", "freshness": "及時性",
-    "validity": "有效性",
-    "accuracy": "準確性",
-    "internal": "一致性", "cross-source": "一致性", "temporal": "一致性", "unit": "一致性",
-    "precision": "精確性",
-    "availability": "可取得性",
-    "reasonableness": "合理性",
-}
+# 斷言標籤 → 維度（README §7.1）。標題的第一個字是標籤；不在表內的印成「?」，代表要改標籤。
+# 唯一來源是 quality_summary.TAG_TO_DIM（2026-12-03 時點正確性從及時性拆出時，這裡曾漏改）。
+TAG_DIMENSION = {tag: quality_summary.FULL[dim] for tag, dim in quality_summary.TAG_TO_DIM.items()}
 
 
 def dimension_of(title: str) -> str:

@@ -49,3 +49,40 @@ def test_k3_uses_endpoint_data_availability_and_k4_counts_valid_rows():
     assert "date_trunc('month', q)" in k3_sql
     assert "COALESCE(window_end, q)" in k3_sql
     assert "v.close_price > 0 AND v.estimated_shares > 0" in k4_sql
+
+
+def test_k3_counts_year_only_financial_analysis_urls(pg_dsn):
+    """財務分析 URL 只有 year（沒有 ISO 日期）；K3 要把它換成隔年 3/31 的可用日，不能整個 endpoint 被濾掉。"""
+    import psycopg
+    from psycopg.rows import dict_row
+
+    base = "http://host.docker.internal:5002/api"
+    urls = {
+        # 年報 2024 → 2025-03-31 可用；2026-12-01 才第一次抓 → 回填
+        f"{base}/v1/fundamentals/financial-analysis?stock_id=9991&year=2024": "2026-12-01 10:00+08",
+        # 年報 2025 → 2026-03-31 可用；2026-04-05 抓 → 即時
+        f"{base}/v1/fundamentals/financial-analysis?stock_id=9991&year=2025": "2026-04-05 10:00+08",
+    }
+    conn = psycopg.connect(pg_dsn, autocommit=True, row_factory=dict_row)
+
+    class Server:
+        def select(self, sql, limit=100000):
+            if "FROM job_control.fetch_record" in sql and "http_log" not in sql:
+                return conn.execute(sql).fetchall()
+            if "FROM job_control.http_log" in sql:
+                return [{"n": 0}]
+            return []
+
+    try:
+        conn.execute("DELETE FROM job_control.fetch_record WHERE url LIKE %s", (f"{base}/%9991%",))
+        for url, first_at in urls.items():
+            conn.execute("INSERT INTO job_control.fetch_record (url, first_at, last_at) VALUES (%s, %s, %s)",
+                         (url, first_at, first_at))
+        k3 = {r["ep"]: r for r in pit_audit.run(Server())["k3"]}
+        fa = k3["financial-analysis"]
+        assert (fa["urls"], fa["backfilled"], fa["on_time"]) == (2, 1, 1)
+        assert str(fa["earliest_available"]) == "2025-03-31"
+        assert "v" not in k3
+    finally:
+        conn.execute("DELETE FROM job_control.fetch_record WHERE url LIKE %s", (f"{base}/%9991%",))
+        conn.close()

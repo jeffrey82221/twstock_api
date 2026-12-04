@@ -144,24 +144,28 @@ def run(server) -> dict:
     # K3：記錄時間（fetch_record.first_at，I035）vs endpoint 資料可用時點。
     k3 = _q(server, f"""
         WITH parsed AS (
-          SELECT substring(url FROM '/api/(?:company/[^/]+/)?([a-z-]+(?:/[a-z]+)?)') AS ep,
+          -- /api/v1/<group>/<ep>（財務分析）跳過版本與分組，ep 才不會被切成 'v'
+          SELECT substring(url FROM '/api/(?:v[0-9]+/[a-z-]+/|company/[^/]+/)?([a-z-]+(?:/[a-z]+)?)') AS ep,
                  url,
                  (substring(url FROM '(?:as_of|date|from)=([0-9]{{4}}-[0-9]{{2}}-[0-9]{{2}})'))::date AS q,
                  (substring(url FROM 'to=([0-9]{{4}}-[0-9]{{2}}-[0-9]{{2}})'))::date AS window_end,
+                 (substring(url FROM '[?&]year=([0-9]{{4}})(?:&|$)'))::int AS fiscal_year,
                  (first_at AT TIME ZONE 'Asia/Taipei')::date AS first_fetch, n_changes, last_hash
           FROM job_control.fetch_record
-          WHERE url ~ '(as_of|date|from)=[0-9]{{4}}-'
+          WHERE url ~ '(as_of|date|from)=[0-9]{{4}}-' OR url ~ '/financial-analysis[?].*year=[0-9]{{4}}'
         ), u AS (
           SELECT ep, url,
                  CASE
                    WHEN ep = 'product-revenue'
                      THEN (date_trunc('month', q) + INTERVAL '1 month' + INTERVAL '9 days')::date
                    WHEN ep = 'ohlcv' THEN COALESCE(window_end, q)
+                   -- 年度財務分析只帶 year（會計年度）：年報期限隔年 3/31 才可用（PIT_REGISTRY financial_analysis）
+                   WHEN ep = 'financial-analysis' THEN make_date(fiscal_year + 1, 3, 31)
                    ELSE q
                  END AS available_date,
                  first_fetch, n_changes, last_hash
           FROM parsed
-          WHERE q IS NOT NULL
+          WHERE q IS NOT NULL OR (ep = 'financial-analysis' AND fiscal_year IS NOT NULL)
         )
         SELECT ep, count(*) AS urls,
                count(*) FILTER (WHERE first_fetch - available_date > {GRACE_DAYS}) AS backfilled,
