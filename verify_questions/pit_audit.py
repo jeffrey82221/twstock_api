@@ -81,6 +81,10 @@ PIT_REGISTRY: dict[str, dict] = {
     "financial_yearly_yfinance": dict(kind="snapshot", as_of="as_of",
         event="latest_quarter_date", known=_quarter_deadline("latest_quarter_date"), known_src="derived",
         rule="季報期限（financial=True 安全界；金控 Q1／Q3 60 天）", raw="raw_yearly_financials_yfinance", endpoint="/financials/yfinance"),
+    "raw_yearly_financials": dict(kind="snapshot", as_of="as_of",
+        event="(financials->'eps'->>'latest_quarter_date')::date",
+        known=_quarter_deadline("(financials->'eps'->>'latest_quarter_date')::date"), known_src="derived",
+        rule="季報期限（financial=True 安全界；金控 Q1／Q3 60 天）", endpoint="/financials"),
     "company_valuation": dict(kind="snapshot", as_of="as_of", event="data_date", known="data_date", known_src="close",
         rule="交易日收盤後（BWIBBU／peQryDate 盤後公布）；決策用的是 as_of 當天收盤後的資訊，成交要用下一個交易日",
         raw="raw_company_valuation", endpoint="/company-valuation"),
@@ -130,8 +134,14 @@ def _q(server, sql: str, limit: int = 100000):
 
 def run(server) -> dict:
     out: dict = {"tables": {}, "unregistered": [], "k4": None}
+    decision_raw_tables = sorted(t for t in PIT_REGISTRY if t.startswith("raw_"))
+    raw_table_filter = (
+        f" OR table_name IN ({', '.join(repr(t) for t in decision_raw_tables)})"
+        if decision_raw_tables else ""
+    )
     pop_tables = {r["table_name"] for r in _q(server,
-        "select table_name from information_schema.tables where table_schema='pop' and table_name not like 'raw\\_%'")}
+        "select table_name from information_schema.tables where table_schema='pop' "
+        f"and (table_name not like 'raw\\_%'{raw_table_filter})")}
     out["unregistered"] = sorted(t for t in pop_tables
                                  if t not in PIT_REGISTRY and not t.endswith(NON_VALUE_TABLES_SUFFIX))
     for t, spec in PIT_REGISTRY.items():

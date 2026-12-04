@@ -11,7 +11,8 @@ spec.loader.exec_module(pit_audit)
 
 def _value_views() -> set[str]:
     names = {p.stem for p in (ROOT / "db" / "poc").glob("*.sql")}
-    return {n for n in names if not n.startswith("raw_") and not n.endswith(pit_audit.NON_VALUE_TABLES_SUFFIX)}
+    return {n for n in names if (not n.startswith("raw_") or n in pit_audit.PIT_REGISTRY)
+            and not n.endswith(pit_audit.NON_VALUE_TABLES_SUFFIX)}
 
 
 def test_every_value_view_is_pit_registered():
@@ -49,6 +50,52 @@ def test_k3_uses_endpoint_data_availability_and_k4_counts_valid_rows():
     assert "date_trunc('month', q)" in k3_sql
     assert "COALESCE(window_end, q)" in k3_sql
     assert "v.close_price > 0 AND v.estimated_shares > 0" in k4_sql
+
+
+def test_decision_raw_financials_is_included_in_pit_audit():
+    class Server:
+        queries = []
+
+        def select(self, sql, limit=100000):
+            self.queries.append(sql)
+            if "information_schema.tables" in sql:
+                return [{"table_name": "raw_yearly_financials"}]
+            if "FROM pop.raw_yearly_financials" in sql:
+                return [{"n": 1, "k2": 0, "k1": 0, "worst_days": None}]
+            if "FROM job_control.http_log" in sql:
+                return [{"n": 0}]
+            return []
+
+    server = Server()
+    result = pit_audit.run(server)
+    assert "raw_yearly_financials" in result["tables"]
+    assert not result["unregistered"]
+    assert any("table_name IN ('raw_yearly_financials')" in sql for sql in server.queries)
+    assert sum("FROM pop.raw_yearly_financials" in sql for sql in server.queries) == 2
+
+
+def test_finmind_raw_financial_deadline_uses_pit_rules(pg_dsn):
+    from datetime import date
+
+    import psycopg
+
+    spec = pit_audit.PIT_REGISTRY["raw_yearly_financials"]
+    conn = psycopg.connect(pg_dsn)
+    try:
+        rows = conn.execute(f"""
+            SELECT stk_code, ({spec["known"]}) AS available_date,
+                   ({spec["known"]}) > as_of AS not_yet_available
+            FROM (VALUES
+                ('2330', jsonb_build_object('eps', jsonb_build_object('latest_quarter_date', '2026-09-30')), DATE '2026-11-14'),
+                ('2882', jsonb_build_object('eps', jsonb_build_object('latest_quarter_date', '2026-09-30')), DATE '2026-11-14')
+            ) AS sample(stk_code, financials, as_of)
+        """).fetchall()
+        assert rows == [
+            ("2330", date(2026, 11, 14), False),
+            ("2882", date(2026, 11, 29), True),
+        ]
+    finally:
+        conn.close()
 
 
 def test_yfinance_holding_deadline_uses_sixty_days(pg_dsn):
