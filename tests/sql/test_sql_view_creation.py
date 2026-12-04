@@ -215,13 +215,16 @@ def test_ohlcv_monthly_list_excludes_current_month_and_day_list_covers_it(pipeli
             f"CREATE TABLE {schema}.company_basic_info_list (stk_code TEXT, listing_date DATE, market TEXT);"
         )
         pipeline._db_tool.execute_query(
-            f"INSERT INTO {schema}.company_basic_info_list VALUES ('TEST', DATE '2020-01-15', '上市');"
+            f"INSERT INTO {schema}.company_basic_info_list VALUES "
+            "('TEST', DATE '2020-01-15', '上市'), ('DUAL', DATE '2010-03-15', '上市');"
         )
         pipeline._db_tool.execute_query(
             f"CREATE TABLE {schema}.delisted_company_list (stk_code TEXT, company_name TEXT, market TEXT, delisting_date DATE);"
         )
         pipeline._db_tool.execute_query(
-            f"INSERT INTO {schema}.delisted_company_list VALUES ('DEL', '矽品', '上市', DATE '2018-04-30');"
+            f"INSERT INTO {schema}.delisted_company_list VALUES "
+            "('DEL', '矽品', '上市', DATE '2018-04-30'), "
+            "('DUAL', '重複公司', '上市', DATE '2020-12-31');"
         )
         for sql_file in ("ohlcv_monthly_list.sql", "ohlcv_current_day_list.sql"):
             pipeline._db_tool.execute_query(pipeline._get_view_create_sql(schema, sql_file, target_schema=schema))
@@ -238,9 +241,14 @@ def test_ohlcv_monthly_list_excludes_current_month_and_day_list_covers_it(pipeli
             f"SELECT min(month_start_date), max(month_start_date), count(*), count(listing_date) FROM {schema}.ohlcv_monthly_list WHERE stk_code = 'DEL';"
         )[0]
         assert dm == (date(2017, 5, 1), date(2018, 4, 1), 12, 12)   # listing_date = crawl start (seed columns must be non-NULL)
+        dual = pipeline._db_tool.fetch_all(
+            f"SELECT count(*), count(DISTINCT month_start_date), min(listing_date), max(listing_date) "
+            f"FROM {schema}.ohlcv_monthly_list WHERE stk_code = 'DUAL';"
+        )[0]
+        assert dual[0] == dual[1] and dual[2:] == (date(2010, 3, 15), date(2010, 3, 15))
 
         days = [r[0] for r in pipeline._db_tool.fetch_all(
-            f"SELECT trade_date FROM {schema}.ohlcv_current_day_list ORDER BY 1;"
+            f"SELECT trade_date FROM {schema}.ohlcv_current_day_list WHERE stk_code = 'TEST' ORDER BY 1;"
         )]
         start = min(first_of_month, today - timedelta(days=7))
         expected = [start + timedelta(days=i) for i in range((today - start).days)]

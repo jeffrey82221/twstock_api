@@ -34,6 +34,8 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+from app.pit import FINANCIAL_HOLDING_CODES
+
 GRACE_DAYS = 14   # 公告後兩週內抓到算「當期快照」
 
 # 季報公告期限（與 app/pit.py quarterly_available_date(financial=True) 相同的安全界；金控 60 天另計）
@@ -42,6 +44,17 @@ _Q_DEADLINE = """CASE EXTRACT(MONTH FROM {q})::INT
     WHEN 6 THEN make_date(EXTRACT(YEAR FROM {q})::INT, 8, 31)
     WHEN 9 THEN ({q} + 45)
     ELSE make_date(EXTRACT(YEAR FROM {q})::INT + 1, 3, 31) END"""
+_HOLDING_CODES_SQL = ", ".join(f"'{code}'" for code in sorted(FINANCIAL_HOLDING_CODES))
+
+
+def _quarter_deadline(q: str) -> str:
+    return f"""CASE
+        WHEN stk_code IN ({_HOLDING_CODES_SQL})
+             AND EXTRACT(MONTH FROM {q})::INT IN (3, 9) THEN ({q} + 60)
+        ELSE ({_Q_DEADLINE.format(q=q)})
+    END"""
+
+
 _REV_DEADLINE = "(date_trunc('month', {m}) + INTERVAL '1 month' + INTERVAL '9 days')::DATE"   # 次月 10 日
 _MONTH_END = "(date_trunc('month', {m}) + INTERVAL '1 month' - INTERVAL '1 day')::DATE"
 
@@ -63,11 +76,11 @@ PIT_REGISTRY: dict[str, dict] = {
         rule="Q1 5/15、Q2 8/14（金融業 8/31）、Q3 11/14、Q4 隔年 3/31；上市金控 Q1／Q3 60 天（I019）",
         raw="raw_mops_quarterly_financials", endpoint="/quarterly-financials"),
     "financial_quarterly_yfinance": dict(kind="snapshot", as_of="as_of",
-        event="latest_quarter_date", known=_Q_DEADLINE.format(q="latest_quarter_date"), known_src="derived",
-        rule="季報期限（financial=True 安全界）", raw="raw_quarterly_financials_yfinance", endpoint="/financials/yfinance"),
+        event="latest_quarter_date", known=_quarter_deadline("latest_quarter_date"), known_src="derived",
+        rule="季報期限（financial=True 安全界；金控 Q1／Q3 60 天）", raw="raw_quarterly_financials_yfinance", endpoint="/financials/yfinance"),
     "financial_yearly_yfinance": dict(kind="snapshot", as_of="as_of",
-        event="latest_quarter_date", known=_Q_DEADLINE.format(q="latest_quarter_date"), known_src="derived",
-        rule="季報期限（financial=True 安全界）", raw="raw_yearly_financials_yfinance", endpoint="/financials/yfinance"),
+        event="latest_quarter_date", known=_quarter_deadline("latest_quarter_date"), known_src="derived",
+        rule="季報期限（financial=True 安全界；金控 Q1／Q3 60 天）", raw="raw_yearly_financials_yfinance", endpoint="/financials/yfinance"),
     "company_valuation": dict(kind="snapshot", as_of="as_of", event="data_date", known="data_date", known_src="close",
         rule="交易日收盤後（BWIBBU／peQryDate 盤後公布）；決策用的是 as_of 當天收盤後的資訊，成交要用下一個交易日",
         raw="raw_company_valuation", endpoint="/company-valuation"),

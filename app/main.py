@@ -16,7 +16,7 @@ from fastapi import FastAPI, HTTPException, Query
 
 logger = logging.getLogger("twstock_api.main")
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pathlib import Path
 
@@ -105,6 +105,12 @@ app = FastAPI(
         {"name": "System", "description": "健康檢查"},
     ],
 )
+
+
+@app.exception_handler(UpstreamFetchError)
+async def upstream_fetch_error_handler(request, exc: UpstreamFetchError):
+    return JSONResponse(status_code=503, content={"detail": f"upstream unavailable: {exc}"})
+
 
 app.add_middleware(
     CORSMiddleware,

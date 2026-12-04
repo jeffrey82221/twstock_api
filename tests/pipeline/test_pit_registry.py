@@ -51,6 +51,36 @@ def test_k3_uses_endpoint_data_availability_and_k4_counts_valid_rows():
     assert "v.close_price > 0 AND v.estimated_shares > 0" in k4_sql
 
 
+def test_yfinance_holding_deadline_uses_sixty_days(pg_dsn):
+    from datetime import date
+
+    import psycopg
+
+    conn = psycopg.connect(pg_dsn)
+    try:
+        for table in ("financial_quarterly_yfinance", "financial_yearly_yfinance"):
+            known = pit_audit.PIT_REGISTRY[table]["known"]
+            rows = conn.execute(f"""
+                SELECT stk_code, latest_quarter_date, ({known}) AS available_date,
+                       ({known}) > as_of AS not_yet_available
+                FROM (VALUES
+                    ('2882', DATE '2026-03-31', DATE '2026-05-15'),
+                    ('2330', DATE '2026-03-31', DATE '2026-05-15'),
+                    ('2882', DATE '2026-09-30', DATE '2026-11-14'),
+                    ('2330', DATE '2026-09-30', DATE '2026-11-14')
+                ) AS sample(stk_code, latest_quarter_date, as_of)
+                ORDER BY latest_quarter_date, stk_code
+            """).fetchall()
+            assert rows == [
+                ("2330", date(2026, 3, 31), date(2026, 5, 15), False),
+                ("2882", date(2026, 3, 31), date(2026, 5, 30), True),
+                ("2330", date(2026, 9, 30), date(2026, 11, 14), False),
+                ("2882", date(2026, 9, 30), date(2026, 11, 29), True),
+            ]
+    finally:
+        conn.close()
+
+
 def test_k3_counts_year_only_financial_analysis_urls(pg_dsn):
     """財務分析 URL 只有 year（沒有 ISO 日期）；K3 要把它換成隔年 3/31 的可用日，不能整個 endpoint 被濾掉。"""
     import psycopg

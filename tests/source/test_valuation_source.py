@@ -838,3 +838,24 @@ async def test_market_summary_qfiis_failure_is_upstream_error(monkeypatch):
     monkeypatch.setattr(fo, "_fetch_day", qfiis_down)
     r = await vs.get_market_valuation_summary(date(2017, 5, 5))
     assert r["found"] is False and r["reason"] == "upstream_error"
+
+
+@pytest.mark.asyncio
+async def test_market_summary_empty_qfiis_day_is_upstream_error(monkeypatch):
+    import app.foreign_ownership_source as fo
+
+    async def bwibbu(d):
+        return {"A": {"close_price": 100.0, "per": 10.0, "pbr": 2.0, "dividend_yield": 5.0}}
+
+    async def basic():
+        return {"A": {"paid_in_capital": 1000}}
+
+    async def empty_qfiis(d):
+        return {}
+
+    monkeypatch.setattr(vs, "_fetch_twse_bwibbu_day", bwibbu)
+    monkeypatch.setattr(vs, "load_basic_table", basic)
+    monkeypatch.setattr(fo, "_fetch_day", empty_qfiis)
+    r = await vs.get_market_valuation_summary(date(2017, 5, 5))
+    assert r["found"] is False and r["reason"] == "upstream_error"
+    assert r["summary"] is None

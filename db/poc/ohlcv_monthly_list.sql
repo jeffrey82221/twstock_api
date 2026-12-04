@@ -46,12 +46,18 @@ WHERE listing_date IS NOT NULL
 -- I034 方案 A：已下市公司（delisted_company_list），2017-05 起到終止日前；上市日不明（上游沒有），見該檔註解。
 UNION ALL
 SELECT
-    stk_code,
+    d.stk_code,
     generate_series(
         DATE '2017-05-01',
-        LEAST((CURRENT_DATE - INTERVAL '1 month')::DATE, delisting_date - 1),
+        LEAST((CURRENT_DATE - INTERVAL '1 month')::DATE, d.delisting_date - 1),
         INTERVAL '1 month'
     )::DATE AS month_start_date,
     -- 上游沒有已下市公司的上市日；crawl_insert_filtered 要求 seed 每欄非 NULL，填補爬起點（不是真的上市日，下游沒有用它做邏輯）
     DATE '2017-05-01' AS listing_date
-FROM {{ schema }}.delisted_company_list;
+FROM {{ schema }}.delisted_company_list d
+WHERE NOT EXISTS (
+    SELECT 1
+    FROM {{ schema }}.company_basic_info_list b
+    WHERE b.stk_code = d.stk_code
+      AND b.listing_date IS NOT NULL
+);

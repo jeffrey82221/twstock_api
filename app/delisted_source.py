@@ -30,7 +30,7 @@ from typing import Any, Optional
 import httpx
 from cachetools import TTLCache
 
-from .sources import UpstreamFetchError, _basic_cache, _http_get, load_basic_table
+from .sources import UpstreamFetchError, _http_get, load_basic_table
 
 logger = logging.getLogger(__name__)
 
@@ -95,16 +95,6 @@ def tpex_total_count(payload: Any) -> Optional[int]:
         return int(payload["tables"][0]["totalCount"])
     except (KeyError, IndexError, TypeError, ValueError):
         return None
-
-
-def _current_table_is_complete(current: dict[str, dict]) -> bool:
-    counts = {market: sum(row.get("market") == market for row in current.values())
-              for market in ("上市", "上櫃")}
-    return (
-        "merged" in _basic_cache
-        and counts["上市"] >= 500
-        and counts["上櫃"] >= 300
-    )
 
 
 def merge_delisted(events: list[dict], current_codes: set[str]) -> dict[str, dict]:
@@ -176,8 +166,6 @@ async def load_delisted_table() -> dict[str, dict]:
         except Exception as e:  # noqa: BLE001
             logger.warning("current listed-company list failed: %s", e)
             raise UpstreamFetchError(f"current listed-company list failed: {e}") from e
-        if not _current_table_is_complete(current_table):
-            raise UpstreamFetchError("current listed-company table is incomplete")
         merged = merge_delisted(events, set(current_table))
         _cache["merged"] = merged
         return merged

@@ -600,6 +600,8 @@ async def get_market_valuation_summary(d: date, sample_size: int = 5) -> dict:
         qfiis = await _fetch_qfiis_day(data_date)
     except Exception:
         return {"found": False, **base, "reason": "upstream_error", "summary": None}
+    if not qfiis:
+        return {"found": False, **base, "reason": "upstream_error", "summary": None}
     shares_on_date = {code: r.get("issued_shares") for code, r in qfiis.items() if r.get("issued_shares")}
     agg = aggregate_market_summary(payload, basic, sample_size=sample_size, shares_on_date=shares_on_date)
     return {"found": True, **base, "reason": None, "summary": agg}
