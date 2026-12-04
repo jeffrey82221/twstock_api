@@ -245,6 +245,22 @@ async def _fetch_tpex_day(report_date: date) -> dict[str, dict]:
     return payload
 
 
+async def fetch_issued_shares_day(trading_day: date, market: Optional[str] = "上市") -> dict[str, dict]:
+    """`trading_day`（呼叫端已由 BWIBBU／peQryDate 確認是交易日）的發行股數日檔：上市 MI_QFIIS、上櫃 TPEx qfii。
+
+    交易日的日檔整份為空不是「沒有股數」而是上游錯誤（空頁、暫時性異常）：刪掉快取的空檔讓重試重新抓，
+    並拋 UpstreamFetchError。只有日檔有資料、但個別股票不在裡面時，才由呼叫端走缺股數的 fallback。
+    """
+    otc = market == "上櫃"
+    day = await (_fetch_tpex_day(trading_day) if otc else _fetch_day(trading_day))
+    if not day:
+        _cache_path(trading_day, "tpex" if otc else "twse").unlink(missing_ok=True)
+        raise UpstreamFetchError(
+            f"{'TPEx qfii' if otc else 'MI_QFIIS'} has no rows for trading day {trading_day.isoformat()}"
+        )
+    return day
+
+
 async def market_of(stock_id: str, on: Optional[date] = None) -> Optional[str]:
     """`上市` / `上櫃` / None（基本資料查無）。現行清單查不到時退回已下市名單（`on` 早於終止日，I034）。"""
     row = (await load_basic_table()).get(stock_id)

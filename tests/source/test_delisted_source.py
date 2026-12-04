@@ -224,12 +224,32 @@ def test_company_valuation_delisted_without_shares_is_no_shares(monkeypatch):
         return d, {"5820": {"stock_name": "日盛金", "close_price": 11.65, "per": 4.45, "pbr": 0.89, "dividend_yield": 0.7}}
 
     async def tpex_day(day):
-        return {}
+        return {"6488": {"issued_shares": 1_000.0}}     # day file fetched, but 5820 is not in it
 
     monkeypatch.setattr(vs, "_fetch_latest_trading_day", fake_latest)
     monkeypatch.setattr(fo, "_fetch_tpex_day", tpex_day)
     out = asyncio.run(vs.get_company_valuation("5820", d))
     assert out["found"] is False and out["reason"] == "no_shares"
+
+
+def test_company_valuation_empty_share_day_is_upstream_error(monkeypatch):
+    """An empty day file on a trading day is an upstream failure, not "no shares" (no 404 frozen in pop)."""
+    from app.sources import UpstreamFetchError
+
+    _patch_delisted(monkeypatch)
+    monkeypatch.setattr(vs, "load_basic_table", _no_basic)
+    d = date(2022, 5, 5)
+
+    async def fake_latest(day, *args, market="上市", **kwargs):
+        return d, {"5820": {"stock_name": "日盛金", "close_price": 11.65, "per": 4.45, "pbr": 0.89, "dividend_yield": 0.7}}
+
+    async def empty_tpex_day(day):
+        return {}
+
+    monkeypatch.setattr(vs, "_fetch_latest_trading_day", fake_latest)
+    monkeypatch.setattr(fo, "_fetch_tpex_day", empty_tpex_day)
+    with pytest.raises(UpstreamFetchError, match="no rows for trading day"):
+        asyncio.run(vs.get_company_valuation("5820", d))
 
 
 def test_company_valuation_propagates_share_source_failure(monkeypatch):

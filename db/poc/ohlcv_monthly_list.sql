@@ -54,4 +54,11 @@ SELECT
     )::DATE AS month_start_date,
     -- 上游沒有已下市公司的上市日；crawl_insert_filtered 要求 seed 每欄非 NULL，填補爬起點（不是真的上市日，下游沒有用它做邏輯）
     DATE '2017-05-01' AS listing_date
-FROM {{ schema }}.delisted_company_list;
+FROM {{ schema }}.delisted_company_list AS d
+-- 技術性 guard（rule 6 / rule 13 例外）：company_basic_info_list 是凍結快照，資料庫建立後才下市的公司仍留在裡面，
+-- 上面分支已用真正的上市日展開它。這裡若再產生一次，listing_date 不同 → 整列 EXCEPT 與主鍵都擋不住，
+-- 同一 (stk_code, month_start_date) 會插兩次、下游日 K 重複。其他月取樣 seed 的兩個分支整列相同，不受影響。
+WHERE NOT EXISTS (
+    SELECT 1 FROM {{ schema }}.company_basic_info_list AS b
+    WHERE b.stk_code = d.stk_code AND b.listing_date IS NOT NULL
+);

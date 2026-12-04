@@ -86,3 +86,26 @@ def test_k3_counts_year_only_financial_analysis_urls(pg_dsn):
     finally:
         conn.execute("DELETE FROM job_control.fetch_record WHERE url LIKE %s", (f"{base}/%9991%",))
         conn.close()
+
+
+def test_yfinance_quarter_deadline_applies_holding_60_days(pg_dsn):
+    """I019: 上市金控 Q1／Q3 是 60 天。2882 的 2026Q3 要到 11/29 才可用；用 45 天（11/14）會讓 as_of＝11/20
+    的列通過 K1，漏掉前視窗口。結果要與 app/pit.py quarterly_available_date 一致。"""
+    from datetime import date
+
+    import psycopg
+
+    from app import pit
+
+    cases = [("2882", date(2026, 3, 31)), ("2882", date(2026, 6, 30)), ("2882", date(2026, 9, 30)),
+             ("2882", date(2026, 12, 31)), ("2330", date(2026, 3, 31)), ("2330", date(2026, 9, 30))]
+    for name in ("financial_quarterly_yfinance", "financial_yearly_yfinance"):
+        known = pit_audit.PIT_REGISTRY[name]["known"]
+        values = ", ".join(f"('{c}', DATE '{q.isoformat()}')" for c, q in cases)
+        with psycopg.connect(pg_dsn, autocommit=True) as conn:
+            got = [r[0] for r in conn.execute(
+                f"SELECT ({known}) FROM (VALUES {values}) AS t(stk_code, latest_quarter_date)").fetchall()]
+        want = [pit.quarterly_available_date(q.year, (q.month - 1) // 3 + 1, financial=True,
+                                             holding=pit.is_financial_holding(c)) for c, q in cases]
+        assert got == want, name
+    assert want[2] == date(2026, 11, 29) and want[5] == date(2026, 11, 14)

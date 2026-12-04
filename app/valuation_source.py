@@ -561,11 +561,11 @@ def aggregate_market_summary(
 async def _basic_with_shares_on(code: str, row: dict, d: date, market: str) -> dict:
     """已下市公司沒有現行實收資本額：用 d 當天的發行股數（上市 MI_QFIIS、上櫃 TPEx qfii）換算（I034）。
 
-    成功取得日檔但沒有該股股數時回原列；上游失敗直接傳遞，讓 endpoint 回 502。
+    成功取得日檔但沒有該股股數時回原列；上游失敗（含交易日日檔整份為空）直接傳遞，讓 endpoint 回 502。
     """
-    from .foreign_ownership_source import _fetch_day as _fetch_qfiis_day, _fetch_tpex_day
-    day = await (_fetch_tpex_day(d) if market == "上櫃" else _fetch_qfiis_day(d))
-    shares = ((day or {}).get(code) or {}).get("issued_shares")
+    from .foreign_ownership_source import fetch_issued_shares_day
+    day = await fetch_issued_shares_day(d, market)
+    shares = (day.get(code) or {}).get("issued_shares")
     return {**row, "paid_in_capital": shares * PAR_VALUE} if shares else row
 
 
@@ -595,9 +595,11 @@ async def get_market_valuation_summary(d: date, sample_size: int = 5) -> dict:
     basic = await load_basic_table()
     # I033：歷史市值權重要用「當天」的發行股數。MI_QFIIS 每個交易日列出全部上市股（含之後下市的）。
     # 上游失敗時回 upstream_error（不退回現行股數，否則錯的權重會被凍結），讓 retry_failed 重試。
-    from .foreign_ownership_source import _fetch_day as _fetch_qfiis_day
+    # data_date 是 BWIBBU 的交易日：MI_QFIIS 整份為空也算上游失敗（否則全部成分股改用現行股數，重現 I033）；
+    # 只有日檔有資料、個別股票缺股數時才走現行股數 fallback。
+    from .foreign_ownership_source import fetch_issued_shares_day
     try:
-        qfiis = await _fetch_qfiis_day(data_date)
+        qfiis = await fetch_issued_shares_day(data_date)
     except Exception:
         return {"found": False, **base, "reason": "upstream_error", "summary": None}
     shares_on_date = {code: r.get("issued_shares") for code, r in qfiis.items() if r.get("issued_shares")}

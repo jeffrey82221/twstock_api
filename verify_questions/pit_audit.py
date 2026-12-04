@@ -36,12 +36,17 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 GRACE_DAYS = 14   # 公告後兩週內抓到算「當期快照」
 
-# 季報公告期限（與 app/pit.py quarterly_available_date(financial=True) 相同的安全界；金控 60 天另計）
-_Q_DEADLINE = """CASE EXTRACT(MONTH FROM {q})::INT
-    WHEN 3 THEN ({q} + 45)
-    WHEN 6 THEN make_date(EXTRACT(YEAR FROM {q})::INT, 8, 31)
-    WHEN 9 THEN ({q} + 45)
-    ELSE make_date(EXTRACT(YEAR FROM {q})::INT + 1, 3, 31) END"""
+from app.pit import FINANCIAL_HOLDING_CODES, GENERAL_Q1_Q3_DAYS, HOLDING_Q1_Q3_DAYS  # noqa: E402
+
+# 季報公告期限（與 app/pit.py quarterly_available_date(financial=True, holding=<金控>) 相同）：
+# Q2 用金融業 8/31 安全界；Q1／Q3 上市金控 60 天、其他 45 天（I019）。{s} 是股票代號欄。
+_HOLDING_IN = ", ".join(f"'{c}'" for c in sorted(FINANCIAL_HOLDING_CODES))
+_Q1_Q3_DAYS = f"(CASE WHEN {{s}} IN ({_HOLDING_IN}) THEN {HOLDING_Q1_Q3_DAYS} ELSE {GENERAL_Q1_Q3_DAYS} END)"
+_Q_DEADLINE = f"""CASE EXTRACT(MONTH FROM {{q}})::INT
+    WHEN 3 THEN ({{q}} + {_Q1_Q3_DAYS})
+    WHEN 6 THEN make_date(EXTRACT(YEAR FROM {{q}})::INT, 8, 31)
+    WHEN 9 THEN ({{q}} + {_Q1_Q3_DAYS})
+    ELSE make_date(EXTRACT(YEAR FROM {{q}})::INT + 1, 3, 31) END"""
 _REV_DEADLINE = "(date_trunc('month', {m}) + INTERVAL '1 month' + INTERVAL '9 days')::DATE"   # 次月 10 日
 _MONTH_END = "(date_trunc('month', {m}) + INTERVAL '1 month' - INTERVAL '1 day')::DATE"
 
@@ -63,11 +68,11 @@ PIT_REGISTRY: dict[str, dict] = {
         rule="Q1 5/15、Q2 8/14（金融業 8/31）、Q3 11/14、Q4 隔年 3/31；上市金控 Q1／Q3 60 天（I019）",
         raw="raw_mops_quarterly_financials", endpoint="/quarterly-financials"),
     "financial_quarterly_yfinance": dict(kind="snapshot", as_of="as_of",
-        event="latest_quarter_date", known=_Q_DEADLINE.format(q="latest_quarter_date"), known_src="derived",
-        rule="季報期限（financial=True 安全界）", raw="raw_quarterly_financials_yfinance", endpoint="/financials/yfinance"),
+        event="latest_quarter_date", known=_Q_DEADLINE.format(q="latest_quarter_date", s="stk_code"), known_src="derived",
+        rule="季報期限（Q2 financial=True 安全界；上市金控 Q1／Q3 60 天，I019）", raw="raw_quarterly_financials_yfinance", endpoint="/financials/yfinance"),
     "financial_yearly_yfinance": dict(kind="snapshot", as_of="as_of",
-        event="latest_quarter_date", known=_Q_DEADLINE.format(q="latest_quarter_date"), known_src="derived",
-        rule="季報期限（financial=True 安全界）", raw="raw_yearly_financials_yfinance", endpoint="/financials/yfinance"),
+        event="latest_quarter_date", known=_Q_DEADLINE.format(q="latest_quarter_date", s="stk_code"), known_src="derived",
+        rule="季報期限（Q2 financial=True 安全界；上市金控 Q1／Q3 60 天，I019）", raw="raw_yearly_financials_yfinance", endpoint="/financials/yfinance"),
     "company_valuation": dict(kind="snapshot", as_of="as_of", event="data_date", known="data_date", known_src="close",
         rule="交易日收盤後（BWIBBU／peQryDate 盤後公布）；決策用的是 as_of 當天收盤後的資訊，成交要用下一個交易日",
         raw="raw_company_valuation", endpoint="/company-valuation"),
