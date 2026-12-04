@@ -595,12 +595,16 @@ async def get_market_valuation_summary(d: date, sample_size: int = 5) -> dict:
     basic = await load_basic_table()
     # I033：歷史市值權重要用「當天」的發行股數。MI_QFIIS 每個交易日列出全部上市股（含之後下市的）。
     # 上游失敗時回 upstream_error（不退回現行股數，否則錯的權重會被凍結），讓 retry_failed 重試。
-    from .foreign_ownership_source import _fetch_day as _fetch_qfiis_day
+    from .foreign_ownership_source import (
+        _clear_empty_day_cache,
+        _fetch_day as _fetch_qfiis_day,
+    )
     try:
         qfiis = await _fetch_qfiis_day(data_date)
     except Exception:
         return {"found": False, **base, "reason": "upstream_error", "summary": None}
     if not qfiis:
+        _clear_empty_day_cache(data_date)
         return {"found": False, **base, "reason": "upstream_error", "summary": None}
     shares_on_date = {code: r.get("issued_shares") for code, r in qfiis.items() if r.get("issued_shares")}
     agg = aggregate_market_summary(payload, basic, sample_size=sample_size, shares_on_date=shares_on_date)

@@ -859,3 +859,43 @@ async def test_market_summary_empty_qfiis_day_is_upstream_error(monkeypatch):
     r = await vs.get_market_valuation_summary(date(2017, 5, 5))
     assert r["found"] is False and r["reason"] == "upstream_error"
     assert r["summary"] is None
+
+
+@pytest.mark.asyncio
+async def test_market_summary_clears_empty_qfiis_cache_for_retry(monkeypatch, tmp_path):
+    import httpx
+    import app.foreign_ownership_source as fo
+
+    report_date = date(2026, 8, 28)
+    monkeypatch.setattr(fo, "CACHE_ROOT", tmp_path)
+    fo._cache_write(report_date, {})
+
+    async def bwibbu(d):
+        return {"2330": {"close_price": 100.0, "per": 10.0, "pbr": 2.0, "dividend_yield": 5.0}}
+
+    async def basic():
+        return {"2330": {"paid_in_capital": 1000}}
+
+    requested = []
+    csv_content = (
+        '"證券代號","證券名稱","國際證券編碼","發行股數","外資及陸資尚可投資股數",'
+        '"外資及陸資持有股數","外資及陸資尚可投資比率","外資及陸資持股比率",'
+        '"外資及陸資法令投資上限比率","陸資法令投資上限比率","與前日異動原因","最近一次異動日期"\n'
+        '"2330","台積電","TW0002330008","1000","500","500","50%","50%","100%","30%","",""\n'
+    ).encode("big5")
+
+    async def fake_get(self, url, **kwargs):
+        requested.append(url)
+        return httpx.Response(200, request=httpx.Request("GET", url), content=csv_content)
+
+    monkeypatch.setattr(vs, "_fetch_twse_bwibbu_day", bwibbu)
+    monkeypatch.setattr(vs, "load_basic_table", basic)
+    monkeypatch.setattr(httpx.AsyncClient, "get", fake_get)
+
+    first = await vs.get_market_valuation_summary(report_date)
+    assert first["found"] is False and first["reason"] == "upstream_error"
+    assert not fo._cache_path(report_date).exists()
+
+    second = await vs.get_market_valuation_summary(report_date)
+    assert second["found"] is True
+    assert len(requested) == 1

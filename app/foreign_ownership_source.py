@@ -163,6 +163,15 @@ def _cache_write(report_date: date, payload: dict, market: str = "twse") -> None
     temporary.replace(path)
 
 
+def _clear_empty_day_cache(report_date: date) -> None:
+    if _cache_read(report_date) != {}:
+        return
+    try:
+        _cache_path(report_date).unlink()
+    except OSError:
+        pass
+
+
 async def _fetch_day(report_date: date) -> dict[str, dict]:
     cached = _cache_read(report_date)
     if cached is not None:
