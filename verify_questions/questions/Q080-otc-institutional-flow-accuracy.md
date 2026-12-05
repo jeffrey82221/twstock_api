@@ -2,7 +2,7 @@
 id: Q080
 title: 環球晶、世界、穩懋、元太（上櫃）近兩個取樣日外資都賣超嗎？上櫃法人買賣超對得上櫃買中心三大法人明細、各法人加總等於合計、每個取樣日都有嗎？
 strategy: flow               # §5.1 籌碼
-status: draft
+status: passing
 stocks: ["6488", "5347", "3105", "8069"]
 window: {since: 2026-09-05, until: 2026-11-05}
 pop_tables: [institutional_net_buy_sell]
@@ -14,7 +14,7 @@ crawl:                       # 母體由 crawl_card.py 自動補（§8.1）
     until: 2026-11-05
     budget: 12               # 4 檔 × 3 個取樣日（TPEx dailyTrade 日檔跨股共用，3 次）
 issues: []
-last_run: null
+last_run: 2026-12-05
 ---
 
 ## 決策情境
@@ -107,3 +107,4 @@ WHERE i.foreign_investors_net_buy_sell IS NULL OR i.trade_date > d.as_of
 | 日期 | 結果 | run | 備註 |
 | --- | --- | --- | --- |
 | 2026-12-05 | 試跑（d） | — | 出題：SQL 都可執行；還沒爬，C1、C2 可比對 0（INCONCLUSIVE）、C3 12 列 FAIL（還沒爬）；沒有 WARN §5.2；dry-run 12 |
+| 2026-12-05 | PASS 3／3 | [run](../runs/2026-12-05_Q080.md) | 第一次執行；C1 8 列 × 7 欄全同；5347、8069 降低權重，6488 列入觀察 |
