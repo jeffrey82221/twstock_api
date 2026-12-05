@@ -646,6 +646,7 @@ seed 的 INSERT 要求**所有欄位 NOT NULL**（[`pipeline.py` `_build_seed_in
      AND url ~ '/revenue(\?|$)|/dividend(/history)?(\?|$)|/news/finmind|/financials(\?|$)'
    ```
 7. **不動排程**：除非 issue 的修復步驟需要，不呼叫 `crawl_set_schedule`／`crawl_pause`。
+8. **一列可能打上游好幾次**：上表的上限是**上游請求數**，seed 列數要乘上每列的請求數。`market_valuation_date_list` 每列打 TWSE 兩次（BWIBBU_d＋MI_QFIIS 當天股數，I033），一題 ≤ 60 列；超過就分幾輪補（每輪 `since`／`until` 切一段）。第 99 輪 Q006 一次補 102 列（約 200 次），後段 MI_QFIIS 被 TWSE 回 **428 Anti-DDoS Flood Protection**，39 列 raw 凍結成 NULL；封鎖期間不要再用 curl／API 試探（每一次都延長封鎖），等下一輪再確認。
 
 ## 9. 診斷手冊
 

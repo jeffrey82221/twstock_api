@@ -2,6 +2,18 @@
 
 > LEDGER.md 只保留最近兩輪的盤點發現；更早的依時間由新到舊附在這裡（README §6.4）。
 
+## 前次盤點發現（2026-12-05 第 97 輪指令 7，`snapshots/2026-12-05_1928.json`）
+
+- **第 96 輪的提交**：`1ff16f9` CI success。
+- **盤點（指令 1）**：沒有新的全空欄位、實體重複不變；raw 平均 usable 91.8%。
+- **PIT 稽核（指令 9）**：exit 0。
+- **修復同步**：沒有 deployed 未驗證的 fixes。
+- **挑題**：最久未跑的 draft [Q095](questions/Q095-finmind-revenue-vs-mops-summary.md)：補爬月營收 8 列（FinMind 8 次）。**C1 原版 ERROR**：golden `value_k * 1000` 是 int4 相乘，超過 21 億溢位；草稿試跑時 golden join 不到列，乘法沒被算到。改成 `::bigint` 後 8／8 與 MOPS 彙總表完全相等（README 指令 2 補規則）。C2 年增率差 0.0035～0.0084：彙總表是**截斷**到 2 位，不是四捨五入，0.01 剛好涵蓋（寫進卡片已知限制）。draft → passing；2002 中鋼列入成長觀察。
+- **出題（指令 2）**：可跑的 draft 2 題（Q096、Q097），出 [Q098](questions/Q098-otc-foreign-ownership-vs-tpex-openapi.md)（籌碼，上櫃 `foreign_ownership` 準確／一致／完整）：golden 是櫃買中心 OpenAPI `tpex_3insti_qfii`（管線打的是 `insti/qfii` 網頁，不同管道），4 檔各帶邊界：8450 上限 49.99%、4804 禁止投資（可投資 0、恆等式不成立，看備註）、8455 外資 87.78%、6488 對照。試跑：SQL 都可執行、沒有 WARN；C1 可比對 1（6488）0 違規、C2、C3 全表 372 列 0 違規（目前沒有禁止投資的列，分支要爬了 4804 才會用到）、C4 FAIL 3（還沒爬）；dry-run 3。
+- **修復佇列（給修復 agent，§7.4）**：沒有 diagnosed 的 issue 要修；I041 傾向方案 B（只揭露），等使用者決定。
+- **挑題時跳過**：Q005（C1 保留 FAIL）、Q069（C7 保留 FAIL）、Q084（依賴 I041）。
+- **下一輪**：第 98 輪 → 最久未跑的 draft Q096。
+
 ## 前次盤點發現（2026-12-05 第 96 輪指令 7，`snapshots/2026-12-05_1925.json`）
 
 - **第 95 輪的提交**：`80f84cb` CI success。
