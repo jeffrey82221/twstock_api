@@ -31,6 +31,7 @@ import gzip
 import json
 import logging
 import os
+import re
 from datetime import date, datetime, timedelta
 from io import StringIO
 from pathlib import Path
@@ -131,12 +132,21 @@ def _iter_dates(from_d: date, to_d: date):
         d += timedelta(days=1)
 
 
+_ROC_SLASH_RE = re.compile(r"\s*(\d{2,3})/(\d{1,2})/(\d{1,2})(?!\d)")
+
+
 def _parse_roc_slash(roc: str) -> Optional[date]:
-    """民國年 'YYY/MM/DD' → date；失敗回 None。"""
+    """民國年 'YYY/MM/DD' → date；失敗回 None。
+
+    日期後面的註記符號忽略：TPEx tradingStock 把掛牌首日寫成 `115/09/03*`（I042），
+    原本 `int("03*")` 失敗，整列被丟掉。
+    """
+    m = _ROC_SLASH_RE.match(str(roc)) if roc is not None else None
+    if not m:
+        return None
     try:
-        yyy, mm, dd = roc.strip().split("/")
-        return date(int(yyy) + 1911, int(mm), int(dd))
-    except Exception:
+        return date(int(m.group(1)) + 1911, int(m.group(2)), int(m.group(3)))
+    except ValueError:
         return None
 
 
@@ -171,6 +181,14 @@ def _record_unparsed(source: str, url: str, raw_count: int) -> None:
     ))
 
 
+def _record_partially_unparsed(source: str, url: str, raw_count: int, parsed_count: int) -> None:
+    """部分列解析失敗（I042：首日列被默默丟掉）。仍回傳解析出的列，但記錄下來、不快取。"""
+    _record_source_error(SourceError(
+        source=source, url=url, status_code=None,
+        message=f"{raw_count} raw rows but only {parsed_count} parsed (row annotation?)",
+    ))
+
+
 async def _fetch_twse_stock_day(stk_code: str, month_start: date) -> list[dict]:
     """回傳指定股票、指定月份的日 K 陣列（原始 payload rows，未 filter 日期範圍）。"""
     cache_key = f"twse_stock_day/{stk_code}"
@@ -198,6 +216,9 @@ async def _fetch_twse_stock_day(stk_code: str, month_start: date) -> list[dict]:
     if raw and not rows:
         _record_unparsed("TWSE", url, len(raw))
         raise UpstreamFetchError(f"TWSE STOCK_DAY unparsed rows for {stk_code} {month_start:%Y-%m}")
+    if len(rows) < len(raw):
+        _record_partially_unparsed("TWSE", url, len(raw), len(rows))
+        cacheable = False           # 不快取殘缺的月份：修好解析後重爬就會拿到完整月份
     if cacheable:
         _cache_write(cache_key, month_start, rows)
     return rows
@@ -368,6 +389,9 @@ async def _fetch_tpex_trading_stock(stk_code: str, month_start: date) -> list[di
     if rows and not out:
         _record_unparsed("TPEx", url, len(rows))
         raise UpstreamFetchError(f"TPEx tradingStock unparsed rows for {stk_code} {month_start:%Y-%m}")
+    if len(out) < len(rows):
+        _record_partially_unparsed("TPEx", url, len(rows), len(out))
+        cacheable = False           # 不快取殘缺的月份（I042）
     if cacheable:
         _cache_write(cache_key, month_start, out)
     return out
