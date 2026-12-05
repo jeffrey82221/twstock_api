@@ -2,7 +2,7 @@
 id: Q096
 title: 長榮、中華電、兆豐金 12 月第一週（11-30 收盤 → 12-04 收盤）漲超過 3% 嗎？當月日 K（MI_INDEX 日檔路徑）對得上證交所個股日成交資訊（STOCK_DAY）嗎？月份結束後同一天在歷史表與當月表的值相同嗎？當月日 K 都是收盤後才抓的嗎？
 strategy: technical          # §5.1 技術／短線動能
-status: draft
+status: passing
 stocks: ["2603", "2412", "2886"]
 window: {since: 2026-11-30, until: 2026-12-04}
 pop_tables: [ohlcv_daily_current, ohlcv_daily]
@@ -20,7 +20,7 @@ crawl:                       # 母體由 crawl_card.py 自動補（§8.1）
     until: 2026-11-01
     budget: 3                # TWSE STOCK_DAY 單股單月（11-30 的基準收盤＋C2 的重疊日）
 issues: []
-last_run: null
+last_run: 2026-12-05
 ---
 
 ## 決策情境
@@ -137,3 +137,4 @@ WHERE f.first_at AT TIME ZONE 'Asia/Taipei' < c.trade_date + TIME '14:30'
 | 日期 | 結果 | run | 備註 |
 | --- | --- | --- | --- |
 | 2026-12-05 | 試跑（d） | — | 出題（第 94 輪）：SQL 都可執行、沒有 WARN；C1 可比對 2（2412、2886 的 12-04 已在當月表）0 違規；C2 全表重疊 3 列（2330、2317、2454 的 11-30）0 違規；C3 FAIL 13（還沒爬）；C4 全表當月 17 列 0 違規；dry-run 當月 13、月檔 3；golden STOCK_DAY 202612 2026-12-05 下載 |
+| 2026-12-05 | PASS 4／4 | [run](../runs/2026-12-05_Q096_r98.md) | 第一次執行（第 98 輪）：補爬當月 13、月檔 3 列；C1 12／12 完全相等、C2 全表重疊 6 列、C4 全表當月 30 根都在收盤後抓；2603 短線轉強 |
