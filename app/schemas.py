@@ -687,13 +687,19 @@ class OhlcvBar(BaseModel):
     close: Optional[float] = Field(None, description="收盤價。")
     volume: Optional[float] = Field(
         None,
-        description="成交股數（單位：股）。TPEx 上游為「張」已 ×1000 對齊 TWSE。",
+        description=(
+            "成交股數（單位：股）。TPEx tradingStock 為「張」已 ×1000 對齊 TWSE。"
+            "上櫃 per-day（dailyQuotes）含鉅額交易，per-month（tradingStock）不含（I044）。"
+        ),
     )
     trade_value: Optional[float] = Field(
         None,
-        description="成交金額（單位：新台幣元）。TPEx 上游為「仟元」已 ×1000 對齊 TWSE。",
+        description=(
+            "成交金額（單位：新台幣元）。TPEx tradingStock 為「仟元」已 ×1000 對齊 TWSE。"
+            "上櫃 per-day 含鉅額交易、per-month 不含（I044）。"
+        ),
     )
-    transaction_count: Optional[float] = Field(None, description="成交筆數。")
+    transaction_count: Optional[float] = Field(None, description="成交筆數。上櫃 per-day 含鉅額交易筆數、per-month 不含（I044）。")
     change: Optional[float] = Field(
         None,
         description="漲跌價差（相對前一交易日收盤，signed；上漲為正、下跌為負）。",

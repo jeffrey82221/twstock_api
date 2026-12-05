@@ -859,7 +859,11 @@ async def api_company_product_revenue(
         "* 上市 per-month：<https://www.twse.com.tw/exchangeReport/STOCK_DAY> `?response=json&date=YYYYMMDD&stockNo=XXXX`\n"
         "* 上櫃 per-day：<https://www.tpex.org.tw/www/zh-tw/afterTrading/dailyQuotes> `?date=YYYY/MM/DD&type=EW&response=json`\n"
         "* 上櫃 per-month：<https://www.tpex.org.tw/www/zh-tw/afterTrading/tradingStock> `?code=XXXX&date=YYYY/MM/DD&response=json`\n\n"
-        "**單位正規化**：TPEx 上游回「張 / 仟元」，backend 自動 ×1000 對齊到「股 / 元」。\n"
+        "**單位正規化**：TPEx tradingStock（per-month）回「張 / 仟元」，backend 自動 ×1000 對齊到「股 / 元」；"
+        "TPEx dailyQuotes（per-day）本來就是「股 / 元」。\n"
+        "**上櫃成交量口徑（I044）**：per-day（dailyQuotes）的成交股數、金額、筆數**含鉅額交易**；"
+        "per-month（tradingStock）**不含鉅額交易**、且捨入到千股／千元。同一上櫃股同一天兩條路徑的成交量會不同"
+        "（差額 = 當天鉅額交易），價格欄位相同。上市兩條路徑（MI_INDEX、STOCK_DAY）口徑相同。\n"
         "**範圍限制**：1 天 ≤ `to_date - from_date` ≤ 366 天，超過回 400。\n"
         "**上游失敗**：per-stock-month 上游失敗（封鎖頁、限流、非預期回應）回 HTTP 502，不回空陣列。"
     ),

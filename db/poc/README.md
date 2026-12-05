@@ -1367,9 +1367,16 @@ ESTIMATE_OBSERVE_MINUTES=60 .venv/bin/python db/poc/scripts/estimate_seed_fill_a
 ## ohlcv_current_day_list
 
 - **上游 SQL**：[company_basic_info_list](#company_basic_info_list)
-- **角色**：seed — 起點取「當月 1 號」與「7 天前」較早者，到昨天，週一到週五、掛牌日之後，每 `(stk_code, trade_date)` 一列（verify_questions I021）。每一列都是已收盤的日子，insert 後凍結不會缺資料。7 天回看讓月初也有列（只看當月時每月 1 號會是空的，live view 測試失敗），與 `ohlcv_monthly_list` 重疊的日子值相同。
+- **角色**：seed — 起點取「當月 1 號」與「7 天前」較早者，到昨天，週一到週五、掛牌日之後，每 `(stk_code, trade_date)` 一列（verify_questions I021）。每一列都是已收盤的日子，insert 後凍結不會缺資料。7 天回看讓月初也有列（只看當月時每月 1 號會是空的，live view 測試失敗）。與 `ohlcv_monthly_list` 重疊的日子：上市值相同；上櫃價格相同，但成交量／成交金額／筆數口徑不同（下方「查詢」，I044）。
 - **下游**：`raw_ohlcv_current_day` 打 `/api/ohlcv?from=D&to=D`（單日 → backend `per_day_market`，同一天的全市場 TWSE MI_INDEX／TPEx dailyQuotes 磁碟快取、所有股票共用：每個交易日每個市場約 1 次上游呼叫）→ `ohlcv_daily_current`（欄位同 `ohlcv_daily`）。
-- **查詢**：要「歷史＋當月」時 `SELECT * FROM pop.ohlcv_daily UNION SELECT * FROM pop.ohlcv_daily_current`（月份結束後同一天兩張表都有、值相同，UNION 去重）。不能做成 view：pg_ivm 不支援 UNION（rule 16）。國定假日的列回空 rows（0 筆），不是失敗。
+- **查詢**：要「歷史＋當月」時以歷史表為準，當月表只補歷史表沒有的日子（anti-join），**不要用 `UNION` 去重**：
+  ```sql
+  SELECT * FROM pop.ohlcv_daily
+  UNION ALL
+  SELECT c.* FROM pop.ohlcv_daily_current c
+  WHERE NOT EXISTS (SELECT 1 FROM pop.ohlcv_daily d WHERE d.stk_code = c.stk_code AND d.trade_date = c.trade_date)
+  ```
+  上櫃兩條路徑的成交量口徑不同（I044）：當月表走 TPEx dailyQuotes，成交股數／金額／筆數**含鉅額交易**、單位股／元；歷史表走 TPEx tradingStock，**不含鉅額交易**、單位張／仟元（×1000 後捨入到千股、千元）。月份結束後同一天兩張表的上櫃成交量會不同（2026-11-30：3105 +3,008 股、5347 +23,593、6488 +11,131，差額 = 當天鉅額交易），`UNION` 會留下兩列。上市（MI_INDEX vs STOCK_DAY）兩條路徑口徑相同。同一檔的上櫃成交量序列在月份交界會換口徑（上月不含、當月含鉅額），量能指標要注意。不能做成 view：pg_ivm 不支援 UNION（rule 16）。國定假日的列回空 rows（0 筆），不是失敗。
 - **傳遞欄位**：SELECT 出 `listing_date`，向下游 `raw_ohlcv_monthly` 傳遞（未來若需以 listing_date 為條件過濾早於上市日的空月，可在下游使用）。
 
 | 欄位 | 型別 | 中文描述 | 來源 |
