@@ -5,7 +5,7 @@ strategy: valuation
 status: passing
 stocks: ["2882", "2891", "2886"]
 window: {since: 2023-11-05, until: 2026-11-27}
-pop_tables: [company_valuation, mops_quarterly_financials]
+pop_tables: [company_valuation, mops_quarterly_financials, foreign_ownership, raw_foreign_ownership]
 crawl:                       # 2026-12-05 起寫成「從空資料庫也能跑」：pop 被清空重建，不能假設 2882 已有資料
   - seed: company_list       # §8.1 依賴鏈：主題 seed 的母體
     filters: {stk_code: ["2882", "2891", "2886"]}
@@ -172,6 +172,17 @@ WHERE stk_code IN ('2882','2891','2886') AND as_of >= DATE '2023-11-05'
   AND (per <= 0 OR per > 60 OR pbr <= 0 OR pbr > 5)
 ```
 
+### C6 availability — 外資持股的 raw 沒有被凍結成 NULL（全表；[I037](../issues/I037-mi-qfiis-today-empty-body-frozen.md) 復發防線：當天盤後未公布時 MI_QFIIS 回空 body，修前 502 被凍結成 NULL）
+```sql
+SELECT stk_code, as_of FROM pop.raw_foreign_ownership WHERE foreign_ownership IS NULL
+```
+
+### C7 timeliness — 外資持股的資料日不晚於 as_of、落後不超過 12 天（全表；春節最長休市約 9 個交易日，同 Q001 C5 門檻；I037 修後當天未公布會回溯到前一交易日）
+```sql
+SELECT stk_code, as_of, data_date FROM pop.foreign_ownership
+WHERE data_date IS NULL OR data_date > as_of OR as_of - data_date > 12
+```
+
 ## 已知限制
 - 虧損期間 PER 為 NULL，中位數只算非 NULL 月份。
 - 金控的 TWSE 隱含 EPS 比 MOPS EPS 低 2–7%，是 TWSE 的 PER 口徑（分母含特別股、分子未扣特別股股利），不是錯值（[I020](../issues/I020-2882-twse-per-eps-vs-mops.md)，L0）。決策只用 TWSE 公布的 PER，金控之間比較 PER 時要知道有特別股的金控 PER 會偏高。
@@ -182,3 +193,4 @@ WHERE stk_code IN ('2882','2891','2886') AND as_of >= DATE '2023-11-05'
 | 日期 | 結果 | run | 備註 |
 | --- | --- | --- | --- |
 | 2026-12-05 | PASS 5／5 | [run](../runs/2026-12-05_Q010.md) | 資料庫清空後第一次執行；C2 可比對 74、不可判定 40；2891 PER 128% 中位數 → 不追價；補爬發現 [I037](../issues/I037-mi-qfiis-today-empty-body-frozen.md) |
+| 2026-12-05 | PASS 7／7 | [run](../runs/2026-12-05_Q010_r84.md) | 第 84 輪修復同步：I037 修後重跑並關單；新增 C6（外資持股 raw NULL，全表）、C7（資料日落後 ≤ 12 天，全表）；C2 可比對 77、不可判定 37 |

@@ -851,7 +851,7 @@ python verify_questions/retry_failed.py raw_monthly_revenue_twse --apply --inclu
 5. **題目狀態照舊、資料要重爬**：`passing` 不改，但 `last_run` 早於清空日的題目視同沒有資料。指令 6 回歸（只跑斷言、不補爬）在這段期間會全部 FAIL，**不要執行**；改由指令 7 逐題執行（含補爬），挑題時把「`last_run` 早於清空日的 passing」排在一般 passing 前面（見指令 7 的挑題規則）。
 6. **問題卡的 crawl 區塊要自足**：以前的卡片常假設「某檔已有資料」只補差額（例：Q010 原本只補 2891、2886 的季報）。重跑時把 crawl 區塊改成從空資料庫也能得到斷言要的全部資料（含斷言 JOIN 到的表，例：Q010 C2 的 `foreign_ownership`），budget 依完整窗口重算。清空前出的 draft 也一樣：試跑時窗口內的列都已爬，budget 只寫差額（Q062 原本 2，清空後要 13）。全市場題如果只靠自己的 seed（例：Q062 只讀 `market_valuation_date_list`），改成自足後不必等第 3 步回補完；只補 golden 那幾家也可以（Q066 只補 ISIN 的 24 家）。
 7. **記錄時間重新累計**：`job_control.fetch_record` 也清空了，PIT 稽核 K3 從清空日起重算即時／回填比例；`http_cache` 是空的，第一次補爬的上游呼叫比平常多。
-8. **注意 draft 會一直擋住重跑**（第 53–73 輪觀察）：挑題順序是 draft 先於 passing，而指令 2 每輪把可跑的 draft 補回 3 題，所以只要每輪都出得了新題，`last_run` 早於清空日的 passing 題就永遠輪不到（第 73 輪時 77 題 passing 裡只有 Q010、Q061–Q080 是清空後跑的）。重建期間若要先恢復舊題的覆蓋，請使用者決定兩者的比例（例：每 3 輪插一題清空前的 passing，或暫停指令 2）；沒有決定前照原規則。第 82 輪的數字：84 題 passing 裡 27 題是清空後跑的，**57 題（Q001–Q060 除 Q010 等）`last_run` 仍早於清空日**，斷言沒有在清空後的資料上跑過。
+8. **注意 draft 會一直擋住重跑**（第 53–73 輪觀察）：挑題順序是 draft 先於 passing，而指令 2 每輪把可跑的 draft 補回 3 題，所以只要每輪都出得了新題，`last_run` 早於清空日的 passing 題就永遠輪不到（第 73 輪時 77 題 passing 裡只有 Q010、Q061–Q080 是清空後跑的）。**使用者決定（2026-12-05，第 83 輪後）：每 3 輪插一題清空前的 passing 重跑**，規則寫在指令 7 的「重跑清空前的 passing」；指令 2 照常。第 82 輪的數字：84 題 passing 裡 27 題是清空後跑的，**57 題（Q001–Q060 除 Q010 等）`last_run` 仍早於清空日**，斷言沒有在清空後的資料上跑過。
 
 ## 11. AI 指令
 
@@ -874,7 +874,7 @@ python verify_questions/retry_failed.py raw_monthly_revenue_twse --apply --inclu
 1. **檔案所有權不重疊**：表外的檔兩邊都不改。需要對方改的東西寫下來交給對方，不要自己動手：
    - 驗證 agent 發現的程式問題一律開 issue（含指令 9 的 K5 要在 `app/pit.py` 補登、`verify_questions/*.py` 以外的工具要改）。
    - 修復 agent 對流程文件的建議、要補的復發防線斷言、要更新的已知限制，寫在 `fixes/I###.md` 的「給驗證 agent」段，驗證 agent 關單時併進 README、問題卡。
-2. **commit 分開**：一個 commit 只含一個 agent 的檔，所以兩件事的 commit 天生分開。主目錄的 index 會被兩邊用到（修復 agent 快轉併回時），commit 一律帶路徑：`git add <自己的檔>` 之後 `git commit -m "…" -- <同一批路徑>`；不要用不帶路徑的 `git commit`、`git commit -a`、`git add -A`／`git add .`，它們會把對方暫存的檔一起帶走。遇到 `.git/index.lock` 已存在就等 5 秒重試，不要刪它。
+2. **commit 分開**：一個 commit 只含一個 agent 的檔，所以兩件事的 commit 天生分開。主目錄的 index 會被兩邊用到（修復 agent 快轉併回時），commit 一律帶路徑：`git add <自己的檔>` 之後 `git commit -m "…" -- <同一批路徑>`；不要用不帶路徑的 `git commit`、`git commit -a`、`git add -A`／`git add .`，它們會把對方暫存的檔一起帶走。遇到 `.git/index.lock` 已存在就等 5 秒重試，不要刪它。路徑多時用陣列：`F=(a b c); git add "${F[@]}"; git commit -m … -- "${F[@]}"`（zsh 不會把 `$F` 字串依空白拆開，第 83 輪整串被當成一個路徑，commit 沒成立）。
 3. **執行期鎖**（`verify_questions/agent_lock.py`）：DB 與 API 只有一份，兩邊不能同時寫。鎖檔在主目錄的 `verify_questions/locks/`（gitignore），從 worktree 執行也指到同一處。
    - 驗證 agent：從補爬（`crawl_card.py` 不帶 `--dry-run`）到斷言跑完持有 `verify`：`agent_lock.py acquire verify --note "Q085 補爬＋斷言（ohlcv_daily、company_valuation）" --wait 30`，結束 `agent_lock.py release verify`。`snapshot.py`、`pit_audit.py`、出題的試跑是唯讀，不必持有；但 `fix` 持有中時讀到的可能是刪到一半、重爬到一半的資料，等它釋放再跑。
    - 修復 agent：從上線（重啟 API、`poc_rebuild_views`／`pop_update_mat_views`）、`crawl_delete_rows`、`http_cache_evict`、重爬，到 found_by 斷言重跑完持有 `fix`。
@@ -1006,6 +1006,14 @@ issue 的 closed 由驗證 agent 重跑後決定（§11.0 第 6 條）。卡住�
 ```
 
 資料庫清空後（§10.7）：「最久未跑的 passing」改成先挑 `last_run` 早於清空日的題目，依 LEDGER 的 ID 由小到大，直到每題都重爬過一次；這段期間不跑指令 6。
+
+重跑清空前的 passing（§10.7 第 8 條，使用者 2026-12-05 決定）：輪號是 3 的倍數（84、87、90…）時，這輪的挑題改成「`last_run` 早於清空日的 passing 裡 ID 最小的一題」（含補爬，指令 3），取代 draft；順序變成 failing > 清空前的 passing > draft。
+
+- 修復同步優先：那一輪被修復同步用掉時，清空前的題順延到下一輪（下一輪照樣插，不必等到下一個 3 的倍數），之後回到 3 的倍數。
+- 跳過規則照舊（依賴未修 issue、上游出錯、碰到未 commit 的 endpoint）；跳過的題寫進「最新盤點發現」，改挑下一個 ID。
+- 指令 2 照常：可跑的 draft 少於 3 題就補，不因為這輪跑舊題而暫停。
+- 跑完後 run 紀錄與 LEDGER 那一列註明「清空前重跑」；DATA_QUALITY_DIMENSIONS 標頭的「除 Q010、Q061–Qxxx 外」把這題也排除（清空後已跑過）。
+- 每一題清空前的 passing 都重跑過後，這條規則失效，回到一般的挑題順序。
 
 挑題時跳過：
 

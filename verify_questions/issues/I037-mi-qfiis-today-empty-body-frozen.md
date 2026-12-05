@@ -4,7 +4,7 @@ title: 取樣日是「今天」而且不是交易日時，TWSE MI_QFIIS 回空 b
 severity: S2                 # 缺值，不是錯值；每月 5 日當天爬到的上市股整列 NULL，不會自己重試
 dimension: 可取得性
 layer: L1（app/foreign_ownership_source.py 的 I010 表頭檢查）＋L0（TWSE 對今天的非交易日不給頁面）
-status: diagnosed            # 2026-12-05 第 53 輪指令 7 發現並診斷（指令 4）；不改程式
+status: closed               # 第 53 輪診斷；修復 agent 15:43 上線（f9e4b3b、b3adfad，fixes/I037.md）；第 84 輪驗證 agent 重跑 Q010 7／7 PASS 後關單
 pop_tables: [raw_foreign_ownership, foreign_ownership]
 seeds: [foreign_ownership_monthly_list]
 found_by: [Q010（第 53 輪補爬）]
@@ -74,8 +74,13 @@ SELECT stk_code, as_of FROM pop.raw_foreign_ownership WHERE foreign_ownership IS
 
 ## 修復紀錄
 
-（未修）
+修復 agent 依方案 A 修改（詳見 [`fixes/I037.md`](../fixes/I037.md)），commit `f9e4b3b`（程式＋測試）、`b3adfad`（上線紀錄），CI 都全部通過：
+
+- `app/foreign_ownership_source.py` `_fetch_day`：200 而且 body 是空的，**同時** `report_date >= 台北今天` → 回 `{}`（這天還沒有資料），往前回溯，不寫快取；過去日期的空 body、今天的 HTML 封鎖頁照舊拋錯（I010 防線不變）。
+- 新增 3 個測試（`tests/source/test_foreign_ownership_source.py`，拿掉修改 3 個 FAIL）；`pytest -q` 651 passed。
 
 ## 重爬與驗證
 
-（未修）
+- 修復 agent（持有 fix 鎖 15:42–15:43）：重啟 API；`retry_failed.py raw_foreign_ownership --apply` re-inserted 3、still failed 0（MI_QFIIS 2 次）→ `raw_foreign_ownership` NULL 3 → 0；2882、2886、2891 的 data_date 2026-12-04。
+- 驗證 agent（第 84 輪修復同步）：重跑 Q010 **7／7 PASS**（[run](../runs/2026-12-05_Q010_r84.md)）。Q010 原本的 C1–C5 不讀外資持股，所以新增兩條全表防線：C6（`raw_foreign_ownership` 沒有 NULL）、C7（資料日不晚於 as_of、落後 ≤ 12 天），都 0 違規。
+- 同類但未修（方案 B）：月取樣 seed 的格點上限仍是 `CURRENT_DATE`，取樣日當天盤中爬的法人、估值、新聞數可能凍結成半天的值。目前沒有實際凍結的證據；補爬時用 `crawl_card.py` 的 `until: yesterday` 避開。出現凍結時另開 issue。

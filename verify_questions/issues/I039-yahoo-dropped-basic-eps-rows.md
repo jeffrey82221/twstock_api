@@ -4,7 +4,7 @@ title: Yahoo 季財報對台股不再提供「Basic EPS」列，yfinance 路徑�
 severity: S2                 # 缺值，不是錯值；系統性（所有台股），新爬的列全部凍結成 NULL
 dimension: 完整性
 layer: L0（Yahoo quarterly_financials 拿掉 EPS 列）＋L1（app/yfinance_source.py 只認「Basic EPS」）
-status: diagnosed            # 2026-12-05 第 59 輪指令 7 出 Q069 時發現並診斷（指令 4）；不改程式
+status: diagnosed            # 2026-12-05 第 59 輪指令 7 出 Q069 時發現並診斷（指令 4）；使用者決定方案 A，修復 agent 實作中（fixes/I039.md）
 pop_tables: [raw_quarterly_financials_yfinance, financial_quarterly_yfinance, raw_yearly_financials_yfinance, financial_yearly_yfinance]
 seeds: [financial_quarter_yfinance_list, financial_year_yfinance_list]
 found_by: [Q069（出題，第 59 輪；第 62 輪執行 C1 FAIL 5／5）]
@@ -57,6 +57,12 @@ FROM pop.financial_quarterly_yfinance
 - **方案 A（建議，L1）**：EPS 改成兩層來源：先找「Basic EPS」，沒有時用 `Ticker.earnings_history` 的 `epsActual`（以季末日對齊）。`earnings_history` 只有最近 4 季，剛好夠 TTM；Q4 單季 EPS 是否提供要再驗。改 `app/yfinance_source.py` 一處＋測試（mock 沒有 Basic EPS 列、有 earnings_history）。影響既有列：目前 0 列，不需重爬。
 - **方案 B（L1）**：`latest_quarter_date` 改用淨利的季別，EPS 欄位明確標成 deprecated（API 文件與 schema），並在 `reason` 新增 `eps_field_removed_by_yahoo`，讓下游知道不是單季缺漏。EPS 改用 MOPS／FinMind。
 - 不建議：用淨利 ÷ 股數推 EPS（推導值不是公司公布的 EPS，和 MOPS 比對會有股數時點差）。
+
+## 方案決定
+
+**使用者 2026-12-05 18:2x 決定走方案 A**（看過 `fixes/I039.md` 的 MOPS 對照後；修復 agent `942714e` 實作中，`fixes/I039.md` status fixing）。`earnings_history.epsActual` 對 MOPS 42 季：21 季相同、12 季差 0.01、3 季差 30% 以上，修復 agent 寫成已知限制並揭露在 API 文件。
+
+驗證 agent 在 deployed 後要做：重跑 Q069；加一條 accuracy 斷言比對 yfinance 路徑的 EPS 與 MOPS 同季，把已知的大差距季度列進問題卡的已知限制（不視為 FAIL 的依據要寫明），其餘季度差 ≤ 0.01，避免差距擴大時沒有發現。
 
 ## db/poc 規則檢查
 
