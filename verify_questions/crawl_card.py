@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import datetime as dt
 import glob
 import json
 import os
@@ -47,10 +48,16 @@ def _lit(v) -> str:
     return "'" + str(v).replace("'", "''") + "'"
 
 
-def _since_filter(server, seed: str, filters: dict, column: str, since) -> list:
+def _since_filter(server, seed: str, filters: dict, column: str, since, until=None) -> list:
     """`since`：crawl_insert_filtered 的 filters 只有 = 與 IN，沒有範圍。先從 hidden.<seed> 列出
-    時間欄 >= since 的值，轉成 IN 清單；否則 budget 會被窗口以外（較舊）的 pending 列吃掉（Q009）。"""
+    時間欄 >= since 的值，轉成 IN 清單；否則 budget 會被窗口以外（較舊）的 pending 列吃掉（Q009）。
+    `until`（選填，含當天）：不補時間欄 > until 的列。取樣日是今天、當天還沒結束的資料（例：當天的新聞數）
+    insert 後就凍結成半天的值，問題卡可以寫 `until: yesterday`（台北時間的昨天）或固定日期。"""
     where = [f'"{column}" >= {_lit(since)}']
+    if until is not None:
+        if str(until) == "yesterday":
+            until = (dt.datetime.now(dt.timezone(dt.timedelta(hours=8))).date() - dt.timedelta(days=1)).isoformat()
+        where.append(f'"{column}" <= {_lit(until)}')
     for k, v in filters.items():
         vals = v if isinstance(v, list) else [v]
         where.append(f'"{k}" IN ({", ".join(_lit(x) for x in vals)})')
@@ -103,7 +110,7 @@ def crawl(qid: str, dry_run: bool) -> list[dict]:
         order_by = step.get("order_by")
         if step.get("since") is not None:
             column = step.get("since_column") or order_by[0].split()[0]
-            values = _since_filter(server, seed, filters, column, step["since"])
+            values = _since_filter(server, seed, filters, column, step["since"], step.get("until"))
             if not values:
                 print(f"{seed:40s} pending=    0 inserted=   0    0.0s （hidden 沒有 {column} >= {step['since']} 的列）",
                       flush=True)

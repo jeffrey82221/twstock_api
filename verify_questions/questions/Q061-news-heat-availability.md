@@ -2,13 +2,19 @@
 id: Q061
 title: 2330 最新取樣日的新聞數（link 去重）是否比前 6 個月平均高 50% 以上？新聞的 raw 拿不到時都是「沒有新聞」、連結與標題有效、日期不超前嗎？
 strategy: event              # §5.1 事件
-status: draft
+status: passing
 stocks: ["2330"]
 window: {since: 2025-12-01, until: 2026-11-30}
 pop_tables: [finmind_news, raw_finmind_news]
-crawl: []                    # 出題時（2026-11-30）2330 2019-01 起 95 個月都已爬；FinMind 額度留給別題
+crawl:                       # 2026-12-05 資料庫清空後改成自足（README §10.7）
+  - seed: finmind_news_monthly_list
+    filters: {stk_code: ["2330"]}
+    order_by: ["month_start_date"]
+    since: 2025-12-01
+    until: yesterday         # 今天的取樣日當天還沒結束，新聞數會凍結成半天（I037 同類）
+    budget: 12               # 2025-12 ～ 2026-11 每月 5 日（FinMind 上限 20）
 issues: []
-last_run: null
+last_run: 2026-12-05
 ---
 
 ## 決策情境
@@ -59,17 +65,18 @@ FROM pop.finmind_news
 WHERE news_date > as_of OR news_date < as_of - 31
 ```
 
-### C4 completeness — 2330 每月 5 日都有 found=true 的新聞 raw（2025-12 起）
+### C4 completeness — 2330 每月 5 日都有 found=true 的新聞 raw（2025-12 起，到台北時間昨天）
 ```sql
 SELECT (date_trunc('month', g) + INTERVAL '4 days')::date AS missing_as_of
 FROM generate_series(DATE '2025-12-01', CURRENT_DATE, INTERVAL '1 month') AS g
-WHERE (date_trunc('month', g) + INTERVAL '4 days')::date <= CURRENT_DATE
+WHERE (date_trunc('month', g) + INTERVAL '4 days')::date < (now() AT TIME ZONE 'Asia/Taipei')::date
   AND NOT EXISTS (SELECT 1 FROM pop.raw_finmind_news r WHERE r.stk_code = '2330'
                   AND r.as_of = (date_trunc('month', g) + INTERVAL '4 days')::date AND r.finmind_news->>'found' = 'true')
 ```
 
 ## 已知限制
 - 沒有錯值防線：新聞只有 FinMind 一個來源；沒有寫唯一性，因為 link 重複是已知的 [I018](../issues/I018-finmind-news-duplicates-single-day.md)（決策已去重）。
+- C4 不期待「今天」的取樣日：FinMind 只收取樣日當天的新聞，當天還沒結束就爬會凍結成半天的新聞數（2026-12-05 第 54 輪，[I037](../issues/I037-mi-qfiis-today-empty-body-frozen.md) 方案 B 的同類），所以補爬寫 `until: yesterday`。
 - C1 依賴 `job_control.http_log` 保留的紀錄；http_log 被清掉時要改成重打一次 API（會用到 FinMind 額度）。
 - 同一個 URL 在 2026-11-25 前有 500 也有 404，C1 只看最近一次。
 
@@ -77,3 +84,4 @@ WHERE (date_trunc('month', g) + INTERVAL '4 days')::date <= CURRENT_DATE
 | 日期 | 結果 | run | 備註 |
 | --- | --- | --- | --- |
 | 2026-11-30 | PASS（d） | — | 出題試跑：C1–C4 0 違規 |
+| 2026-12-05 | PASS 4／4 | [run](../runs/2026-12-05_Q061.md) | 資料庫清空後重爬 12 個取樣日（until yesterday）；11-05 37 則 < 40 → 不判斷；C1 本次無不可用列 |

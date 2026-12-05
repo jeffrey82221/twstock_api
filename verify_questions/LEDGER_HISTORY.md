@@ -2,6 +2,27 @@
 
 > LEDGER.md 只保留最近兩輪的盤點發現；更早的依時間由新到舊附在這裡（README §6.4）。
 
+## 前次盤點發現（2026-12-02 第 52 輪指令 7＋第一次 PIT 稽核，`snapshots/2026-12-01.json`，branch `enhance/point-in-time-quality`）
+
+- **前置條件**：MCP `twstock-db` 連線逾時，改用 `server.py` 函式；API 在 5002，`app/` 沒有未 commit 的改動。
+- **和第 51 輪比（§7.5）**：全空欄位 13 → 5（I016 的 8 欄有值了；剩下 5 個結構性）；實體重複 701 → 289；`raw_quarterly_financials_yfinance` usable 100% → 0.1%（I016：以前是 found=true 的空結果，現在是誠實的 found=false＋reason）。新的重複：`financial_quarterly_yfinance (stk_code, latest_quarter_date)` 24 組，都是 11-14 期限 Yahoo 還沒有 Q3、最新一季仍是 Q2 的列（reason `expected_quarter_not_on_yahoo_yet`，合法，Yahoo 補上後用 `retry_failed.py --include-not-found` 重爬）。
+- **PIT 稽核（指令 9，第一次）**：`pit_audit.py` 登記 21 張表；K1 0、K2 0、K5 未登記 0；K3 幾乎全是回填（2026-11-25 重建）；K4 2017-05 上市公司中 6.0% 之後下市、不在現行清單。新開 4 個 issue（都已 diagnosed）：
+  - [I033](issues/I033-market-valuation-uses-current-shares.md)（S1）大盤估值用現行清單與現行股數算歷史市值權重（之後下市的被排除、2314 減資前後股數差 54%）——[Q006](questions/Q006-market-per-percentile.md) 的大盤本益比百分位受影響。
+  - [I032](issues/I032-pit-no-known-time-product-revenue-financial-analysis.md)（S2）`product_revenue` 以營收月 1 號當 as_of（前視約 40 天）、`financial_analysis` 只有 year，兩者都沒有公告時點欄位。
+  - [I034](issues/I034-population-survivorship-and-current-attributes.md)（S2）個股母體與屬性沒有歷史版本（存活者偏差）。
+  - [I035](issues/I035-record-time-not-stored-backfill.md)（S3）沒有記錄第一次抓取時間，回填列可能含事後更正。
+- **挑題**：failing 的 Q005、Q029 都只剩使用者保留的 FAIL（跳過）；執行最舊的 draft [Q007](questions/Q007-quarterly-eps-yfinance-vs-mops.md)（I016 剛修好）。補爬 MOPS 20 列＋`retry_failed` 兩輪；**決策 SQL 改成 PIT**（決策時點 T、只用 `available_date ≤ T`、會計季排序、8 季連續）——舊版不看公告時點、NULL 列排最前面，讓 2882 的近四季 EPS 年增算成 −31.9%（實為 +71.2%）。5／5 PASS，draft → passing；2330、2882、6488 列入觀察。準確性抽查 MOPS t163sb04 累計 EPS 3 個值相符。
+- **出題（指令 2）**：可跑的 draft 有 4 題（Q010、Q061、Q062、Q063），不出新題。
+- **回歸（passing 題，不補爬）**：5 題 FAIL，處理後剩 2 題：
+  - Q004 C1、C3：期望格點上限寫 `CURRENT_DATE`，月初會期待未來的 12-05（斷言本身的前視錯誤，L7）→ 改成 `CURRENT_DATE - 4`（同 Q016 等題），PASS；規則寫進 README §13.5。
+  - Q002 C4：6488 as_of 2023-11-14 的 raw 在 Q007 補爬時冷啟動 504、凍結成 NULL → `crawl_delete_rows`＋重爬 1 列，PASS。
+  - Q013 C1：12-01 的 FinMind 月營收還沒爬 → 補 3 列，PASS。
+  - Q011 C6（freshness）：預期 12-01，但 `ohlcv_current_day_list` 用 DB 的 `CURRENT_DATE`（UTC），台北 08:00 前上界還停在 11-30。不會前視（只會晚），08:00 後補爬即過；後續：日表上界改用台北日期（I021 的追加修正）。
+  - Q001 C6：Q007 補爬 6488 舊季度後多了 3 列可比對，6488 2024 上半年增資（436.1 → 478.1 百萬股），TPEx 的隱含 EPS 用期末股數 → 開 [I036](issues/I036-implied-eps-vs-share-count-change.md)（S3，L0＋L7），Q001 改為 failing。
+- **流程文件**：README 新增 §13（前視偏誤防線：四個時間、七條查詢原則、`pit_audit.py`、出題／執行清單、現況）與指令 9（PIT 稽核）；指令 1、2、7 接上指令 9 與 §13.5；DATA_QUALITY_DIMENSIONS 新增 §5（PIT 框架與指標）。`tests/pipeline/test_pit_registry.py` 讓新的正規化表必須先登記 PIT。
+- **提交**：`351edf5` → [PR #85](https://github.com/jeffrey82221/twstock_api/pull/85)（base `enhance/data_quality`，未合併，等 review），8 個 check 全過。
+- **建議修復順序（§7.4）**：I033（S1，及時性／準確性：大盤估值改用當時股數）→ I032（S2，及時性：兩張表加 `available_date`）→ I034（S2，完整性：需使用者決定 A／B／C）→ I035（S3，及時性：記錄第一次抓取時間＋公告期限 cron）→ I036（S3，一致性：Q001 C6 改成股數區間，與 Q010 C2 合併）。
+
 ## 前次盤點發現（2026-11-30 01:40 第 51 輪指令 7，`snapshots/2026-11-29.json`）
 
 - **和第 50 輪比**：沒有任何變化。

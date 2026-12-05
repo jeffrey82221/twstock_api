@@ -58,12 +58,14 @@ SELECT stk_code, as_of FROM pop.raw_foreign_ownership WHERE foreign_ownership IS
 | `sbl_history_monthly_list` | t13sa870 | 200，data_date 12-04 |
 | `market_valuation_date_list` | BWIBBU＋MI_QFIIS | 200，data_date 12-04（大盤估值的股數走另一條呼叫，見 I033） |
 
-只有 MI_QFIIS 個股路徑。
+只有 MI_QFIIS 個股路徑會 502。
+
+另一種「今天」的問題（第 54 輪 Q061 補爬前發現，沒有實際凍結）：`finmind_news_monthly_list` 的格點上限也是 `CURRENT_DATE`，FinMind 只收取樣日當天的新聞，當天還沒結束就爬，會把半天的新聞數凍結進 pop（不是 NULL，是偏低的值，S1 風險）。日 K（I021）、法人、估值在交易日盤中爬也是同一類：取樣日當天盤後才定案。本輪 Q061 以 `crawl_card.py` 的 `until: yesterday` 避開；長期解法是方案 B。
 
 ## 修復方案
 
 - **方案 A（建議，L1）**：空 body（去掉空白後長度 0）而且 `report_date >= 今天（台北）` 時，當成「還沒有資料」往前回溯；過去日期的空 body 仍然拋錯（保留 I010 防線）。改 `app/foreign_ownership_source.py` 一處，新增測試：今天的空 body 回溯、過去日期的空 body 仍拋錯。影響既有列：目前 3 列（2882、2891、2886 2026-12-05），修好後 `retry_failed.py raw_foreign_ownership` 重爬，重打 API 3 次（MI_QFIIS 12-04 一次）。不動 SQL，不需要 `_v2`。
-- **方案 B（L3）**：月取樣 seed 的格點上限改成 `CURRENT_DATE - 1`。不只 MI_QFIIS，所有「當天取樣」都會延到隔天，順便避開盤後才公布的資料在盤中被凍結（I021 的同類）。要改 5 個 `_list.sql`，會影響每個 seed 的最新一列，需要對照 db/poc/README.md rule 13、18。
+- **方案 B（L3）**：月取樣 seed 的格點上限改成 `CURRENT_DATE - 1`（台北時間）。不只 MI_QFIIS，所有「當天取樣」都會延到隔天，順便避開盤後才公布的資料在盤中被凍結（I021 的同類），以及當天新聞數只有半天（finmind_news_monthly_list）。要改 6 個 `_list.sql`，會影響每個 seed 的最新一列，需要對照 db/poc/README.md rule 13、18。
 - 不建議：把空 body 一律當成非交易日（過去交易日被封鎖時會拿到前一天的資料，S1）。
 
 ## db/poc 規則檢查

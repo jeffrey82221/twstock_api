@@ -934,6 +934,7 @@ K3 回填比例、K4 存活者偏差記一行到 LEDGER 品質趨勢；比上一
 1. 跑該層的必跑測試（至少 `pytest -q` 全綠）。用 `| tail` 看結果時先 `set -o pipefail`，否則 `&&` 串的 commit 看的是 tail 的結束碼（第 21 輪就因此在 234 個 error 時照樣 commit）。本機記憶體不足時 pgserver 會被 macOS 以 SIGKILL 砍掉（`initdb: program "postgres" is needed` 或 `pg_ctl ... died with SIGKILL`），等記憶體恢復重跑，不要當成程式錯誤。這次改到 db/poc/*.sql 或 db/setting.sql 時，確認 issue 的「db/poc 規則檢查」
    已逐條填好（§10.1），而且 `pytest tests/sql/ -q` 全綠。
    只 stage 這次指令產生的檔案；工作目錄裡不屬於這次的改動（例如使用者進行中的 app/ 修改）不要一起 commit。
+   **CI 和本機裝的套件不同**：本機 `.venv` 用 `requirements.txt`，CI 用 `requirements-py311.txt`。新程式或新測試 import 了新套件（含 `verify_questions/` 的工具被 `tests/pipeline/` 測到時），兩份都要加；本機全綠、CI 收集階段 `ModuleNotFoundError` 就是這個（第 53 輪 PyYAML，`1b2c2a9`）。
 2. git commit（訊息以 `robot:` 開頭，寫明 issue 編號、根因、修法、實測數字），然後 git push 到目前的 feature branch。
    使用者可能從別的地方往同一個 branch 推文件提交（第 31 輪 push 被拒：遠端多了 8 個提交）。push 被拒時 `git fetch` 看遠端多了什麼，再 `git rebase origin/<branch>`：使用者的工作目錄改動先 `git stash`，衝突的 LEDGER 以遠端為底重做本輪變更（不要整份蓋掉），遠端新增的規則（例：DATA_QUALITY_DIMENSIONS.md §4 的維護）當輪就照做。
 3. 找出這個 branch 對 main 的 PR（`gh pr list --head <branch> --base main`）。
