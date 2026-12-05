@@ -2,7 +2,7 @@
 id: Q076
 title: 2330、2412、2603 的 2025 年 ROE > 15% 且負債比 < 50% 嗎？年度財務分析的 EPS 對得上公司公布值、純益率和四季季報加權一致、可用日是年報期限嗎？
 strategy: quality            # §5.1 體質
-status: draft
+status: passing
 stocks: ["2330", "2412", "2603"]
 window: {since: 2025-01-01, until: 2025-12-31}
 pop_tables: [financial_analysis, mops_quarterly_financials]
@@ -17,7 +17,7 @@ crawl:                       # 母體由 crawl_card.py 自動補（§8.1）
     until: 2025-12-31
     budget: 12               # MOPS t163sb06，3 檔 × 4 季（MOPS 合計 15 ≤ 18）
 issues: []
-last_run: null
+last_run: 2026-12-05
 ---
 
 ## 決策情境
@@ -92,7 +92,7 @@ WHERE f.roe IS NULL OR f.debt_ratio IS NULL OR f.net_profit_margin IS NULL OR f.
 ```
 
 ## 已知限制
-- golden 只有 2412、2603 的 EPS（2330 的公開數字是稀釋 EPS，見 C1）：ROE、負債比的公司公布值口徑不一（台積電法說會 ROE 35.4% 是平均權益、歸屬母公司；財務分析頁是另一種平均），不適合當 golden；年報 PDF 的財務分析表本機沒有 PDF 文字工具可讀（2026-12-05 試過）。
+- golden 只有 2412、2603 的 EPS（2330 的公開數字是稀釋 EPS，見 C1）。ROE：第一次執行時 2330 的 35.39% 和台積電法說會的 35.4% 一致（出題時看到的 35.06% 是第三方網站自己算的），可以補進 golden，但公布值只到 0.1%；負債比只找到個體報表的數字（25.5%），財務分析頁是合併，不能比；年報 PDF 的財務分析表本機沒有 PDF 文字工具可讀（2026-12-05 試過）。
 - 2412 的 4.99 來自 2 月的財報新聞（董事會通過），若會計師查核後有調整，C1 會 FAIL，要先查證再判斷。
 - C2 只驗純益率；毛利率、營業利益率財務分析頁沒有。
 
@@ -100,3 +100,4 @@ WHERE f.roe IS NULL OR f.debt_ratio IS NULL OR f.net_profit_margin IS NULL OR f.
 | 日期 | 結果 | run | 備註 |
 | --- | --- | --- | --- |
 | 2026-12-05 | 試跑（d） | — | 出題：SQL 都可執行；資料還沒爬，C1、C2 可比對 0（INCONCLUSIVE）、C4 FAIL（還沒爬），C3 0 違規；出題時 C1 原本含 2330 法說會 66.25（稀釋 EPS），對照 README §7.2 後拿掉 |
+| 2026-12-05 | PASS 4／4 | [run](../runs/2026-12-05_Q076.md) | 第一次執行；C2 三檔差 ≤ 0.002pp；2330 列入品質名單（ROE 35.39 抽查對法說會 35.4% 一致），2412、2603 ROE < 15% 不動作 |
