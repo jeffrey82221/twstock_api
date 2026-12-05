@@ -349,6 +349,8 @@ WHERE stk_code IN ('2330','2317') AND data_date < as_of - 12
 - 品質面：新開 issue／附加到既有 issue／修改斷言（附理由）
 ````
 
+「斷言結果」的結果欄以**最終結果**開頭（`PASS`、`FAIL`、`INCONCLUSIVE`），補充寫在後面的括號：`quality_summary.py` 只看開頭的字。同一輪先 FAIL、改寫斷言後 PASS 時寫 `PASS（改寫後；原版 FAIL 1）`，不要寫 `FAIL → PASS`（第 95 輪 Q094 C4 這樣寫，被算成 FAIL）。
+
 ### 6.3 Issue `issues/I###-<slug>.md`
 
 ````markdown

@@ -9,7 +9,7 @@
 | [Q001](questions/Q001-valuation-per-percentile.md) | 估值 | 2330、2317、6488 本益比在近 3 年第幾百分位；TWSE 隱含 EPS vs MOPS | passing | 2026-12-05 | —（清空前重跑，第 88 輪） |
 | [Q002](questions/Q002-growth-revenue-momentum.md) | 成長 | 2330、2454、6488 月營收 YoY 連 3 月 > 20%，季營收對得起來 | passing | 2026-12-05 | —（清空前重跑，第 90 輪） |
 | [Q003](questions/Q003-quality-roe-debt.md) | 體質 | 2330、2882、1101 連 3 年 ROE > 15% 且負債比 < 50% | passing | 2026-12-05 | —（清空前重跑，第 93 輪） |
-| [Q004](questions/Q004-flow-foreign-institutional.md) | 籌碼 | 2330、2317、6488 外資持股、法人買賣超、借券趨勢 | passing | 2026-11-26 | — |
+| [Q004](questions/Q004-flow-foreign-institutional.md) | 籌碼 | 2330、2317、6488 外資持股、法人買賣超、借券趨勢 | passing | 2026-12-05 | —（清空前重跑，第 96 輪） |
 | [Q005](questions/Q005-income-dividend-consistency.md) | 股利 | 2330、2317、2882、1101 連 5 年配息與殖利率 | failing（C1 刻意保留） | 2026-11-26 | [I003](issues/I003-yfinance-dividend-adjusted.md)（使用者決定保留 FAIL 作提醒） |
 | [Q006](questions/Q006-market-per-percentile.md) | 市場 | 上市大盤本益比在近 5 年第幾百分位 | passing | 2026-12-02 | — |
 | [Q007](questions/Q007-quarterly-eps-yfinance-vs-mops.md) | 成長 | 2330、2454、6488、2882、7769 近四季 EPS 年增；yfinance vs MOPS 季 EPS | passing | 2026-12-01 | — |
@@ -316,8 +316,22 @@
 | 2026-12-05（第 93 輪指令 7，重建中） | 92.0（23 個有列；另 2 個 0 列） | `raw_yearly_financials_yfinance` 0.0（窗口外）、`raw_quarterly_financials_yfinance` 50.0 | 0 | 不變（基線） | 清空前重跑：[Q003](questions/Q003-quality-roe-debt.md)（4／4，crawl 補 since／until，補爬 40 列）；沒有新 issue；PIT K1 0、K2 0、K3b 0 |
 | 2026-12-05（第 94 輪指令 7，重建中） | 92.0（23 個有列；另 2 個 0 列） | `raw_yearly_financials_yfinance` 0.0（窗口外）、`raw_quarterly_financials_yfinance` 50.0 | 0 | 不變（基線） | 執行 [Q093](questions/Q093-dealer-hedge-share-twt43u.md)（draft → passing，4／4）；出題補到 3 題；沒有新 issue；PIT K1 0、K2 0、K3b 0 |
 | 2026-12-05（第 95 輪指令 7，重建中） | 92.0（23 個有列；另 2 個 0 列） | `raw_yearly_financials_yfinance` 0.0（窗口外）、`raw_quarterly_financials_yfinance` 50.0 | 0 | 不變（基線） | 執行 [Q094](questions/Q094-news-heat-fetched-after-day-end.md)（draft → passing，C4 改成接受 404 後 4／4）；沒有新 issue；PIT K1 0、K2 0、K3b 0 |
+| 2026-12-05（第 96 輪指令 7，重建中） | 91.8（23 個有列；另 2 個 0 列） | `raw_yearly_financials_yfinance` 0.0（窗口外）、`raw_quarterly_financials_yfinance` 50.0 | 0 | 不變（基線） | 清空前重跑：[Q004](questions/Q004-flow-foreign-institutional.md)（5／5，crawl 補 since／until，補爬 57 列）；沒有新 issue；raw 平均 92.0 → 91.8 是第 95 輪 2603 2026-08-05 新聞 404（Q094 已知限制）；PIT K1 0、K2 0、K3b 0 |
 
-## 最新盤點發現（2026-12-05 第 95 輪指令 7，`snapshots/2026-12-05_1921.json`）
+## 最新盤點發現（2026-12-05 第 96 輪指令 7，`snapshots/2026-12-05_1925.json`）
+
+- **第 95 輪的提交**：`80f84cb` CI success。
+- **盤點（指令 1）**：沒有新的全空欄位、實體重複不變；raw 平均 usable 91.8%（`raw_finmind_news` 30 列有 1 列 NULL：2603 2026-08-05 的 404，Q094 已知限制）。
+- **PIT 稽核（指令 9）**：exit 0。
+- **修復同步**：沒有 deployed 未驗證的 fixes。
+- **清空前 passing 重跑（第四題，輪號 3 的倍數）**：[Q004](questions/Q004-flow-foreign-institutional.md) **5／5 PASS**。三個 seed 都沒有 since／until，補上 2025-12-05 ～ 2026-12-05 後補爬法人 30、借券 27 列；清空前 I006、I007、I010 的修法在空資料庫重爬後仍成立。下一題（第 99 輪）Q006（Q005 C1 保留 FAIL，跳過）。
+- **出題（指令 2）**：可跑的 draft 3 題（Q095、Q096、Q097），不用補。
+- **修復佇列（給修復 agent，§7.4）**：沒有 diagnosed 的 issue 要修；I041 傾向方案 B（只揭露），等使用者決定。
+- **挑題時跳過**：Q005（C1 保留 FAIL）、Q069（C7 保留 FAIL）、Q084（依賴 I041）。
+- **流程**：§6.2 補「結果欄以最終結果開頭」（第 95 輪 Q094 C4 寫成 `FAIL → PASS` 被 quality_summary 算成 FAIL）。
+- **下一輪**：第 97 輪 → 最久未跑的 draft Q095。
+
+## 前次盤點發現（2026-12-05 第 95 輪指令 7，`snapshots/2026-12-05_1921.json`）
 
 - **第 94 輪的提交**：`2f06696` → CI 8／8（run 47513998287）。
 - **盤點（指令 1）**：沒有新的全空欄位、實體重複不變；raw 平均 usable 92.0%。
@@ -328,18 +342,6 @@
 - **修復佇列（給修復 agent，§7.4）**：沒有 diagnosed 的 issue 要修；I041 傾向方案 B（只揭露），等使用者決定。
 - **挑題時跳過**：Q005（C1 保留 FAIL）、Q069（C7 保留 FAIL）、Q084（依賴 I041）。
 - **下一輪**：第 96 輪是 3 的倍數 → 清空前重跑 Q004。
-
-## 前次盤點發現（2026-12-05 第 94 輪指令 7，`snapshots/2026-12-05_1917.json`）
-
-- **前兩輪的提交**：第 92 輪 `3606e82` → CI 8／8（run 47513535202）；第 93 輪 `da6dba7` → CI 8／8（run 47513687353）。
-- **盤點（指令 1）**：沒有新的全空欄位、實體重複不變；raw 平均 usable 92.0%。
-- **PIT 稽核（指令 9）**：exit 0。
-- **修復同步**：沒有 deployed 未驗證的 fixes。
-- **挑題**：最久未跑的 draft [Q093](questions/Q093-dealer-hedge-share-twt43u.md)：**4／4 PASS**（draft → passing），補爬法人 12 列；自營商三欄對 TWT43U 8／8 完全相等；四檔都是避險盤主導。
-- **出題（指令 2）**：可跑的 draft 剩 2 題（Q094、Q095），出 [Q096](questions/Q096-current-month-ohlcv-vs-stock-day.md)（技術，`ohlcv_daily_current`／`ohlcv_daily` 準確／一致／完整／時點正確）：當月日 K（I021 的 MI_INDEX 日檔路徑）對管線外下載的 STOCK_DAY（3 檔 × 4 天）；db/poc/README 寫「月份結束後同一天兩張表值相同、UNION 去重」但沒有斷言守住，C2 對全表重疊日逐欄比對；C4 把 Q065 C1 的收盤後才抓擴成當月表全表。預估補爬當月 13、月檔 3 列。
-- **修復佇列（給修復 agent，§7.4）**：沒有 diagnosed 的 issue 要修；I041 傾向方案 B（只揭露），等使用者決定。
-- **挑題時跳過**：Q005（C1 保留 FAIL）、Q069（C7 保留 FAIL）、Q084（依賴 I041）。
-- **下一輪**：第 95 輪跑 Q094；第 96 輪清空前重跑 Q004。
 
 ## 重爬紀錄（crawl_delete_rows → crawl_insert_filtered）
 

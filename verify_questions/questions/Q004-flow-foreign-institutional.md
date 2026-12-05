@@ -10,17 +10,23 @@ crawl:
   - seed: institutional_monthly_list
     filters: {stk_code: ["2330", "2317", "6488"]}
     order_by: ["month_start_date"]
-    budget: 36               # TWSE T86／TPEx
+    since: 2025-12-05
+    until: 2026-12-05        # C1、C3 期待到 CURRENT_DATE − 4 所在月的 5 日
+    budget: 39               # TWSE T86／TPEx；13 個取樣日 × 3 檔（T86 全市場日檔跨股共用）
   - seed: foreign_ownership_monthly_list
     filters: {stk_code: ["2330", "2317", "6488"]}
     order_by: ["month_start_date"]
-    budget: 36               # TWSE MI_QFIIS
+    since: 2025-12-05
+    until: 2026-12-05        # C1、C3 期待到 CURRENT_DATE − 4 所在月的 5 日
+    budget: 39               # TWSE MI_QFIIS／TPEx；13 × 3
   - seed: sbl_history_monthly_list
     filters: {stk_code: ["2330", "2317", "6488"]}
     order_by: ["month_start_date"]
-    budget: 36               # TWSE t13sa870
+    since: 2025-12-05
+    until: 2026-12-05        # C1、C3 期待到 CURRENT_DATE − 4 所在月的 5 日
+    budget: 39               # TWSE t13sa870；13 × 3
 issues: [I006, I007, I010]
-last_run: 2026-11-26
+last_run: 2026-12-05
 ---
 
 ## 決策情境
@@ -135,3 +141,4 @@ WHERE stk_code IN ('2330','2317','6488') AND as_of >= DATE '2025-12-05'
 | 2026-11-25 | FAIL（C1、C3） | [run](../runs/2026-11-25_Q004.md) | 假日取樣缺；6488 無外資持股 |
 | 2026-11-25 | FAIL（C1、C3） | — | 指令 5 後重跑：C1 違規 9 → 8（[I007](../issues/I007-institutional-weekend-no-fallback.md) 重爬中斷，等 [I010](../issues/I010-t86-failed-day-cached-as-empty.md)）；C3 為 [I006](../issues/I006-otc-foreign-ownership-missing.md) |
 | 2026-11-26 | PASS | — | [I006](../issues/I006-otc-foreign-ownership-missing.md) 上櫃外資持股、[I007](../issues/I007-institutional-weekend-no-fallback.md)／[I010](../issues/I010-t86-failed-day-cached-as-empty.md) 法人重爬完成；C2 舊版欄位以 0 計：5／5 PASS |
+| 2026-12-05 | PASS 5／5 | [run](../runs/2026-12-05_Q004_r96.md) | 清空前重跑（第 96 輪）：crawl 補 since／until（2025-12-05 ～ 2026-12-05），補爬法人 30、借券 27 列（外資持股已在庫）；6488 籌碼面偏多 |
