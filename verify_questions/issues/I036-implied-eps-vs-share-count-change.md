@@ -4,7 +4,7 @@ title: 股本變動（現金增資）時，TWSE／TPEx PER 反推的 EPS（期�
 severity: S3                 # 值是上游定義，不是錯值；但 C6 的 2% 容忍度會把它判成不一致，決策（PER 百分位）不受影響
 dimension: 一致性
 layer: L0（TWSE／TPEx PER 口徑）＋L7（Q001 C6 的期望值）
-status: closed               # 2026-12-02 指令 5：Q001 C6 改成股數變動區間，Q010 C2 合併同一寫法；不改程式
+status: closed               # 2026-12-02 指令 5：Q001 C6 改成股數變動區間；2026-12-05 PR #85 review：改成股本變動列不可判定（Q001 C6、Q010 C2）；不改程式
 pop_tables: [company_valuation, mops_quarterly_financials]
 seeds: [company_valuation_monthly_list, mops_quarterly_financials_quarter_list]
 found_by: [第 52 輪指令 7 回歸（Q007 補爬 6488 的舊季度後 C6 多了可比對列）]
@@ -65,3 +65,11 @@ found_by: [第 52 輪指令 7 回歸（Q007 補爬 6488 的舊季度後 C6 多�
 3. Q010 C2（draft）：0 違規，12 列可比對（2882 比值 0.930–0.948，期間股本沒變）。
 4. 敏感度：股本沒變的列（65 列）區間仍是 0.98–1.02，C6 抓錯值的能力不變；2317 有變動的 12 列下限最低 0.968。
 5. 復發報警：Q001 C6、Q010 C2（每輪回歸）。
+
+## 修正（2026-12-05，PR #85 review）
+
+- 2026-12-02 的區間仍會誤判：MOPS 單季 EPS 是累計 EPS 相減（`app/mops_quarterly_financials.py` `single_quarter()`，I001），累計 EPS 用「會計年度年初起」的加權平均股數。股本跨年度變動時，四季單季 EPS 合計 ≠ 四季淨利 ÷ 期間內任何一個加權股數（例：Q4 單季 = 全年 EPS − 前三季 EPS，兩個分母不同），所以「最少股數 ÷ 當時股數」到「最多股數 ÷ 當時股數」的區間不保證涵蓋正確資料。
+- 也不能用淨利重建：MOPS 季表只有營收與稅後純益率，乘出來是合併淨利（含非控制權益），公告 EPS 與交易所 PER 用的是歸屬母公司淨利，2317 這類非控制權益大的公司會差出新的誤差。
+- 改成：只判「最早一季所屬年度 1/1 到 as_of」每個月都有股數取樣、且股數變動 ≤ 0.5% 的列，用原本的 ±2%（Q010 下限是普通股比例 − 1%）；其餘列列為**不可判定**，不算違規、不算可比對，可比對列數查詢同時列出兩者。
+- [Q001](../questions/Q001-valuation-per-percentile.md) C6、[Q010](../questions/Q010-financial-holding-valuation.md) C2、`verify_questions/README.md` C4 說明同步修改。Q001 的 `foreign_ownership` 補爬起點改成 2022-01-05（最早的比對要從 2022 年 1/1 起的股數），2022-01～06 尚未補爬；補爬前那幾列是不可判定。
+- 尚未對 DB 重跑（本機 DB 未啟動）；下一輪指令 7 回歸要更新 Q001／Q010 的可比對列數。

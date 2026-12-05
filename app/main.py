@@ -205,10 +205,6 @@ async def api_list_listed_companies():
     return {"count": len(rows), "counts": counts, "companies": rows}
 
 
-# 已下市名單的筆數下限（2026-12-02：不在現行清單的終止上市 263、終止上櫃 441）。
-_DELISTED_MIN_COUNT = {"上市": 200, "上櫃": 300}
-
-
 @app.get(
     "/api/companies/delisted",
     tags=["Company"],
@@ -225,7 +221,8 @@ _DELISTED_MIN_COUNT = {"上市": 200, "上櫃": 300}
     ),
 )
 async def api_list_delisted_companies():
-    from .delisted_source import SOURCE, load_delisted_table
+    # 筆數下限（delisted_source.MIN_COUNTS）在載入層檢查，不完整的名單不會被快取；這裡再擋一次是防線。
+    from .delisted_source import SOURCE, load_delisted_table, market_counts, short_markets
 
     try:
         table = await load_delisted_table()
@@ -237,8 +234,8 @@ async def api_list_delisted_companies():
          for code, r in table.items() if not r["company_name"].endswith("-DR")),
         key=lambda r: r["stk_code"],
     )
-    counts = {m: sum(1 for r in rows if r["market"] == m) for m in _DELISTED_MIN_COUNT}
-    short = {m: n for m, n in counts.items() if n < _DELISTED_MIN_COUNT[m]}
+    counts = market_counts(table)
+    short = short_markets(table)
     if short:
         raise HTTPException(status_code=503, detail=f"已下市公司清單不完整：{short}")
     return {"count": len(rows), "counts": counts, "companies": rows, "source": SOURCE}

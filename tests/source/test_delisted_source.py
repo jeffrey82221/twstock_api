@@ -92,6 +92,7 @@ def test_load_caches_only_complete_lists(monkeypatch):
     async def tpex():
         return payloads.pop(0)
 
+    monkeypatch.setattr(ds, "MIN_COUNTS", {"上市": 3, "上櫃": 1})   # fixture 規模；DELISTED 是 3 上市、1 上櫃
     monkeypatch.setattr(ds, "load_basic_table", basic)
     monkeypatch.setattr(ds, "_fetch_twse_rows", twse)
     monkeypatch.setattr(ds, "_fetch_tpex_payload", tpex)
@@ -100,6 +101,37 @@ def test_load_caches_only_complete_lists(monkeypatch):
     assert "merged" not in ds._cache                                # TPEx 截斷 → 不快取或回傳部分清單
     second = asyncio.run(ds.load_delisted_table())
     assert second == DELISTED and ds._cache["merged"] == DELISTED
+
+
+@pytest.mark.real_delisted
+def test_load_rejects_nonempty_but_truncated_twse_list(monkeypatch):
+    """TWSE 回非空但被截斷的名單（只有 1 筆有效列）、TPEx 完整：載入層要在快取前依每市場筆數下限拒絕，
+    不能等 endpoint 的門檻（只回 503、擋不住 adapter 用的快取）。上游恢復後要能載入完整名單。"""
+    async def basic():
+        return CURRENT
+
+    twse_payloads = [TWSE_ROWS[:1], TWSE_ROWS]
+
+    async def twse():
+        return twse_payloads.pop(0)
+
+    async def tpex():
+        return TPEX_PAYLOAD
+
+    monkeypatch.setattr(ds, "MIN_COUNTS", {"上市": 3, "上櫃": 1})
+    monkeypatch.setattr(ds, "load_basic_table", basic)
+    monkeypatch.setattr(ds, "_fetch_twse_rows", twse)
+    monkeypatch.setattr(ds, "_fetch_tpex_payload", tpex)
+    with pytest.raises(ds.UpstreamFetchError, match="incomplete"):
+        asyncio.run(ds.load_delisted_table())
+    assert "merged" not in ds._cache
+    assert asyncio.run(ds.load_delisted_table()) == DELISTED
+
+
+def test_min_counts_ignore_depositary_receipts():
+    table = {"9103": {"company_name": "美德醫療-DR", "market": "上市"}, "2325": {"company_name": "矽品", "market": "上市"}}
+    assert ds.market_counts(table) == {"上市": 1, "上櫃": 0}
+    assert ds.short_markets(table) == {"上市": 1, "上櫃": 0}
 
 
 @pytest.mark.real_delisted

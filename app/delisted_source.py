@@ -42,6 +42,21 @@ SOURCE = "TWSE OpenAPI suspendListingCsvAndHtml + TPEx company/deListed"
 _cache: TTLCache = TTLCache(maxsize=2, ttl=60 * 60 * 24)
 _lock = asyncio.Lock()
 
+# 合併後（排除 -DR）每個市場的筆數下限（2026-12-02：不在現行清單的終止上市 263、終止上櫃 441）。
+# 在載入層檢查：非空但被截斷的名單（例：TWSE 只回 1 筆）不得回傳或快取，否則缺的公司整段 TTL 被判成查無資料。
+MIN_COUNTS = {"上市": 200, "上櫃": 300}
+
+
+def market_counts(table: dict[str, dict]) -> dict[str, int]:
+    """各市場的已下市公司數（排除臺灣存託憑證 -DR，與 /api/companies/delisted 相同口徑）。"""
+    return {m: sum(1 for r in table.values() if r["market"] == m and not r["company_name"].endswith("-DR"))
+            for m in MIN_COUNTS}
+
+
+def short_markets(table: dict[str, dict]) -> dict[str, int]:
+    """筆數低於 MIN_COUNTS 的市場 → 實際筆數；空 dict 代表完整。"""
+    return {m: n for m, n in market_counts(table).items() if n < MIN_COUNTS[m]}
+
 
 def roc_to_iso(value: Any) -> Optional[str]:
     """'115/11/18'、'090/01/20'、'111-11-11' → 'YYYY-MM-DD'；無法解析回 None。"""
@@ -167,6 +182,10 @@ async def load_delisted_table() -> dict[str, dict]:
             logger.warning("current listed-company list failed: %s", e)
             raise UpstreamFetchError(f"current listed-company list failed: {e}") from e
         merged = merge_delisted(events, set(current_table))
+        short = short_markets(merged)
+        if short:
+            logger.warning("delisted-company list incomplete: %s", short)
+            raise UpstreamFetchError(f"delisted-company list is incomplete: {short}")
         _cache["merged"] = merged
         return merged
 

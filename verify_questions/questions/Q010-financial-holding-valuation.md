@@ -54,9 +54,9 @@ FROM e LEFT JOIN pop.company_valuation v ON v.stk_code = e.stk_code AND v.as_of 
 WHERE v.stk_code IS NULL
 ```
 
-### C2 cross-source — 估值隱含 EPS（收盤價 ÷ PER，TWSE BWIBBU）÷ MOPS 同四季單季 EPS 合計，落在「普通股比例 − 1%」到 1.02 之間
+### C2 cross-source — 估值隱含 EPS（收盤價 ÷ PER，TWSE BWIBBU）÷ MOPS 同四季單季 EPS 合計，落在「普通股比例 − 1%」到 1.02 之間（只判股本不變的列）
 [I020](../issues/I020-2882-twse-per-eps-vs-mops.md)（2026-12-01 確認，L0）：TWSE 的 PER 分母是「近四季稅後淨利（未扣特別股股利）÷（普通股＋特別股）」，公告 EPS 是「扣掉特別股股利 ÷ 普通股」。所以比值 = 1（沒有特別股），或介於普通股比例（`foreign_ownership.issued_shares` ÷ 實收資本額 ÷ 10；2882 0.905）與 1 之間（加回的特別股股利讓它高於普通股比例）。季度用 BWIBBU 的「財報年/季」（[I025](../issues/I025-valuation-drops-report-period.md)）對齊，不必再排除 3 月取樣。沒有特別股的公司下限就是 0.99，仍是 ±1–2% 的嚴格比對（2330、2454、2317 實測 0.994–1.000）。
-2026-12-02 與 [Q001](Q001-valuation-per-percentile.md) C6 合併成同一個寫法（[I036](../issues/I036-implied-eps-vs-share-count-change.md)）：四季內股本變動時，PER 分母是當時股數、公告 EPS 是加權平均股數，所以下限再乘「四季期間最少股數 ÷ 當時股數」，上限用「最多股數 ÷ 當時股數」＋2%。期間（BWIBBU 財報季往前 3 季的季初到 as_of）沒有股數取樣時，因子是 1，等於原本的區間。
+2026-12-05 與 [Q001](Q001-valuation-per-percentile.md) C6 用同一個可判定條件（[I036](../issues/I036-implied-eps-vs-share-count-change.md)，PR #85 review）：MOPS 單季 EPS 是累計 EPS 相減，累計 EPS 用會計年度年初起的加權股數；股本在「最早一季所屬年度 1/1 到 as_of」之間變動 > 0.5%、或該期間股數取樣不全時，四季合計沒有可比的股數基準，列為不可判定（不算違規、不算可比對），不再用最少／最多股數放寬區間。
 ```sql
 WITH q AS (
   SELECT DISTINCT stk_code, fiscal_year, quarter, eps
@@ -65,53 +65,70 @@ WITH q AS (
   SELECT v.stk_code, v.as_of, v.eps_ttm, v.financial_report_period AS frp,
          split_part(v.financial_report_period, '/', 1)::INT + 1911 AS fy,
          split_part(v.financial_report_period, '/', 2)::INT AS fq,
-         f.issued_shares AS sh_end,
          f.issued_shares::NUMERIC / (b.paid_in_capital / 10.0) AS common_ratio
   FROM pop.company_valuation v
   JOIN pop.company_basic_info_list b ON b.stk_code = v.stk_code
   JOIN pop.foreign_ownership f ON f.stk_code = v.stk_code AND f.as_of = v.as_of
   WHERE v.stk_code IN ('2882','2891','2886') AND v.as_of >= DATE '2023-11-05'
     AND v.eps_ttm IS NOT NULL AND v.financial_report_period IS NOT NULL
+), w AS (
+  -- 四季中最早一季所屬會計年度的 1/1（財報季 fq = 4 時四季同一年度，否則從前一年度開始）
+  SELECT v.*, make_date(CASE WHEN fq = 4 THEN fy ELSE fy - 1 END, 1, 1) AS fy_start FROM v
 ), m AS (
-  SELECT v.*, s.n_q, s.mops_4q, sh.sh_min, sh.sh_max
-  FROM v CROSS JOIN LATERAL (
+  SELECT w.*, s.n_q, s.mops_4q, sh.sh_min, sh.sh_max, sh.sh_months,
+         (EXTRACT(YEAR FROM w.as_of) * 12 + EXTRACT(MONTH FROM w.as_of))
+           - (EXTRACT(YEAR FROM w.fy_start) * 12 + 1) + 1 AS months_needed
+  FROM w CROSS JOIN LATERAL (
     SELECT count(*) AS n_q, sum(eps) AS mops_4q FROM q
-    WHERE q.stk_code = v.stk_code AND q.fiscal_year * 4 + q.quarter BETWEEN v.fy * 4 + v.fq - 3 AND v.fy * 4 + v.fq) s
+    WHERE q.stk_code = w.stk_code AND q.fiscal_year * 4 + q.quarter BETWEEN w.fy * 4 + w.fq - 3 AND w.fy * 4 + w.fq) s
   CROSS JOIN LATERAL (
-    SELECT min(f.issued_shares) AS sh_min, max(f.issued_shares) AS sh_max FROM pop.foreign_ownership f
-    WHERE f.stk_code = v.stk_code
-      AND f.as_of BETWEEN (make_date(v.fy, (v.fq - 1) * 3 + 1, 1) - INTERVAL '9 months')::DATE AND v.as_of) sh
-), b AS (
-  SELECT *, common_ratio * least(1, sh_min / sh_end) - 0.01 AS lo, greatest(1, sh_max / sh_end) + 0.02 AS hi
-  FROM m WHERE n_q = 4 AND mops_4q > 0
+    SELECT min(f.issued_shares) AS sh_min, max(f.issued_shares) AS sh_max,
+           count(DISTINCT date_trunc('month', f.as_of)) AS sh_months
+    FROM pop.foreign_ownership f
+    WHERE f.stk_code = w.stk_code AND f.as_of BETWEEN w.fy_start AND w.as_of AND f.issued_shares IS NOT NULL) sh
+), judged AS (
+  SELECT * FROM m
+  WHERE n_q = 4 AND mops_4q > 0 AND sh_months >= months_needed AND sh_max <= sh_min * 1.005
 )
 SELECT stk_code, as_of, frp, round(eps_ttm, 3) AS twse_implied_eps, mops_4q, round(common_ratio, 4) AS common_ratio,
-       round(eps_ttm / mops_4q, 4) AS ratio, round(lo, 4) AS lo, round(hi, 4) AS hi
-FROM b
-WHERE eps_ttm / mops_4q NOT BETWEEN lo AND hi
+       round(eps_ttm / mops_4q, 4) AS ratio, round(common_ratio - 0.01, 4) AS lo
+FROM judged
+WHERE eps_ttm / mops_4q NOT BETWEEN common_ratio - 0.01 AND 1.02
 ```
-可比對列數（必須 > 0，否則 INCONCLUSIVE；2026-12-01：2882 12 列）：
+可比對列數（`comparable` 必須 > 0，否則 INCONCLUSIVE；2026-12-01 舊規則：2882 12 列，期間股本沒變；新規則尚未重跑）：
 ```sql
 WITH q AS (
   SELECT DISTINCT stk_code, fiscal_year, quarter, eps
   FROM pop.mops_quarterly_financials WHERE stk_code IN ('2882','2891','2886') AND eps IS NOT NULL
 ), v AS (
-  SELECT v.stk_code, v.as_of, v.eps_ttm, v.financial_report_period AS frp,
+  SELECT v.stk_code, v.as_of,
          split_part(v.financial_report_period, '/', 1)::INT + 1911 AS fy,
-         split_part(v.financial_report_period, '/', 2)::INT AS fq,
-         f.issued_shares::NUMERIC / (b.paid_in_capital / 10.0) AS common_ratio
+         split_part(v.financial_report_period, '/', 2)::INT AS fq
   FROM pop.company_valuation v
   JOIN pop.company_basic_info_list b ON b.stk_code = v.stk_code
   JOIN pop.foreign_ownership f ON f.stk_code = v.stk_code AND f.as_of = v.as_of
   WHERE v.stk_code IN ('2882','2891','2886') AND v.as_of >= DATE '2023-11-05'
     AND v.eps_ttm IS NOT NULL AND v.financial_report_period IS NOT NULL
+), w AS (
+  SELECT v.*, make_date(CASE WHEN fq = 4 THEN fy ELSE fy - 1 END, 1, 1) AS fy_start FROM v
 ), m AS (
-  SELECT v.*, s.n_q, s.mops_4q
-  FROM v CROSS JOIN LATERAL (
+  SELECT w.*, s.n_q, s.mops_4q, sh.sh_min, sh.sh_max, sh.sh_months,
+         (EXTRACT(YEAR FROM w.as_of) * 12 + EXTRACT(MONTH FROM w.as_of))
+           - (EXTRACT(YEAR FROM w.fy_start) * 12 + 1) + 1 AS months_needed
+  FROM w CROSS JOIN LATERAL (
     SELECT count(*) AS n_q, sum(eps) AS mops_4q FROM q
-    WHERE q.stk_code = v.stk_code AND q.fiscal_year * 4 + q.quarter BETWEEN v.fy * 4 + v.fq - 3 AND v.fy * 4 + v.fq) s
+    WHERE q.stk_code = w.stk_code AND q.fiscal_year * 4 + q.quarter BETWEEN w.fy * 4 + w.fq - 3 AND w.fy * 4 + w.fq) s
+  CROSS JOIN LATERAL (
+    SELECT min(f.issued_shares) AS sh_min, max(f.issued_shares) AS sh_max,
+           count(DISTINCT date_trunc('month', f.as_of)) AS sh_months
+    FROM pop.foreign_ownership f
+    WHERE f.stk_code = w.stk_code AND f.as_of BETWEEN w.fy_start AND w.as_of AND f.issued_shares IS NOT NULL) sh
 )
-SELECT count(*) FROM m WHERE n_q = 4 AND mops_4q > 0
+SELECT stk_code,
+       count(*) FILTER (WHERE sh_months >= months_needed AND sh_max <= sh_min * 1.005) AS comparable,
+       count(*) FILTER (WHERE NOT coalesce(sh_months >= months_needed AND sh_max <= sh_min * 1.005, false)) AS undeterminable
+FROM m WHERE n_q = 4 AND mops_4q > 0
+GROUP BY stk_code ORDER BY stk_code
 ```
 
 ### C3 uniqueness — 每檔每季只有一列季報（[I019](../issues/I019-financial-q3-frozen-as-previous-quarter.md)）
