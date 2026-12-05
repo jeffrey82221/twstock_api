@@ -16,7 +16,7 @@ from fastapi import FastAPI, HTTPException, Query
 
 logger = logging.getLogger("twstock_api.main")
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pathlib import Path
 
@@ -105,6 +105,12 @@ app = FastAPI(
         {"name": "System", "description": "健康檢查"},
     ],
 )
+
+
+@app.exception_handler(UpstreamFetchError)
+async def upstream_fetch_error_handler(request, exc: UpstreamFetchError):
+    return JSONResponse(status_code=503, content={"detail": f"upstream unavailable: {exc}"})
+
 
 app.add_middleware(
     CORSMiddleware,
@@ -197,6 +203,42 @@ async def api_list_listed_companies():
     if short:
         raise HTTPException(status_code=503, detail=f"上市櫃公司清單不完整：{short}")
     return {"count": len(rows), "counts": counts, "companies": rows}
+
+
+@app.get(
+    "/api/companies/delisted",
+    tags=["Company"],
+    summary="已下市（終止上市／終止上櫃）且不在現行清單的公司（I034 存活者偏差）",
+    description=(
+        "**資料源**：TWSE OpenAPI `suspendListingCsvAndHtml`（終止上市，2001 起）＋ TPEx "
+        "`POST /www/zh-tw/company/deListed`（終止上櫃，1992 起；`date=ALL` 並帶 `paging-size`）。\n\n"
+        "**合併**：只列不在現行上市櫃清單（`/api/companies/listed`）的代號；先上櫃、轉上市、再終止上市的公司，"
+        "`market_history` 依終止日列出每段市場別，`market`／`delisting_date` 是最後一段。排除臺灣存託憑證（`-DR`）。\n\n"
+        "**用途**：`db/poc/delisted_company_list.sql`（DAG 根節點 seed）讀它；各月取樣 seed 以 "
+        "「取樣日 < 終止日」產生已下市公司的列，個股 adapter 在現行清單查不到時也查這份名單。\n\n"
+        "**限制**：上游沒有上市日與產業別（`listing_date` 為空）。\n\n"
+        "**錯誤**：任一市場筆數低於下限（上市 200、上櫃 300）時回 503，不回部分清單。"
+    ),
+)
+async def api_list_delisted_companies():
+    # 筆數下限（delisted_source.MIN_COUNTS）在載入層檢查，不完整的名單不會被快取；這裡再擋一次是防線。
+    from .delisted_source import SOURCE, load_delisted_table, market_counts, short_markets
+
+    try:
+        table = await load_delisted_table()
+    except UpstreamFetchError as exc:
+        raise HTTPException(status_code=503, detail=f"delisted-company list unavailable: {exc}")
+    rows = sorted(
+        ({"stk_code": code, "company_name": r["company_name"], "market": r["market"],
+          "delisting_date": r["delisting_date"], "reason": r["reason"], "market_history": r["market_history"]}
+         for code, r in table.items() if not r["company_name"].endswith("-DR")),
+        key=lambda r: r["stk_code"],
+    )
+    counts = market_counts(table)
+    short = short_markets(table)
+    if short:
+        raise HTTPException(status_code=503, detail=f"已下市公司清單不完整：{short}")
+    return {"count": len(rows), "counts": counts, "companies": rows, "source": SOURCE}
 
 
 @app.get(
@@ -908,7 +950,10 @@ async def institutional_net_buy_sell(
         )
     if d > date.today():
         raise HTTPException(status_code=400, detail="`date` must be <= today")
-    result = await institutional_source.get_institutional_net_buy_sell(stk_code.strip(), d)
+    try:
+        result = await institutional_source.get_institutional_net_buy_sell(stk_code.strip(), d)
+    except UpstreamFetchError as exc:
+        raise HTTPException(status_code=502, detail=f"institutional upstream error: {exc}")
     if result.get("reason") in _UPSTREAM_REASON_STATUS:
         # 502：不被 DB http_cache 快取，下次重試；不可回 200 + row=null 被當成「當日無資料」凍結（I010）。
         raise HTTPException(
@@ -1008,14 +1053,14 @@ async def company_foreign_ownership(
         raise HTTPException(status_code=400, detail=f"`as_of` must be >= {foreign_ownership_source.MIN_DATE.isoformat()}")
     if query_date > date.today():
         raise HTTPException(status_code=400, detail="`as_of` must be <= today")
-    market = await foreign_ownership_source.market_of(stock_id.strip())
-    source = foreign_ownership_source.source_name(market)
     try:
+        market = await foreign_ownership_source.market_of(stock_id.strip(), query_date)
+        source = foreign_ownership_source.source_name(market)
         row = await foreign_ownership_source.get_foreign_ownership(
             stock_id.strip(), query_date, max_lookback_days, market=market)
     except UpstreamFetchError as exc:
         # 502：不被 DB http_cache 快取，下次重試（見 _UPSTREAM_REASON_STATUS 說明）。
-        raise HTTPException(status_code=502, detail=f"{source} upstream error: {exc}")
+        raise HTTPException(status_code=502, detail=f"foreign-ownership upstream error: {exc}")
     return {
         "found": row is not None,
         "stock_id": stock_id.strip(),
@@ -1152,7 +1197,10 @@ async def company_valuation(
         )
     if d > date.today():
         raise HTTPException(status_code=400, detail="`date` must be <= today")
-    result = await valuation_source.get_company_valuation(stock_id, d)
+    try:
+        result = await valuation_source.get_company_valuation(stock_id, d)
+    except UpstreamFetchError as exc:
+        raise HTTPException(status_code=502, detail=f"valuation upstream error: {exc}")
     if not result.get("found"):
         reason = result.get("reason") or "not_found"
         raise HTTPException(

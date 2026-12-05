@@ -679,3 +679,34 @@ twstock_api/
 
 使用此 mac 指令來避免休眠：`caffeinate -dimsu -t 86400`
 
+# 檢核方式精進：
+
+執行一次 verify_questions/README.md 這裡的 AI 指令，可以的話同步思考流程文件 (verify_questions/README.md or verify_questions/DATA_QUALITY_DIMENSIONS.md) 哪裡可以寫得更好，讓前視偏誤的問題可以被系統性的解決。必要的話，拉出一個獨立的系統性流程來解決前視偏誤的問題。
+
+研發完成以後，請發 PR 到 enhance/data_quality 這個分支 (先不要合併，要等我 Review)
+
+以下是一些解決此問題的方法，請你深入研究並理解：
+
+投資資料庫設計上避免前視偏誤的核心，是採用 Point-in-Time（PIT，時間點）架構，確保在歷史任一時間點查詢時，只能取得「當下已經公開且生效」的資料版本，而非事後重編或未來才公布的資訊。 [1] (https://www.tejwin.com/insight/%E4%BB%80%E9%BA%BC%E6%98%AF%E5%89%8D%E8%A6%96%E5%81%8F%E8%AA%A4%EF%BC%9F/), [2] (https://finlab.finance/glossary/look-ahead-bias), [3] (https://today.line.me/tw/v3/article/Oplzrkm)
+
+1. 雙時間戳設計（As-Of Time 與 Valid/Event Time）
+
+• 事件時間（Event / Period Time）：資料所代表的歸屬期間或發生日，例如財報季別（如 2025Q3）、除權息基準日或交易日。
+• 生效／公告時間（Known / Publication Time）：市場實際取得該資訊的時間戳，例如財報申報日、重大訊息公告時間或盤後收盤時間。 [1] (https://algolabhk.com/zh-TW/blogs/look-ahead-bias-prevention-guide), [2] (https://today.line.me/tw/v3/article/Oplzrkm), [3] (https://finlab.finance/glossary/look-ahead-bias)
+• 查詢原則：回測決策時點 T，僅允許撈取 Known_Time <= T 的紀錄，嚴禁直接以 Period_End_Date 作為可用日期。 [1] (https://finlab.finance/glossary/look-ahead-bias), [2] (https://algolabhk.com/zh-TW/blogs/look-ahead-bias-prevention-guide)
+
+2. 保留歷史版本，不覆寫重編資料
+
+• 財報重編與修正：公司後續重編財報或修正數據時，資料庫應新增一筆具新 Known_Time 的版本紀錄，而非直接 UPDATE 覆蓋舊值。 [1] (https://medium.com/statementdog-engineering/the-common-mistakes-when-backtesting-your-investment-strategies-f7bf1a080d80), [2] (https://today.line.me/tw/v3/article/Oplzrkm)
+• 企業行動還原（Splits / Dividends / 減資）：股票分割、減資或配息會改變歷史價格序列。設計上應分開儲存「原始成交／參考價」與「還原權值序列」，並明確記錄還原基準與生效時點，避免用未發生時的除權息調整去影響早期訊號生成。 [1] (https://medium.com/statementdog-engineering/the-common-mistakes-when-backtesting-your-investment-strategies-f7bf1a080d80)
+
+3. 處理不同資料頻率與盤中／盤後邊界
+
+• 頻率對齊：日頻行情、月營收、季報、分析師預估更新頻率不同，需透過「公告日對齊」將低頻資料映射到高頻交易日曆，避免跨期提前引用。 [1] (https://today.line.me/tw/v3/article/Oplzrkm), [2] (https://finlab.finance/glossary/look-ahead-bias)
+• 時間精細度：若涉及盤中或收盤價交易，需區分「盤中可取得資訊」與「收盤後才確定的收盤價／法人籌碼」，防止用當日收盤價產生當日交易訊號。 [1] (https://www.tejwin.com/insight/%E4%BB%80%E9%BA%BC%E6%98%AF%E5%89%8D%E8%A6%96%E5%81%8F%E8%AA%A4%EF%BC%9F/), [2] (https://algolabhk.com/zh-TW/blogs/look-ahead-bias-prevention-guide)
+
+4. 避免實體與指數成分股的「事後視角」
+
+• 股票代碼與公司沿革：公司更名、改制或股號變更應以主鍵映射與有效區間管理，避免因代碼異動造成資料錯置或遺漏。 [1] (https://medium.com/statementdog-engineering/the-common-mistakes-when-backtesting-your-investment-strategies-f7bf1a080d80)
+• 指數成分股歷史：若回測以特定指數成分股為標的，應記錄成分股「納入日」與「剔除日」，查詢歷史時只取當下在成分股名單內的標的。
+實務上若不想自行維護 PIT 邏輯與財報重編版本，可參考具備 PIT 架構的資料服務（如 TEJ台灣經濟新報 或申報日對齊機制的量化資料平台），並搭配嚴謹的回測檢核（如 Mr.Market市場先生 整理的回測防雷要點）。 [1] (https://rich01.com/limitation-of-backtesting/), [2] (https://www.tejwin.com/insight/%E4%BB%80%E9%BA%BC%E6%98%AF%E5%89%8D%E8%A6%96%E5%81%8F%E8%AA%A4%EF%BC%9F/), [3] (https://finlab.finance/glossary/look-ahead-bias), [4] (https://today.line.me/tw/v3/article/Oplzrkm)

@@ -29,5 +29,7 @@ SELECT
     (financial_analysis->'data'->>'eps')::NUMERIC AS eps,
     (financial_analysis->'data'->>'cash_flow_ratio')::NUMERIC AS cash_flow_ratio,
     (financial_analysis->'data'->>'cash_flow_adequacy_ratio')::NUMERIC AS cash_flow_adequacy_ratio,
-    (financial_analysis->'data'->>'cash_reinvestment_ratio')::NUMERIC AS cash_reinvestment_ratio
+    (financial_analysis->'data'->>'cash_reinvestment_ratio')::NUMERIC AS cash_reinvestment_ratio,
+    -- PIT（I032）：year 年度的財務分析在年報期限（隔年 3/31）才公開
+    custom.annual_report_available_date(year) AS available_date
 FROM {{ schema }}.raw_financial_analysis

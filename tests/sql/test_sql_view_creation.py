@@ -63,10 +63,7 @@ def test_view_can_be_created(poc_schema, sql_path):
 
 
 def test_sbl_history_drops_records_from_overlapping_window(pipeline):
-    """I017: the backend window is [as_of - 30, as_of] but samples are a month
-    apart, so a completion on the previous sample date shows up in both
-    responses. The normalized view keeps a record only under the as_of whose
-    (as_of - 1 month, as_of] range contains its completion date."""
+    """Regular monthly samples and a final pre-delisting sample must not overlap."""
     schema = "test_sbl_history_overlap"
     pipeline._db_tool.execute_query(f"DROP SCHEMA IF EXISTS {schema} CASCADE;")
     pipeline._db_tool.execute_query(f"CREATE SCHEMA {schema};")
@@ -83,11 +80,11 @@ def test_sbl_history_drops_records_from_overlapping_window(pipeline):
         pipeline._db_tool.execute_query(
             f"CREATE TABLE {schema}.raw_sbl_history (stk_code TEXT, as_of DATE, sbl_history JSONB);"
         )
-        # 2025-10-05's window starts 2025-09-05, the previous sample date.
+        # A regular sample and the final pre-delisting sample share the April 5 boundary.
         pipeline._db_tool.execute_query(
             f"INSERT INTO {schema}.raw_sbl_history VALUES "
-            f"('2317', DATE '2025-09-05', '{resp('2025-09-05', ['2025-08-06', '2025-09-05'])}'), "
-            f"('2317', DATE '2025-10-05', '{resp('2025-10-05', ['2025-09-05', '2025-09-06', '2025-10-03'])}');"
+            f"('2317', DATE '2025-04-05', '{resp('2025-04-05', ['2025-03-06', '2025-04-05'])}'), "
+            f"('2317', DATE '2025-04-29', '{resp('2025-04-29', ['2025-04-05', '2025-04-06', '2025-04-29'])}');"
         )
         pipeline._db_tool.execute_query(
             pipeline._get_view_create_sql(schema, "sbl_history.sql", target_schema=schema)
@@ -96,11 +93,57 @@ def test_sbl_history_drops_records_from_overlapping_window(pipeline):
             f"SELECT as_of, completion_date FROM {schema}.sbl_history ORDER BY as_of, completion_date;"
         )
         assert [(a.isoformat(), c.isoformat()) for a, c in rows] == [
-            ("2025-09-05", "2025-08-06"),
-            ("2025-09-05", "2025-09-05"),
-            ("2025-10-05", "2025-09-06"),
-            ("2025-10-05", "2025-10-03"),
+            ("2025-04-05", "2025-03-06"),
+            ("2025-04-05", "2025-04-05"),
+            ("2025-04-29", "2025-04-06"),
+            ("2025-04-29", "2025-04-29"),
         ]
+    finally:
+        pipeline._db_tool.execute_query(f"DROP SCHEMA IF EXISTS {schema} CASCADE;")
+
+
+def test_sbl_history_filter_is_immutable_for_pg_ivm(pipeline):
+    """pop.sbl_history 是 pg_ivm 的 IMMV：WHERE 裡只能有 IMMUTABLE 運算。`date_trunc('month', <date>)`
+    會把 DATE 隱式轉成 timestamptz、選到 STABLE overload，pg_ivm 建 IMMV 時會拒絕。測試用的 Postgres 沒有
+    pg_ivm，改用同一個 contain_mutable_functions 檢查的索引運算式：把 view 的 WHERE 原樣建成索引。"""
+    schema = "test_sbl_history_immutable"
+    sql = pipeline._get_matview_select_sqls(schema, "sbl_history.sql")
+    where = sql.rsplit("\nWHERE ", 1)[1]
+    pipeline._db_tool.execute_query(f"DROP SCHEMA IF EXISTS {schema} CASCADE;")
+    pipeline._db_tool.execute_query(f"CREATE SCHEMA {schema};")
+    try:
+        pipeline._db_tool.execute_query(f"CREATE TABLE {schema}.t (as_of DATE, record JSONB);")
+        pipeline._db_tool.execute_query(f"CREATE INDEX ON {schema}.t (({where}));")
+    finally:
+        pipeline._db_tool.execute_query(f"DROP SCHEMA IF EXISTS {schema} CASCADE;")
+
+
+def test_sbl_history_monthly_list_adds_final_delisted_sample(pipeline):
+    schema = "test_sbl_history_final_sample"
+    pipeline._db_tool.execute_query(f"DROP SCHEMA IF EXISTS {schema} CASCADE;")
+    pipeline._db_tool.execute_query(f"CREATE SCHEMA {schema};")
+    try:
+        pipeline._db_tool.execute_query(
+            f"CREATE TABLE {schema}.company_basic_info_list "
+            "(stk_code TEXT, listing_date DATE);"
+        )
+        pipeline._db_tool.execute_query(
+            f"CREATE TABLE {schema}.delisted_company_list (stk_code TEXT, delisting_date DATE);"
+        )
+        pipeline._db_tool.execute_query(
+            f"INSERT INTO {schema}.delisted_company_list "
+            "VALUES ('2325', DATE '2018-04-30');"
+        )
+        pipeline._db_tool.execute_query(
+            pipeline._get_view_create_sql(
+                schema, "sbl_history_monthly_list.sql", target_schema=schema,
+            )
+        )
+        rows = pipeline._db_tool.fetch_all(
+            f"SELECT month_start_date FROM {schema}.sbl_history_monthly_list "
+            "WHERE stk_code = '2325' ORDER BY month_start_date DESC LIMIT 2;"
+        )
+        assert [row[0].isoformat() for row in rows] == ["2018-04-29", "2018-04-05"]
     finally:
         pipeline._db_tool.execute_query(f"DROP SCHEMA IF EXISTS {schema} CASCADE;")
 
@@ -118,6 +161,14 @@ def test_foreign_ownership_monthly_samples_respect_supported_date(pipeline):
         pipeline._db_tool.execute_query(
             f"INSERT INTO {schema}.company_basic_info_list "
             "VALUES ('TEST', DATE '2000-01-01', '上市'), ('OTC', DATE '2000-01-01', '上櫃');"
+        )
+        # I034: delisted companies get 2017-05-05 .. the month before delisting; delisted before 2017-05 → none
+        pipeline._db_tool.execute_query(
+            f"CREATE TABLE {schema}.delisted_company_list (stk_code TEXT, company_name TEXT, market TEXT, delisting_date DATE);"
+        )
+        pipeline._db_tool.execute_query(
+            f"INSERT INTO {schema}.delisted_company_list VALUES "
+            "('DEL', '矽品', '上市', DATE '2018-04-30'), ('OLD', '國豐', '上市', DATE '2001-01-20');"
         )
         pipeline._db_tool.execute_query(
             pipeline._get_view_create_sql(
@@ -141,6 +192,11 @@ def test_foreign_ownership_monthly_samples_respect_supported_date(pipeline):
             f"SELECT min(month_start_date) FROM {schema}.foreign_ownership_monthly_list WHERE stk_code = 'OTC';"
         )
         assert otc[0][0].isoformat() == "2007-05-05"
+        delisted = pipeline._db_tool.fetch_all(
+            f"SELECT stk_code, min(month_start_date), max(month_start_date), count(*) FROM {schema}.foreign_ownership_monthly_list "
+            "WHERE stk_code IN ('DEL', 'OLD') GROUP BY 1;"
+        )
+        assert [(r[0], r[1].isoformat(), r[2].isoformat(), r[3]) for r in delisted] == [("DEL", "2017-05-05", "2018-04-05", 12)]
     finally:
         pipeline._db_tool.execute_query(f"DROP SCHEMA IF EXISTS {schema} CASCADE;")
 
@@ -159,7 +215,16 @@ def test_ohlcv_monthly_list_excludes_current_month_and_day_list_covers_it(pipeli
             f"CREATE TABLE {schema}.company_basic_info_list (stk_code TEXT, listing_date DATE, market TEXT);"
         )
         pipeline._db_tool.execute_query(
-            f"INSERT INTO {schema}.company_basic_info_list VALUES ('TEST', DATE '2020-01-15', '上市');"
+            f"INSERT INTO {schema}.company_basic_info_list VALUES "
+            "('TEST', DATE '2020-01-15', '上市'), ('DUAL', DATE '2010-03-15', '上市');"
+        )
+        pipeline._db_tool.execute_query(
+            f"CREATE TABLE {schema}.delisted_company_list (stk_code TEXT, company_name TEXT, market TEXT, delisting_date DATE);"
+        )
+        pipeline._db_tool.execute_query(
+            f"INSERT INTO {schema}.delisted_company_list VALUES "
+            "('DEL', '矽品', '上市', DATE '2018-04-30'), "
+            "('DUAL', '重複公司', '上市', DATE '2020-12-31');"
         )
         for sql_file in ("ohlcv_monthly_list.sql", "ohlcv_current_day_list.sql"):
             pipeline._db_tool.execute_query(pipeline._get_view_create_sql(schema, sql_file, target_schema=schema))
@@ -168,12 +233,22 @@ def test_ohlcv_monthly_list_excludes_current_month_and_day_list_covers_it(pipeli
         first_of_month = today.replace(day=1)
         last_month = (first_of_month - timedelta(days=1)).replace(day=1)
         months = pipeline._db_tool.fetch_all(
-            f"SELECT min(month_start_date), max(month_start_date) FROM {schema}.ohlcv_monthly_list;"
+            f"SELECT min(month_start_date), max(month_start_date) FROM {schema}.ohlcv_monthly_list WHERE stk_code = 'TEST';"
         )[0]
         assert months[0] == date(2020, 1, 1) and months[1] == last_month
+        # I034: delisted company — 2017-05 .. the month containing the day before delisting
+        dm = pipeline._db_tool.fetch_all(
+            f"SELECT min(month_start_date), max(month_start_date), count(*), count(listing_date) FROM {schema}.ohlcv_monthly_list WHERE stk_code = 'DEL';"
+        )[0]
+        assert dm == (date(2017, 5, 1), date(2018, 4, 1), 12, 12)   # listing_date = crawl start (seed columns must be non-NULL)
+        dual = pipeline._db_tool.fetch_all(
+            f"SELECT count(*), count(DISTINCT month_start_date), min(listing_date), max(listing_date) "
+            f"FROM {schema}.ohlcv_monthly_list WHERE stk_code = 'DUAL';"
+        )[0]
+        assert dual[0] == dual[1] and dual[2:] == (date(2010, 3, 15), date(2010, 3, 15))
 
         days = [r[0] for r in pipeline._db_tool.fetch_all(
-            f"SELECT trade_date FROM {schema}.ohlcv_current_day_list ORDER BY 1;"
+            f"SELECT trade_date FROM {schema}.ohlcv_current_day_list WHERE stk_code = 'TEST' ORDER BY 1;"
         )]
         start = min(first_of_month, today - timedelta(days=7))
         expected = [start + timedelta(days=i) for i in range((today - start).days)]

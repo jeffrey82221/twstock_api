@@ -71,7 +71,7 @@ GROUP BY s.stk_code
 WITH e AS (
   SELECT s.stk_code, (date_trunc('month', g) + INTERVAL '4 days')::date AS as_of
   FROM unnest(ARRAY['2330','2317','6488']) AS s(stk_code)
-  CROSS JOIN generate_series(DATE '2025-12-01', CURRENT_DATE, INTERVAL '1 month') AS g
+  CROSS JOIN generate_series(DATE '2025-12-01', CURRENT_DATE - 4, INTERVAL '1 month') AS g   -- 上限 −4：月初 1–4 日不可期待本月 5 日（未來的取樣日，§13.5）
 )
 SELECT e.stk_code, e.as_of, extract(isodow FROM e.as_of) AS iso_dow, i.trade_date
 FROM e LEFT JOIN pop.institutional_net_buy_sell i ON i.stk_code = e.stk_code AND i.as_of = e.as_of
@@ -96,7 +96,7 @@ WHERE stk_code IN ('2330','2317','6488')
 WITH e AS (
   SELECT s.stk_code, (date_trunc('month', g) + INTERVAL '4 days')::date AS as_of
   FROM unnest(ARRAY['2330','2317','6488']) AS s(stk_code)
-  CROSS JOIN generate_series(DATE '2025-12-01', CURRENT_DATE, INTERVAL '1 month') AS g
+  CROSS JOIN generate_series(DATE '2025-12-01', CURRENT_DATE - 4, INTERVAL '1 month') AS g   -- 上限 −4：月初 1–4 日不可期待本月 5 日（未來的取樣日，§13.5）
 )
 SELECT e.stk_code, e.as_of, f.foreign_investment_ratio_pct
 FROM e LEFT JOIN pop.foreign_ownership f ON f.stk_code = e.stk_code AND f.as_of = e.as_of

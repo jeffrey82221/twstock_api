@@ -601,6 +601,12 @@ class TestLatestTradingDayFallback:
     @pytest.mark.asyncio
     async def test_market_summary_falls_back(self, monkeypatch):
         self._patch_days(monkeypatch, {self.FRIDAY: self._payload})
+        from app import foreign_ownership_source
+
+        async def fake_qfiis_day(day):
+            return {"2330": {"issued_shares": 10}}
+
+        monkeypatch.setattr(foreign_ownership_source, "_fetch_day", fake_qfiis_day)
         r = await vs.get_market_valuation_summary(self.SATURDAY)
         assert r["found"] is True
         assert r["date"] == "2026-09-05"
@@ -791,3 +797,105 @@ def test_constituent_keeps_report_period_and_dividend_year():
     c, reason = build_constituent_row("2882", row, {"paid_in_capital": 146_000_000_000, "short_name": "國泰金"})
     assert reason is None
     assert c["financial_report_period"] == "115/2" and c["dividend_year"] == "114"
+
+
+# --- I033: historical market cap weights use the shares of that day, not today's paid-in capital ---
+
+def test_market_summary_uses_shares_on_date_and_keeps_delisted():
+    payload = {
+        "A": {"close_price": 100.0, "per": 10.0, "pbr": 2.0, "dividend_yield": 5.0},
+        "X": {"close_price": 20.0, "per": 5.0, "pbr": 1.0, "dividend_yield": 0.0},   # later delisted
+    }
+    basic = {"A": {"paid_in_capital": 2000, "short_name": "A"}}                      # today: 200 shares
+    agg = aggregate_market_summary(payload, basic, shares_on_date={"A": 100.0, "X": 50.0})
+    assert agg["excluded_no_shares"] == 0 and agg["constituent_count"] == 2
+    assert agg["total_market_cap"] == 100 * 100 + 20 * 50                            # 100 shares that day, not 200
+    assert agg["shares_from_date"] == 2 and agg["shares_from_current_basic"] == 0
+    assert agg["not_in_current_list"] == 1
+
+
+def test_market_summary_falls_back_to_current_basic_and_counts_it():
+    payload = {"A": {"close_price": 100.0, "per": 10.0, "pbr": 2.0, "dividend_yield": 5.0}}
+    agg = aggregate_market_summary(payload, {"A": {"paid_in_capital": 1000}}, shares_on_date={})
+    assert agg["shares_from_current_basic"] == 1 and agg["total_market_cap"] == 100 * 100
+
+
+@pytest.mark.asyncio
+async def test_market_summary_qfiis_failure_is_upstream_error(monkeypatch):
+    import app.foreign_ownership_source as fo
+
+    async def bwibbu(d):
+        return {"A": {"close_price": 100.0, "per": 10.0, "pbr": 2.0, "dividend_yield": 5.0}}
+
+    async def basic():
+        return {"A": {"paid_in_capital": 1000}}
+
+    async def qfiis_down(d):
+        raise RuntimeError("TWSE blocked")
+
+    monkeypatch.setattr(vs, "_fetch_twse_bwibbu_day", bwibbu)
+    monkeypatch.setattr(vs, "load_basic_table", basic)
+    monkeypatch.setattr(fo, "_fetch_day", qfiis_down)
+    r = await vs.get_market_valuation_summary(date(2017, 5, 5))
+    assert r["found"] is False and r["reason"] == "upstream_error"
+
+
+@pytest.mark.asyncio
+async def test_market_summary_empty_qfiis_day_is_upstream_error(monkeypatch):
+    import app.foreign_ownership_source as fo
+
+    async def bwibbu(d):
+        return {"A": {"close_price": 100.0, "per": 10.0, "pbr": 2.0, "dividend_yield": 5.0}}
+
+    async def basic():
+        return {"A": {"paid_in_capital": 1000}}
+
+    async def empty_qfiis(d):
+        return {}
+
+    monkeypatch.setattr(vs, "_fetch_twse_bwibbu_day", bwibbu)
+    monkeypatch.setattr(vs, "load_basic_table", basic)
+    monkeypatch.setattr(fo, "_fetch_day", empty_qfiis)
+    r = await vs.get_market_valuation_summary(date(2017, 5, 5))
+    assert r["found"] is False and r["reason"] == "upstream_error"
+    assert r["summary"] is None
+
+
+@pytest.mark.asyncio
+async def test_market_summary_clears_empty_qfiis_cache_for_retry(monkeypatch, tmp_path):
+    import httpx
+    import app.foreign_ownership_source as fo
+
+    report_date = date(2026, 8, 28)
+    monkeypatch.setattr(fo, "CACHE_ROOT", tmp_path)
+    fo._cache_write(report_date, {})
+
+    async def bwibbu(d):
+        return {"2330": {"close_price": 100.0, "per": 10.0, "pbr": 2.0, "dividend_yield": 5.0}}
+
+    async def basic():
+        return {"2330": {"paid_in_capital": 1000}}
+
+    requested = []
+    csv_content = (
+        '"證券代號","證券名稱","國際證券編碼","發行股數","外資及陸資尚可投資股數",'
+        '"外資及陸資持有股數","外資及陸資尚可投資比率","外資及陸資持股比率",'
+        '"外資及陸資法令投資上限比率","陸資法令投資上限比率","與前日異動原因","最近一次異動日期"\n'
+        '"2330","台積電","TW0002330008","1000","500","500","50%","50%","100%","30%","",""\n'
+    ).encode("big5")
+
+    async def fake_get(self, url, **kwargs):
+        requested.append(url)
+        return httpx.Response(200, request=httpx.Request("GET", url), content=csv_content)
+
+    monkeypatch.setattr(vs, "_fetch_twse_bwibbu_day", bwibbu)
+    monkeypatch.setattr(vs, "load_basic_table", basic)
+    monkeypatch.setattr(httpx.AsyncClient, "get", fake_get)
+
+    first = await vs.get_market_valuation_summary(report_date)
+    assert first["found"] is False and first["reason"] == "upstream_error"
+    assert not fo._cache_path(report_date).exists()
+
+    second = await vs.get_market_valuation_summary(report_date)
+    assert second["found"] is True
+    assert len(requested) == 1

@@ -277,3 +277,21 @@ def test_parses_pre_2009_layout_by_header_name():
     assert row["china_investment_limit_ratio_pct"] is None
     assert row["change_reason"] == "1"
     assert row["last_change_date"] == "2003-08-18"
+
+
+def test_issued_shares_day_rejects_empty_trading_day_and_drops_cache(monkeypatch, tmp_path):
+    """A cached empty MI_QFIIS file for a known trading day must not be served forever: the helper
+    raises and removes it so the retry fetches again. A non-empty day passes through."""
+    import pytest
+
+    from app.sources import UpstreamFetchError
+
+    monkeypatch.setattr(fos, "CACHE_ROOT", tmp_path)
+    d = date(2017, 5, 5)
+    fos._cache_write(d, {})
+    with pytest.raises(UpstreamFetchError, match="no rows for trading day"):
+        asyncio.run(fos.fetch_issued_shares_day(d))
+    assert fos._cache_read(d) is None
+
+    fos._cache_write(d, {"2330": {"issued_shares": 10.0}})
+    assert asyncio.run(fos.fetch_issued_shares_day(d)) == {"2330": {"issued_shares": 10.0}}
