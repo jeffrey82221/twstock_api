@@ -6,9 +6,10 @@ import csv
 import gzip
 import io
 import json
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any, Optional
+from zoneinfo import ZoneInfo
 
 import httpx
 
@@ -37,6 +38,11 @@ TPEX_QFII_URL = "https://www.tpex.org.tw/www/zh-tw/insti/qfii"
 TPEX_MIN_DATE = date(2007, 5, 2)
 SOURCE_TWSE = "TWSE MI_QFIIS"
 SOURCE_TPEX = "TPEx qfii"
+TAIPEI = ZoneInfo("Asia/Taipei")
+
+
+def _taipei_today() -> date:
+    return datetime.now(TAIPEI).date()
 
 
 def _parse_number(value: Any) -> Optional[float]:
@@ -172,6 +178,10 @@ async def _fetch_day(report_date: date) -> dict[str, dict]:
         async with httpx.AsyncClient(timeout=30.0, follow_redirects=True) as client:
             response = await client.get(url, headers={"User-Agent": "Mozilla/5.0 (twstock_api)"})
             response.raise_for_status()
+        if not response.content.strip() and report_date >= _taipei_today():
+            # 今天（台北）的頁面還沒產生：非交易日或盤後尚未公布時 TWSE 回空 body（I037）。
+            # 當成「這天還沒有資料」往前回溯、不快取；過去日期的空 body 仍視為錯誤頁（I010）。
+            return {}
         if not _has_qfiis_header(response.content):
             # 非交易日的 CSV 仍有「證券代號」表頭（0 列資料）；沒有表頭 = 封鎖頁 / 錯誤頁（I010）
             raise UpstreamFetchError(f"MI_QFIIS response has no header row: {response.content[:80]!r}")
