@@ -782,10 +782,11 @@ ESTIMATE_OBSERVE_MINUTES=60 .venv/bin/python db/poc/scripts/estimate_seed_fill_a
 - **上游 SQL**：無外部（純 SQL `generate_series` + `VALUES` 產生時間邊界 × 市場）
 - **HTTP API endpoint**：無（是 `_list` seed table,不呼叫 HTTP,rule 2）
 - **設計理念（rule 15 支援）**：PoC 階段預設「近 5 年」的 MOPS 產品營收全公司掃描範圍。若未來要擴大到完整歷史,只需修改本檔的 `INTERVAL '5 years'`,此為**唯一時間邊界調整點**,下游 `raw_product_revenue_filers` / `product_revenue_filer_list` / `raw_product_revenue` / `product_revenue` 均自動跟隨擴大。
+- **終點（rule 13，I038）**：只到申報期限（次月 10 日，`custom.revenue_available_date`）已過的最近一個月：`date_trunc('month', CURRENT_DATE - 10) - 1 month`。MOPS 申報清單在期限前會隨申報進度變長、未來月份回空清單，而 `raw_product_revenue_filers` 每列只抓一次就凍結；上限若是當月，期限前抓到的部分清單會讓晚申報的公司永遠缺（2026-12-05：11511 上市 13 家、11510 143 家）。同 `ohlcv_current_day_list` 的 `CURRENT_DATE - 1`（I021）：過濾的是「還沒定案的時間」。
 
 | 欄位 | 型別 | 中文描述 | 來源 |
 | --- | --- | --- | --- |
-| `ym` | TEXT | 民國年月 5 碼字串（例 `'11312'` = 民國 113 年 12 月） | `generate_series(now - 5y, now, '1 month')` 民國化 |
+| `ym` | TEXT | 民國年月 5 碼字串（例 `'11312'` = 民國 113 年 12 月） | `generate_series(now - 5y, 期限已過的最近一個月, '1 month')` 民國化 |
 | `market` | TEXT | 市場別（`'sii'` = 上市 / `'otc'` = 上櫃） | `VALUES ('sii'), ('otc')` |
 
 ---

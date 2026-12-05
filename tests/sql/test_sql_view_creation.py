@@ -256,3 +256,41 @@ def test_ohlcv_monthly_list_excludes_current_month_and_day_list_covers_it(pipeli
         assert len(days) >= 5                     # never empty, even on the 1st of a month
     finally:
         pipeline._db_tool.execute_query(f"DROP SCHEMA IF EXISTS {schema} CASCADE;")
+
+
+def test_product_revenue_filer_scope_stops_at_last_month_past_deadline(pipeline):
+    """I038: the scope ran up to the current month. MOPS filer lists grow until the deadline (the 10th of
+    the next month) and future months answer an empty list; raw_product_revenue_filers freezes the first
+    answer, so a list fetched before the deadline (2026-12-05: 11511 sii 13 filers vs 143 for 11510)
+    loses every late filer for good. The scope must end at the last month whose deadline has passed."""
+    from datetime import date, timedelta
+
+    schema = "test_product_revenue_scope"
+    pipeline._db_tool.execute_query(f"DROP SCHEMA IF EXISTS {schema} CASCADE;")
+    pipeline._db_tool.execute_query(f"CREATE SCHEMA {schema};")
+    try:
+        pipeline._db_tool.execute_query(
+            pipeline._get_view_create_sql(schema, "product_revenue_filer_scope_list.sql", target_schema=schema)
+        )
+        today = pipeline._db_tool.fetch_all("SELECT CURRENT_DATE;")[0][0]
+
+        def deadline(month: date) -> date:          # custom.revenue_available_date: month end + 10 days
+            next_month = (month.replace(day=28) + timedelta(days=4)).replace(day=1)
+            return next_month - timedelta(days=1) + timedelta(days=10)
+
+        month = today.replace(day=1)
+        while deadline(month) >= today:
+            month = (month - timedelta(days=1)).replace(day=1)
+        expected_last = f"{month.year - 1911:03d}{month.month:02d}"
+
+        rows = pipeline._db_tool.fetch_all(
+            f"SELECT market, min(ym), max(ym), count(*), count(DISTINCT ym) FROM {schema}.product_revenue_filer_scope_list GROUP BY 1 ORDER BY 1;"
+        )
+        assert [r[0] for r in rows] == ["otc", "sii"]
+        for market, lo, hi, n, n_distinct in rows:
+            assert hi == expected_last, (market, hi, expected_last)
+            assert n == n_distinct
+            start = date(today.year - 5, today.month, 1)
+            assert lo == f"{start.year - 1911:03d}{start.month:02d}"
+    finally:
+        pipeline._db_tool.execute_query(f"DROP SCHEMA IF EXISTS {schema} CASCADE;")
