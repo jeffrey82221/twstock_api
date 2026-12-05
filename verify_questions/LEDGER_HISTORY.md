@@ -2,6 +2,16 @@
 
 > LEDGER.md 只保留最近兩輪的盤點發現；更早的依時間由新到舊附在這裡（README §6.4）。
 
+## 前次盤點發現（2026-12-05 第 70 輪指令 7，`snapshots/2026-12-05_1315.json`）
+
+- **第 69 輪提交**：`0ba9903` → PR #82，8／8 通過。
+- **盤點（指令 1）**：沒有新的全空欄位、實體重複不變；raw 平均 usable 88.8% → 89.3%（`raw_financial_analysis`、`raw_mops_quarterly_financials` 進來，22 個有列）。
+- **PIT 稽核（指令 9）**：K1 0、K2 0、K3b 0、K5 0。
+- **挑題**：failing 的 Q005、Q029（使用者保留）、Q069（依賴未修的 I039）跳過；執行最舊的可跑 draft [Q077](questions/Q077-shipping-telecom-dividend-dates-accuracy.md)（第一次）。5／5 PASS，draft → passing：長榮、中華電兩條股利路徑的金額、除息日 4／4、FinMind 發放日 3／3 對公司公告；2603 −50.8% 降低殖利率權重。
+- **補斷言**：執行時 `run_checks.py` 印 `WARN §5.2`（沒有完整性斷言）。出題時試跑用 `| tail` 截掉了印在標題前的警告；補 C5（兩條路徑的事件一一對上），README 指令 2 改成用 `grep -E 'WARN|^   C'` 看試跑結果。
+- **出題（指令 2）**：可跑的 draft 剩 2 題（Q078、Q079），補 1 題：**[Q080](questions/Q080-otc-institutional-flow-accuracy.md)**（籌碼；上櫃四檔）。`institutional_net_buy_sell` 的準確性只有 Q040 的上市 15 列，估值、日 K 都有上櫃版（Q059、Q060），法人沒有。TPEx 新版的外資買賣超彙總介面試了 4 個路徑都不是買賣超（`insti/qfii` 是持股比例），改用舊版 `3itrade_hedge_result.php`：同一份統計的另一個介面，可能共用後端（已知限制）。C2 合計＝各法人加總（上游給的合計，adapter 不加總，查過原始碼）。
+- **建議修復順序（§7.4）**：I037＋I038 同一次修；I039＋I040 同一次修（同一組 TTM 函式）。
+
 ## 前次盤點發現（2026-12-05 第 69 輪指令 7，`snapshots/2026-12-05_1313.json`）
 
 - **第 68 輪提交**：`b2d9576` → PR #82，8／8 通過。
