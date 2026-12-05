@@ -4,7 +4,7 @@ title: 上櫃日 K 少了掛牌首日：TPEx tradingStock 把首日日期標成�
 severity: S2                 # 缺值，不是錯值；但缺的是新股／換代號首日（漲跌最大的一天），首日報酬、IPO 回測會整個算不出來或改用次日
 dimension: 完整性
 layer: L1（app/ohlcv_source.py `_parse_roc_slash` 不接受日期後的註記符號；`_normalize_tpex_trading_stock_rows` 解析失敗就 continue）
-status: diagnosed            # 2026-12-05 第 78 輪指令 7 執行 Q085 時發現並診斷（指令 4）；不改程式
+status: closed               # 第 78 輪診斷；修復 agent 15:15 上線（c1626b6、51dce2d，fixes/I042.md）；第 83 輪驗證 agent 重跑 Q085 6／6 PASS 後關單
 pop_tables: [ohlcv_daily, raw_ohlcv_monthly]
 seeds: [ohlcv_monthly_list]
 found_by: [Q085（第 78 輪執行，C1、C4）]
@@ -58,8 +58,15 @@ SELECT listing_date FROM pop.ohlcv_monthly_list WHERE stk_code = '3718';        
 
 ## 修復紀錄
 
-（未修）
+修復 agent 依方案 A 修改（詳見 [`fixes/I042.md`](../fixes/I042.md)），commit `c1626b6`（程式＋測試）、`51dce2d`（上線紀錄），CI 都全部通過：
+
+- `app/ohlcv_source.py` `_parse_roc_slash` 改用 regex，日期後的註記符號（`*`、`＊`）忽略；`115/13/01`、`115/09/031` 仍回 None。
+- TWSE STOCK_DAY、TPEx tradingStock 解析列數少於原始列數時記 source error（log `N raw rows but only M parsed`），而且該月不寫磁碟快取。
+- 新增 `tests/source/test_ohlcv_tpex_first_day.py` 14 個（拿掉修改有 7 個 FAIL）；`pytest -q` 648 passed。
 
 ## 重爬與驗證
 
-（未修）
+- 修復 agent（持有 fix 鎖 15:15–15:17）：重啟 API；刪掉殘缺的磁碟快取 `tpex_trading_stock/3718/20260901`；`crawl_delete_rows` 3718 2026-09 deleted 1（`ohlcv_daily` 17 → 0），`crawl_insert_filtered` inserted 1（TPEx 1 次）→ `ohlcv_daily` 3718 2026-09-03 ～ 09-30 共 18 列，首日和 TPEx 原頁逐欄相同。
+- 驗證 agent（第 83 輪修復同步）：重跑 Q085 **6／6 PASS**（[run](../runs/2026-12-05_Q085_r83.md)）：C1 2／2（原 FAIL）、C4 3718 首日參考價 78.30 + 5.20 = 83.50 接上 5371 最後收盤（原 INCONCLUSIVE）。
+- 復發防線：Q085 新增 C6（全表：上市／上櫃月的日 K 第一筆就是上市日），目前涵蓋 3718、7710，0 違規；之後任何新股、換代號補爬都會被掃到。
+- 同類但未修：`app/twse_sbl_source.py` `_parse_roc_date`、`app/foreign_ownership_source.py` `_parse_date` 同樣不接受註記，目前沒有證據上游會加註記；出現同類缺列時另開 issue。

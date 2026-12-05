@@ -527,7 +527,7 @@ WHERE f.eps IS NULL OR abs(f.eps - g.eps) > 0.005
 
 1. **排除暫時性**：同一斷言重跑一次。若是爬取當下上游 5xx 或逾時，重跑就會通過；記在 run 的說明欄，不開 issue。
 
-   **缺列時先比 raw 與上游原頁的列數**：`pop` 少一列時，先看 `raw_*` 的 JSON 有沒有那一列；raw 也沒有，就直接打上游原頁比列數。上游有、raw 沒有，是 adapter 丟列：上游常在日期或代號欄加註記符號（TPEx 個股月成交 `tradingStock` 的掛牌首日寫成 `115/09/03*`，I042），解析失敗的列被 `continue` 掉，而多數 adapter 只在「全部列都解析失敗」時才記錄。這類缺陷重爬不會好（已結束的月份有快取）。
+   **缺列時先比 raw 與上游原頁的列數**：`pop` 少一列時，先 grep API 的 log 有沒有 `only .* parsed`（I042 修好後，TWSE STOCK_DAY 與 TPEx tradingStock 解析出的列數少於原始列數會記 `[source-error] … N raw rows but only M parsed`，該月也不寫磁碟快取；`/api/ohlcv` 回應的 `found` 不受影響），再看 `raw_*` 的 JSON 有沒有那一列；raw 也沒有，就直接打上游原頁比列數。上游有、raw 沒有，是 adapter 丟列：上游常在日期或代號欄加註記符號（TPEx 個股月成交 `tradingStock` 的掛牌首日寫成 `115/09/03*`，I042），解析失敗的列被 `continue` 掉，而多數 adapter 只在「全部列都解析失敗」時才記錄。這類缺陷重爬不會好（已結束的月份有快取）。
 
 2. **判斷是否現實如此（L7）**：休市、虧損 PER 為 NULL、金融股沒有毛利率、新上市資料不足。這類情況修改斷言或縮小範圍，並寫進「已知限制」，不開 issue。
 3. **其餘開 issue**：先搜尋 `issues/`，看有沒有相同 `pop_tables` 與症狀的未結 issue。有就把本題加進該 issue 的 `found_by`，沒有才開新的。issue 的 `dimension` 填違反的 DAMA 維度。問題卡的 `status` 改為 `failing`，`issues` 欄加上 issue 編號。

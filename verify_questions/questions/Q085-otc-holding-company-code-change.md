@@ -2,7 +2,7 @@
 id: Q085
 title: 中光電（5371，上櫃）2026-09-03 以 1 比 1 股份轉換成中光電投控（3718）後，換股首日的報酬是多少？舊代號停在最後交易日、新代號從上櫃日開始、首日參考價接上舊代號的最後收盤、下市日與上櫃日對得上公告嗎？
 strategy: event              # §5.1 事件（股份轉換、換代號）
-status: failing
+status: passing
 stocks: ["5371", "3718"]
 window: {since: 2026-01-05, until: 2026-09-30}
 pop_tables: [ohlcv_daily, company_valuation, delisted_company_list, company_basic_info_list]
@@ -25,7 +25,7 @@ crawl:                       # 5371 的母體來自 delisted_company_list、3718
     since: 2026-01-05
     until: 2026-09-05
     budget: 9                # 5371 8 個月（01-05 ～ 08-05）＋ 3718 09-05（TPEx peQryDate 日檔跨股共用）
-issues: [I042]
+issues: []
 last_run: 2026-12-05
 ---
 
@@ -121,6 +121,22 @@ WHERE (stk_code = '3718' AND (as_of < DATE '2026-09-03' OR data_date < DATE '202
    OR (stk_code = '5371' AND (as_of >= DATE '2026-09-03' OR data_date > DATE '2026-08-21'))
 ```
 
+### C6 completeness — 全表：上市／上櫃月的日 K 第一筆就是上市（櫃）日（任何新股、換代號補爬後都會被掃到；I042 的復發防線）
+第 83 輪修復同步時依修復 agent 的建議（`fixes/I042.md`）補上。I042 修好前 3718 的第一筆是 09-04（上櫃日 09-03 被丟）。上市日若不是交易日，第一筆會晚於上市日，所以只在「兩者之間有任何股票的交易日」時才算違規。
+```sql
+WITH f AS (
+  SELECT l.stk_code, l.listing_date, min(o.trade_date) AS first_k
+  FROM pop.ohlcv_monthly_list l
+  JOIN pop.ohlcv_daily o ON o.stk_code = l.stk_code
+   AND o.trade_date >= l.month_start_date AND o.trade_date < (l.month_start_date + INTERVAL '1 month')::date
+  WHERE date_trunc('month', l.listing_date) = date_trunc('month', l.month_start_date)
+  GROUP BY 1, 2
+)
+SELECT f.stk_code, f.listing_date, f.first_k FROM f
+WHERE f.first_k <> f.listing_date
+  AND EXISTS (SELECT 1 FROM pop.ohlcv_daily x WHERE x.trade_date >= f.listing_date AND x.trade_date < f.first_k)
+```
+
 ## 已知限制
 - 只有一個換代號事件；換股比例不是 1 比 1 的案例（例：玉山金換三商壽 0.2596）C4 要乘比例。
 - 決策只看首日；長期報酬要把兩段價格接起來，不在本題。
@@ -131,3 +147,4 @@ WHERE (stk_code = '3718' AND (as_of < DATE '2026-09-03' OR data_date < DATE '202
 | --- | --- | --- | --- |
 | 2026-12-05 | 試跑（d） | — | 出題：SQL 都可執行；沒有 WARN §5.2；C2 2／2 已對上（母體已在庫）、C5 0 違規；日 K、估值還沒爬，C1、C4 INCONCLUSIVE、C3 FAIL；dry-run 1＋1＋9 |
 | 2026-12-05 | FAIL 3／5（C4 INCONCLUSIVE） | [run](../runs/2026-12-05_Q085.md) | 第一次執行；C1 FAIL：3718 首日 09-03 整列缺（TPEx 首日日期帶 `*`，adapter 丟列，開 I042）；C1 成交量容差、決策 SQL 改 LEFT JOIN（卡片更正）；決策「資料不足」（golden 算出首日 −6.23%，會是降低權重） |
+| 2026-12-05 | PASS 6／6 | [run](../runs/2026-12-05_Q085_r83.md) | 第 83 輪修復同步（I042 修好後重跑）：3718 首日 09-03 已在、C1 2／2、C4 參考價接上 83.50；新增 C6（全表首日防線，3718、7710 都對）；決策 −6.23% → 降低權重 |
