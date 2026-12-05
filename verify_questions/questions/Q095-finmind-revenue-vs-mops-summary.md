@@ -2,7 +2,7 @@
 id: Q095
 title: 台泥、統一、中鋼、統一超 2026 年 9 月營收年增有超過 10% 嗎？FinMind 的 8、9 月營收與 9 月年增率，對得上公開資訊觀測站的上市公司月營收彙總表嗎？每月 1 日取樣看到的營收月都已過公告期限嗎？
 strategy: growth             # §5.1 成長
-status: draft
+status: passing
 stocks: ["1101", "1216", "2002", "2912"]
 window: {since: 2026-10-01, until: 2026-11-01}
 pop_tables: [monthly_revenue]
@@ -14,7 +14,7 @@ crawl:                       # 母體由 crawl_card.py 自動補（§8.1）
     until: 2026-11-01
     budget: 8                # FinMind；2 個取樣日 × 4 檔（≤ 20）
 issues: []
-last_run: null
+last_run: 2026-12-05
 ---
 
 ## 決策情境
@@ -47,9 +47,9 @@ WITH g(stk_code, label, value_k) AS (VALUES
   ('1101', '2026/09', 14321556), ('1216', '2026/09', 61805124), ('2002', '2026/09', 31001054), ('2912', '2026/09', 31448583),
   ('1101', '2026/08', 13515534), ('1216', '2026/08', 63101242), ('2002', '2026/08', 27948400), ('2912', '2026/08', 31526751)
 )
-SELECT g.stk_code, g.label, m.as_of, m.latest_month_value, g.value_k * 1000 AS golden
+SELECT g.stk_code, g.label, m.as_of, m.latest_month_value, g.value_k::bigint * 1000 AS golden
 FROM g JOIN pop.monthly_revenue m ON m.stk_code = g.stk_code AND m.latest_month_label = g.label
-WHERE m.latest_month_value IS DISTINCT FROM g.value_k * 1000
+WHERE m.latest_month_value IS DISTINCT FROM g.value_k::bigint * 1000
 ```
 
 可比對列數：
@@ -89,9 +89,11 @@ WHERE m.latest_month_value IS NULL OR m.latest_month_yoy_pct IS NULL OR m.latest
 
 ## 已知限制
 - golden 只有 4 檔 × 2 個月；8 月取 9 月彙總表的「上月營收」，不是 8 月彙總表本身。
+- 彙總表的增減 % 是**截斷**到小數 2 位（2912 7.8184 → 7.81），不是四捨五入：C2 的誤差 0.01 剛好涵蓋，不能再收緊。
 - 只驗上市（`sii`）；上櫃彙總表是 `t21sc03` 的 `otc` 路徑，見 Q083（上櫃月營收對公司公告）。
 
 ## 歷次結果
 | 日期 | 結果 | run | 備註 |
 | --- | --- | --- | --- |
 | 2026-12-05 | 試跑（d） | — | 出題（第 92 輪）：SQL 都可執行、沒有 WARN；`monthly_revenue` 清空後 0 列：C1 可比對 0（INCONCLUSIVE），C2、C3 是 0 列的空檢查（PASS 不算數，執行後才有列），C4 FAIL 8；dry-run FinMind 8；golden t21sc03_115_9 2026-12-05 下載 |
+| 2026-12-05 | PASS 4／4（C1 改寫後） | [run](../runs/2026-12-05_Q095_r97.md) | 第一次執行（第 97 輪）：補爬月營收 8 列（FinMind 8 次）；C1 原版 ERROR（`value_k * 1000` int4 溢位，試跑時 0 列沒算到），改 `::bigint` 後 8／8 完全相等；C2 差 < 0.01（彙總表截斷）；2002 列入成長觀察 |
