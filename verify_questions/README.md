@@ -109,7 +109,7 @@ verify_questions/
 | --- | --- | --- | --- |
 | 1 盤點 | 拍下資料庫現況，和最近一份比較（`.venv/bin/python verify_questions/snapshot.py` 一次做完四個呼叫與 §7.5 維度剖析，並印出比較；同一天重跑時比的是今天稍早那份；每次執行另存一個檔，不覆寫，LEDGER 引用印出的檔名） | `crawl_pop_tables`、`pop_raw_quality`、`crawl_status(1440)`、`http_stats(1440)`、`select` | `snapshots/<日期>_<時分>.json`、LEDGER 品質趨勢、維度矩陣、剖析基線 |
 | 2 出題 | 依維度矩陣的空格、覆蓋缺口與策略維度（§5）寫問題卡 | `describe_table`、`select`（確認欄位與現有資料） | `questions/Q###.md`（`status: draft`） |
-| 3 補爬 | 依問題卡的 `crawl` 區塊補資料（規則見 §8；`.venv/bin/python verify_questions/crawl_card.py Q001 --dry-run` 先看 pending，再拿掉 `--dry-run` 執行） | `select` 看現有 → `crawl_insert_filtered` dry run → 實際寫入 | run 紀錄的「補爬」表 |
+| 3 補爬 | 依問題卡的 `crawl` 區塊補資料（規則見 §8；`.venv/bin/python verify_questions/crawl_card.py Q001 --dry-run` 先看 pending，再拿掉 `--dry-run` 執行。卡片上的股票不在母體時，會自動先補 `company_list` → `company_basic_info_list`（§8.1）；dry run 標「可能低估」的 seed，pending 要等前面的 seed 真的 insert 後才準） | `select` 看現有 → `crawl_insert_filtered` dry run → 實際寫入 | run 紀錄的「補爬」表 |
 | 4 取數 | 執行問題卡的決策 SQL | `select` | run 紀錄的「決策資料」與結論 |
 | 5 驗證 | 逐一執行斷言，判定 PASS / FAIL / INCONCLUSIVE（`.venv/bin/python verify_questions/run_checks.py Q001 --decision` 一次跑完決策 SQL 與所有斷言，每個斷言旁印出它的 DAMA 維度；印成 `[?]` 代表標籤不在 §7.1，要改），再依維度彙整 | `select` | run 紀錄的「斷言結果」與「維度結論」；失敗依 §7.3 分流 |
 | 6 診斷修復 | 根因分析（§9），修程式並閉環（§10） | `select`（含 `job_control.*`、`hidden.*`）、`poc_rebuild_views`、`pop_check_definitions`、`pop_update_mat_views`、`crawl_delete_rows`、`http_cache_evict`、`crawl_insert_filtered` | `issues/I###.md` 更新、程式 diff、測試結果 |
@@ -800,6 +800,18 @@ python verify_questions/retry_failed.py raw_monthly_revenue_twse --apply --inclu
 
 2026-11-25 的實際重建紀錄見 LEDGER「重爬紀錄」與 I002／I010。
 
+### 10.7 資料庫被清空、沒有備份時（2026-12-05 第 53 輪）
+
+使用者清掉 Docker container 與 volume 時，§10.6 的備份與還原都不適用，`pop` 從 0 列開始。這時：
+
+1. **照 [`SETUP.md`](../SETUP.md) 重建**：(1)(3)(4)(5)(8)，最後確認 `pop_definition_drift` 全部 `ok`。
+2. **先補根節點 seed**：`listed_company_list`、`delisted_company_list`（下游沒有 IMMV，0 次上游呼叫）、`chain_list`（47 次 `raw_chain_info`）、`chain_info_list`（下游沒有 IMMV）。全部 insert，`filters: {}`、`order_by: []`。
+3. **母體在背景回補**：`company_list` → `company_basic_info_list`，row_cnt 20、每批間隔 2 秒（每列各打一次經濟部、yfinance，2026-12-05 實測約 1.1、0.75 秒／列，2,385 家約 75 分鐘）。全市場題（Q022、Q046、Q056、Q062）要等它跑完。個股題不用等：`crawl_card.py` 會自動先補卡片上股票的母體（§8.1）。
+4. **盤點記成基準點**：`snapshot.py` 偵測到 pop 總列數掉到上一份的 10% 以下時會標「資料庫被清空或重建」。這一輪的列數變化、usable%、實體重複變少都不是品質變化；LEDGER 品質趨勢記一行「重建基準」，剖析基線等回補後再比。
+5. **題目狀態照舊、資料要重爬**：`passing` 不改，但 `last_run` 早於清空日的題目視同沒有資料。指令 6 回歸（只跑斷言、不補爬）在這段期間會全部 FAIL，**不要執行**；改由指令 7 逐題執行（含補爬），挑題時把「`last_run` 早於清空日的 passing」排在一般 passing 前面（見指令 7 的挑題規則）。
+6. **問題卡的 crawl 區塊要自足**：以前的卡片常假設「某檔已有資料」只補差額（例：Q010 原本只補 2891、2886 的季報）。重跑時把 crawl 區塊改成從空資料庫也能得到斷言要的全部資料（含斷言 JOIN 到的表，例：Q010 C2 的 `foreign_ownership`），budget 依完整窗口重算。
+7. **記錄時間重新累計**：`job_control.fetch_record` 也清空了，PIT 稽核 K3 從清空日起重算即時／回填比例；`http_cache` 是空的，第一次補爬的上游呼叫比平常多。
+
 ## 11. AI 指令
 
 把下列文字貼給 Claude Code（在本專案目錄）。`<...>` 換成實際值。
@@ -888,6 +900,8 @@ python verify_questions/retry_failed.py raw_monthly_revenue_twse --apply --inclu
 對新開的 issue 執行指令 4 → 可跑的 draft（扣掉下方「挑題時跳過」的）少於 3 題時執行指令 2，補到 3 題，但每輪最多 2 題（指令 7 不修 issue，被擋住的 draft 會越積越多，不設上限的話出題會吃掉整輪；優先填維度矩陣的空格）。補爬遵守 §8.3。
 不要執行指令 5，把建議修復的 issue 依 §7.4 嚴重度排好（附維度）列給我。最後執行指令 8（commit、push、確認 PR check 全過）。
 ```
+
+資料庫清空後（§10.7）：「最久未跑的 passing」改成先挑 `last_run` 早於清空日的題目，依 LEDGER 的 ID 由小到大，直到每題都重爬過一次；這段期間不跑指令 6。
 
 挑題時跳過：
 

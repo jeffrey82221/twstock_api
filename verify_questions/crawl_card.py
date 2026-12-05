@@ -59,11 +59,46 @@ def _since_filter(server, seed: str, filters: dict, column: str, since) -> list:
     return sorted(r["v"] for r in rows)
 
 
+POC_DIR = os.path.join(os.path.dirname(HERE), "db", "poc")
+BASE_SEEDS = ["company_list", "company_basic_info_list"]   # README §8.1：主題 seed 的母體
+
+
+def _reads_base(seed: str) -> bool:
+    path = os.path.join(POC_DIR, f"{seed}.sql")
+    return os.path.exists(path) and "company_basic_info_list" in open(path, encoding="utf-8").read()
+
+
+def with_base_steps(steps: list[dict]) -> list[dict]:
+    """問題卡只寫主題 seed；母體（company_list → company_basic_info_list）沒有該股時，主題 seed 的
+    pending 是 0（§8.1）。2026-12-05 資料庫清空後每張卡都會碰到，所以這裡自動補上：取所有讀
+    company_basic_info_list 的 step 的 stk_code，卡片沒寫母體 step 時，在最前面加上（budget＝檔數）。
+    已在母體的股票 pending 是 0，不會多打 API。"""
+    have = {s["seed"] for s in steps}
+    codes: list[str] = []
+    for s in steps:
+        if not _reads_base(s["seed"]):
+            continue
+        v = (s.get("filters") or {}).get("stk_code")
+        for c in (v if isinstance(v, list) else [v] if v else []):
+            if str(c) not in codes:
+                codes.append(str(c))
+    out = list(steps)
+    pos = 0   # 依 §8.1 的順序：缺的母體 seed 插在前一個母體 seed 之後
+    for b in BASE_SEEDS:
+        if b in have:
+            pos = next(i for i, s in enumerate(out) if s["seed"] == b) + 1
+        elif codes:
+            out.insert(pos, {"seed": b, "filters": {"stk_code": codes}, "budget": len(codes), "auto": True})
+            pos += 1
+    return out
+
+
 def crawl(qid: str, dry_run: bool) -> list[dict]:
     with contextlib.redirect_stdout(sys.stderr):
         import server
     out = []
-    for step in load_crawl(qid):
+    upstream_pending = 0   # dry run：前面的 seed 還沒 insert，後面 seed 的 pending 會低估
+    for step in with_base_steps(load_crawl(qid)):
         seed, filters, budget = step["seed"], dict(step["filters"]), int(step["budget"])
         order_by = step.get("order_by")
         if step.get("since") is not None:
@@ -98,9 +133,16 @@ def crawl(qid: str, dry_run: bool) -> list[dict]:
             rec["inserted"] += r["inserted"]
             remaining -= r["inserted"]
         rec["seconds"] = round(time.perf_counter() - t0, 1)
+        notes = list(rec["errors"])
+        if step.get("auto"):
+            notes.insert(0, "（自動補母體，§8.1）")
+        if dry_run and upstream_pending:
+            notes.insert(0, f"（可能低估：前面的 seed 還有 {upstream_pending} 列沒 insert）")
+        if dry_run:
+            upstream_pending += rec["pending_before"]
         out.append(rec)
         print(f"{seed:40s} pending={rec['pending_before']:5d} inserted={rec['inserted']:4d} "
-              f"{rec['seconds']:6.1f}s {'; '.join(rec['errors'])}", flush=True)
+              f"{rec['seconds']:6.1f}s {'; '.join(notes)}", flush=True)
     return out
 
 

@@ -182,8 +182,17 @@ def _profile_lines(cur: dict, prev: dict | None) -> list[str]:
 def summarize(cur: dict, prev: dict | None) -> str:
     q = _quality(cur)
     pct = [r["usable_pct"] for r in q.values() if r["usable_pct"] is not None]
+    # 0 列的 raw 沒有 usable%，不能算進平均，但要說出來：2026-12-05 資料庫清空後只有 4／25 個欄位有列，
+    # 平均卻印成 100.0%，看起來像品質最好的一次。
+    empty_raw = sorted(k for k, r in q.items() if r["usable_pct"] is None)
+    avg = f"{sum(pct) / len(pct):.1f}" if pct else "—"
     lines = [f"# snapshot {cur['taken_at']}",
-             f"raw 平均 usable%: {sum(pct) / len(pct):.1f}（{len(pct)} 個 json 欄位）"]
+             f"raw 平均 usable%: {avg}（{len(pct)} 個有列的 json 欄位"
+             + (f"；另 {len(empty_raw)} 個 0 列，不計入）" if empty_raw else "）")]
+    pr_total, cr_total = sum(_rows(prev).values()) if prev else 0, sum(_rows(cur).values())
+    if prev and pr_total and cr_total < 0.1 * pr_total:
+        lines.append(f"**pop 總列數 {pr_total:,} → {cr_total:,}：資料庫被清空或重建。以下的列數變化、usable%、"
+                     "實體重複「變少」都不是品質改善或退化；依 README §10.6 處理，品質趨勢記成重建的基準點。**")
     worst = sorted((r for r in q.values() if r["usable_pct"] is not None), key=lambda r: r["usable_pct"])[:3]
     lines.append("最低三個: " + ", ".join(f'{r["raw_view"]}.{r["json_column"]} {r["usable_pct"]}%' for r in worst))
     scheduled = [r["seed_table"] for r in cur["crawl_status"] if r["scheduled"]]

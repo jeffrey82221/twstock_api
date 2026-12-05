@@ -2,21 +2,34 @@
 id: Q010
 title: 金控 2882、2891、2886 目前本益比是否低於自身近 3 年中位數？
 strategy: valuation
-status: draft
+status: passing
 stocks: ["2882", "2891", "2886"]
 window: {since: 2023-11-05, until: 2026-11-27}
 pop_tables: [company_valuation, mops_quarterly_financials]
-crawl:                       # 出題時：2882 估值只有 2026-06 起 6 個月、季報 12 季；2891、2886 都還沒有
+crawl:                       # 2026-12-05 起寫成「從空資料庫也能跑」：pop 被清空重建，不能假設 2882 已有資料
+  - seed: company_list       # §8.1 依賴鏈：主題 seed 的母體
+    filters: {stk_code: ["2882", "2891", "2886"]}
+    budget: 3
+  - seed: company_basic_info_list
+    filters: {stk_code: ["2882", "2891", "2886"]}
+    budget: 3
   - seed: company_valuation_monthly_list
     filters: {stk_code: ["2882", "2891", "2886"]}
     order_by: ["valuation_date"]
-    budget: 102              # 3 年 × 12 月 × 3 檔 − 2882 已有 6 個月（TWSE 上限 120）
+    since: 2023-11-05
+    budget: 114              # 38 月（2023-11 ～ 2026-12）× 3 檔（BWIBBU_d 一天一次全市場呼叫，實際上游約 38 次）
+  - seed: foreign_ownership_monthly_list   # C2 的普通股比例與股數變動區間（最早一季所屬年度 1/1 起）
+    filters: {stk_code: ["2882", "2891", "2886"]}
+    order_by: ["month_start_date"]
+    since: 2022-01-01
+    budget: 180              # 60 月 × 3 檔；MI_QFIIS 一天一次全市場呼叫，實際上游約 60 次
   - seed: mops_quarterly_financials_quarter_list
-    filters: {stk_code: ["2891", "2886"]}
+    filters: {stk_code: ["2882", "2891", "2886"]}
     order_by: ["quarter_end"]
-    budget: 32               # 3 年 × 4 季 × 2 檔 + 窗口前 4 季（MOPS 上限 60）
+    since: 2022-01-01
+    budget: 60               # 約 19 季 × 3 檔（MOPS 上限 60）
 issues: []
-last_run: null
+last_run: 2026-12-05
 ---
 
 ## 決策情境
@@ -168,3 +181,4 @@ WHERE stk_code IN ('2882','2891','2886') AND as_of >= DATE '2023-11-05'
 ## 歷次結果
 | 日期 | 結果 | run | 備註 |
 | --- | --- | --- | --- |
+| 2026-12-05 | PASS 5／5 | [run](../runs/2026-12-05_Q010.md) | 資料庫清空後第一次執行；C2 可比對 74、不可判定 40；2891 PER 128% 中位數 → 不追價；補爬發現 [I037](../issues/I037-mi-qfiis-today-empty-body-frozen.md) |

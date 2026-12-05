@@ -15,7 +15,7 @@
 | [Q007](questions/Q007-quarterly-eps-yfinance-vs-mops.md) | 成長 | 2330、2454、6488、2882、7769 近四季 EPS 年增；yfinance vs MOPS 季 EPS | passing | 2026-12-01 | — |
 | [Q008](questions/Q008-product-revenue-concentration.md) | 產業 | 1402、2308、3045、2882、1519 產品營收集中度；產品營收 vs 月營收 | passing | 2026-11-30 | — |
 | [Q009](questions/Q009-sbl-fee-pressure.md) | 籌碼 | 2330、2317、6488 近 3 個月借券費率是否明顯上升 | passing | 2026-11-27 | — |
-| [Q010](questions/Q010-financial-holding-valuation.md) | 估值 | 金控 2882、2891、2886 PER 是否低於近 3 年中位數 | draft | — | —（I019、I020 已結；C1 待補爬 2891、2886 估值） |
+| [Q010](questions/Q010-financial-holding-valuation.md) | 估值 | 金控 2882、2891、2886 PER 是否低於近 3 年中位數 | passing | 2026-12-05 | —（補爬時發現 [I037](issues/I037-mi-qfiis-today-empty-body-frozen.md)，不影響本題斷言） |
 | [Q011](questions/Q011-technical-ma60-volatility.md) | 技術 | 2330、2317、6488 是否站上 60 日均線、20 日波動度 | passing | 2026-12-01 | —（[I021](issues/I021-ohlcv-current-month-frozen.md) 已修：當月改讀 `ohlcv_daily_current`） |
 | [Q012](questions/Q012-annual-eps-accuracy.md) | 體質 | 2330、2317、2454 年度 EPS 是否連續成長；EPS 對照公司公布值（第一個 `accuracy`） | passing | 2026-11-27 | — |
 | [Q013](questions/Q013-monthly-revenue-two-sources.md) | 成長 | 2330、2317、1402 月營收年增率是否轉強；FinMind vs TWSE／MOPS | passing | 2026-11-27 | — |
@@ -110,6 +110,7 @@
 | [I034](issues/I034-population-survivorship-and-current-attributes.md) | S2 | 完整性／時點正確性 | L0＋L3 | 個股母體只有現行上市櫃公司（存活者偏差），產業別、名稱、股數只有現在的值 | closed（A＋C：`delisted_company_list`＋adapter 退回查已下市名單，市場資料 5 個 seed 補爬 124 家 2017-05 起；財報類上游已移除下市公司，只能揭露） | 指令 9 PIT 稽核 K4 | `431bfb0`、`3e373e1`（CI 8/8） |
 | [I035](issues/I035-record-time-not-stored-backfill.md) | S3 | 時點正確性 | L3＋流程 | 沒有記錄第一次抓取時間，歷史列幾乎全是回填（上游現在的版本，可能含事後更正） | closed（`job_control.fetch_record` 記第一次抓取與改版次數，K3 改讀、K3b 報警；回填列無法補救，cron 待使用者決定） | 指令 9 PIT 稽核 K3 | `13c7c0f`（CI 8/8，重跑 2 個上游失敗：TPEx DNS、MOPS 504） |
 | [I036](issues/I036-implied-eps-vs-share-count-change.md) | S3 | 一致性 | L0＋L7 | 股本變動時 TWSE／TPEx PER 反推的 EPS（期末股數）低於公告 EPS（加權平均股數）：6488 差 4.9%，Q001 C6 3 列 | closed（Q001 C6 改成股數變動區間、Q010 C2 合併同一寫法；補爬 foreign_ownership 113 列，舊規則 6 列 → 0） | 第 52 輪回歸（Q001 C6） | `e73be8e`（CI 8/8） |
+| [I037](issues/I037-mi-qfiis-today-empty-body-frozen.md) | S2 | 可取得性 | L1＋L0 | 取樣日是今天而且不是交易日時，TWSE MI_QFIIS 回空 body，adapter 當成封鎖頁回 502，上市股外資持股凍結成 NULL | diagnosed | [Q010](questions/Q010-financial-holding-valuation.md)（第 53 輪補爬） | — |
 
 ## 維度矩陣（pop 表 × DAMA 維度）
 
@@ -117,11 +118,11 @@
 
 | pop 表 | 策略 | 完整 | 唯一 | 及時 | 時點正確 | 有效 | 準確 | 一致 | 精確 | 可取得 | 合理 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `company_valuation` | 估值 | Q001-C1 ✓；Q016-C1 ✓；Q041-C2 ✓；Q057-C3 ✓；Q059-C2 ✓ | Q016-C3 ✓；Q059-C3 ✓ | Q001-C5 ✓；Q057-C4 ✓ | Q041-C4 ✓；Q059-C4 ✓ | Q001-C3 ✓ | Q041-C1 ✓（15 列）；Q059-C1 ✓（上櫃 12 列） | Q001-C4 ✓；Q001-C6 ✓（股數區間，[I036](issues/I036-implied-eps-vs-share-count-change.md) 修後）；Q010-C2 ✓(d, [I020](issues/I020-2882-twse-per-eps-vs-mops.md) 改寫後)；Q057-C2 ✓（對財報 ROE 14 組） | Q041-C3 ✓（全表） | Q001-C2 ✓ | Q057-C1 ✓（全表）；Q016-C6 ✓（全表，同財報基準 995 組） |
+| `company_valuation` | 估值 | Q001-C1 ✓；Q016-C1 ✓；Q041-C2 ✓；Q057-C3 ✓；Q059-C2 ✓；Q010-C1 ✓ | Q016-C3 ✓；Q059-C3 ✓ | Q001-C5 ✓；Q057-C4 ✓ | Q041-C4 ✓；Q059-C4 ✓ | Q001-C3 ✓；Q010-C5 ✓ | Q041-C1 ✓（15 列）；Q059-C1 ✓（上櫃 12 列） | Q001-C4 ✓；Q001-C6 ✓（股數區間，[I036](issues/I036-implied-eps-vs-share-count-change.md) 修後）；Q010-C2 ✓（74 組，[I020](issues/I020-2882-twse-per-eps-vs-mops.md) 改寫後）；Q057-C2 ✓（對財報 ROE 14 組） | Q041-C3 ✓（全表） | Q001-C2 ✓ | Q057-C1 ✓（全表）；Q016-C6 ✓（全表，同財報基準 995 組） |
 | `market_valuation_summary` | 市場 | Q006-C1、C2 ✓；Q047-C2 ✓；Q062-C4 ✓(d) | 剖析；Q023-C3 ✓；Q062-C2 ✓(d，全表) | Q006-C5 ✓ | Q006-C6 ✓（全表，PIT：當天股數）；Q062-C3 ✓(d，全表) | Q006-C3 ✓；Q047-C4 ✓（全表） | Q062-C1 ✓(d，家數對 ISIN) | Q006-C4 ✓（只驗量級） | N/A | Q047-C1 ✓ | Q023-C2 ✓（對加權指數）；Q047-C3 ✓（全表） |
 | `monthly_revenue_twse` | 成長 | Q002-C1 ✓ | Q013-C3 ✓；Q002-C7 ✓（全表） | — | Q002-C3 ✓；Q013-C4 ✓ | Q021-C5 ✓ | Q021-C1、C2 ✓；Q033-C1、C2 ✓ | Q002-C5、C6 ✓；Q013-C2 ✓ | Q013-C5 ✓ | Q002-C2 ✓ | Q053-C4 ✓(d，全表) |
 | `monthly_revenue` | 成長 | Q013-C1 ✓；Q043-C2 ✓；Q053-C6 ✓ | Q013-C3 ✓；Q043-C3 ✓（全表） | Q043-C4 ✓（全表） | Q013-C4 ✓ | Q053-C2 ✓（全表） | Q043-C1 ✓（6 列） | Q013-C2 ✓（16 列）；Q053-C5 ✓（完全相等） | Q013-C5 ✓ | Q053-C1 ✓（全表） | Q053-C3 ✓（全表） |
-| `mops_quarterly_financials` | 成長 | Q012-C3 ✓；Q007-C1 ✓；Q034-C4 ✓；Q039-C3 ✓；Q050-C4 ✓；Q063-C2 ✓(d) | Q012-C4 ✓；Q010-C3 ✓(d, [I019](issues/I019-financial-q3-frozen-as-previous-quarter.md) 修後)；Q034-C5 ✓；Q039-C4 ✓；Q063-C3 ✓(d) | — | Q002-C4 ✓；Q063-C4 ✓(d) | Q007-C5 ✓ | Q012-C2 ✓（8 列）；Q034-C1、C2、C3 ✓；Q037-C1、C2 ✓；Q039-C1、C2 ✓；Q050-C1 ✓（三率 7 個）；Q063-C1 ✓(d，上櫃 5 個值) | Q002-C5、Q003-C4 ✓；Q001-C6 ✓；Q050-C3 ✓（全表） | Q012-C5 ✓ | Q055-C4 ✓ | Q050-C2 ✓（全表） |
+| `mops_quarterly_financials` | 成長 | Q012-C3 ✓；Q007-C1 ✓；Q034-C4 ✓；Q039-C3 ✓；Q050-C4 ✓；Q063-C2 ✓(d) | Q012-C4 ✓；Q010-C3 ✓（[I019](issues/I019-financial-q3-frozen-as-previous-quarter.md) 修後）；Q034-C5 ✓；Q039-C4 ✓；Q063-C3 ✓(d) | — | Q002-C4 ✓；Q063-C4 ✓(d)；Q010-C4 ✓ | Q007-C5 ✓ | Q012-C2 ✓（8 列）；Q034-C1、C2、C3 ✓；Q037-C1、C2 ✓；Q039-C1、C2 ✓；Q050-C1 ✓（三率 7 個）；Q063-C1 ✓(d，上櫃 5 個值) | Q002-C5、Q003-C4 ✓；Q001-C6 ✓；Q050-C3 ✓（全表） | Q012-C5 ✓ | Q055-C4 ✓ | Q050-C2 ✓（全表） |
 | `financial_quarterly_yfinance` | 成長 | 剖析 | 剖析 | — | Q007-C4 ✓ | — | — | Q007-C3 ✓ | — | Q007-C2 ✓（[I016](issues/I016-yfinance-financials-ttm-always-null.md) 修後，只看 found=true） | — |
 | `financial_yearly_yfinance` | 體質 | 剖析 | — | 剖析 | — | — | — | — | — | Q007-C2 ✓（年表目前 0 列可比對） | — |
 | `financial_analysis` | 體質 | Q003-C1 ✓；Q012-C3 ✓；Q052-C4 ✓ | 剖析；Q052-C1 ✓（全表） | Q019-C5 ✓ | Q052-C5 ✓（全表，I032） | Q003-C3 ✓；Q019-C4 ✓；Q052-C3 ✓（全表） | Q012-C1 ✓（9 列） | Q003-C4 ✓；Q019-C3 ✓；Q052-C2 ✓（全表 84 組）；Q057-C2 ✓ | Q012-C5 ✓ | Q003-C2 ✓ | Q019-C2 ✓ |
@@ -233,8 +234,22 @@
 | 2026-11-30（第 50 輪指令 7） | 96.1 | `raw_finmind_news` 72.6、`raw_sbl_history` 79.1、`raw_company_info` 82.3 | 13（不變） | 701（不變） | 執行 [Q059](questions/Q059-otc-valuation-accuracy-peqrystock.md)（passing）；出 [Q062](questions/Q062-market-constituents-isin.md)；沒有新 issue |
 | 2026-11-30（第 51 輪指令 7） | 96.1 | `raw_finmind_news` 72.6、`raw_sbl_history` 79.1、`raw_company_info` 82.3 | 13（不變） | 701（不變） | 執行 [Q060](questions/Q060-otc-daily-quotes-accuracy.md)（passing）；出 [Q063](questions/Q063-otc-quarterly-accuracy.md)；沒有新 issue |
 | 2026-12-02（第 52 輪指令 7＋第一次 PIT 稽核） | 92.0（`raw_quarterly_financials_yfinance` 改成誠實的 found=false 後拉低） | `raw_quarterly_financials_yfinance` 0.1（I016：Yahoo 沒有多數台股的 Q4 EPS，合法）、`raw_finmind_news` 72.6、`raw_sbl_history` 79.1 | 5（13 → 5：I016 的 8 欄有值了） | 289（701 → 289：I017／I018／I019／I023 修好；剩 `company_business_items` 263 合法、`financial_quarterly_yfinance` 24、`finmind_news` 2） | PIT 稽核：K1 0、K2 0、K3 當期快照 0.25%、K4 2017 年存活者偏差 6.0%；開 [I032](issues/I032-pit-no-known-time-product-revenue-financial-analysis.md)–[I035](issues/I035-record-time-not-stored-backfill.md)、回歸開 [I036](issues/I036-implied-eps-vs-share-count-change.md)；執行 [Q007](questions/Q007-quarterly-eps-yfinance-vs-mops.md)（draft → passing） |
+| 2026-12-05（第 53 輪指令 7，**資料庫清空重建後的基準點**） | —（4 個有列的 json 欄位 100.0；另 21 個 0 列） | — | 0（表是空的） | 0（表是空的） | 開 [I037](issues/I037-mi-qfiis-today-empty-body-frozen.md)；執行 [Q010](questions/Q010-financial-holding-valuation.md)（draft → passing）；PIT K1 0、K2 0、K3b 0 |
 
-## 最新盤點發現（2026-12-02 第 52 輪指令 7＋第一次 PIT 稽核，`snapshots/2026-12-01.json`，branch `enhance/point-in-time-quality`）
+## 最新盤點發現（2026-12-05 第 53 輪指令 7，`snapshots/2026-12-05_1148.json`，資料庫清空重建後第一輪）
+
+- **前置條件**：使用者清空 Docker（container 與 volume）後，依新的 [`SETUP.md`](../SETUP.md) 重建：poc 70、pop 70、hidden 27，`pop_definition_drift` 70／70 ok，離線與 SQL 測試 617 passed。MCP 已註冊但本 session 沒載入 tool，改用 `server.py` 函式；API 在 5002，`app/` 沒有未 commit 的改動。
+- **盤點（指令 1）**：pop 總列數 117,314 → 9,855（只剩本輪補的根節點 seed 與母體），**是重建基準點，不是品質變化**（README §10.7）。全空欄位 0、實體重複 289 → 0 都是因為表是空的。`snapshot.py` 原本把 21 個 0 列的 raw 排除在平均之外、印出「usable 100.0%」，本輪改成同時印出 0 列欄位數，並在總列數掉到 10% 以下時標出重建。
+- **PIT 稽核（指令 9）**：K1 0、K2 0、K3b 0、K5 未登記 0；K3、K4 沒有市場資料，空白。`fetch_record` 從 2026-12-05 起重新累計。
+- **重建補爬**：根節點 seed 全部（`listed_company_list` 1,988、`delisted_company_list` 653、`chain_list` 47、`chain_info_list` 6,944）；`company_list` → `company_basic_info_list` 2,385 家在背景回補（row_cnt 20、間隔 2 秒）。
+- **挑題**：failing 的 Q005、Q029 只剩使用者保留的 FAIL（跳過）；執行最舊的 draft [Q010](questions/Q010-financial-holding-valuation.md)。問題卡原本假設 2882 已有資料，改成從空資料庫也能跑（加 `foreign_ownership` 與 `since`）。5／5 PASS，draft → passing；2891 PER 是近 3 年中位數的 128% → 不追價（PER 15.44 對 TWSE 個股月查詢相符）。
+- **新 issue**：[I037](issues/I037-mi-qfiis-today-empty-body-frozen.md)（S2，可取得性，L1＋L0，diagnosed）：今天是 12-05（週六、每月 5 日取樣日），TWSE MI_QFIIS 對今天的非交易日回空 body（過去的週末有「表頭、0 列」），adapter 的 I010 防線把它當成封鎖頁 → 502 → 3 列 NULL 凍結。同類掃描：BWIBBU、T86、t13sa870、TPEx qfii 都正確回溯，只有 MI_QFIIS。
+- **補爬中的其他失敗**：MOPS 2886 三列 502（mopsov Unreachable Server）、正規化 IMMV 自己拿到 200（I011 型）。`retry_failed.py` 刪除被 rollback，照 §10.5 依序 `refresh_immv`，0 次 HTTP，NULL 3 → 0。
+- **出題（指令 2）**：可跑的 draft 剩 3 題（Q061、Q062、Q063），不出新題。
+- **流程改善**：`crawl_card.py` 自動補卡片股票的母體（`company_list` → `company_basic_info_list`），dry run 會標出因上游還沒 insert 而低估的 pending；README 新增 §10.7「資料庫被清空、沒有備份時」與指令 7 的清空後挑題規則（先重爬 `last_run` 早於清空日的 passing、這段期間不跑指令 6）；`tests/` 根目錄的 3 個工具測試不在任何 CI job 裡，搬進 `tests/pipeline/`。
+- **建議修復順序（§7.4）**：I037（S2，可取得性：方案 A 只對「今天以後」的空 body 回溯，保留 I010 防線；修好後 `retry_failed.py raw_foreign_ownership` 重爬 3 列）。
+
+## 前次盤點發現（2026-12-02 第 52 輪指令 7＋第一次 PIT 稽核，`snapshots/2026-12-01.json`，branch `enhance/point-in-time-quality`）
 
 - **前置條件**：MCP `twstock-db` 連線逾時，改用 `server.py` 函式；API 在 5002，`app/` 沒有未 commit 的改動。
 - **和第 51 輪比（§7.5）**：全空欄位 13 → 5（I016 的 8 欄有值了；剩下 5 個結構性）；實體重複 701 → 289；`raw_quarterly_financials_yfinance` usable 100% → 0.1%（I016：以前是 found=true 的空結果，現在是誠實的 found=false＋reason）。新的重複：`financial_quarterly_yfinance (stk_code, latest_quarter_date)` 24 組，都是 11-14 期限 Yahoo 還沒有 Q3、最新一季仍是 Q2 的列（reason `expected_quarter_not_on_yahoo_yet`，合法，Yahoo 補上後用 `retry_failed.py --include-not-found` 重爬）。
@@ -254,15 +269,6 @@
 - **流程文件**：README 新增 §13（前視偏誤防線：四個時間、七條查詢原則、`pit_audit.py`、出題／執行清單、現況）與指令 9（PIT 稽核）；指令 1、2、7 接上指令 9 與 §13.5；DATA_QUALITY_DIMENSIONS 新增 §5（PIT 框架與指標）。`tests/pipeline/test_pit_registry.py` 讓新的正規化表必須先登記 PIT。
 - **提交**：`351edf5` → [PR #85](https://github.com/jeffrey82221/twstock_api/pull/85)（base `enhance/data_quality`，未合併，等 review），8 個 check 全過。
 - **建議修復順序（§7.4）**：I033（S1，及時性／準確性：大盤估值改用當時股數）→ I032（S2，及時性：兩張表加 `available_date`）→ I034（S2，完整性：需使用者決定 A／B／C）→ I035（S3，及時性：記錄第一次抓取時間＋公告期限 cron）→ I036（S3，一致性：Q001 C6 改成股數區間，與 Q010 C2 合併）。
-
-## 前次盤點發現（2026-11-30 01:40 第 51 輪指令 7，`snapshots/2026-11-29.json`）
-
-- **和第 50 輪比**：沒有任何變化。
-- **第 50 輪提交**：`7035a4a`，PR #82 8 個 check 全過。
-- **挑題**：執行 [Q060](questions/Q060-otc-daily-quotes-accuracy.md)（最久未跑、可跑的 draft），4／4 PASS；上櫃 4 檔一個月跌 26–52%（超跌）。
-- **出題（指令 2）**：試過 TWSE 借券的另外兩個 endpoint（`SBL/t13sa710`、`SBL/TWT72U`）都回空，`sbl_history` 仍沒有 accuracy。改補 **[Q063](questions/Q063-otc-quarterly-accuracy.md)**：第一次驗上櫃季報的 accuracy（6488、3105 的 2026Q3 營收、EPS、毛利率對公司公布，5 個值相符；3105 EPS 4.56 vs 公布 4.55 是累計相減的捨入）。5483、3264 找不到可信的公布值，不放進 golden。
-- **DATA_QUALITY_DIMENSIONS §4**：293 條斷言。
-- **建議修復順序（§7.4）**：同第 45 輪。
 
 ## 重爬紀錄（crawl_delete_rows → crawl_insert_filtered）
 
@@ -309,3 +315,5 @@
 | 2026-12-03 | `institutional_monthly_list` | 同上 | 0 | 6,255 | 4,211 列有當日法人明細（其餘當天沒有法人交易，L0） | [I034](issues/I034-population-survivorship-and-current-attributes.md) |
 | 2026-12-03 | `ohlcv_monthly_list` | 同上（月初） | 0 | 6,271 | 5,872 個月有日 K，`ohlcv_daily` +118,681 列（121 家） | [I034](issues/I034-population-survivorship-and-current-attributes.md) |
 | 2026-12-03 | `sbl_history_monthly_list` | 同上 | 5,964（`retry_failed.py`，第一輪 502） | 6,255 | 2,065 列有還券（`sbl_history` +21,907 筆）；4,150 列 404；40 列 502 留著（I011 情況） | [I034](issues/I034-population-survivorship-and-current-attributes.md) |
+| 2026-12-05 | 根節點 seed（重建） | `listed_company_list`、`delisted_company_list`、`chain_list`、`chain_info_list` 全部 | 0 | — | 1,988／653／47／6,944 列；`raw_chain_info` 47 次（`data/icchain.json` 快取） | README §10.7 |
+| 2026-12-05 | `mops_quarterly_financials_quarter_list` | `refresh_immv` raw → 正規化（2886 三列 raw 502、正規化 200） | — | — | raw NULL 3 → 0，0 次 HTTP（命中一小時內 http_cache） | [I011](issues/I011-raw-and-normalized-immv-diverge.md) 流程（[Q010](questions/Q010-financial-holding-valuation.md)） |

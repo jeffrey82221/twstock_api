@@ -2,6 +2,15 @@
 
 > LEDGER.md 只保留最近兩輪的盤點發現；更早的依時間由新到舊附在這裡（README §6.4）。
 
+## 前次盤點發現（2026-11-30 01:40 第 51 輪指令 7，`snapshots/2026-11-29.json`）
+
+- **和第 50 輪比**：沒有任何變化。
+- **第 50 輪提交**：`7035a4a`，PR #82 8 個 check 全過。
+- **挑題**：執行 [Q060](questions/Q060-otc-daily-quotes-accuracy.md)（最久未跑、可跑的 draft），4／4 PASS；上櫃 4 檔一個月跌 26–52%（超跌）。
+- **出題（指令 2）**：試過 TWSE 借券的另外兩個 endpoint（`SBL/t13sa710`、`SBL/TWT72U`）都回空，`sbl_history` 仍沒有 accuracy。改補 **[Q063](questions/Q063-otc-quarterly-accuracy.md)**：第一次驗上櫃季報的 accuracy（6488、3105 的 2026Q3 營收、EPS、毛利率對公司公布，5 個值相符；3105 EPS 4.56 vs 公布 4.55 是累計相減的捨入）。5483、3264 找不到可信的公布值，不放進 golden。
+- **DATA_QUALITY_DIMENSIONS §4**：293 條斷言。
+- **建議修復順序（§7.4）**：同第 45 輪。
+
 ## 前次盤點發現（2026-11-30 01:15 第 49 輪指令 7，`snapshots/2026-11-29.json`）
 
 - **和第 48 輪比**：沒有任何變化。

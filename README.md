@@ -9,7 +9,7 @@
 | `tests/source/` | 資料源解析、轉換、查詢與 cache | `test-source` | parser、欄位映射、日期／單位轉換或 fallback/cache 邏輯錯誤 | 對照 fixture 與來源模組，修正解析或資料處理規則 |
 | `tests/endpoint/` | FastAPI route 與 HTTP response | `test-endpoint` | route、參數驗證、錯誤映射或 response schema 不符 | 檢查 `app/main.py` 的 route 和 schema，修正狀態碼或回應欄位 |
 | `tests/db_demo/` | db-demo 管理端點及輔助功能 | `test-db-demo` | 認證、OpenAPI 重試、資料庫統計或 job 執行邏輯錯誤 | 沿失敗功能檢查 `db_demo/` 對應模組與依賴邊界 |
-| `tests/pipeline/` | Pipeline 初始化行為 | `test-pipeline` | 初始化例外被吞掉，或略過初始化的選項失效 | 檢查 `Pipeline.__init__` 的 `setup_db` 分支與例外傳遞 |
+| `tests/pipeline/` | Pipeline 初始化行為、`pop_maintenance`、`verify_questions/` 的工具（snapshot、crawl_card、quality_summary、PIT 登記表） | `test-pipeline` | 初始化例外被吞掉、略過初始化的選項失效；verify_questions 工具的輸出或規則改變 | 檢查 `Pipeline.__init__` 的 `setup_db` 分支與例外傳遞；工具測試對照 `verify_questions/README.md` 的對應章節 |
 | `tests/pg_tool/` | PostgreSQL 欄位及 view dependency 工具 | `test-pg-tool` | catalog 查詢、schema 選擇、欄位順序或依賴遞迴錯誤 | 檢查 `pg_tool.py` 的 catalog SQL、schema 條件及遞迴計算 |
 | `tests/sql/` | POC view 建立與 SQL lineage 驗證 | `test-sql` | view SQL 語法／依賴錯誤，或靜態 lineage 與資料庫結果不一致 | 先修正 view 與上游依賴，再依 lineage 失敗欄位檢查 SQL 寫法 |
 | `tests/live_sql/` | POC view 真實資料端到端測試 | `test-live-sql` | SQL HTTP 呼叫鏈、API route 或 view 資料轉換錯誤 | 從失敗 view 追查 `custom.http_get_content`、`app/main.py` 與來源解析 |

@@ -1,0 +1,79 @@
+---
+id: I037
+title: 取樣日是「今天」而且不是交易日時，TWSE MI_QFIIS 回空 body，adapter 當成封鎖頁回 502，上市股外資持股被凍結成 NULL
+severity: S2                 # 缺值，不是錯值；每月 5 日當天爬到的上市股整列 NULL，不會自己重試
+dimension: 可取得性
+layer: L1（app/foreign_ownership_source.py 的 I010 表頭檢查）＋L0（TWSE 對今天的非交易日不給頁面）
+status: diagnosed            # 2026-12-05 第 53 輪指令 7 發現並診斷（指令 4）；不改程式
+pop_tables: [raw_foreign_ownership, foreign_ownership]
+seeds: [foreign_ownership_monthly_list]
+found_by: [Q010（第 53 輪補爬）]
+---
+
+## 症狀（附可重現的 SQL）
+
+第 53 輪（2026-12-05，週六）補爬 [Q010](../questions/Q010-financial-holding-valuation.md) 的 `foreign_ownership_monthly_list`，2882、2891、2886 共 180 列裡只有 as_of = 2026-12-05 的 3 列是 NULL：
+
+```sql
+SELECT stk_code, as_of FROM pop.raw_foreign_ownership WHERE foreign_ownership IS NULL
+-- 2882 2026-12-05、2891 2026-12-05、2886 2026-12-05
+```
+
+`job_control.http_log`：3 個 URL 各 502 兩次（`/api/company/<id>/foreign-ownership?as_of=2026-12-05`）。
+
+## 證據
+
+- API 回應：`{"detail":"foreign-ownership upstream error: UpstreamFetchError: MI_QFIIS response has no header row: b'\r\n'"}`。
+- 直接打上游 `https://www.twse.com.tw/fund/MI_QFIIS?response=csv&date=<日期>&selectType=ALLBUT0999`（2026-12-05 12:00 台北）：
+
+  | date | 星期 | 回應 |
+  | --- | --- | --- |
+  | 20261204 | 五 | 有表頭與資料 |
+  | 20261128 | 六 | 有表頭（「115年11月28日 外資及陸資投資持股統計」），0 列 |
+  | 20261129 | 日 | 有表頭，0 列 |
+  | 20261205 | 六（今天） | 只有 `\r\n` |
+
+  過去的週末會有「表頭、0 列」的頁面，adapter 靠它判斷「非交易日、往前回溯」。今天的週末沒有頁面。
+- 同一天其他 adapter 都正確回溯到 12-04：`/api/company/6488/foreign-ownership?as_of=2026-12-05`（TPEx qfii）、`/api/company-valuation?...&date=2026-12-05`（BWIBBU）、`/api/institutional-net-buy-sell?...&date=2026-12-05`（T86，上市與上櫃）、`/api/company/2330/sbl-history?as_of=2026-12-05`、`/api/market-valuation-summary?date=2026-12-05`。
+- `/api/company/2882/foreign-ownership?as_of=2026-12-04` 正常回 200。
+
+## 根因
+
+- **L1**：`app/foreign_ownership_source.py` 175–177 行（I010 的防線）：沒有「證券代號」表頭就當成封鎖頁或錯誤頁，拋 `UpstreamFetchError`，不回溯。對過去的日期這是對的：交易日被封鎖時回溯會拿到前一天的資料，變成錯值。
+- **L0**：TWSE 對「今天」的非交易日不產生頁面（空 body），和過去的非交易日不同。
+- **L3**：`foreign_ownership_monthly_list` 的格點上限是 `CURRENT_DATE`（同 company_valuation、institutional、sbl_history），每月 5 日當天會產生 as_of = 今天的列。
+
+影響：每月 5 日如果是週末或假日，當天爬到的上市股外資持股全部凍結成 NULL；修好前只能等日期過去再用 `retry_failed.py` 重爬（尚未確認 TWSE 在日期過去後會補出「表頭、0 列」的頁面，下一輪先驗證）。交易日的 5 日在盤後公布前是否也回空 body 還沒觀察到。
+
+## 同類掃描
+
+以「取樣日 = 今天、今天不是交易日」打每個月取樣 seed 的 endpoint（2026-12-05）：
+
+| seed | endpoint | 結果 |
+| --- | --- | --- |
+| `foreign_ownership_monthly_list`（上市） | MI_QFIIS | **502** |
+| `foreign_ownership_monthly_list`（上櫃） | TPEx qfii | 200，data_date 12-04 |
+| `company_valuation_monthly_list` | BWIBBU／peQryDate | 200，data_date 12-04 |
+| `institutional_monthly_list` | T86／TPEx | 200，trade_date 12-04 |
+| `sbl_history_monthly_list` | t13sa870 | 200，data_date 12-04 |
+| `market_valuation_date_list` | BWIBBU＋MI_QFIIS | 200，data_date 12-04（大盤估值的股數走另一條呼叫，見 I033） |
+
+只有 MI_QFIIS 個股路徑。
+
+## 修復方案
+
+- **方案 A（建議，L1）**：空 body（去掉空白後長度 0）而且 `report_date >= 今天（台北）` 時，當成「還沒有資料」往前回溯；過去日期的空 body 仍然拋錯（保留 I010 防線）。改 `app/foreign_ownership_source.py` 一處，新增測試：今天的空 body 回溯、過去日期的空 body 仍拋錯。影響既有列：目前 3 列（2882、2891、2886 2026-12-05），修好後 `retry_failed.py raw_foreign_ownership` 重爬，重打 API 3 次（MI_QFIIS 12-04 一次）。不動 SQL，不需要 `_v2`。
+- **方案 B（L3）**：月取樣 seed 的格點上限改成 `CURRENT_DATE - 1`。不只 MI_QFIIS，所有「當天取樣」都會延到隔天，順便避開盤後才公布的資料在盤中被凍結（I021 的同類）。要改 5 個 `_list.sql`，會影響每個 seed 的最新一列，需要對照 db/poc/README.md rule 13、18。
+- 不建議：把空 body 一律當成非交易日（過去交易日被封鎖時會拿到前一天的資料，S1）。
+
+## db/poc 規則檢查
+
+方案 A 不動 SQL。選方案 B 時再填。
+
+## 修復紀錄
+
+（未修）
+
+## 重爬與驗證
+
+（未修）
