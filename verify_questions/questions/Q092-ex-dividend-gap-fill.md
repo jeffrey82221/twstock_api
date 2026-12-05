@@ -2,7 +2,7 @@
 id: Q092
 title: 長榮、中華電、兆豐金 2026 年除息後 20 個交易日內填息了嗎？除息前收盤價對得上證交所除權除息計算結果表、除息日價量對得上每日收盤行情、窗口內每個交易日都有、漲跌接得上前一日收盤、股利公告早於除息日嗎？
 strategy: income             # §5.1 收益
-status: draft
+status: passing
 stocks: ["2603", "2412", "2886"]
 window: {since: 2026-06-16, until: 2026-09-09}
 pop_tables: [ohlcv_daily, dividend]
@@ -26,7 +26,7 @@ crawl:                       # 母體由 crawl_card.py 自動補（§8.1）；�
     until: 2026-09-01
     budget: 2
 issues: []
-last_run: null
+last_run: 2026-12-05
 ---
 
 ## 決策情境
@@ -149,3 +149,4 @@ WHERE d.announcement_date IS NULL OR d.announcement_date >= s.ex_date
 | 日期 | 結果 | run | 備註 |
 | --- | --- | --- | --- |
 | 2026-12-05 | 試跑（d） | — | 出題：SQL 都可執行；沒有 WARN；C5 3／3 已對上（股利已在庫）；日 K 還沒爬：C1、C2、C4 INCONCLUSIVE，C3 63 列 FAIL（3 × 21 天）；dry-run 2＋2＋2 |
+| 2026-12-05 | PASS 5／5 | [run](../runs/2026-12-05_Q092_r92.md) | 第一次執行（第 92 輪）：補爬日 K 6 個月（TWSE 6 次）；C1、C2 各 3／3、C4 可比對 57；2412 07-27 填息、2886 09-02 填息、2603 未填息（20 日最高 200 < 除息前 220.5） |
