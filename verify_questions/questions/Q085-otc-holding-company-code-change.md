@@ -2,7 +2,7 @@
 id: Q085
 title: 中光電（5371，上櫃）2026-09-03 以 1 比 1 股份轉換成中光電投控（3718）後，換股首日的報酬是多少？舊代號停在最後交易日、新代號從上櫃日開始、首日參考價接上舊代號的最後收盤、下市日與上櫃日對得上公告嗎？
 strategy: event              # §5.1 事件（股份轉換、換代號）
-status: draft
+status: failing
 stocks: ["5371", "3718"]
 window: {since: 2026-01-05, until: 2026-09-30}
 pop_tables: [ohlcv_daily, company_valuation, delisted_company_list, company_basic_info_list]
@@ -25,8 +25,8 @@ crawl:                       # 5371 的母體來自 delisted_company_list、3718
     since: 2026-01-05
     until: 2026-09-05
     budget: 9                # 5371 8 個月（01-05 ～ 08-05）＋ 3718 09-05（TPEx peQryDate 日檔跨股共用）
-issues: []
-last_run: null
+issues: [I042]
+last_run: 2026-12-05
 ---
 
 ## 決策情境
@@ -43,14 +43,16 @@ last_run: null
 ```sql
 SELECT o.close AS close_5371_last, n.close AS close_3718_first, round(100.0 * (n.close / o.close - 1), 2) AS ret_pct,
        CASE WHEN n.close IS NULL OR o.close IS NULL THEN '資料不足' WHEN n.close < 0.95 * o.close THEN '降低權重' ELSE '不動作' END AS signal
-FROM pop.ohlcv_daily o JOIN pop.ohlcv_daily n ON n.stk_code = '3718' AND n.trade_date = DATE '2026-09-03'
-WHERE o.stk_code = '5371' AND o.trade_date = DATE '2026-08-21'
+FROM (SELECT 1) one
+LEFT JOIN pop.ohlcv_daily o ON o.stk_code = '5371' AND o.trade_date = DATE '2026-08-21'
+LEFT JOIN pop.ohlcv_daily n ON n.stk_code = '3718' AND n.trade_date = DATE '2026-09-03'
 ```
+（第 78 輪執行時改成 LEFT JOIN：原本是 inner join，3718 首日缺列時回 0 列，「資料不足」分支永遠不會出現。）
 
 ## 斷言（每句回傳違規列，0 列 = PASS）
 
-### C1 accuracy — 5371 最後交易日、3718 首日的開高低收與成交股數 = 櫃買中心每日收盤行情（dailyQuotes），完全相等
-golden 取自 `tpex.org.tw/www/zh-tw/afterTrading/dailyQuotes?date=2026/08/21&type=EW&response=json`（與 `2026/09/03`），2026-12-05 取得；管線的歷史日 K 走單股單月 `afterTrading/tradingStock`（`app/ohlcv_source.py`），dailyQuotes 只在 7 天內的視窗才用（Q078 C1 的上櫃版）。
+### C1 accuracy — 5371 最後交易日、3718 首日的開高低收 = 櫃買中心每日收盤行情（dailyQuotes），成交股數誤差 500 股
+golden 取自 `tpex.org.tw/www/zh-tw/afterTrading/dailyQuotes?date=2026/08/21&type=EW&response=json`（與 `2026/09/03`），2026-12-05 取得；管線的歷史日 K 走單股單月 `afterTrading/tradingStock`（`app/ohlcv_source.py`），dailyQuotes 只在 7 天內的視窗才用（Q078 C1 的上櫃版）。成交股數容差 500 股：tradingStock 只給成交張數（千股），dailyQuotes 給精確股數（README §7.1 accuracy 第 1 類、Q060；第 78 輪執行時更正，出題時寫成完全相等）。
 ```sql
 WITH golden(stk_code, d, open, high, low, close, volume) AS (VALUES
   ('5371', DATE '2026-08-21', 84.50, 85.00, 83.40, 83.50, 2134870),
@@ -59,7 +61,7 @@ WITH golden(stk_code, d, open, high, low, close, volume) AS (VALUES
 SELECT g.stk_code, g.d, o.open, o.high, o.low, o.close, o.volume, g.close AS tpex_close, g.volume AS tpex_volume
 FROM golden g LEFT JOIN pop.ohlcv_daily o ON o.stk_code = g.stk_code AND o.trade_date = g.d
 WHERE o.stk_code IS NULL OR o.open IS DISTINCT FROM g.open OR o.high IS DISTINCT FROM g.high
-   OR o.low IS DISTINCT FROM g.low OR o.close IS DISTINCT FROM g.close OR o.volume IS DISTINCT FROM g.volume
+   OR o.low IS DISTINCT FROM g.low OR o.close IS DISTINCT FROM g.close OR o.volume IS NULL OR abs(o.volume - g.volume) > 500
 ```
 可比對列數（預期 2）：
 ```sql
@@ -128,3 +130,4 @@ WHERE (stk_code = '3718' AND (as_of < DATE '2026-09-03' OR data_date < DATE '202
 | 日期 | 結果 | run | 備註 |
 | --- | --- | --- | --- |
 | 2026-12-05 | 試跑（d） | — | 出題：SQL 都可執行；沒有 WARN §5.2；C2 2／2 已對上（母體已在庫）、C5 0 違規；日 K、估值還沒爬，C1、C4 INCONCLUSIVE、C3 FAIL；dry-run 1＋1＋9 |
+| 2026-12-05 | FAIL 3／5（C4 INCONCLUSIVE） | [run](../runs/2026-12-05_Q085.md) | 第一次執行；C1 FAIL：3718 首日 09-03 整列缺（TPEx 首日日期帶 `*`，adapter 丟列，開 I042）；C1 成交量容差、決策 SQL 改 LEFT JOIN（卡片更正）；決策「資料不足」（golden 算出首日 −6.23%，會是降低權重） |

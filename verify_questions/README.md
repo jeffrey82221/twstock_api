@@ -456,7 +456,7 @@ WHERE change IS NOT NULL AND close - change > 0
 
 **accuracy**（骨架，不能直接執行）：golden 值由出題的 AI 從管線以外的權威來源取得，每列在註解寫出處與取得日期。不可從 `pop` 抄，否則只是拿自己比自己。來源優先順序：
 
-1. 交易所／主管機關的結果表，而且和管線用的不是同一個 endpoint（例：TWSE 除權除息計算結果表 `rwd/zh/exRight/TWT49U`，Q014）。同一份統計的另一個查詢介面也算：管線用全市場日查詢時，改查個股月查詢或彙總表（法人買賣超 T86 → 外資 `fund/TWT38U`、投信 `fund/TWT44U`，Q040；估值 `BWIBBU_d` → 個股 `afterTrading/BWIBBU?stockNo=`，Q041；上櫃估值 `peQryDate` → 個股 `tpex.org.tw/www/zh-tw/afterTrading/peQryStock?code=<代號>&date=<YYYY/MM/DD>`，回整個月，Q059；上櫃日 K `tradingStock` → 全市場 `afterTrading/dailyQuotes?date=<YYYY/MM/DD>&type=EW`，量值是精確股數與元，管線只到千股、千元，Q060）。這類 golden 抓得到 adapter 的錯（欄位錯位、取樣日回溯取錯日、「-」轉成 0），抓不到發布者自己算錯，要寫進已知限制。主檔類（上市日、產業別）可用 TWSE 證券編碼查詢 `isin.twse.com.tw/isin/C_public.jsp?strMode=2`（上市；上櫃 `strMode=4`），但它的日期在轉上市或換發 ISIN 時會變，挑 golden 前先全表比一次，對不上的用 MOPS t05st03 判定（Q046）。
+1. 交易所／主管機關的結果表，而且和管線用的不是同一個 endpoint（例：TWSE 除權除息計算結果表 `rwd/zh/exRight/TWT49U`，Q014）。同一份統計的另一個查詢介面也算：管線用全市場日查詢時，改查個股月查詢或彙總表（法人買賣超 T86 → 外資 `fund/TWT38U`、投信 `fund/TWT44U`，Q040；估值 `BWIBBU_d` → 個股 `afterTrading/BWIBBU?stockNo=`，Q041；上櫃估值 `peQryDate` → 個股 `tpex.org.tw/www/zh-tw/afterTrading/peQryStock?code=<代號>&date=<YYYY/MM/DD>`，回整個月，Q059；上櫃日 K `tradingStock` → 全市場 `afterTrading/dailyQuotes?date=<YYYY/MM/DD>&type=EW`，量值是精確股數與元，管線只到千股、千元，斷言成交股數要容差 500 股，Q060、Q085）。這類 golden 抓得到 adapter 的錯（欄位錯位、取樣日回溯取錯日、「-」轉成 0），抓不到發布者自己算錯，要寫進已知限制。主檔類（上市日、產業別）可用 TWSE 證券編碼查詢 `isin.twse.com.tw/isin/C_public.jsp?strMode=2`（上市；上櫃 `strMode=4`），但它的日期在轉上市或換發 ISIN 時會變，挑 golden 前先全表比一次，對不上的用 MOPS t05st03 判定（Q046）。
 2. 公司年報、財報新聞稿（Q012 的台積電）。
 3. 新聞轉載的公司公告，至少兩家一致，並在已知限制寫明。
 
@@ -481,6 +481,7 @@ WHERE f.eps IS NULL OR abs(f.eps - g.eps) > 0.005
 - 標題寫成 `### Cn <標籤> — <說明>`，標籤取自 §7.1。
 - 比對類斷言（`internal`、`cross-source`、`temporal`、`unit`、`accuracy`）都要另附「可比對列數」查詢。可比對列數為 0 時，結果是 **INCONCLUSIVE**，不是 PASS。可比對列數能事先算出來時（檔數 × 期數），寫在問題卡；實際少於預期時，PASS 也要追少掉的是哪幾組，因為缺的那幾組正是沒被驗到的地方（例：Q008 C3 預期 15、實際 12，追到 I023 的截斷頁）。
 - 不是比對類、但針對「指定股票 × 期別」的斷言（`freshness`、`completeness`），寫成從期待集合出發（`unnest(ARRAY[...]) CROSS JOIN 期別` 再 `LEFT JOIN` 資料表），讓缺列也回傳違規；直接 `FROM pop.<表> WHERE ...` 的寫法在還沒爬時是「0 列 = PASS」（第 63 輪 Q073 C1 試跑時發現）。時點類斷言用 `<欄位> IS NOT NULL` 篩選時也一樣：欄位整欄 NULL（例：I039 後的 yfinance `latest_quarter_date`）就 0 列 = PASS，要讀不會 NULL 的欄位或另有斷言保證有值（Q081 C4 第一次執行時發現）。期待集合是「每個交易日都有」時，要扣掉個股停牌日：停牌當天交易所的全市場表不列該股，管線存成全欄 NULL（2867 2025-11-05，Q079 C2 第一次執行 FAIL 的原因），用日 K 成交量 0 或新聞查停牌紀錄。全表規則（`validity`、`precision`、`reasonableness`）不受影響。
+- **決策 SQL 也從期待集合出發**：決策 SQL 寫了「資料不足」分支時，要從期待的股票／日期 `LEFT JOIN` 資料表；直接 `FROM a JOIN b` 在缺列時回 0 列，「資料不足」永遠不會出現，run 紀錄看起來像是決策 SQL 壞了而不是資料缺了（第 78 輪 Q085：3718 首日缺列，inner join 回 0 列）。
 - **兩邊要獨立**：比對類斷言的兩邊，不能有一邊是同一段程式由另一邊算出來的，否則必定成立。寫之前查 §9.4 的程式與 adapter 原始碼。已知的推導欄位：`company_valuation` 的 `eps_ttm`＝收盤價 ÷ PER、`bvps`＝收盤價 ÷ PBR、`dps`＝收盤價 × 殖利率；`market_valuation_summary` 的 `market_per`、`market_pbr`、`market_dividend_yield_pct` 由同表的加總欄位算出（都在 `app/valuation_source.py`）。這類比對只是算術檢查，不算任何維度的證據，也不填進維度矩陣。季報也有一個：Q4 單季 EPS／營收是 t163sb04 的全年累計減 Q1～Q3（I001），所以「四季加總 = t163sb04 全年」必定成立；要比就和另一份報表的全年值比（t51sb02 的年度 EPS，Q052 C2）。反過來，兩邊都是上游原樣給的欄位、adapter 沒有互算時算獨立：t13sa870 的「借券天數」與兩個日期（Q048 C2）、T86 的三大法人合計與各法人（Q004 C2）。
 - **推導值的位數要另外驗**：adapter 自己算的欄位（TTM、比率、年增率）沒有來源位數可對，`float` 加總會留下 `13.709999999999999` 這種雜訊（I040，第 66 輪 Q073 決策輸出才看到）。精確性斷言只驗上游原樣給的欄位（例：Q055 C1 的單季 EPS）時，推導欄位不算被覆蓋；和 golden 比用容差，不要用 `=`；看到決策輸出的長小數要回頭查 adapter 有沒有捨入。
 - 斷言只讀 `pop`，不讀 `poc`。`poc` view 每次查詢都會打 HTTP，結果不穩定，也會消耗額度。
@@ -492,6 +493,9 @@ WHERE f.eps IS NULL OR abs(f.eps - g.eps) > 0.005
 ### 7.3 斷言失敗後的分流
 
 1. **排除暫時性**：同一斷言重跑一次。若是爬取當下上游 5xx 或逾時，重跑就會通過；記在 run 的說明欄，不開 issue。
+
+   **缺列時先比 raw 與上游原頁的列數**：`pop` 少一列時，先看 `raw_*` 的 JSON 有沒有那一列；raw 也沒有，就直接打上游原頁比列數。上游有、raw 沒有，是 adapter 丟列：上游常在日期或代號欄加註記符號（TPEx 個股月成交 `tradingStock` 的掛牌首日寫成 `115/09/03*`，I042），解析失敗的列被 `continue` 掉，而多數 adapter 只在「全部列都解析失敗」時才記錄。這類缺陷重爬不會好（已結束的月份有快取）。
+
 2. **判斷是否現實如此（L7）**：休市、虧損 PER 為 NULL、金融股沒有毛利率、新上市資料不足。這類情況修改斷言或縮小範圍，並寫進「已知限制」，不開 issue。
 3. **其餘開 issue**：先搜尋 `issues/`，看有沒有相同 `pop_tables` 與症狀的未結 issue。有就把本題加進該 issue 的 `found_by`，沒有才開新的。issue 的 `dimension` 填違反的 DAMA 維度。問題卡的 `status` 改為 `failing`，`issues` 欄加上 issue 編號。
 4. **資料拿不到（L0 或額度）**：`status: blocked`，寫明阻擋原因與解除條件（例：「等 FinMind token」）。
