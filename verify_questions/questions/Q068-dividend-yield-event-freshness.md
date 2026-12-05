@@ -2,7 +2,7 @@
 id: Q068
 title: 2330、2412、2886 近 12 個月現金股利殖利率是否超過 4%？兩條股利路徑的最新除息事件夠新、金額位數沒有被換算、公告早於除息嗎？
 strategy: dividend           # §5.1 股利
-status: draft
+status: passing
 stocks: ["2330", "2412", "2886"]
 window: {since: 2025-06-01, until: 2026-12-04}
 pop_tables: [dividend, dividend_yfinance, ohlcv_daily_current]
@@ -26,7 +26,7 @@ crawl:                       # 母體由 crawl_card.py 自動補（§8.1）
     since: 2026-12-04
     budget: 3                # 決策用 12-04 收盤價（2330 已在 Q065 補過）
 issues: []
-last_run: null
+last_run: 2026-12-05
 ---
 
 ## 決策情境
@@ -113,3 +113,5 @@ WHERE stk_code IN ('2330','2412','2886') AND reference_date >= DATE '2025-06-01'
 ## 歷次結果
 | 日期 | 結果 | run | 備註 |
 | --- | --- | --- | --- |
+| 2026-12-05 | 試跑（d） | — | 出題：SQL 都可執行；資料還沒爬，C1、C2 FAIL（還沒爬）、C4 可比對 0（INCONCLUSIVE），C3 0 違規 |
+| 2026-12-05 | PASS 4／4 | [run](../runs/2026-12-05_Q068.md) | 第一次執行；三檔殖利率 1.06％／3.23％／3.69％ → 不動作；C4 可比對 10；抽查 2886 1.75 元相符 |

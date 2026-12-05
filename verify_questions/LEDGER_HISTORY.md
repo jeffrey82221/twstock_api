@@ -2,6 +2,16 @@
 
 > LEDGER.md 只保留最近兩輪的盤點發現；更早的依時間由新到舊附在這裡（README §6.4）。
 
+## 前次盤點發現（2026-12-05 第 58 輪指令 7，`snapshots/2026-12-05_1228.json`）
+
+- **第 57 輪提交**：`57d8fe5` → PR #82，8／8 通過。
+- **盤點（指令 1）**：沒有新的全空欄位、實體重複不變。`company_basic_info_list` 回補中（+40）。
+- **PIT 稽核（指令 9）**：K1 0、K2 0、K3b 0、K5 0。
+- **挑題**：failing 的 Q005、Q029 跳過；Q062 等母體回補完；執行 [Q066](questions/Q066-food-industry-business-items.md)（第一次）。先把 crawl 改成自足（只補 golden 的 24 家，§10.7 第 6 步），不等全表回補。5／5 PASS，draft → passing：上市食品工業 24 家中 17 家登記 F203010（70.8%）→ 列入通路比較組；C1 母體對 ISIN 雙向 24／24，C2 1,988 家上市櫃基本資料全部 found。沒有 F203010 的 7 家裡，1702 南僑是控股公司（只有一般投資業），1256 是外國公司（`not_in_gcis`）。
+- **出題（指令 2）**：可跑的 draft 只剩 Q067，補 1 題：**[Q068](questions/Q068-dividend-yield-event-freshness.md)**（股利；2330、2412、2886 近 12 個月殖利率）。填 3 個空格：`dividend` 及時性、精確性，`dividend_yfinance` 及時性。設計時發現兩條股利路徑的事件母體（`raw_dividend_history`、`_yfinance`）每檔只抓一次整段歷史就被 IMMV 凍結，之後的新除息事件要重抓歷史才會出現：C1、C2 用「最新事件距今天不超過一個配息週期」（季配 120 天、年配 400 天）守它；目前剛重建、還沒有症狀，所以不開 issue，等 C1／C2 第一次 FAIL 再診斷（和 I038 同類，可以一起考慮）。
+- **流程改進**：`crawl_card.py` dry run 在「hidden 沒有 since 之後的列」時也要標「可能低估」（Q068 的 `dividend_event_list` 要等 `company_finmind_list` insert 才有列，原本只顯示「hidden 沒有」，看起來像卡片寫錯）。
+- **建議修復順序（§7.4）**：I037、I038（都是 S2）同一次指令 5 修（I037 方案 B＋I038 方案 A）。
+
 ## 前次盤點發現（2026-12-05 第 57 輪指令 7，`snapshots/2026-12-05_1226.json`）
 
 - **第 56 輪提交**：`d938283` → PR #82，8／8 通過。
