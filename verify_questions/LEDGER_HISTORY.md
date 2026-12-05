@@ -2,6 +2,17 @@
 
 > LEDGER.md 只保留最近兩輪的盤點發現；更早的依時間由新到舊附在這裡（README §6.4）。
 
+## 前次盤點發現（2026-12-05 第 88 輪指令 7，`snapshots/2026-12-05_1901.json`）
+
+- **第 87 輪的提交**：`607d02d` → CI 第一次 `test-upstream` FAIL（TPEx `Name or service not known`，runner DNS），rerun 變成 TWSE／MOPS 307、TPEx HTML 封鎖頁（本機同 URL 200），第二次 rerun 8／8 通過（run 47511356538）。其餘 7 個 check 每次都過；本次只改 `verify_questions/`。README 指令 8 第 5 步補「兩次都是上游環境類就先做下一輪、邊做邊 rerun」。
+- **盤點（指令 1）**：沒有新的全空欄位、實體重複不變；raw 平均 usable 92.0%；Q001 補爬帶進估值 110、日 K 2,161、外資持股 180、季報 41 列。
+- **PIT 稽核（指令 9）**：exit 0。
+- **修復同步**：沒有 deployed 未驗證的 fixes。
+- **清空前 passing 重跑（第一題）**：[Q001](questions/Q001-valuation-per-percentile.md) **6／6 PASS**（last_run 2026-12-02 → 12-05）。卡片 crawl 補上 C6 要的 MOPS 季報 seed（清空前 pop 已有、卡片沒寫），budget 改成從空資料庫的數字；C6 的新規則（股本變動 ≤ 0.5% 才判，I036 後）第一次執行：可比對 69、不可判定 36。下一題（第 90 輪）是 Q002。
+- **出題（指令 2）**：可跑的 draft 有 3 題（Q090、Q091、Q092），不用補。第 89 輪跑 Q090。
+- **修復佇列（給修復 agent，§7.4）**：沒有 diagnosed 的 issue 要修；I041 傾向方案 B（只揭露），等使用者決定。
+- **挑題時跳過**：Q005（C1 保留 FAIL）、Q069（C7 保留 FAIL）、Q084（依賴 I041）。
+
 ## 前次盤點發現（2026-12-05 第 87 輪指令 7，`snapshots/2026-12-05_1848.json`）
 
 - **第 86 輪的提交**：`3465f84` → CI 全過（run 47511011553）。

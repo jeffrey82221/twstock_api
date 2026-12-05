@@ -7,7 +7,7 @@
 | ID | 策略 | 標題 | 狀態 | 最後執行 | 未結 issue |
 | --- | --- | --- | --- | --- | --- |
 | [Q001](questions/Q001-valuation-per-percentile.md) | 估值 | 2330、2317、6488 本益比在近 3 年第幾百分位；TWSE 隱含 EPS vs MOPS | passing | 2026-12-05 | —（清空前重跑，第 88 輪） |
-| [Q002](questions/Q002-growth-revenue-momentum.md) | 成長 | 2330、2454、6488 月營收 YoY 連 3 月 > 20%，季營收對得起來 | passing | 2026-11-30 | — |
+| [Q002](questions/Q002-growth-revenue-momentum.md) | 成長 | 2330、2454、6488 月營收 YoY 連 3 月 > 20%，季營收對得起來 | passing | 2026-12-05 | —（清空前重跑，第 90 輪） |
 | [Q003](questions/Q003-quality-roe-debt.md) | 體質 | 2330、2882、1101 連 3 年 ROE > 15% 且負債比 < 50% | passing | 2026-11-26 | — |
 | [Q004](questions/Q004-flow-foreign-institutional.md) | 籌碼 | 2330、2317、6488 外資持股、法人買賣超、借券趨勢 | passing | 2026-11-26 | — |
 | [Q005](questions/Q005-income-dividend-consistency.md) | 股利 | 2330、2317、2882、1101 連 5 年配息與殖利率 | failing（C1 刻意保留） | 2026-11-26 | [I003](issues/I003-yfinance-dividend-adjusted.md)（使用者決定保留 FAIL 作提醒） |
@@ -306,8 +306,20 @@
 | 2026-12-05（第 87 輪指令 7，重建中） | 92.0（23 個有列；另 2 個 0 列） | `raw_yearly_financials_yfinance` 0.0（窗口外）、`raw_quarterly_financials_yfinance` 50.0 | 0 | 不變（基線） | 修復同步：重跑 [Q073](questions/Q073-finmind-ttm-eps-year-start.md)（5／5，新增 C5）；[I040](issues/I040-ttm-float-sum-noise.md) closed；deployed 的 fixes 全部驗證完，未結只剩 I041；沒有新 issue；PIT K1 0、K2 0、K3b 0 |
 | 2026-12-05（第 88 輪指令 7，重建中） | 92.0（23 個有列；另 2 個 0 列） | `raw_yearly_financials_yfinance` 0.0（窗口外）、`raw_quarterly_financials_yfinance` 50.0 | 0 | 不變（基線） | 清空前重跑：[Q001](questions/Q001-valuation-per-percentile.md)（6／6，從空資料庫補爬 438 列，卡片 crawl 補 MOPS seed）；沒有新 issue；PIT K1 0、K2 0、K3b 0 |
 | 2026-12-05（第 89 輪指令 7，重建中） | 92.0（23 個有列；另 2 個 0 列） | `raw_yearly_financials_yfinance` 0.0（窗口外）、`raw_quarterly_financials_yfinance` 50.0 | 0 | 不變（基線） | 執行 [Q090](questions/Q090-valuation-yield-vs-dividend-table.md)（draft → passing，4／4）；沒有新 issue；PIT K1 0、K2 0、K3b 0 |
+| 2026-12-05（第 90 輪指令 7，重建中） | 92.0（23 個有列；另 2 個 0 列） | `raw_yearly_financials_yfinance` 0.0（窗口外）、`raw_quarterly_financials_yfinance` 50.0 | 0 | 不變（基線） | 清空前重跑：[Q002](questions/Q002-growth-revenue-momentum.md)（7／7，crawl 補 since，補爬 35 列）；沒有新 issue；PIT K1 0、K2 0、K3b 0 |
 
-## 最新盤點發現（2026-12-05 第 89 輪指令 7，`snapshots/2026-12-05_1902.json`）
+## 最新盤點發現（2026-12-05 第 90 輪指令 7，`snapshots/2026-12-05_1906.json`）
+
+- **前兩輪的提交**：第 88 輪 `2a74be9` → CI 8／8（run 47512368134）；第 89 輪 `5a42a50`（CI 見下一輪）。
+- **盤點（指令 1）**：沒有新的全空欄位、實體重複不變；raw 平均 usable 92.0%。
+- **PIT 稽核（指令 9）**：exit 0。
+- **修復同步**：沒有 deployed 未驗證的 fixes。
+- **清空前 passing 重跑（第二題，輪號 3 的倍數）**：[Q002](questions/Q002-growth-revenue-momentum.md) **7／7 PASS**。卡片 crawl 的月營收、季報 seed 都沒有 `since`，由舊到新排序時 budget 會先被 2010 年起的舊月份吃掉，補上 since 後補爬月營收 32、季報 3 列（MOPS 35 次）。2330 近 3 月 YoY 平均 55.9% → 列入成長觀察。下一題（第 93 輪）Q003。清空前的 passing 還有 55 題；照每 3 輪一題的速度要約 165 輪才跑完。
+- **出題（指令 2）**：可跑的 draft 3 題（Q091、Q092、Q093），不用補。
+- **修復佇列（給修復 agent，§7.4）**：沒有 diagnosed 的 issue 要修；I041 傾向方案 B（只揭露），等使用者決定。
+- **挑題時跳過**：Q005（C1 保留 FAIL）、Q069（C7 保留 FAIL）、Q084（依賴 I041）。
+
+## 前次盤點發現（2026-12-05 第 89 輪指令 7，`snapshots/2026-12-05_1902.json`）
 
 - **第 88 輪的提交**：`2a74be9`（CI 結果見下一輪）。
 - **盤點（指令 1）**：沒有新的全空欄位、實體重複不變；raw 平均 usable 92.0%。
@@ -318,17 +330,6 @@
 - **修復佇列（給修復 agent，§7.4）**：沒有 diagnosed 的 issue 要修；I041 傾向方案 B（只揭露），等使用者決定。
 - **挑題時跳過**：Q005（C1 保留 FAIL）、Q069（C7 保留 FAIL）、Q084（依賴 I041）。
 - **下一輪**：第 90 輪是 3 的倍數 → 清空前重跑 Q002。
-
-## 前次盤點發現（2026-12-05 第 88 輪指令 7，`snapshots/2026-12-05_1901.json`）
-
-- **第 87 輪的提交**：`607d02d` → CI 第一次 `test-upstream` FAIL（TPEx `Name or service not known`，runner DNS），rerun 變成 TWSE／MOPS 307、TPEx HTML 封鎖頁（本機同 URL 200），第二次 rerun 8／8 通過（run 47511356538）。其餘 7 個 check 每次都過；本次只改 `verify_questions/`。README 指令 8 第 5 步補「兩次都是上游環境類就先做下一輪、邊做邊 rerun」。
-- **盤點（指令 1）**：沒有新的全空欄位、實體重複不變；raw 平均 usable 92.0%；Q001 補爬帶進估值 110、日 K 2,161、外資持股 180、季報 41 列。
-- **PIT 稽核（指令 9）**：exit 0。
-- **修復同步**：沒有 deployed 未驗證的 fixes。
-- **清空前 passing 重跑（第一題）**：[Q001](questions/Q001-valuation-per-percentile.md) **6／6 PASS**（last_run 2026-12-02 → 12-05）。卡片 crawl 補上 C6 要的 MOPS 季報 seed（清空前 pop 已有、卡片沒寫），budget 改成從空資料庫的數字；C6 的新規則（股本變動 ≤ 0.5% 才判，I036 後）第一次執行：可比對 69、不可判定 36。下一題（第 90 輪）是 Q002。
-- **出題（指令 2）**：可跑的 draft 有 3 題（Q090、Q091、Q092），不用補。第 89 輪跑 Q090。
-- **修復佇列（給修復 agent，§7.4）**：沒有 diagnosed 的 issue 要修；I041 傾向方案 B（只揭露），等使用者決定。
-- **挑題時跳過**：Q005（C1 保留 FAIL）、Q069（C7 保留 FAIL）、Q084（依賴 I041）。
 
 ## 重爬紀錄（crawl_delete_rows → crawl_insert_filtered）
 

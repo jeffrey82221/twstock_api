@@ -4,9 +4,9 @@ title: 2330、2454、6488 月營收 YoY 是否連續 3 個月 > 20%，且季營�
 strategy: growth
 status: passing
 stocks: ["2330", "2454", "6488"]
-window: {since: 2025-11-01, until: 2026-11-25}
+window: {since: 2025-11-01, until: 2026-12-05}
 pop_tables: [monthly_revenue_twse, mops_quarterly_financials]
-crawl:
+crawl:                       # 2026-12-05 第 90 輪起寫成「從空資料庫也能跑」（§10.7 第 6 條）
   - seed: company_list                       # 2454 尚未進母體（§8.1 依賴鏈）
     filters: {stk_code: "2454"}
     budget: 1
@@ -16,13 +16,15 @@ crawl:
   - seed: financial_month_twse_list
     filters: {stk_code: ["2330", "2454", "6488"]}
     order_by: ["as_of_date"]
+    since: 2025-12-10        # 第 90 輪補：沒寫 since 時 budget 會被 2010 年起的舊月份吃掉（Q009 同類），C1 從 2025-12-10 起
     budget: 39               # MOPS；13 個月 × 3 檔（取樣日 = 每月 10 日，I002）
   - seed: mops_quarterly_financials_quarter_list
     filters: {stk_code: ["2330", "2454", "6488"]}
     order_by: ["quarter_end"]
-    budget: 18               # MOPS；6 季 × 3 檔
+    since: 2025-01-01        # 第 90 輪補 since（同上）；C5 比對 2026Q1–Q3，C4 看窗口內全部季度
+    budget: 21               # MOPS；7 季（2025Q1 ～ 2026Q3）× 3 檔，從空資料庫的上限；已在庫的不重爬
 issues: []                   # I002 已於 2026-11-26 closed
-last_run: 2026-11-30
+last_run: 2026-12-05
 ---
 
 ## 決策情境
@@ -164,3 +166,4 @@ GROUP BY 1, 2 HAVING count(*) > 1
 | 2026-11-26 | PASS | — | [I002](../issues/I002-point-in-time-look-ahead.md) 採選項 B（as_of＝已公布）、取樣改每月 10 日、新增 `available_date`：6／6 PASS |
 | 2026-11-27 | PASS（回歸 6／6） | — | 第 9 輪發現 front matter 沒有隨 11-26 的 PASS 更新（status 仍是 failing），指令 6 回歸一直漏跑；補正 status、issues、last_run |
 | 2026-11-30 | PASS（7／7） | [run](../runs/2026-11-30_Q002.md) | 指令 5 修 I023 的驗證：新增 C7（全表營收月唯一，修前 3 組 → 0） |
+| 2026-12-05 | PASS（7／7） | [run](../runs/2026-12-05_Q002_r90.md) | 第 90 輪清空前重跑（§10.7 第 8 條）：crawl 補 `since`（原本會從 2010 年的舊月份吃 budget），補爬月營收 32、季報 3 列；C5 可比對 9；2330 三個月 YoY 平均 55.9% → 列入成長觀察 |
