@@ -16,10 +16,20 @@
 - yfinance 為同步 IO（HTTP + DataFrame）；用 `asyncio.to_thread` 包成 async 接口避免阻塞。
 
 對應表（FinMind type → yfinance row）：
-- EPS                  → "Basic EPS"
+- EPS                  → "Basic EPS"；沒有時取 `Ticker.earnings_history` 的 `epsActual`（I039，見下）
 - IncomeAfterTaxes     → "Net Income"
 - OperatingIncome      → "Operating Income"
 - Revenue              → "Total Revenue"
+
+EPS 第二來源（I039，2026-12-05）
+================================
+- Yahoo 在 2026-12-01 ～ 12-05 之間對台股季財報拿掉「Basic EPS」列，EPS、EPS TTM 全部變 NULL。
+- 某一季沒有 Basic EPS 時，改用 `Ticker.earnings_history` 的 `epsActual`（index 是季末日，只有最近 4 季、含 Q4）。
+  Basic EPS 仍在的季度優先用它；兩者都沒有時該季照舊缺 EPS。
+- **已知限制**：epsActual 不是公司公布的 EPS。2026-12-05 對 MOPS 42 季：21 季相同、12 季差 0.01、9 季差更多，
+  其中 2026Q1 三筆差 30%–50%（2882 3.31 vs 2.15、3264 1.00 vs 1.95、6488 3.00 vs 3.97）。
+  需要公告值時用 MOPS／FinMind 的 EPS（verify_questions/fixes/I039.md）。
+- earnings_history 取不到（例外）時記 source error（found=false、可由 retry_failed 重試），不影響淨利、營收欄位。
 
 股利股息（v0.0.8 新增）
 ========================
@@ -107,7 +117,39 @@ def _fetch_yfinance_sync(ticker_sym: str) -> list[dict[str, Any]]:
         clean = _filter_valid_values(values_by_date)
         for d, v in clean.items():
             rows.append({"date": d, "type": fm_type, "value": v})
+
+    # I039：Basic EPS 缺的季度用 earnings_history.epsActual 補
+    have_eps = {r["date"] for r in rows if r["type"] == "EPS"}
+    try:
+        fallback = _earnings_history_eps(t)
+    except Exception as e:  # 暫時失敗：記 source error（found=false），淨利、營收照常回傳
+        msg = f"{type(e).__name__}: {str(e)[:200]}"
+        logger.warning("[yfinance-error] symbol=%s earnings_history :: %s", ticker_sym, msg)
+        _record_source_error(SourceError(
+            source="yfinance", url=f"yfinance://Ticker/{ticker_sym}/earnings_history",
+            status_code=None, message=msg,
+        ))
+        fallback = {}
+    for d, v in fallback.items():
+        if d not in have_eps:
+            rows.append({"date": d, "type": "EPS", "value": v})
     return rows
+
+
+def _earnings_history_eps(ticker: Any) -> dict[str, float]:
+    """`Ticker.earnings_history` 的 `epsActual`，key 是季末日 `YYYY-MM-DD`；沒有資料回 {}。
+
+    例外往上拋，由 `_fetch_yfinance_sync` 記 source error：暫時失敗時 EPS 缺漏不能被當成
+    「Yahoo 沒有 EPS」凍結。
+    """
+    eh = ticker.earnings_history
+    if eh is None or getattr(eh, "empty", True) or "epsActual" not in eh.columns:
+        return {}
+    values_by_date: dict[str, Any] = {}
+    for ts, v in eh["epsActual"].items():
+        d = ts.strftime("%Y-%m-%d") if hasattr(ts, "strftime") else str(ts)[:10]
+        values_by_date[d] = v
+    return _filter_valid_values(values_by_date)
 
 
 async def get_financial_statements_yf(stock_id: str, market: Optional[str]) -> list[dict[str, Any]]:

@@ -449,7 +449,7 @@ async def query_financials_yfinance(stock_id: str, as_of_str: Optional[str] = No
         },
         "operating_margin_pct": op_margin,
         "revenue_ttm_from_financial_statements": revenue_ttm_fs,
-        "source": "yfinance Ticker.quarterly_financials (.TW / .TWO)",
+        "source": "yfinance Ticker.quarterly_financials (.TW / .TWO); EPS 缺 Basic EPS 時取 Ticker.earnings_history.epsActual",
     }
 
 
