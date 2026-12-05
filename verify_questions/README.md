@@ -908,7 +908,7 @@ python verify_questions/retry_failed.py raw_monthly_revenue_twse --apply --inclu
    - 全部通過 → issue 改 `closed`，「修復紀錄」「重爬與驗證」兩段寫摘要並連到 fixes 檔；把「給驗證 agent」段的建議併進 README、問題卡（復發防線斷言）；更新 LEDGER Issues 表與 DATA_QUALITY_DIMENSIONS.md §4.2。
    - 仍有 FAIL → issue 退回 `diagnosed`，加「修復驗證失敗」段（哪個斷言、實際值）。
    - `blocked` 的 fixes 檔把原因列進「最新盤點發現」。
-7. **CI**：兩邊推同一個分支，一次 push 的 CI 可能也含對方的 commit。各自等含自己 commit 的那次 run 跑完。失敗時用 `gh run view <run-id> --log-failed` 看失敗的測試或檔案屬於誰（第 1 條的表），只修自己的；對方的留給對方（修復 agent 造成的由修復 agent 在下一個 `[fix]` commit 修，驗證 agent 造成的在下一輪修）。上游環境造成的失敗（指令 8 第 5 步）誰碰到誰 rerun。指令 8 結尾「前一次 push 的 CI 還沒通過時，不要開始下一個 issue」只約束修復 agent 自己的 commit。
+7. **CI**：兩邊推同一個分支，一次 push 的 CI 可能也含對方的 commit。各自等含自己 commit 的那次 run 跑完：用 `gh run list -L 10 --json headSha,status,conclusion,databaseId` 依 `headSha` 找（第 84 輪 `gh run list --commit <sha>` 回空陣列，until 迴圈等到逾時；對方很快又 push 時，自己的 sha 可能被併進對方那次 run，看最新一次含自己 commit 的 run）。失敗時用 `gh run view <run-id> --log-failed` 看失敗的測試或檔案屬於誰（第 1 條的表），只修自己的；對方的留給對方（修復 agent 造成的由修復 agent 在下一個 `[fix]` commit 修，驗證 agent 造成的在下一輪修）。上游環境造成的失敗（指令 8 第 5 步）誰碰到誰 rerun。指令 8 結尾「前一次 push 的 CI 還沒通過時，不要開始下一個 issue」只約束修復 agent 自己的 commit。
 8. **啟動**：開兩個 Claude Code session。
    - 驗證 agent（repo 根目錄）：`/loop 3h 依 verify_questions/README.md 執行指令 7`
    - 修復 agent（`cd ../twstock_api-fix`，第一次先照第 4 條建立 worktree）：`/loop 2h 依 verify_questions/README.md 以修復 agent 身分執行指令 5`

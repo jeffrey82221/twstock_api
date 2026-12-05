@@ -5,7 +5,7 @@ strategy: industry           # §5.1 產業
 status: passing
 stocks: ["2303", "2412", "3711"]
 window: {since: 2026-08-01, until: 2026-11-10}
-pop_tables: [product_revenue, raw_product_revenue, raw_product_revenue_filers]
+pop_tables: [product_revenue, raw_product_revenue, raw_product_revenue_filers, product_revenue_filer_scope_list]
 crawl:                       # 母體由 crawl_card.py 自動補（§8.1）
   - seed: product_revenue_filer_scope_list
     filters: {ym: ["11508", "11509", "11510"], market: ["sii"]}
@@ -14,7 +14,7 @@ crawl:                       # 母體由 crawl_card.py 自動補（§8.1）
     filters: {stk_code: ["2303", "2412", "3711"], ym: ["11508", "11509", "11510"]}
     order_by: ["report_month"]
     budget: 9                # MOPS t05st08；3 月 × 3 檔
-issues: [I038]
+issues: []
 last_run: 2026-12-05
 ---
 
@@ -47,7 +47,7 @@ ORDER BY 1
 ## 斷言（每句回傳違規列，0 列 = PASS）
 
 ### C1 completeness — 每一包申報清單（`raw_product_revenue_filers`）第一次被抓的時間（台北）晚於該月的申報期限（全表）
-MOPS 的申報清單在期限（次月 10 日）前會隨著公司陸續申報而變長：2026-12-05 打 11511 上市只有 13 家（10 月 143 家）、11512 是 `found: true` 的空清單。`product_revenue_filer_scope_list` 的上限是當月（I038），期限前抓到的清單會被 IMMV 凍結，之後才申報的公司永遠不會進 `product_revenue_filer_list`，產品營收整列缺。記錄時間用 `job_control.fetch_record.first_at`（I035）。
+MOPS 的申報清單在期限（次月 10 日）前會隨著公司陸續申報而變長：2026-12-05 打 11511 上市只有 13 家（10 月 143 家）、11512 是 `found: true` 的空清單。`product_revenue_filer_scope_list` 的上限原本是當月（I038），期限前抓到的清單會被 IMMV 凍結，之後才申報的公司永遠不會進 `product_revenue_filer_list`，產品營收整列缺；2026-12-05 修成只到期限已過的最近一個月（`227dceb`），C6 守住上限、C1 守住實際抓取時間。記錄時間用 `job_control.fetch_record.first_at`（I035）。
 ```sql
 WITH f AS (
   SELECT substring(url FROM 'ym=([0-9]{5})') AS ym, substring(url FROM 'market=([a-z]+)') AS market, first_at
@@ -106,6 +106,20 @@ GROUP BY stk_code, ym
 HAVING sum(amount) > 0 AND abs(sum(percentage) - 100) > 0.1
 ```
 
+### C6 point-in-time — 申報清單的掃描範圍（seed 的 hidden view 與 pop）不含期限（月底 + 10 天）還沒過的月份（[I038](../issues/I038-product-revenue-filer-list-frozen-before-deadline.md) 復發防線：修前上限是當月）
+```sql
+WITH s AS (
+  SELECT 'hidden' AS src, market, ym FROM hidden.product_revenue_filer_scope_list
+  UNION ALL
+  SELECT 'pop', market, ym FROM pop.product_revenue_filer_scope_list
+)
+SELECT src, market, ym,
+       (make_date(substr(ym, 1, 3)::int + 1911, substr(ym, 4, 2)::int, 1) + INTERVAL '1 month' - INTERVAL '1 day' + INTERVAL '10 days')::date AS deadline
+FROM s
+WHERE (make_date(substr(ym, 1, 3)::int + 1911, substr(ym, 4, 2)::int, 1) + INTERVAL '1 month' - INTERVAL '1 day' + INTERVAL '10 days')::date
+      >= (now() AT TIME ZONE 'Asia/Taipei')::date
+```
+
 ## 已知限制
 - 沒有準確性斷言：產品別營收沒有管線外的獨立來源（公司法說簡報的分類不同）；季營收對照已在 Q008 C1（一致性）。
 - C2 跟「今天」比：12-11 起期待 2026-11，要先把 11511 加進 crawl 才會 PASS（補爬前 FAIL 是「還沒爬」）。
@@ -117,3 +131,4 @@ HAVING sum(amount) > 0 AND abs(sum(percentage) - 100) > 0.1
 | --- | --- | --- | --- |
 | 2026-12-05 | 試跑（d） | — | 出題：SQL 都可執行；資料還沒爬，C1、C3 可比對 0（INCONCLUSIVE）、C2 FAIL（還沒爬），C4、C5 0 違規 |
 | 2026-12-05 | PASS 5／5 | [run](../runs/2026-12-05_Q067.md) | 第一次執行；2412 個人家庭 +7.26pp → 業務結構在變；C1 可比對 3、C3 9；抽查 2412 10 月營收 237.48 億相符 |
+| 2026-12-05 | PASS 6／6 | [run](../runs/2026-12-05_Q067_r85.md) | 第 85 輪修復同步：I038 修後重跑並關單；新增 C6（掃描範圍不含期限未過的月份，hidden＋pop；把今天換成 11-01 時會抓到 11510）；C1 可比對 10、C3 9 |

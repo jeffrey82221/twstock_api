@@ -2,6 +2,15 @@
 
 > LEDGER.md 只保留最近兩輪的盤點發現；更早的依時間由新到舊附在這裡（README §6.4）。
 
+## 前次盤點發現（2026-12-05 第 83 輪指令 7，`snapshots/2026-12-05_1537.json`）
+
+- **第 82 輪與流程拆分的提交**：`f0f8e1f`（第 82 輪）、`3aec60b`（README §11.0 兩 agent 分工、`agent_lock.py`）→ PR #82，都 8／8 通過。修復 agent 的 `c1626b6`、`51dce2d`（I042）也都通過。
+- **盤點（指令 1）**：沒有新的全空欄位、實體重複不變；raw 平均 usable 89.8%（不變）。
+- **PIT 稽核（指令 9）**：K1 0、K2 0、K3b 0、K5 0。
+- **修復同步（§11.0 第 6 條，第一次）**：`fixes/I042.md` 是 deployed（修復 agent 15:15 重啟 API、刪 3718 2026-09 重爬，唯讀重跑 Q085 5／5）。本輪挑題改成重跑 found_by 的 [Q085](questions/Q085-otc-holding-company-code-change.md)，補爬與斷言持有 verify 鎖：**6／6 PASS**，C1 2／2、C4 接上（原 FAIL／INCONCLUSIVE），決策從「資料不足」變 −6.23% 降低權重。**[I042](issues/I042-tpex-trading-stock-first-day-asterisk-dropped.md) closed**。依 fixes 檔「給驗證 agent」：Q085 新增 C6（全表上市／上櫃月日 K 第一筆＝上市日，涵蓋 3718、7710）；README §7.3 補「先 grep API log 的 `only .* parsed`」；借券、外資持股的同類日期解析記在 issue。
+- **出題（指令 2）**：可跑的 draft 有 3 題（Q090、Q091、Q092），不用補。
+- **修復佇列（給修復 agent，§7.4）**：I038、I039（S2，完整性）、I037（S2，可取得性）；I037＋I038 建議同一次修（方案 B＋A）；I039＋I040 同一次修（同一組 TTM 函式）；I041 依 Q087 結果傾向方案 B（只揭露，屬文件，修復 agent 跳過）。
+
 ## 前次盤點發現（2026-12-05 第 82 輪指令 7，`snapshots/2026-12-05_1429.json`）
 
 - **第 81 輪提交**：`d24951d` → PR #82，8／8 通過。

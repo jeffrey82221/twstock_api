@@ -4,7 +4,7 @@ title: 產品營收申報清單的取樣上限是當月，期限（次月 10 日
 severity: S2                 # 缺值，不是錯值；晚申報公司的產品營收整列缺，不會自己補
 dimension: 完整性
 layer: L3（db/poc/product_revenue_filer_scope_list.sql 的上限）＋L0（MOPS 清單在期限前會變長）
-status: diagnosed            # 2026-12-05 第 57 輪指令 7 出 Q067 時發現並診斷（指令 4）；不改程式
+status: closed               # 第 57 輪診斷；修復 agent 上線（227dceb、8252be3，fixes/I038.md）；第 85 輪驗證 agent 重跑 Q067 6／6 PASS 後關單
 pop_tables: [raw_product_revenue_filers, product_revenue_filer_list, raw_product_revenue, product_revenue]
 seeds: [product_revenue_filer_scope_list]
 found_by: [Q067（出題，第 57 輪）]
@@ -70,8 +70,14 @@ WHERE (f.first_at AT TIME ZONE 'Asia/Taipei')::date
 
 ## 修復紀錄
 
-（未修）
+修復 agent 依方案 A 修改（詳見 [`fixes/I038.md`](../fixes/I038.md)），commit `227dceb`（SQL＋db/poc/README＋測試）、`8252be3`（上線紀錄），CI 都全部通過（含 test-sql、test-live-sql）：
+
+- `db/poc/product_revenue_filer_scope_list.sql`（L3）：`generate_series` 終點從當月改成 `date_trunc('month', CURRENT_DATE - 10) - 1 個月`＝申報期限（月底＋10 天）已過的最近一個月；DB 是 UTC，方向保守。
+- 新增 `tests/sql/test_sql_view_creation.py::test_product_revenue_filer_scope_stops_at_last_month_past_deadline`（拿掉修改 FAIL）。
 
 ## 重爬與驗證
 
-（未修）
+- 修復 agent：`pop_update_mat_views` 替換 hidden view，無 drift；`hidden.product_revenue_filer_scope_list` 上限 11512 → 11510（122 → 118 列）。pop 沒有凍結到未定案的清單（`ym > '11510'` 0 列），不需要刪列重爬，0 次 API。
+- 驗證 agent（第 85 輪修復同步）：重跑 Q067 **6／6 PASS**（[run](../runs/2026-12-05_Q067_r85.md)）。C1（申報清單第一次抓取晚於期限，全表）本來就是防線；新增 C6（hidden view 與 pop 的掃描範圍不含期限未過的月份），把「今天」換成 2026-11-01 時會抓到 11510，確認斷言抓得到。
+- 這次沒有「修前 FAIL → 修後 PASS」：修前 pop 沒有凍結到部分清單，修復證據是上限 11512 → 11510 與 C6。
+
