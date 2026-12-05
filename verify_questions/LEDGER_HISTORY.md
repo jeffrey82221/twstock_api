@@ -2,6 +2,15 @@
 
 > LEDGER.md 只保留最近兩輪的盤點發現；更早的依時間由新到舊附在這裡（README §6.4）。
 
+## 前次盤點發現（2026-12-05 第 62 輪指令 7，`snapshots/2026-12-05_1244.json`）
+
+- **第 61 輪提交**：`597960e` → PR #82：`test-upstream` 第一次 FAIL（`test_tpex_revenue_contract`：CI runner 解析 TPEx 網域失敗 `Name or service not known`，與本輪改動無關），`gh run rerun --failed` 後 8／8 通過。
+- **盤點（指令 1）**：沒有新的全空欄位、實體重複不變；raw 平均 usable 98.0%（18 個欄位有列）。
+- **PIT 稽核（指令 9）**：K1 0、K2 0、K3b 0、K5 0。
+- **挑題**：failing 的 Q005、Q029 跳過；最舊的可跑 draft 是 [Q069](questions/Q069-yfinance-quarterly-net-income.md)。5／6，**C1 FAIL 5／5**（淨利有值的列最新一季 EPS 全部 NULL，`eps_not_reported_on_yahoo`）→ draft → failing，issues 填 [I039](issues/I039-yahoo-dropped-basic-eps-rows.md)。I039 是出題時就診斷的已知 issue，C1 是預期中的 FAIL，本輪是它在 pop 的第一次重現；依挑題規則，Q069 在 I039 修好前跳過。決策只用淨利與營業利益率：2330、2454 列入成長觀察；6488 as_of 08-31 是 `outside_yahoo_window`（Yahoo 只留到 2025-12-31，補爬比期限晚三個月，I016 已知限制）→ 不動作。
+- **出題（指令 2）**：可跑的 draft 剩 2 題（Q070、Q071），補 1 題：**[Q072](questions/Q072-cht-segment-revenue-accuracy.md)**（產業；中華電信企業客戶事業群年增）。主攻準確性：`product_revenue` 最後一個沒有 golden 的空格。2412 的產品別就是事業群，出題時直接打 API：產品別三個月加總和公司公布的事業群季營收 5 個值全部吻合（2025Q3 351.79／189.06／23.25 vs 351.8／189.1／23.3 億；2026Q2 個人家庭 357.26 vs 357.3；2026Q3 國際電信 24.78 vs 24.8）。
+- **建議修復順序（§7.4）**：I037＋I038 同一次修；I039 方案 A 獨立（修好後重跑 Q069）。
+
 ## 前次盤點發現（2026-12-05 第 61 輪指令 7，`snapshots/2026-12-05_1241.json`）
 
 - **第 60 輪提交**：`7d42fe4` → PR #82，8／8 通過。
