@@ -200,7 +200,7 @@ class EpsSection(BaseModel):
             "TTM (trailing twelve months) EPS。\n"
             + _FINMIND_DESC + "\n"
             "→ dataset=`TaiwanStockFinancialStatements`，篩選 `type='EPS'`，"
-            "取 `date ≤ as_of` 的最近 4 季 `value` 加總。不足 4 季回 null。"
+            "取 `date ≤ as_of` 的最近 4 季 `value` 加總，捨入到 2 位小數（單季 EPS 的來源位數）。不足 4 季回 null。"
         ),
     )
     ttm_quarters: list[str] = Field(
@@ -362,7 +362,7 @@ class CompanyResponse(BaseModel):
     operating_margin_pct: Optional[float] = Field(
         None,
         description=(
-            "營業利潤率（%）。公式 `OperatingIncome(TTM) / Revenue(TTM) × 100`，"
+            "營業利潤率（%，推導值、未捨入）。公式 `OperatingIncome(TTM) / Revenue(TTM) × 100`，"
             "兩個 TTM 皆從 FinMind `TaiwanStockFinancialStatements` 取近 4 季加總。"
         ),
     )
@@ -507,7 +507,7 @@ class FinancialsResponse(BaseModel):
     net_income: NetIncomeSection = Field(..., description="稅後淨利區塊（`type='IncomeAfterTaxes'`）。")
     operating_margin_pct: Optional[float] = Field(
         None,
-        description="營業利潤率 %。`OperatingIncome(TTM) / Revenue(TTM) × 100`，兩端都來自 FinMind `TaiwanStockFinancialStatements`。",
+        description="營業利潤率 %（推導值、未捨入）。`OperatingIncome(TTM) / Revenue(TTM) × 100`，兩端都來自 FinMind `TaiwanStockFinancialStatements`。",
     )
     revenue_ttm_from_financial_statements: Optional[float] = Field(
         None,

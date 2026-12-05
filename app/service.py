@@ -154,6 +154,17 @@ def _months_consecutive(rows_desc: list[dict]) -> bool:
     return all(a - b == 1 for a, b in zip(keys, keys[1:]))
 
 
+# 單季 EPS 上游是 2 位小數；4 個 float 相加會帶出二進位雜訊（13.709999999999999），TTM 捨入回來源位數（I040）。
+# 淨利、營收、營業利益是整數元，不受影響；營業利潤率等比率是推導值，不捨入（API 文件寫明）。
+_TTM_DECIMALS = {"EPS": 2}
+
+
+def _sum_ttm(field: str, values) -> float:
+    total = sum(values)
+    decimals = _TTM_DECIMALS.get(field)
+    return round(total, decimals) if decimals is not None else total
+
+
 def _ttm_value(quarter_map: dict[str, dict], as_of: date, field: str) -> tuple[Optional[float], list[str]]:
     eligible = [
         (d, vals[field])
@@ -167,7 +178,7 @@ def _ttm_value(quarter_map: dict[str, dict], as_of: date, field: str) -> tuple[O
     # 上游缺一季時不能往前多拿一季湊滿 4 季（I027：1103／2330 2001-01-01 跨 5 季）
     if not _quarters_consecutive([d for d, _ in eligible]):
         return None, [d for d, _ in eligible]
-    return sum(v for _, v in eligible), [d for d, _ in eligible]
+    return _sum_ttm(field, (v for _, v in eligible)), [d for d, _ in eligible]
 
 
 def _latest_quarter_value(
@@ -359,7 +370,7 @@ def _yf_anchored_ttm(
         values.append(vals[field])
     if len(values) < 4:
         return None, quarters
-    return sum(values), quarters
+    return _sum_ttm(field, values), quarters
 
 
 def _yf_financials_miss_reason(
