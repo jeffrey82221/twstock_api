@@ -2,11 +2,11 @@
 id: Q002
 title: 2330、2454、6488 月營收 YoY 是否連續 3 個月 > 20%，且季營收與月營收對得起來？
 strategy: growth
-status: failing
+status: passing
 stocks: ["2330", "2454", "6488"]
-window: {since: 2025-11-01, until: 2026-11-25}
+window: {since: 2025-11-01, until: 2026-12-05}
 pop_tables: [monthly_revenue_twse, mops_quarterly_financials]
-crawl:
+crawl:                       # 2026-12-05 第 90 輪起寫成「從空資料庫也能跑」（§10.7 第 6 條）
   - seed: company_list                       # 2454 尚未進母體（§8.1 依賴鏈）
     filters: {stk_code: "2454"}
     budget: 1
@@ -16,13 +16,15 @@ crawl:
   - seed: financial_month_twse_list
     filters: {stk_code: ["2330", "2454", "6488"]}
     order_by: ["as_of_date"]
+    since: 2025-12-10        # 第 90 輪補：沒寫 since 時 budget 會被 2010 年起的舊月份吃掉（Q009 同類），C1 從 2025-12-10 起
     budget: 39               # MOPS；13 個月 × 3 檔（取樣日 = 每月 10 日，I002）
   - seed: mops_quarterly_financials_quarter_list
     filters: {stk_code: ["2330", "2454", "6488"]}
     order_by: ["quarter_end"]
-    budget: 18               # MOPS；6 季 × 3 檔
-issues: [I002]
-last_run: 2026-11-25
+    since: 2025-01-01        # 第 90 輪補 since（同上）；C5 比對 2026Q1–Q3，C4 看窗口內全部季度
+    budget: 21               # MOPS；7 季（2025Q1 ～ 2026Q3）× 3 檔，從空資料庫的上限；已在庫的不重爬
+issues: []                   # I002 已於 2026-11-26 closed
+last_run: 2026-12-05
 ---
 
 ## 決策情境
@@ -48,7 +50,7 @@ FROM r GROUP BY stk_code
 
 ## 斷言（每句回傳違規列，0 列 = PASS）
 
-### C1 completeness — 每檔每月 10 日（公告期限取樣日，I002）都有一筆有值的月營收
+### C1 completeness — 每檔每月 10 日（公告期限取樣日，[I002](../issues/I002-point-in-time-look-ahead.md)）都有一筆有值的月營收
 ```sql
 WITH e AS (
   SELECT s.stk_code, g::date AS as_of
@@ -143,14 +145,25 @@ WITH m AS (
 SELECT * FROM s WHERE n = 12 AND abs(ttm_value - sum12) > 0.005 * sum12
 ```
 
+### C7 uniqueness — 全表：同一檔同一營收月只有一列（[I023](../issues/I023-mops-revenue-page-truncated.md) 復發報警）
+MOPS 彙總頁被截斷時，截斷點後的公司在相鄰兩個取樣日回同一個月（修前 2308、2882、3045 各 1 組）。取樣日都是 10 日、每月一列，正常情況下營收月不會重複；公司停止申報時才可能合法重複，出現時先查 raw 的 `source_errors`。
+```sql
+SELECT stk_code, latest_month_label, array_agg(as_of ORDER BY as_of) AS as_ofs
+FROM pop.monthly_revenue_twse WHERE latest_month_label IS NOT NULL
+GROUP BY 1, 2 HAVING count(*) > 1
+```
+
 ## 已知限制
 - C3／C4 用的是法定最晚公布日；公司可能提早公布，所以違規代表「無法保證當時看得到」，不一定是「當時一定看不到」。
-- 2026-11-25 起（I002）API 的 as_of = 當時已公開；月營收 seed 每月 10 日取樣、季報 seed 在公告期限取樣（Q2 用金融業的 8/31）。
+- 2026-11-25 起（[I002](../issues/I002-point-in-time-look-ahead.md)）API 的 as_of = 當時已公開；月營收 seed 每月 10 日取樣、季報 seed 在公告期限取樣（Q2 用金融業的 8/31）。
 - `monthly_revenue_twse` 每列只有「最新月」，歷史月份要靠多列 as_of 拼出來。
 
 ## 歷次結果
 | 日期 | 結果 | run | 備註 |
 | --- | --- | --- | --- |
 | 2026-11-25 | FAIL（C3、C4、C5） | [run](../runs/2026-11-25_Q002.md) | 月營收可信；季報累計值、前視 |
-| 2026-11-25 | FAIL（C3、C4） | — | 指令 5 後重跑：C5 PASS（I001 修正）；C3、C4 待 I002 決策 |
-| 2026-11-26 | PASS | — | I002 採選項 B（as_of＝已公布）、取樣改每月 10 日、新增 `available_date`：6／6 PASS |
+| 2026-11-25 | FAIL（C3、C4） | — | 指令 5 後重跑：C5 PASS（[I001](../issues/I001-mops-quarterly-financials-ytd.md) 修正）；C3、C4 待 [I002](../issues/I002-point-in-time-look-ahead.md) 決策 |
+| 2026-11-26 | PASS | — | [I002](../issues/I002-point-in-time-look-ahead.md) 採選項 B（as_of＝已公布）、取樣改每月 10 日、新增 `available_date`：6／6 PASS |
+| 2026-11-27 | PASS（回歸 6／6） | — | 第 9 輪發現 front matter 沒有隨 11-26 的 PASS 更新（status 仍是 failing），指令 6 回歸一直漏跑；補正 status、issues、last_run |
+| 2026-11-30 | PASS（7／7） | [run](../runs/2026-11-30_Q002.md) | 指令 5 修 I023 的驗證：新增 C7（全表營收月唯一，修前 3 組 → 0） |
+| 2026-12-05 | PASS（7／7） | [run](../runs/2026-12-05_Q002_r90.md) | 第 90 輪清空前重跑（§10.7 第 8 條）：crawl 補 `since`（原本會從 2010 年的舊月份吃 budget），補爬月營收 32、季報 3 列；C5 可比對 9；2330 三個月 YoY 平均 55.9% → 列入成長觀察 |

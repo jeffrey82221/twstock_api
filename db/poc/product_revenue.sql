@@ -19,6 +19,8 @@ SELECT
     TRIM('"' FROM (item->>'rank')) AS rank,
     TRIM('"' FROM (item->>'name')) AS name,
     (item->>'amount')::NUMERIC AS amount,
-    (item->>'percentage')::NUMERIC AS percentage
+    (item->>'percentage')::NUMERIC AS percentage,
+    -- PIT（I032）：該月產品營收最早在次月 10 日公開。report_month 是事件月（月初），不是可用日
+    custom.revenue_available_date(report_month) AS available_date
 FROM {{ schema }}.raw_product_revenue
 INNER JOIN LATERAL jsonb_array_elements(COALESCE(product_revenue->'items', '[]'::jsonb)) AS item ON TRUE

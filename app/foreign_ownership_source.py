@@ -6,12 +6,14 @@ import csv
 import gzip
 import io
 import json
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any, Optional
+from zoneinfo import ZoneInfo
 
 import httpx
 
+from .delisted_source import delisted_on
 from .sources import (
     SourceError,
     UpstreamFetchError,
@@ -36,6 +38,11 @@ TPEX_QFII_URL = "https://www.tpex.org.tw/www/zh-tw/insti/qfii"
 TPEX_MIN_DATE = date(2007, 5, 2)
 SOURCE_TWSE = "TWSE MI_QFIIS"
 SOURCE_TPEX = "TPEx qfii"
+TAIPEI = ZoneInfo("Asia/Taipei")
+
+
+def _taipei_today() -> date:
+    return datetime.now(TAIPEI).date()
 
 
 def _parse_number(value: Any) -> Optional[float]:
@@ -171,6 +178,10 @@ async def _fetch_day(report_date: date) -> dict[str, dict]:
         async with httpx.AsyncClient(timeout=30.0, follow_redirects=True) as client:
             response = await client.get(url, headers={"User-Agent": "Mozilla/5.0 (twstock_api)"})
             response.raise_for_status()
+        if not response.content.strip() and report_date >= _taipei_today():
+            # 今天（台北）的頁面還沒產生：非交易日或盤後尚未公布時 TWSE 回空 body（I037）。
+            # 當成「這天還沒有資料」往前回溯、不快取；過去日期的空 body 仍視為錯誤頁（I010）。
+            return {}
         if not _has_qfiis_header(response.content):
             # 非交易日的 CSV 仍有「證券代號」表頭（0 列資料）；沒有表頭 = 封鎖頁 / 錯誤頁（I010）
             raise UpstreamFetchError(f"MI_QFIIS response has no header row: {response.content[:80]!r}")
@@ -244,9 +255,28 @@ async def _fetch_tpex_day(report_date: date) -> dict[str, dict]:
     return payload
 
 
-async def market_of(stock_id: str) -> Optional[str]:
-    """`上市` / `上櫃` / None（基本資料查無）。"""
-    return ((await load_basic_table()).get(stock_id) or {}).get("market")
+async def fetch_issued_shares_day(trading_day: date, market: Optional[str] = "上市") -> dict[str, dict]:
+    """`trading_day`（呼叫端已由 BWIBBU／peQryDate 確認是交易日）的發行股數日檔：上市 MI_QFIIS、上櫃 TPEx qfii。
+
+    交易日的日檔整份為空不是「沒有股數」而是上游錯誤（空頁、暫時性異常）：刪掉快取的空檔讓重試重新抓，
+    並拋 UpstreamFetchError。只有日檔有資料、但個別股票不在裡面時，才由呼叫端走缺股數的 fallback。
+    """
+    otc = market == "上櫃"
+    day = await (_fetch_tpex_day(trading_day) if otc else _fetch_day(trading_day))
+    if not day:
+        _cache_path(trading_day, "tpex" if otc else "twse").unlink(missing_ok=True)
+        raise UpstreamFetchError(
+            f"{'TPEx qfii' if otc else 'MI_QFIIS'} has no rows for trading day {trading_day.isoformat()}"
+        )
+    return day
+
+
+async def market_of(stock_id: str, on: Optional[date] = None) -> Optional[str]:
+    """`上市` / `上櫃` / None（基本資料查無）。現行清單查不到時退回已下市名單（`on` 早於終止日，I034）。"""
+    row = (await load_basic_table()).get(stock_id)
+    if not row and on is not None:
+        row = await delisted_on(stock_id, on)
+    return (row or {}).get("market")
 
 
 def source_name(market: Optional[str]) -> str:

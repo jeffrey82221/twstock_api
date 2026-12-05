@@ -1,23 +1,30 @@
 -- financial_year_yfinance_list
 -- 上游：company_basic_info_list
--- 用途：yfinance 版年頻財報事件母體，與 FinMind 版 financial_year_list 分流。
--- 設計理念（rule 20）：不同資料源分流爬取 —— yfinance rate limit 遠寬於
--- FinMind（yfinance 每小時可達數千次；FinMind 有 daily quota），兩者
--- 共用同一個 seed 會讓快的被慢的拖住。拆成兩張 _list 各自對應獨立的
--- pop.<seed> 空表，可各自以 doubling limit 增量填充,互不阻塞。
+-- 用途：yfinance 版年度取樣（與 FinMind 版 financial_year_list 分流，rule 20）。`year_start_date` 是 **as_of 取樣日**
+--   （raw 以它當 as_of；欄位名沿用既有 seed，rule 18）。
 --
--- 邊界（rule 13：對齊資料源實際覆蓋）：yfinance Ticker.quarterly_financials 只保留最近幾季
---   （滾動視窗，與 as_of 無關），backend 再依 as_of 篩「季底 <= as_of」。實測 pop 300 列中只有
---   最新一年（2026-01-01）的 4 列帶回季度，2025-01-01 以前全部是空陣列。因此只產生「今年 1/1」
---   這一個 as_of；每跨一年 generate_series 自然多出新的一列，已爬過的舊年度列留在 pop 不受影響。
---   與 financial_year_list 的差別僅在這個下限（yfinance 無長期歷史）。
--- rule 13 例外：`incorporation_date IS NOT NULL` 為技術性 guard（GREATEST 會忽略 NULL）。
+-- 設計（verify_questions I016 方案 A）：舊版取「今年 1/1」：那天往前在 Yahoo 窗口內只有 1 季，TTM 必為 NULL
+--   （769 列全部 NULL 並凍結）。改成「最近已過的年報期限」（隔年 3/31）：當天要的 4 季就是上一個會計年度，
+--   都還在 Yahoo 窗口內，TTM＝全年。
+-- 邊界（rule 13）：期限 ≤ CURRENT_DATE 且 > CURRENT_DATE − 366 天 → 每家公司 1 列；每年 3/31 過後多一列新的，
+--   已爬過的舊年度留在 pop。上市日（incorporation_date）之後才產生。
 SELECT
-	stk_code,
-	generate_series(
-	    GREATEST(custom.trunc_year(incorporation_date), custom.trunc_year(CURRENT_DATE)),
-		CURRENT_DATE,
-		INTERVAL '1 year'
-	)::DATE AS year_start_date
-FROM {{ schema }}.company_basic_info_list
-WHERE incorporation_date IS NOT NULL;
+    stk_code,
+    -- 單一元素的 generate_series：上市（成立）年度晚於期限時為空；寫成 series 讓 LineageX 追得到 incorporation_date
+    generate_series(
+        GREATEST(deadline, custom.trunc_year(incorporation_date)),
+        deadline,
+        INTERVAL '1 year'
+    )::DATE AS year_start_date
+FROM (
+    SELECT
+        stk_code,
+        incorporation_date,
+        make_date(
+            EXTRACT(YEAR FROM CURRENT_DATE)::INT
+                - CASE WHEN CURRENT_DATE < make_date(EXTRACT(YEAR FROM CURRENT_DATE)::INT, 3, 31) THEN 1 ELSE 0 END,
+            3, 31
+        ) AS deadline
+    FROM {{ schema }}.company_basic_info_list
+    WHERE incorporation_date IS NOT NULL
+) AS b

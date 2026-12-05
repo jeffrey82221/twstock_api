@@ -45,11 +45,27 @@ def _row_datetime(row: dict[str, Any]) -> datetime:
     return datetime.fromisoformat(str(row["date"]).replace("Z", "+00:00"))
 
 
+def _dedupe_by_link(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """同一個 link 只留一列（I018）：FinMind 以「標題版本＋來源」為單位，「不斷更新」的文章會有多個標題版本，
+    Yahoo股市／奇摩股市轉載同一 link 時 source 不同。保留時間最新的那一列（最後的標題）；沒有 link 的列照留。"""
+    latest: dict[str, dict[str, Any]] = {}
+    keep: list[dict[str, Any]] = []
+    for row in rows:
+        link = (row.get("link") or "").strip()
+        if not link:
+            keep.append(row)
+            continue
+        prev = latest.get(link)
+        if prev is None or _row_datetime(row) > _row_datetime(prev):
+            latest[link] = row
+    return keep + list(latest.values())
+
+
 async def get_news(stock_id: str, as_of: date) -> dict[str, Any]:
     normalized_id = stock_id.strip()
     if not normalized_id:
         raise ValueError("stock_id must not be empty")
-    rows = await _fetch_day(normalized_id, as_of)
+    rows = _dedupe_by_link(await _fetch_day(normalized_id, as_of))
     if rows:
         return {
             "found": True,

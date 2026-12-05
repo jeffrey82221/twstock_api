@@ -1,0 +1,311 @@
+# SETUP：從零建立本機環境
+
+本文件說明如何從空的 Docker（沒有 container、沒有 volume）建立 Postgres，以及 `poc`、`pop`、`hidden` 三個 schema，再接上 API、MCP、排程與監測頁。步驟編號 (1)–(11) 會被 [`verify_questions/README.md`](verify_questions/README.md) 與 issue 引用（例如「步驟 (3)(5)(6)(8)」），所以不要重新編號。
+
+2026-12-05 在清空 Docker 的狀態下照本文件跑過一次：步驟 (1)、(3)、(4)、(5)、(6)、(8) 全部成功，結果見各步驟的「驗證」。
+
+## 總覽
+
+| schema | 是什麼 | 由誰建立 |
+| --- | --- | --- |
+| `custom`、`job_control` | HTTP 呼叫函式、`http_cache`／`http_log`／`http_config`／`fetch_record` | `db/setting.sql`；`Pipeline()` 初始化時自動執行 |
+| `poc` | 研發層：每個 `db/poc/*.sql` 一個 view，SELECT 時才打 API，不存資料 | 步驟 (4) `create_views()` |
+| `pop` | 生產層：`*_list` seed table（逐步 insert）＋下游 IMMV（pg_ivm，insert 時打 API 並把結果存下來） | 步驟 (8) `create_mat_views()` |
+| `hidden` | 每個 seed 的「母體」view；cron／`crawl_insert_filtered` 從這裡挑還沒進 `pop` 的列 insert 到 `pop.<seed>` | 步驟 (8) `create_mat_views()` |
+
+最短路徑（只要資料庫結構，不爬資料）：
+
+```bash
+python3 -m virtualenv .venv && .venv/bin/pip install -r requirements.txt      # (1)
+(cd db_start && docker compose up -d --build)                                 # (3)
+.venv/bin/python -c "from pipeline import Pipeline; Pipeline().create_views()"     # (4) poc
+.venv/bin/python -c "from pipeline import Pipeline; Pipeline().create_mat_views()" # (8) pop + hidden
+```
+
+之後要爬資料時再做 (5) API、(9) 排程。要讓 Claude 查資料庫時做 (6)。
+
+前置條件：
+
+- Docker Desktop 正在執行。
+- Python 3.11（與 CI 相同）。
+- macOS：`/etc/hosts` 要有 `127.0.0.1 host.docker.internal`（SQL 測試與部分工具從主機連這個名稱，見步驟 (2)）。container 內的 `host.docker.internal` 由 Docker Desktop 解析，指向主機上 port 5002 的 API。
+
+## (1) 安裝 python 環境
+
+```bash
+python3 -m pip install virtualenv
+python3 -m virtualenv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+```
+
+驗證：`ls .venv/bin | grep -E 'uvicorn|fastmcp|pytest'` 三個都在。
+
+## (2) 執行單元測試
+
+與 CI（`.github/workflows/test-all.yml`）相同的測試項目：
+
+```bash
+source .venv/bin/activate
+
+# 離線測試（不需網路）
+pytest tests/db_demo/ -q
+pytest tests/source/ -q
+pytest tests/endpoint/ -q
+pytest tests/pipeline/ -q
+pytest tests/pg_tool/ -q
+
+# SQL 測試：需要 host.docker.internal 指向本機（只需設定一次）
+grep -q "host.docker.internal" /etc/hosts || \
+  sudo sh -c 'echo "127.0.0.1 host.docker.internal" >> /etc/hosts'
+pytest tests/sql/ -q
+
+# Live 端對端測試：會自動在背景啟動 app/main.py (port 5002) 並實際呼叫外部資料來源，較慢
+RUN_POC_VIEW_SELECT_TESTS=1 pytest tests/live_sql/ -vv
+
+# 上游官方 API 回應格式契約測試（需網路）
+RUN_UPSTREAM_CONTRACT_TESTS=1 pytest tests/upstream/ -m upstream_contract -q
+```
+
+`tests/sql/` 用 pgserver 開一個臨時 DB，不碰步驟 (3) 的資料庫。記憶體不足時 pgserver 會被 macOS 砍掉（`initdb: program "postgres" is needed` 或 `pg_ctl ... died with SIGKILL`），等記憶體恢復再跑。
+
+## (3) 啟動資料庫
+
+```bash
+cd db_start
+docker compose up -d --build
+```
+
+- 第一次會 build `postgres_http_db` image（Postgres＋`http`、`pg_ivm`、`pg_cron` extension），約 1–2 分鐘。
+- `-d` 在背景執行；不加 `-d` 會占住終端機，關掉就停。
+- 資料存在 docker volume `db_start_pgdata`。`docker compose down` 會保留資料；`docker compose down -v` 或刪 volume 才會清空，清空後要從步驟 (4) 重來。
+- pgAdmin 在 http://localhost:5050（`admin@example.com`／`yourpassword`）。
+
+驗證：等 container 變成 healthy 再往下做。
+
+```bash
+until docker ps --filter name=postgres-db --filter health=healthy -q | grep -q .; do sleep 3; done
+docker exec postgres-db psql -U postgres -d app_db -Atc "SELECT extname, extversion FROM pg_extension ORDER BY 1"
+# http 1.7、pg_cron 1.6、pg_ivm 1.17、plpgsql 1.0
+```
+
+## (4) 建立 poc 資料流
+
+```python
+from pipeline import Pipeline
+p = Pipeline()      # 會先執行 db/setting.sql：建立 custom、job_control 與 extension
+p.create_views()    # DROP SCHEMA poc CASCADE 後依 DAG 順序重建所有 view
+```
+
+透過 create views 確認 SQL 語法皆正確且可運行。建立 view 不會打 API，所以不需要先啟動步驟 (5)。
+
+驗證：`poc` 的 view 數等於 `db/poc/*.sql` 的檔數（2026-12-05 為 70）。
+
+```bash
+ls db/poc/*.sql | wc -l
+docker exec postgres-db psql -U postgres -d app_db -Atc \
+  "SELECT count(*) FROM pg_views WHERE schemaname = 'poc'"
+```
+
+## (5) 啟動資料抓取 API
+
+```bash
+source .venv/bin/activate
+uvicorn app.main:app --host 0.0.0.0 --port 5002
+```
+
+驗證：`curl -s -o /dev/null -w '%{http_code}\n' http://localhost:5002/api/health` 回 `200`。
+
+`poc` view 的 SELECT、`pop` seed 的 insert（含刪除，見 [`verify_questions/README.md` §10.3](verify_questions/README.md#103-重爬工具與實測2026-11-25指令-0)）都會從 container 內打 `http://host.docker.internal:5002`。API 沒啟動時這些操作會失敗或得到 NULL，而且 NULL 會被凍結在 `pop`。
+
+## (6) 建立 Postgres MCP
+
+把 `server.py`（FastMCP，唯讀）註冊成 Claude Code 的 MCP server，讓 Claude 在開發 pipeline 時可以直接查 schema、view 欄位與資料內容。Claude Code 會用 stdio 自己啟動這個 server，不必另外開 port 或常駐 process。
+
+前置條件：已完成步驟 (1) 的 `.venv`，且步驟 (3) 的資料庫正在執行（`server.py` 透過 `pg_tool.py` 連 `postgresql://postgres:postgres@localhost:5432/app_db`）。
+
+**1. 註冊 MCP（在專案根目錄執行，只需做一次）**
+
+```bash
+claude mcp add --scope local twstock-db -e DB_MAX_ROWS=1000 -- \
+  "$(pwd)/.venv/bin/fastmcp" run "$(pwd)/server.py:mcp"
+```
+
+- `--scope local`：只對「你本機的這個專案目錄」生效，設定寫在 `~/.claude.json`，不會進 git。重建 `.venv` 不必重新註冊（路徑相同）；刪掉 `~/.claude.json` 的專案設定才要。
+- `fastmcp run server.py:mcp` 預設使用 stdio transport；`python server.py` 效果相同。需要用 HTTP 提供服務時，改執行 `MCP_TRANSPORT=http PORT=8000 python server.py`。
+- `DB_MAX_ROWS` 是 `select` tool 的預設回傳筆數（單次上限 10000）。
+
+**2. 確認連線**
+
+```bash
+claude mcp get twstock-db   # 應顯示 Status: ✔ Connected
+```
+
+在這個專案目錄啟動 Claude Code（CLI 或 VSCode 開啟此 workspace）後，輸入 `/mcp` 也能看到 `twstock-db` 已連線。若顯示失敗，先檢查 `docker ps` 裡的 `postgres-db` 是否為 healthy。
+
+註冊後要**開新的 Claude Code session** 才會載入 tool；已經在跑的 session 可以直接呼叫 `server.py` 的函式，結果相同：
+
+```bash
+.venv/bin/python -c "import server; print(server.select('SELECT count(*) FROM pop.company_list'))"
+```
+
+**3. 可用的 tools**
+
+| Tool | 用途 |
+| --- | --- |
+| `list_schemas` | 列出所有非系統 schema（如 `poc`、`pop`、`custom`、`cron`） |
+| `list_tables(schema)` | 列出 schema 內的 table / view |
+| `describe_table(table_name, schema)` | 欄位名稱、型別、nullable、default |
+| `select(sql, limit)` | 執行單一 `SELECT` / `WITH` 查詢；含 DML/DDL 關鍵字或 `;` 的查詢會被拒絕 |
+
+爬取控制（`pop` 的 seed table `*_list` 由 pg_cron 每 `period_seconds` 從 `hidden` 灌 `row_cnt` 筆，下游 IMMV 隨之呼叫 API；排程沿用 `Pipeline.schedule_seed_table_refresh`，與步驟 (9) 的 `setup_schedules` 是同一組 job）：
+
+| Tool | 用途 |
+| --- | --- |
+| `crawl_status(lookback_minutes)` | 每個 seed table 的排程、pop 筆數、時間窗內成功/失敗次數、新增筆數與每小時速率、最後錯誤 |
+| `crawl_runs(table, limit, only_failed)` | 某個 seed table 最近的 cron 執行紀錄 |
+| `crawl_pop_tables()` | `pop` 每張 seed table 與下游 IMMV 的實際筆數 |
+| `crawl_recommendations()` | 讀取 `throughput_config.json` / `batch_size.json` 的量測建議值 |
+| `crawl_backlog(table, row_cnt)` | 該 seed 還剩多少待爬，以及每次 cron tick 選列（hidden EXCEPT pop）的 DB 成本 |
+| `http_stats(minutes)` | 各 endpoint 實際請求數、重複請求（同 URL 打多次）、2xx/404/5xx、平均耗時與 cache 筆數 |
+| `pop_raw_quality()` | 各 `raw_*` 的可用率（NULL / found=false 比例與 source 分佈），找出白爬的資料 |
+| `crawl_insert_filtered(table, filters, row_cnt, order_by, dry_run, timeout_seconds)` | **寫入**（`dry_run=false` 時）：只 insert 符合條件的 seed 列，用於按需補爬 |
+| `crawl_set_schedule(table, period_seconds, row_cnt)` | **寫入**：建立或更新該表的爬取排程 |
+| `crawl_pause(table)` | **寫入**：停止該表的爬取排程（已灌的資料保留） |
+| `crawl_delete_rows(table, filters, dry_run)` | **寫入**（`dry_run=false` 時）：刪除符合條件的 seed 列以便重爬；先把已存的回應 pin 進 `http_cache`，並驗證下游 IMMV 沒留下孤兒列，否則 rollback。原理與實測見 [`verify_questions/README.md` §10.3](verify_questions/README.md#103-重爬工具與實測2026-11-25指令-0) |
+| `http_cache_evict(url_like, dry_run)` | **寫入**（`dry_run=false` 時）：清掉 URL 符合 LIKE 樣式的 `job_control.http_cache`（樣式須含 `/api/` 與股票代號或日期） |
+
+Schema 維護（改完 `db/poc/*.sql` 後使用；對應 `Pipeline.create_views` / `pop_definition_drift` / `update_mat_views`）：
+
+| Tool | 用途 |
+| --- | --- |
+| `poc_rebuild_views()` | **寫入**：整個重建 poc schema 的 view（poc 不存資料，可安全重建） |
+| `pop_check_definitions(names, only_drifted)` | 比對 pop 物件與目前 SQL：`ok` / `changed` / `missing` / `invalid_sql` |
+| `pop_update_mat_views(names, dry_run)` | 只更新有變動的 pop 物件；預設 `dry_run=true` 只列計畫。seed 只換 `hidden` view、資料保留；IMMV 以 DROP + `create_immv` 重建（會對既有 seed rows 重打 API） |
+
+**4. 使用範例（直接對 Claude 說）**
+
+- 「列出 poc schema 所有 view，並說明 `financial_quarterly_yfinance` 的欄位」
+- 「看一下目前爬取狀況，失敗率高的 list table 把 row_cnt 調小」
+- 「`company_list` 爬完了嗎？爬完就把它的排程停掉」
+- 「`pop` 裡每張 materialized view 各有幾筆資料？」
+
+注意：`poc.raw_*` 等 view 在 SELECT 時會透過 `custom.http_get_content` 呼叫步驟 (5) 的 API（port 5002）。API 沒啟動時查詢會拿到 NULL 或失敗；即使 API 有啟動，查詢也可能很慢。看資料內容時優先查 `pop` 的 materialized view，查 `poc` view 時務必帶小的 `limit`。
+
+**安全性說明**：`crawl_set_schedule` / `crawl_pause` 會修改 `cron.job`；`crawl_insert_filtered`、`crawl_delete_rows`、`http_cache_evict`、`pop_update_mat_views` 在 `dry_run=false` 時會寫入，`poc_rebuild_views` 會重建 poc schema；其餘 tool 唯讀。`select` 的唯讀保護只靠 `server.py` 的 SQL 白名單，連線本身用的是 `postgres` superuser，也沒有 statement timeout 或 connection pool。因此只適合本機開發使用，不要對外開放或指向正式資料庫。
+
+**移除**：`claude mcp remove twstock-db -s local`
+
+## (7) 欄位血緣分析
+
+```bash
+python tools/render_lineagex.py
+```
+
+使用血緣分析工具，觀察產出的column level lineage (`data/lineagex/output.json`) 是否有新增的 SQL 沒有上，或 column 沒有上游 column 的狀況，有的話請剖析原因並調整 SQL 寫法來避免。
+
+這能幫助資料庫內容的理解。
+
+## (8) 建立 pop 與 hidden（實測 pop 實體資料流爬取速度）
+
+建立 incrementally 更新的 materialized view：
+
+```python
+from pipeline import Pipeline
+p = Pipeline()
+p.create_mat_views()   # 建立 pop 的 seed table（空表＋主鍵）、pop 的 IMMV、hidden 的母體 view
+```
+
+- `create_mat_views()` 不打 API：seed table 是空的，IMMV 建立時沒有列可算。
+- 已存在的 `pop` 物件會略過，只有 seed 的 `hidden` view 會重建，所以重跑不會清資料。要整個重建時用 `create_mat_views(recreate=True)`：會 DROP `pop` 與 `hidden`，**所有已爬的資料都會消失**，先照 [`verify_questions/README.md` §10.6](verify_questions/README.md#106-整個資料庫重建使用者要求時) 備份。
+
+驗證：
+
+```bash
+docker exec postgres-db psql -U postgres -d app_db -Atc "
+SELECT n.nspname, count(*) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+WHERE n.nspname IN ('poc','pop','hidden') AND c.relkind IN ('r','v','m') GROUP BY 1 ORDER BY 1"
+# 2026-12-05：hidden 27（= db/poc/*_list.sql 檔數）、poc 70、pop 70（seed 27 + IMMV 43）
+
+.venv/bin/python -c "
+from collections import Counter; from pipeline import Pipeline
+print(Counter(d['status'] for d in Pipeline().pop_definition_drift()))"
+# Counter({'ok': 70})：pop 定義與 db/poc 的 SQL 一致
+```
+
+接著開始試著 insert 資料，量測每張 seed 一次能 insert 幾列（需要步驟 (5) 的 API）：
+
+```python
+p.probe_all()
+```
+
+`probe_all()` 會真的 insert seed 列並打上游 API（含 FinMind 額度）。只想按需補特定股票時，改用 MCP `crawl_insert_filtered`（[`verify_questions/README.md` §8](verify_questions/README.md#8-補爬規則crawl_insert_filtered)）。
+
+## (9) 建立資料爬取 Cronjobs
+
+```python
+from pipeline import Pipeline
+p = Pipeline()
+p.probe_all_throughput()
+p.setup_schedules()
+```
+
+> **新增 seed 上線前的檢查**：新的 `_list.sql`（例如 v0.0.11 新增的 8 個）第一次要正式讓 cronjob
+> 大量拉資料前，務必先跑過 `probe_all_throughput()`（或針對單一新 seed 呼叫
+> `p.probe_seed_insert_throughput(table=<seed_name>)`），讓 `throughput_config.json` 有實測出的
+> `(period_seconds, row_cnt)`；否則 `setup_schedules()` 只會退回使用 `batch_size.json` 裡的保守猜測值
+> 或呼叫端傳入的預設值，長期跑下可能過度保守（回填太慢）或過度激進（觸發上游 rate limit）。
+>
+> 排程建立後可用 `p.prune_and_report_seed_cron_jobs()` 檢查各 seed 最近一段時間的實際 insert 量，
+> 找出「已回填完畢、cron 一直 insert 0 列」的 seed 並自動 unschedule，避免空轉浪費排程資源。
+
+排程會持續消耗 FinMind 額度（免費層 300 req/hr）。和 `verify_questions` 的按需補爬共用額度，見 [`verify_questions/README.md` §8.3](verify_questions/README.md#83-預算與護欄)。主機睡眠時 Docker 會暫停，cron 也會停。
+
+## (10) 資料爬取狀況監測網頁
+
+```bash
+source .venv/bin/activate
+uvicorn db_demo.main:app --host 0.0.0.0 --port 5100
+```
+
+## (11) MCP 資料分析測試
+
+**前置條件**
+
+- 步驟 (3) 的 Postgres 正在執行，步驟 (5) 的 API（port 5002）已啟動
+- 步驟 (6) 已註冊 MCP，`claude mcp get twstock-db` 顯示 `✔ Connected`
+- 步驟 (8) 已跑過 `create_mat_views()`，`pop` schema 已存在
+
+以下每一步都是在此專案目錄的 Claude Code 對話中輸入的 prompt。請依序執行：後面的步驟會用到前面步驟的狀態。
+
+**Test 1：Backlog 量測（唯讀，對應 `Pipeline._build_seed_insert_sql`）**
+
+> 用 `crawl_backlog` 量測 `company_valuation_monthly_list` 和 `finmind_news_monthly_list` 還剩多少待爬，以及每次 tick 選列要花多少 ms。
+
+- 預期呼叫：`crawl_backlog` 兩次
+- 通過條件：回傳 `pop_rows`、`pending`、`tick_select_ms`；`pending` 約等於 `hidden` 筆數減去 `pop` 筆數。可另外請 Claude 用 `select` 驗算：`SELECT count(*) FROM hidden.company_valuation_monthly_list`
+
+**Test 2：條件式優先爬取（dry run → 實際寫入）**
+
+> 我想分析台積電（2330）最近的新聞。先用 `crawl_insert_filtered` 對 `finmind_news_monthly_list` 以 `{"stk_code": "2330"}` 做 dry run，告訴我待爬筆數和預設的排序欄位；確認沒問題後用 `row_cnt=3`、`dry_run=false` 實際 insert，然後好了以後幫我找出2330最新新聞。
+
+**Test 3：端到端資料分析**
+
+> 我想比較 2330 和 2317 最近 12 個月的估值變化。請先確認 `pop.company_valuation` 有沒有這兩檔的資料；不夠的話用 `crawl_insert_filtered` 對 上游資料做補爬，爬完後用 `select` 查出兩檔每月的本益比（`per`）、殖利率（`dividend_yield_pct`）、股價淨值比（`pbr`），並整理成表格。最後用 `pop_raw_quality` 告訴我 `raw_company_valuation` 的可用率。
+
+- 這一步驗證 MCP 的主要使用情境：AI 分析時發現資料不足，只優先爬取與問題相關的列，不必等 cron 依序輪到
+- 取樣日（每月 5 日）遇到週末或休市日時，`/api/company-valuation` 會回溯到最近交易日，所以每個月都應該有值，並以 `data_date` 標示實際交易日（例如 2026-09-05 是週六，實際資料日為 2026-09-04）。`raw_company_valuation` 若仍有 NULL，表示上游失敗（HTTP 502），不是非交易日造成的。
+
+**Test 4：端到端資料分析**
+
+> 我想比較 2330 和 2317 最近 7 天的 K-line data。
+
+It must include columns ['open', 'high', 'low', 'close']. volume and amount are optional.
+
+先確認哪個 pop 裡面的表適合做此研究，然後觀察資料是否已入庫，
+沒有的話用 `crawl_insert_filtered` 來補資料。
+
+## 從空資料庫開始時要注意
+
+- 空的 `pop` 裡所有 seed 都是 0 列。主題 seed 的母體來自上游 seed（`listed_company_list` → `company_list` → `company_basic_info_list` → 各主題 seed），要由上往下補，否則主題 seed 的 dry run 會是 `pending_matching = 0`。依賴鏈見 [`verify_questions/README.md` §8.1](verify_questions/README.md#81-seed-依賴鏈)。
+- `job_control.fetch_record`（第一次抓取時間）也是空的。之後的 PIT 稽核 K3 會從這次重建開始重新累計「即時／回填」比例。

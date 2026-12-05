@@ -10,6 +10,7 @@ from typing import Any, Optional
 
 import httpx
 
+from .delisted_source import delisted_on
 from .sources import SourceError, UpstreamFetchError, _classify_http_exc, _record_source_error, load_basic_table
 
 SBL_URL = "https://www.twse.com.tw/SBL/t13sa870"
@@ -136,7 +137,7 @@ async def get_sbl_history(
 ) -> dict[str, Any]:
     stock = str(stock_id).strip()
     basic = await load_basic_table()
-    if stock not in basic:
+    if stock not in basic and not await delisted_on(stock, as_of):  # 已下市公司（終止日前，I034）
         return {"found": False, "stock_id": stock, "as_of": as_of.isoformat(), "data_date": None, "records": [], "source": "TWSE SBL t13sa870"}
 
     floor = max(SBL_MIN_DATE, as_of - timedelta(days=max(max_lookback_days, 1) - 1))

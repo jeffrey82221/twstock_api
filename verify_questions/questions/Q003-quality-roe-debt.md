@@ -6,7 +6,7 @@ status: passing
 stocks: ["2330", "2882", "1101"]
 window: {since: 2021, until: 2025}
 pop_tables: [financial_analysis, mops_quarterly_financials]
-crawl:
+crawl:                       # 2026-12-05 第 93 輪起寫成「從空資料庫也能跑」（§10.7 第 6 條）
   - seed: company_list                       # 1101 尚未進母體（§8.1 依賴鏈）
     filters: {stk_code: "1101"}
     budget: 1
@@ -16,13 +16,16 @@ crawl:
   - seed: financial_analysis_year_list
     filters: {stk_code: ["2330", "2882", "1101"]}
     order_by: ["year"]
-    budget: 18               # MOPS；6 年 × 3 檔
+    since: 2021              # 第 93 輪補：沒寫 since 時 budget 會被 2012 年起的舊年度吃掉（Q009 同類），C1 從 2021 起
+    budget: 15               # MOPS；2021–2025 共 5 年 × 3 檔，從空資料庫的上限
   - seed: mops_quarterly_financials_quarter_list
     filters: {stk_code: ["2330", "2882", "1101"]}
     order_by: ["quarter_end"]
-    budget: 24               # MOPS；8 季 × 3 檔（2024–2025）
+    since: 2021-01-01        # 第 93 輪補 since／until；C4 比對 2021–2025 每年四季加總
+    until: 2025-12-31
+    budget: 60               # MOPS；2021Q1–2025Q4 共 20 季 × 3 檔＝從空資料庫的上限（剛好是 §8.3 的 60）；第 93 輪 2330、2882 2022 年起已在庫
 issues: []
-last_run: 2026-11-25
+last_run: 2026-12-05
 ---
 
 ## 決策情境
@@ -98,6 +101,7 @@ JOIN (SELECT stk_code, fiscal_year::int AS y FROM pop.mops_quarterly_financials
 | 日期 | 結果 | run | 備註 |
 | --- | --- | --- | --- |
 | 2026-11-25 | FAIL（C2、C4） | [run](../runs/2026-11-25_Q003.md) | financial_analysis 可信；當年度空列、季 EPS 累計 |
-| 2026-11-25 | PASS | — | 指令 5 後重跑：全部通過（I001、I008、I009 修正） |
+| 2026-11-25 | PASS | — | 指令 5 後重跑：全部通過（[I001](../issues/I001-mops-quarterly-financials-ytd.md)、[I008](../issues/I008-financial-analysis-current-year.md)、[I009](../issues/I009-mops-quarterly-financial-companies.md) 修正） |
 | 2026-11-25 | PASS | — | 指令 6 回歸（不補爬）：4／4 PASS |
 | 2026-11-26 | PASS | — | 資料庫重建後回歸：4／4 PASS |
+| 2026-12-05 | PASS（4／4） | [run](../runs/2026-12-05_Q003_r93.md) | 第 93 輪清空前重跑（§10.7 第 8 條）：crawl 補 since／until（原本會從 2012 年的舊年度吃 budget），補爬財務分析 14、季報 26 列（MOPS 40 次）；C4 可比對 15；只有 2330 三年 ROE > 15% 且負債比 < 50%（1101 三年最低 ROE −3.95%） |

@@ -58,7 +58,9 @@ def test_get_quarterly_financials_uses_market_and_combines_sources(monkeypatch):
     assert result["data"]["eps"] == 12.34
 
 
-def test_get_quarterly_financials_falls_back_to_previous_available_quarter(monkeypatch):
+def test_due_quarter_missing_from_mops_is_not_yet_published_not_previous_quarter(monkeypatch):
+    """I019: Q2 2024 was due 08-14; on 08-20 MOPS has no Q2 row for the company. Answering with
+    Q1 (the old fallback) froze a duplicate quarter into pop."""
     async def fake_basic():
         return {"2330": {"market": "上市"}}
 
@@ -72,7 +74,9 @@ def test_get_quarterly_financials_falls_back_to_previous_available_quarter(monke
     monkeypatch.setattr(mqf, "load_basic_table", fake_basic)
     monkeypatch.setattr(mqf, "_fetch", fake_fetch)
     result = asyncio.run(mqf.get_quarterly_financials("2330", date(2024, 8, 20)))
-    assert result["data_date"] == "2024-03-31"
+    assert result["found"] is False and result["reason"] == "not_yet_published"
+    assert (result["fiscal_year"], result["quarter"]) == (2024, 2)
+    assert result["latest_filed_quarter"] == {"fiscal_year": 2024, "quarter": 1}
 
 def _patch_basic(monkeypatch, market="上市"):
     async def fake_basic():
@@ -241,7 +245,7 @@ def test_financial_company_found_with_eps_only(monkeypatch):
     }
     monkeypatch.setattr(mqf, "load_basic_table", fake_basic)
     monkeypatch.setattr(mqf, "_fetch", _fake_tables(tables))
-    result = asyncio.run(mqf.get_quarterly_financials("2882", date(2025, 11, 20)))
+    result = asyncio.run(mqf.get_quarterly_financials("2882", date(2025, 11, 29)))   # 金控 Q3 due 11-29 (I019)
     assert result["found"] is True
     assert result["company_name"] == "國泰金"
     assert result["data"]["eps"] == 2.5
@@ -283,6 +287,62 @@ def test_financial_company_q2_waits_for_aug_31(monkeypatch):
     monkeypatch.setattr(mqf, "load_basic_table", fake_basic)
     monkeypatch.setattr(mqf, "_fetch", _fake_tables(_two_quarters("2882", op=False)))
     early = asyncio.run(mqf.get_quarterly_financials("2882", date(2025, 8, 20)))
-    assert (early["quarter"], early["available_date"]) == (1, "2025-05-15")
+    assert (early["quarter"], early["available_date"]) == (1, "2025-05-30")      # 金控 Q1: 60 days (I019)
     due = asyncio.run(mqf.get_quarterly_financials("2882", date(2025, 8, 31)))
     assert (due["quarter"], due["available_date"]) == (2, "2025-08-31")
+
+
+# --- I019: financial holding companies file Q1 / Q3 within 60 days; late filers are not replaced ---
+
+def _q2_q3(code, q3=True):
+    t = {
+        ("operating", 2): {}, ("income", 2): {code: {"stock_id": code, "company_name": "x", "eps": 4.6}},
+        ("operating", 1): {}, ("income", 1): {code: {"stock_id": code, "company_name": "x", "eps": 2.0}},
+        ("operating", 3): {"2330": _ytd(1.0, 1.0, None)},
+        ("income", 3): {code: {"stock_id": code, "company_name": "x", "eps": 7.1}} if q3 else {"2330": {"eps": 1.0}},
+    }
+    return t
+
+
+def test_holding_company_q3_not_due_on_nov_14(monkeypatch):
+    async def fake_basic():
+        return {"2882": {"market": "上市"}}
+
+    monkeypatch.setattr(mqf, "load_basic_table", fake_basic)
+    monkeypatch.setattr(mqf, "_fetch", _fake_tables(_q2_q3("2882")))
+    nov14 = asyncio.run(mqf.get_quarterly_financials("2882", date(2026, 11, 14)))
+    assert (nov14["found"], nov14["quarter"], nov14["available_date"]) == (True, 2, "2026-08-31")
+    nov29 = asyncio.run(mqf.get_quarterly_financials("2882", date(2026, 11, 29)))
+    assert (nov29["quarter"], nov29["available_date"]) == (3, "2026-11-29")
+
+
+def test_holding_company_late_q3_is_not_yet_published(monkeypatch):
+    async def fake_basic():
+        return {"2882": {"market": "上市"}}
+
+    monkeypatch.setattr(mqf, "load_basic_table", fake_basic)
+    monkeypatch.setattr(mqf, "_fetch", _fake_tables(_q2_q3("2882", q3=False)))
+    r = asyncio.run(mqf.get_quarterly_financials("2882", date(2026, 11, 30)))
+    assert (r["found"], r["reason"], r["quarter"]) == (False, "not_yet_published", 3)
+
+
+def test_non_holding_financial_keeps_45_day_q3(monkeypatch):
+    async def fake_basic():
+        return {"2801": {"market": "上市"}}
+
+    monkeypatch.setattr(mqf, "load_basic_table", fake_basic)
+    monkeypatch.setattr(mqf, "_fetch", _fake_tables(_q2_q3("2801")))
+    r = asyncio.run(mqf.get_quarterly_financials("2801", date(2026, 11, 14)))
+    assert (r["quarter"], r["available_date"]) == (3, "2026-11-14")
+
+
+def test_recent_quarter_cache_expires_but_old_quarter_cache_does_not(tmp_path):
+    import os, time
+    path = tmp_path / "t.json.gz"
+    path.write_bytes(b"x")
+    old = time.time() - mqf.RECENT_CACHE_TTL_S - 60
+    os.utime(path, (old, old))
+    assert mqf._cache_stale(path, 115, 3, today=date(2026, 12, 1)) is True     # 2026Q3: recent
+    assert mqf._cache_stale(path, 113, 3, today=date(2026, 12, 1)) is False    # 2024Q3: settled
+    os.utime(path, None)
+    assert mqf._cache_stale(path, 115, 3, today=date(2026, 12, 1)) is False    # fresh download

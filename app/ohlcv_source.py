@@ -31,6 +31,7 @@ import gzip
 import json
 import logging
 import os
+import re
 from datetime import date, datetime, timedelta
 from io import StringIO
 from pathlib import Path
@@ -38,6 +39,7 @@ from typing import Any, Optional
 
 import httpx
 
+from .delisted_source import delisted_on
 from .sources import (
     SourceError,
     _classify_http_exc,
@@ -130,12 +132,21 @@ def _iter_dates(from_d: date, to_d: date):
         d += timedelta(days=1)
 
 
+_ROC_SLASH_RE = re.compile(r"\s*(\d{2,3})/(\d{1,2})/(\d{1,2})(?!\d)")
+
+
 def _parse_roc_slash(roc: str) -> Optional[date]:
-    """民國年 'YYY/MM/DD' → date；失敗回 None。"""
+    """民國年 'YYY/MM/DD' → date；失敗回 None。
+
+    日期後面的註記符號忽略：TPEx tradingStock 把掛牌首日寫成 `115/09/03*`（I042），
+    原本 `int("03*")` 失敗，整列被丟掉。
+    """
+    m = _ROC_SLASH_RE.match(str(roc)) if roc is not None else None
+    if not m:
+        return None
     try:
-        yyy, mm, dd = roc.strip().split("/")
-        return date(int(yyy) + 1911, int(mm), int(dd))
-    except Exception:
+        return date(int(m.group(1)) + 1911, int(m.group(2)), int(m.group(3)))
+    except ValueError:
         return None
 
 
@@ -170,6 +181,14 @@ def _record_unparsed(source: str, url: str, raw_count: int) -> None:
     ))
 
 
+def _record_partially_unparsed(source: str, url: str, raw_count: int, parsed_count: int) -> None:
+    """部分列解析失敗（I042：首日列被默默丟掉）。仍回傳解析出的列，但記錄下來、不快取。"""
+    _record_source_error(SourceError(
+        source=source, url=url, status_code=None,
+        message=f"{raw_count} raw rows but only {parsed_count} parsed (row annotation?)",
+    ))
+
+
 async def _fetch_twse_stock_day(stk_code: str, month_start: date) -> list[dict]:
     """回傳指定股票、指定月份的日 K 陣列（原始 payload rows，未 filter 日期範圍）。"""
     cache_key = f"twse_stock_day/{stk_code}"
@@ -197,6 +216,9 @@ async def _fetch_twse_stock_day(stk_code: str, month_start: date) -> list[dict]:
     if raw and not rows:
         _record_unparsed("TWSE", url, len(raw))
         raise UpstreamFetchError(f"TWSE STOCK_DAY unparsed rows for {stk_code} {month_start:%Y-%m}")
+    if len(rows) < len(raw):
+        _record_partially_unparsed("TWSE", url, len(raw), len(rows))
+        cacheable = False           # 不快取殘缺的月份：修好解析後重爬就會拿到完整月份
     if cacheable:
         _cache_write(cache_key, month_start, rows)
     return rows
@@ -315,10 +337,12 @@ def _parse_twse_mi_index_csv(text: str, d: date) -> dict[str, dict]:
             continue
         if len(row) < 11:
             continue
-        # 漲跌方向 (+/-) 與漲跌價差組合成 signed change
+        # 漲跌方向 (+/-) 與漲跌價差組合成 signed change。
+        # 方向是 `X`（除權息日，價差欄填 0.00）或其他非 +/-/空白的註記時 change = None，
+        # 與 STOCK_DAY 的 `X0.00` → None 一致（I043：原本保留 0.00，除權息日被記成平盤）。
         sign = row[9].strip() if len(row) > 9 else ""
         diff_txt = row[10].strip() if len(row) > 10 else ""
-        change: Optional[float] = _parse_num(diff_txt)
+        change: Optional[float] = _parse_num(diff_txt) if sign in ("+", "-", "") else None
         if change is not None and sign == "-":
             change = -change
         out[code] = {
@@ -367,6 +391,9 @@ async def _fetch_tpex_trading_stock(stk_code: str, month_start: date) -> list[di
     if rows and not out:
         _record_unparsed("TPEx", url, len(rows))
         raise UpstreamFetchError(f"TPEx tradingStock unparsed rows for {stk_code} {month_start:%Y-%m}")
+    if len(out) < len(rows):
+        _record_partially_unparsed("TPEx", url, len(rows), len(out))
+        cacheable = False           # 不快取殘缺的月份（I042）
     if cacheable:
         _cache_write(cache_key, month_start, out)
     return out
@@ -485,13 +512,31 @@ def _parse_tpex_daily_quotes(data: dict, d: date) -> dict[str, dict]:
 # 對外主函式
 # =============================================================================
 
-async def _resolve_market(stk_code: str) -> Optional[str]:
-    """回傳 '上市' / '上櫃' / None（查無）。"""
+async def _resolve_market(stk_code: str, on: Optional[date] = None) -> Optional[str]:
+    """回傳 '上市' / '上櫃' / None（查無）。
+
+    現行清單查不到時，退回已下市名單（`on` 早於終止日才算，I034）。
+    """
     basic = await load_basic_table()
     row = basic.get(stk_code)
+    if not row and on is not None:
+        row = await delisted_on(stk_code, on)
     if not row:
         return None
     return row.get("market")
+
+
+def _market_ranges(row: dict, from_date: date, to_date: date) -> list[tuple[str, date, date]]:
+    ranges = []
+    start = from_date
+    for segment in row.get("market_history") or []:
+        end_of_segment = min(to_date, date.fromisoformat(segment["until"]) - timedelta(days=1))
+        if start <= end_of_segment:
+            ranges.append((segment["market"], start, end_of_segment))
+        start = max(start, date.fromisoformat(segment["until"]))
+        if start > to_date:
+            break
+    return ranges
 
 
 async def get_ohlcv(
@@ -516,8 +561,23 @@ async def get_ohlcv(
 
     交易日排序遞增。單位統一：volume=股、trade_value=元、金額欄位 float。
     """
-    market = await _resolve_market(stk_code)
-    if not market:
+    try:
+        basic = await load_basic_table()
+        company = basic.get(stk_code)
+        if company:
+            current_market = company.get("market")
+            ranges = [(current_market, from_date, to_date)] if current_market else []
+        else:
+            delisted = await delisted_on(stk_code, from_date)
+            ranges = _market_ranges(delisted, from_date, to_date) if delisted else []
+    except UpstreamFetchError:
+        return {
+            "found": False, "stk_code": stk_code, "market": None,
+            "from_date": from_date.isoformat(), "to_date": to_date.isoformat(),
+            "strategy": "", "rows": [], "source": None, "reason": "upstream_error",
+        }
+
+    if not ranges:
         return {
             "found": False,
             "stk_code": stk_code,
@@ -529,20 +589,19 @@ async def get_ohlcv(
             "source": "basic_table_lookup",
         }
 
-    range_days = (to_date - from_date).days + 1
-    strategy = "per_day_market" if range_days <= SMART_SWITCH_DAY_THRESHOLD else "per_stock_month"
-
-    # Override：TWSE 個股在 STOCK_DAY hard-block 下限（2010-01-04）以前 →
-    # 強制走 per_day_market（MI_INDEX），下限延伸到 2004-02-11。
-    # TPEx endpoint 無官方下限，不需 override。
-    if market == "上市" and from_date < TWSE_STOCK_DAY_MIN_DATE:
-        strategy = "per_day_market"
-
     try:
-        if strategy == "per_day_market":
-            rows = await _collect_per_day_market(stk_code, market, from_date, to_date)
-        else:
-            rows = await _collect_per_stock_month(stk_code, market, from_date, to_date)
+        rows = []
+        strategies = []
+        for market, range_start, range_end in ranges:
+            range_days = (range_end - range_start).days + 1
+            strategy = "per_day_market" if range_days <= SMART_SWITCH_DAY_THRESHOLD else "per_stock_month"
+            if market == "上市" and range_start < TWSE_STOCK_DAY_MIN_DATE:
+                strategy = "per_day_market"
+            strategies.append(strategy)
+            if strategy == "per_day_market":
+                rows.extend(await _collect_per_day_market(stk_code, market, range_start, range_end))
+            else:
+                rows.extend(await _collect_per_stock_month(stk_code, market, range_start, range_end))
     except UpstreamFetchError:
         # route 回 502：不被 DB http_cache 快取，也不會以「該月無交易」凍結進 pop
         return {
@@ -552,6 +611,8 @@ async def get_ohlcv(
         }
 
     rows.sort(key=lambda x: x["trade_date"])
+    market = ranges[0][0]
+    strategy = strategies[0] if len(strategies) == 1 else "per_market_segments"
     return {
         "found": True,
         "stk_code": stk_code,
@@ -561,6 +622,7 @@ async def get_ohlcv(
         "strategy": strategy,
         "rows": rows,
         "source": (
+            "TWSE + TPEx (market-history segments)" if strategy == "per_market_segments" else
             "TWSE MI_INDEX (per-day)" if strategy == "per_day_market" and market == "上市" else
             "TPEx dailyQuotes (per-day)" if strategy == "per_day_market" and market == "上櫃" else
             "TWSE STOCK_DAY (per-stock-per-month)" if market == "上市" else
