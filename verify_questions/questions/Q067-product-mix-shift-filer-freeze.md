@@ -2,7 +2,7 @@
 id: Q067
 title: 2303、2412、3711 的第一大產品占比，三個月內變動超過 5 個百分點嗎？申報清單是期限過後才抓、最新月份已入庫、產品營收拿得到、百分比加總合理嗎？
 strategy: industry           # §5.1 產業
-status: draft
+status: passing
 stocks: ["2303", "2412", "3711"]
 window: {since: 2026-08-01, until: 2026-11-10}
 pop_tables: [product_revenue, raw_product_revenue, raw_product_revenue_filers]
@@ -15,7 +15,7 @@ crawl:                       # 母體由 crawl_card.py 自動補（§8.1）
     order_by: ["report_month"]
     budget: 9                # MOPS t05st08；3 月 × 3 檔
 issues: [I038]
-last_run: null
+last_run: 2026-12-05
 ---
 
 ## 決策情境
@@ -115,3 +115,5 @@ HAVING sum(amount) > 0 AND abs(sum(percentage) - 100) > 0.1
 ## 歷次結果
 | 日期 | 結果 | run | 備註 |
 | --- | --- | --- | --- |
+| 2026-12-05 | 試跑（d） | — | 出題：SQL 都可執行；資料還沒爬，C1、C3 可比對 0（INCONCLUSIVE）、C2 FAIL（還沒爬），C4、C5 0 違規 |
+| 2026-12-05 | PASS 5／5 | [run](../runs/2026-12-05_Q067.md) | 第一次執行；2412 個人家庭 +7.26pp → 業務結構在變；C1 可比對 3、C3 9；抽查 2412 10 月營收 237.48 億相符 |

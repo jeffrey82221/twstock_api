@@ -2,6 +2,17 @@
 
 > LEDGER.md 只保留最近兩輪的盤點發現；更早的依時間由新到舊附在這裡（README §6.4）。
 
+## 前次盤點發現（2026-12-05 第 57 輪指令 7，`snapshots/2026-12-05_1226.json`）
+
+- **第 56 輪提交**：`d938283` → PR #82，8／8 通過。
+- **盤點（指令 1）**：沒有新的全空欄位、實體重複不變。`company_basic_info_list` 回補中（每列連帶 `raw_dividend_history_yfinance` 打一次 API，所以約 40 列／分）。
+- **PIT 稽核（指令 9）**：K1 0、K2 0、K3b 0、K5 0。
+- **挑題**：failing 的 Q005、Q029 跳過；Q062 等母體回補完；執行 [Q065](questions/Q065-momentum-bar-record-time.md)（第一次）。6／6 PASS，draft → passing：2454 近 20 日 +13.57% → 列入動能觀察，2330、2317 不動作。**第一次用 `fetch_record.first_at` 守日 K 的記錄時間**（141 根都在收盤後才抓），月表與當月表 11-28 重疊 3 列量價相同。抽查 2454 11-06 收盤 3,390 與 Goodinfo 快照弱相符，12-04 INCONCLUSIVE。
+- **出題（指令 2）**：可跑的 draft 只剩 Q066（Q062 等母體），補 1 題：**[Q067](questions/Q067-product-mix-shift-filer-freeze.md)**（產業；2303、2412、3711 第一大產品占比變動）。填 `product_revenue` 5 個空格：完整性（C1 申報清單期限後才抓，全表）、及時性（C2）、可取得性（C3）、精確性（C4）、合理性（C5 百分比加總 100 ± 0.1）。
+- **新 issue（指令 4）**：出題時直接打 API 發現 **[I038](issues/I038-product-revenue-filer-list-frozen-before-deadline.md)**（S2，完整性）：`product_revenue_filer_scope_list` 上限是當月，12-05 的 11511 上市清單只有 13 家（10 月 143 家）、11512 是 `found: true` 的空清單；期限前爬到就被 IMMV 凍結，晚申報公司的產品營收永遠缺，`retry_failed.py` 也看不到。目前 0 列，還沒凍結；Q067 的 crawl 只補期限已過的 11508–11510。和 I037 同類（取樣「還沒定案」的日子），方案 A 是 scope 上限改成期限已過的月份。
+- **流程改進**：`crawl_card.py` dry run 的「可能低估」改成只看真正的上游（經 raw 表遞迴、忽略 SQL 註解）：本輪 Q065 的 sbl、估值原本被誤標，Q067 的 `product_revenue_filer_list`（經 `raw_product_revenue_filers` 讀 scope）原本漏標。
+- **建議修復順序（§7.4）**：I037、I038（都是 S2）都是「取樣當下還沒定案」，建議一起選方案：I037 方案 B（月取樣上限 `CURRENT_DATE - 1`）＋I038 方案 A（scope 上限期限已過的月）可以在同一次指令 5 修。
+
 ## 前次盤點發現（2026-12-05 第 56 輪指令 7，`snapshots/2026-12-05_1215.json`）
 
 - **第 55 輪提交**：`64de3ec` → PR #82，8／8 通過。

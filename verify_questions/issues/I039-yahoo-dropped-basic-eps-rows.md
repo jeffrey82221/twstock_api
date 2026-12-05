@@ -1,0 +1,71 @@
+---
+id: I039
+title: Yahoo 季財報對台股不再提供「Basic EPS」列，yfinance 路徑的最新一季 EPS 與 EPS TTM 全部變成 NULL
+severity: S2                 # 缺值，不是錯值；系統性（所有台股），新爬的列全部凍結成 NULL
+dimension: 完整性
+layer: L0（Yahoo quarterly_financials 拿掉 EPS 列）＋L1（app/yfinance_source.py 只認「Basic EPS」）
+status: diagnosed            # 2026-12-05 第 59 輪指令 7 出 Q069 時發現並診斷（指令 4）；不改程式
+pop_tables: [raw_quarterly_financials_yfinance, financial_quarterly_yfinance, raw_yearly_financials_yfinance, financial_yearly_yfinance]
+seeds: [financial_quarter_yfinance_list, financial_year_yfinance_list]
+found_by: [Q069（出題，第 59 輪）]
+---
+
+## 症狀（附可重現的 SQL）
+
+資料庫清空後兩張表都還是 0 列。出題時直接打 API（2026-12-05 13:00 台北）：
+
+| stk_code | as_of | found | reason | `eps.latest_quarter_value` | `net_income.ttm` |
+| --- | --- | --- | --- | --- | --- |
+| 2330 | 2026-11-14 | false | `eps_not_reported_on_yahoo` | **null** | 2,527,571,475,000 |
+| 2330 | 2026-08-31 | false | `eps_not_reported_on_yahoo` | **null** | 2,216,808,460,000 |
+| 2454 | 2026-11-14 | false | `eps_not_reported_on_yahoo` | **null** | 99,296,113,000 |
+| 6488 | 2026-11-14 | false | `eps_not_reported_on_yahoo` | **null** | 9,381,071,000 |
+
+I016 修好時（2026-12-01）同一張表重爬 1,540 列：「最新一季 EPS 1,536 列有值」，2330 的 EPS TTM 也有值（86.27、98.26）。三天後連最新一季 EPS 都沒有。
+
+爬過以後可重現：
+```sql
+SELECT count(*) AS n, count(latest_quarter_eps) AS has_eps, count(net_income_ttm) AS has_ni
+FROM pop.financial_quarterly_yfinance
+```
+（即 [Q069](../questions/Q069-yfinance-quarterly-net-income.md) C1。）
+
+## 證據
+
+- 直接用 yfinance 1.6.0（`.venv`）：`yf.Ticker('2330.TW').quarterly_financials` 與 `quarterly_income_stmt` 的列名裡**沒有任何含「EPS」的列**（有 Net Income、Operating Income、Total Revenue、Diluted NI Availto Com Stockholders 等 40 多列）；2454.TW 相同。年表 `income_stmt` 也沒有。
+- 同一個 Ticker 的 `earnings_history` 仍有 `epsActual`（最近 4 季）：2330 2026-03-31 22.08、06-30 27.25、09-30 29.43。
+- `app/yfinance_source.py` `_TYPE_MAP = {"EPS": "Basic EPS", ...}`：只認「Basic EPS」；`app/service.py` `query_financials_yfinance` 沒有 EPS 列時回 `eps_not_reported_on_yahoo`（I016 為「缺 Q4 單季 EPS」新增的原因），現在變成所有台股、所有季度都套這個原因。
+- `requirements.txt` 的 yfinance 一直是 1.6.0，`app/yfinance_source.py` 最後一次修改是 I014（`fd4e859`），都不是本地改動 → 上游 Yahoo 的改變。
+
+## 根因
+
+- **L0**：Yahoo 的財報 API 對台股拿掉「Basic EPS」「Diluted EPS」列（2026-12-01 ～ 12-05 之間）。
+- **L1**：adapter 只有一個 EPS 來源，沒有備援；缺 EPS 時也沒有區分「這一季沒有」與「整個欄位消失」。
+
+影響：今後新爬的 `financial_quarterly_yfinance`、`financial_yearly_yfinance` 的 `eps_ttm`、`latest_quarter_eps`、`latest_quarter_date` 全部 NULL（`latest_quarter_date` 是 EPS 的季別）；淨利、營收、營業利益率不受影響。用 yfinance EPS 的既有問題（例如對 MOPS 的一致性斷言）重跑時會 FAIL 或 INCONCLUSIVE。FinMind 與 MOPS 的 EPS 路徑不受影響。
+
+## 同類掃描
+
+| adapter | 欄位 | 2026-12-05 |
+| --- | --- | --- |
+| `yfinance_source.py` 季財報 | Basic EPS | **消失** |
+| 同上 | Net Income、Operating Income、Total Revenue | 正常 |
+| `yfinance` 股利（`Ticker.dividends`） | 現金股利 | 正常（2330 最新 2026-09-16 7.000001） |
+
+## 修復方案
+
+- **方案 A（建議，L1）**：EPS 改成兩層來源：先找「Basic EPS」，沒有時用 `Ticker.earnings_history` 的 `epsActual`（以季末日對齊）。`earnings_history` 只有最近 4 季，剛好夠 TTM；Q4 單季 EPS 是否提供要再驗。改 `app/yfinance_source.py` 一處＋測試（mock 沒有 Basic EPS 列、有 earnings_history）。影響既有列：目前 0 列，不需重爬。
+- **方案 B（L1）**：`latest_quarter_date` 改用淨利的季別，EPS 欄位明確標成 deprecated（API 文件與 schema），並在 `reason` 新增 `eps_field_removed_by_yahoo`，讓下游知道不是單季缺漏。EPS 改用 MOPS／FinMind。
+- 不建議：用淨利 ÷ 股數推 EPS（推導值不是公司公布的 EPS，和 MOPS 比對會有股數時點差）。
+
+## db/poc 規則檢查
+
+方案 A、B 都不動 SQL；方案 B 若改 `latest_quarter_date` 的來源，正規化 view 要改 JSON 路徑（rule 18：欄位值改變 → 既有列要重建或 `_v2`，目前 0 列）。
+
+## 修復紀錄
+
+（未修）
+
+## 重爬與驗證
+
+（未修）
