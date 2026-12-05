@@ -480,6 +480,7 @@ WHERE f.eps IS NULL OR abs(f.eps - g.eps) > 0.005
 - 回傳的欄位要足以直接診斷：主鍵、日期，以及出問題的值本身，不要只回 `count(*)`。
 - 標題寫成 `### Cn <標籤> — <說明>`，標籤取自 §7.1。
 - 比對類斷言（`internal`、`cross-source`、`temporal`、`unit`、`accuracy`）都要另附「可比對列數」查詢。可比對列數為 0 時，結果是 **INCONCLUSIVE**，不是 PASS。可比對列數能事先算出來時（檔數 × 期數），寫在問題卡；實際少於預期時，PASS 也要追少掉的是哪幾組，因為缺的那幾組正是沒被驗到的地方（例：Q008 C3 預期 15、實際 12，追到 I023 的截斷頁）。
+- 不是比對類、但針對「指定股票 × 期別」的斷言（`freshness`、`completeness`），寫成從期待集合出發（`unnest(ARRAY[...]) CROSS JOIN 期別` 再 `LEFT JOIN` 資料表），讓缺列也回傳違規；直接 `FROM pop.<表> WHERE ...` 的寫法在還沒爬時是「0 列 = PASS」（第 63 輪 Q073 C1 試跑時發現）。全表規則（`validity`、`precision`、`reasonableness`）不受影響。
 - **兩邊要獨立**：比對類斷言的兩邊，不能有一邊是同一段程式由另一邊算出來的，否則必定成立。寫之前查 §9.4 的程式與 adapter 原始碼。已知的推導欄位：`company_valuation` 的 `eps_ttm`＝收盤價 ÷ PER、`bvps`＝收盤價 ÷ PBR、`dps`＝收盤價 × 殖利率；`market_valuation_summary` 的 `market_per`、`market_pbr`、`market_dividend_yield_pct` 由同表的加總欄位算出（都在 `app/valuation_source.py`）。這類比對只是算術檢查，不算任何維度的證據，也不填進維度矩陣。季報也有一個：Q4 單季 EPS／營收是 t163sb04 的全年累計減 Q1～Q3（I001），所以「四季加總 = t163sb04 全年」必定成立；要比就和另一份報表的全年值比（t51sb02 的年度 EPS，Q052 C2）。反過來，兩邊都是上游原樣給的欄位、adapter 沒有互算時算獨立：t13sa870 的「借券天數」與兩個日期（Q048 C2）、T86 的三大法人合計與各法人（Q004 C2）。
 - 斷言只讀 `pop`，不讀 `poc`。`poc` view 每次查詢都會打 HTTP，結果不穩定，也會消耗額度。
 - **日期用台北時間**：DB 時區是 UTC，台北時間 00:00–08:00 的 `CURRENT_DATE` 還是前一天。freshness、PIT 這類跟「今天」比的斷言，用 `(now() AT TIME ZONE 'Asia/Taipei')::date`（例：Q011 C6）。只是畫格點上限的 `CURRENT_DATE` 差一天沒有影響，可以不改。
@@ -942,7 +943,7 @@ K3 回填比例、K4 存活者偏差記一行到 LEDGER 品質趨勢；比上一
 4. 等這次 push 觸發的 CI 跑完（`gh pr checks <PR> --watch`），確認所有 check 都通過。
 5. 有 check 失敗就補救：用 `gh run view <run-id> --log-failed` 找出原因。
    - 程式或測試造成的（包括測試裡寫死、已和新邏輯不一致的值）：修好 → 回到第 1 步，再 commit、push、等 CI。
-   - 上游環境造成的（例如 TWSE／MOPS 對 CI runner 回 307 WAF 封鎖頁、`rate_limited=True`、FinMind 402；或 `test-live-sql` 某個 poc view `Operation timed out after 45001 milliseconds with 0 bytes received`，同一段 log 還有其他 endpoint 的 504——2026-11-27 出現兩次，`c1606a3` 與 `270af87`，都只改了 `verify_questions/`，rerun 後通過；`test-upstream` 的 TPEx OpenAPI `mopsfin_t187ap03_O` 對 runner 回 403 或 525，`1c86c23`、`89c2e89` 連兩次，本機同一 URL 回 200，rerun 後通過）：
+   - 上游環境造成的（例如 TWSE／MOPS 對 CI runner 回 307 WAF 封鎖頁、`rate_limited=True`、FinMind 402；或 `test-live-sql` 某個 poc view `Operation timed out after 45001 milliseconds with 0 bytes received`，同一段 log 還有其他 endpoint 的 504——2026-11-27 出現兩次，`c1606a3` 與 `270af87`，都只改了 `verify_questions/`，rerun 後通過；`test-upstream` 的 TPEx OpenAPI `mopsfin_t187ap03_O` 對 runner 回 403 或 525，`1c86c23`、`89c2e89` 連兩次，本機同一 URL 回 200，rerun 後通過；`test-upstream` 的 `test_tpex_revenue_contract` `httpx.ConnectError: [Errno -2] Name or service not known`，是 runner 的 DNS 解析失敗，`597960e`，rerun 後通過）：
      附上 log 證據，用 `gh run rerun <run-id> --failed` 重跑一次；重跑仍失敗才當成程式問題處理。
    重複直到所有 check 都通過。
 6. 把 commit hash、PR 連結、CI 結果（含補救過程）寫回對應的 issue 與 LEDGER。

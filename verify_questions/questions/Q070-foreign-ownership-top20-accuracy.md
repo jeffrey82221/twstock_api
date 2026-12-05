@@ -2,7 +2,7 @@
 id: Q070
 title: 3711、1590、6415、2923 的外資持股比率三個月內變動超過 2 個百分點嗎？持股數與比率對得上 TWSE「外資持股比率前二十名」、資料日不晚於取樣日嗎？
 strategy: flow               # §5.1 籌碼
-status: draft
+status: passing
 stocks: ["3711", "1590", "6415", "2923"]
 window: {since: 2026-09-05, until: 2026-11-05}
 pop_tables: [foreign_ownership, raw_foreign_ownership]
@@ -14,7 +14,7 @@ crawl:                       # 母體由 crawl_card.py 自動補（§8.1）
     until: yesterday         # 今天的取樣日不補（I037）
     budget: 12               # 09-05、10-05、11-05 × 4 檔（MI_QFIIS 日檔跨股共用，約 3 次）
 issues: []
-last_run: null
+last_run: 2026-12-05
 ---
 
 ## 決策情境
@@ -94,3 +94,5 @@ WHERE foreign_investment_ratio_pct < 0 OR foreign_investment_ratio_pct > foreign
 ## 歷次結果
 | 日期 | 結果 | run | 備註 |
 | --- | --- | --- | --- |
+| 2026-12-05 | 試跑（d） | — | 出題：SQL 都可執行；資料還沒爬，C1 可比對 0（INCONCLUSIVE），C2–C4 0 違規 |
+| 2026-12-05 | PASS 4／4 | [run](../runs/2026-12-05_Q070.md) | 第一次執行；C1 12／12 對上 TWSE 前二十名；1590 −2.29pp → 降低權重 |

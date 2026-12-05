@@ -2,6 +2,15 @@
 
 > LEDGER.md 只保留最近兩輪的盤點發現；更早的依時間由新到舊附在這裡（README §6.4）。
 
+## 前次盤點發現（2026-12-05 第 61 輪指令 7，`snapshots/2026-12-05_1241.json`）
+
+- **第 60 輪提交**：`7d42fe4` → PR #82，8／8 通過。
+- **盤點（指令 1）**：沒有新的全空欄位、實體重複不變；raw 平均 usable 97.9%（17 個欄位有列）。**母體回補完成**（README §10.7 第 3 步）：背景回補 `company_list` 2,382 列（29 分鐘）、`company_basic_info_list` 1,959 列（25 分鐘，每列連帶 `raw_dividend_history_yfinance` 一次 API）；其餘是各題 crawl 先補的。
+- **PIT 稽核（指令 9）**：K1 0、K2 0、K3b 0、K5 0。
+- **挑題**：failing 的 Q005、Q029 跳過；最舊的 draft 是 [Q062](questions/Q062-market-constituents-isin.md)：它只靠大盤 seed，不必等母體，先把 crawl 改成自足（budget 2 → 13）、加 `until: yesterday`，C4 上界改成「台北昨天」（I037 同類）。4／4 PASS，draft → passing：總列數 1,087 = ISIN 1,087；上市家數一年 +3.1%（1,052 → 1,085）→ IPO 熱潮（試跑 +3.4% 是 I033 修前）。
+- **出題（指令 2）**：可跑的 draft 剩 2 題（Q069、Q070），補 1 題：**[Q071](questions/Q071-yfinance-net-income-vs-company-reports.md)**（成長；2317、2454、6488 2026Q3 單季淨利季增）。主攻準確性：`financial_quarterly_yfinance` 的準確性空格（C1：yfinance 單季淨利對公司法說會公布的**歸屬母公司**稅後淨利，3 列 golden；出題時直接打 API 三家都在 0.004 億內）；另補時點正確性（C2）與營收 TTM 對 MOPS 四季合計（C3，cross-source）。出題時確認 yfinance `Net Income` 是母公司口徑（2454 合併 281.99 億 vs 母公司 278.82 億）。
+- **建議修復順序（§7.4）**：I037＋I038 同一次修；I039 方案 A 獨立。
+
 ## 前次盤點發現（2026-12-05 第 60 輪指令 7，`snapshots/2026-12-05_1237.json`）
 
 - **第 59 輪提交**：`d82de25` → PR #82，8／8 通過。
