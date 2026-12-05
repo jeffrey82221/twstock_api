@@ -337,10 +337,12 @@ def _parse_twse_mi_index_csv(text: str, d: date) -> dict[str, dict]:
             continue
         if len(row) < 11:
             continue
-        # 漲跌方向 (+/-) 與漲跌價差組合成 signed change
+        # 漲跌方向 (+/-) 與漲跌價差組合成 signed change。
+        # 方向是 `X`（除權息日，價差欄填 0.00）或其他非 +/-/空白的註記時 change = None，
+        # 與 STOCK_DAY 的 `X0.00` → None 一致（I043：原本保留 0.00，除權息日被記成平盤）。
         sign = row[9].strip() if len(row) > 9 else ""
         diff_txt = row[10].strip() if len(row) > 10 else ""
-        change: Optional[float] = _parse_num(diff_txt)
+        change: Optional[float] = _parse_num(diff_txt) if sign in ("+", "-", "") else None
         if change is not None and sign == "-":
             change = -change
         out[code] = {
