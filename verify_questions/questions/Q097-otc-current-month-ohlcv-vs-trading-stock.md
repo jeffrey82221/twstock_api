@@ -2,7 +2,7 @@
 id: Q097
 title: 環球晶、世界、穩懋（上櫃）12 月第一週（11-30 收盤 → 12-04 收盤）漲超過 3% 嗎？上櫃當月日 K（TPEx dailyQuotes 日檔路徑）對得上櫃買中心個股日成交資訊（tradingStock）嗎？每天的漲跌接得上前一個交易日收盤（跨歷史表與當月表）嗎？價格欄位內部合理嗎？
 strategy: technical          # §5.1 技術／短線動能
-status: draft
+status: failing
 stocks: ["6488", "5347", "3105"]
 window: {since: 2026-11-30, until: 2026-12-04}
 pop_tables: [ohlcv_daily_current, ohlcv_daily]
@@ -19,8 +19,8 @@ crawl:                       # 母體由 crawl_card.py 自動補（§8.1）
     since: 2026-11-01
     until: 2026-11-01
     budget: 3                # TPEx tradingStock 單股單月（11-30 基準收盤）
-issues: []
-last_run: null
+issues: [I044]
+last_run: 2026-12-05
 ---
 
 ## 決策情境
@@ -128,6 +128,7 @@ WHERE close IS NOT NULL
 
 ## 已知限制
 - golden 只有 3 檔 × 4 天；成交量因張數捨入只能驗到 500 股。
+- tradingStock 的成交張數**不含鉅額交易**，dailyQuotes 的成交股數含（[I044](../issues/I044-otc-volume-definition-differs-between-paths.md)）：有鉅額交易的日子 C1 成交量會差鉅額股數。
 - dailyQuotes 與 tradingStock 都是 TPEx 發布，數字同源；抓得到的是兩條 adapter 的解析、單位、欄位對應錯。
 - C2 只在前一筆日 K 存在時判斷；前一筆和當天之間若缺了交易日（缺列），差距會被誤判成漲跌錯，所以只比「前一筆距今 ≤ 4 天」的列（週末＋1 天假日）。
 
@@ -135,3 +136,4 @@ WHERE close IS NOT NULL
 | 日期 | 結果 | run | 備註 |
 | --- | --- | --- | --- |
 | 2026-12-05 | 試跑（d） | — | 出題（第 95 輪）：SQL 都可執行、沒有 WARN；三檔當月表還沒爬：C1 可比對 0（INCONCLUSIVE）、C3 FAIL 15；C2 全表當月表 15 列有前一日（上市 3 檔＋Q096 試跑前已在庫的列）0 違規；C4 全表 0 違規；dry-run 當月 15、月檔 2（6488 11 月已在庫）；golden tradingStock 202612 2026-12-05 下載。第一版 C2 留了一個不存在的函式（`c_gap_ok`），試跑前改成 `trade_date - prev_date <= 4` |
+| 2026-12-05 | FAIL（C1） | [run](../runs/2026-12-05_Q097_r100.md) | 第一次執行（第 100 輪）：補爬當月 15、月檔 2 列；C1 開高低收 12／12 相等，成交量 3 列差 = 當天 TPEx 鉅額交易股數（dailyQuotes 含、tradingStock 不含）→ 開 [I044](../issues/I044-otc-volume-definition-differs-between-paths.md)；C2–C4 PASS；3105 轉強、5347 轉弱 |

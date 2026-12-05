@@ -131,7 +131,7 @@ WHERE f.first_at AT TIME ZONE 'Asia/Taipei' < c.trade_date + TIME '14:30'
 ## 已知限制
 - golden 只有 3 檔 × 4 天；C2 的重疊日目前只有月底那一天（當月表 seed 只回看 7 天）。
 - STOCK_DAY 與 MI_INDEX 都是 TWSE 發布，數字同源；抓得到的是兩條 adapter 的解析、單位與欄位對應錯，抓不到 TWSE 本身的錯。
-- 只驗上市；上櫃當月走 TPEx dailyQuotes，歷史走 tradingStock（I042），重疊比對同一條 C2 也會涵蓋上櫃（全表）。
+- 只驗上市；上櫃當月走 TPEx dailyQuotes，歷史走 tradingStock（I042），重疊比對同一條 C2 也會涵蓋上櫃（全表）。第 100 輪 Q097 補爬上櫃 3 檔後，11-30 重疊日的上櫃成交量對不上（dailyQuotes 含鉅額交易、股；tradingStock 不含、張 × 1000，[I044](../issues/I044-otc-volume-definition-differs-between-paths.md)）：C2 下次執行會 FAIL 3，等 I044 決定方案再看是否改寫。
 
 ## 歷次結果
 | 日期 | 結果 | run | 備註 |

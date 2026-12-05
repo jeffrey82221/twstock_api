@@ -2,6 +2,18 @@
 
 > LEDGER.md 只保留最近兩輪的盤點發現；更早的依時間由新到舊附在這裡（README §6.4）。
 
+## 前次盤點發現（2026-12-05 第 98 輪指令 7，`snapshots/2026-12-05_1932.json`）
+
+- **第 97 輪的提交**：`2ac853e`（CI 見下一輪）；第 96 輪 `1ff16f9` CI success。
+- **盤點（指令 1）**：沒有新的全空欄位、實體重複不變；raw 平均 usable 91.8%。
+- **PIT 稽核（指令 9）**：exit 0。
+- **修復同步**：沒有 deployed 未驗證的 fixes。
+- **挑題**：最久未跑的 draft [Q096](questions/Q096-current-month-ohlcv-vs-stock-day.md)：補爬當月日 K 13、月檔 3 列；**4／4 PASS**：上市當月日 K（MI_INDEX 路徑）對管線外 STOCK_DAY 12／12 完全相等；全表重疊日（11-30）6 檔兩張表完全相同；全表當月 30 根都在收盤後抓。draft → passing；2603 長榮短線轉強。
+- **出題（指令 2）**：可跑的 draft 2 題（Q097、Q098），出了一題除息填息（日 K 除息前收盤、參考價 ⌊(前收 − 現金股利) × 100⌋ ÷ 100 對 TWT49U、除息日漲跌 NULL），試跑 C1、C2、C4 PASS、C3 缺 2317 股利（要先補 `company_finmind_list`）後，才發現 [Q092](questions/Q092-ex-dividend-gap-fill.md) 已問同一個填息決策（含除息前收盤對 TWT49U）、[Q051](questions/Q051-ex-dividend-day-reference.md) 已驗除息日漲跌 NULL 與參考價（±10%）：草稿刪掉、本輪不出題，README 指令 2 補「出題前先 grep 既有題目」。順帶確認：日 K `change` 全表 31 個 NULL 都是 STOCK_DAY 的 `X0.00`（除權息、減資等），TWT49U 參考價是**捨去**到 0.01（2317 240.828 → 240.82）。
+- **修復佇列（給修復 agent，§7.4）**：沒有 diagnosed 的 issue 要修；I041 傾向方案 B（只揭露），等使用者決定。
+- **挑題時跳過**：Q005（C1 保留 FAIL）、Q069（C7 保留 FAIL）、Q084（依賴 I041）。
+- **下一輪**：第 99 輪是 3 的倍數 → 清空前重跑 Q006；可跑的 draft 仍是 2 題，第 99 輪要出題。
+
 ## 前次盤點發現（2026-12-05 第 97 輪指令 7，`snapshots/2026-12-05_1928.json`）
 
 - **第 96 輪的提交**：`1ff16f9` CI success。

@@ -14,7 +14,7 @@ crawl:                       # 2026-12-05 清空後自足（§10.7 第 6 條）�
     until: yesterday         # 今天的取樣日不補（同 Q062：當天還沒定案，I037 同類）
     budget: 110              # 每列打 TWSE 兩次（BWIBBU_d＋MI_QFIIS 股數）；第 99 輪一次 102 列被 TWSE 428 擋了 39 列，§8.3：一題 ≤ 60 列
 issues: []
-last_run: 2026-12-02
+last_run: 2026-12-05
 ---
 
 ## 決策情境
@@ -118,3 +118,4 @@ WHERE total_rows > 0
 | 2026-11-27 | PASS 5／5 | [run](../runs/2026-11-27_Q006.md) | 無需補爬；C2 改寫成 field（原本的互推必定成立）；準確性未驗證 |
 | 2026-12-02 | passing（6／6） | [run](../runs/2026-12-02_Q006.md) | 指令 5 修 I033：股數改用當天 MI_QFIIS，115 列重爬；新增 C6；PER 百分位 73.8 → 75.4、殖利率 9.8 → 11.5，結論不變 |
 | 2026-12-05 | INCONCLUSIVE（C2、C5） | [run](../runs/2026-12-05_Q006_r99.md) | 清空前重跑（第 99 輪）：crawl 補 since／until；補爬 102 列，2017-05 ～ 2020-07 的 39 列 MI_QFIIS 被 TWSE 428（Anti-DDoS）擋、raw 凍結 NULL → C2、C5 各 39 列記 INCONCLUSIVE；C1、C3、C4、C6 PASS；PER 百分位 75.4 不變。`last_run` 不更新，TWSE 恢復後 retry_failed 再重跑 |
+| 2026-12-05 | PASS 6／6 | [run](../runs/2026-12-05_Q006_r100.md) | 第 100 輪補完：TWSE 恢復後 retry_failed 39 列全部成功；C2、C5 PASS；PER 百分位 75.4 不變 |
