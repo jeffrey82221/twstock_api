@@ -2,6 +2,18 @@
 
 > LEDGER.md 只保留最近兩輪的盤點發現；更早的依時間由新到舊附在這裡（README §6.4）。
 
+## 前次盤點發現（2026-12-05 第 87 輪指令 7，`snapshots/2026-12-05_1848.json`）
+
+- **第 86 輪的提交**：`3465f84` → CI 全過（run 47511011553）。
+- **盤點（指令 1）**：沒有新的全空欄位、實體重複不變；raw 平均 usable 92.0%（不變）。
+- **PIT 稽核（指令 9）**：exit 0。
+- **修復同步**：本輪 I040：重跑 [Q073](questions/Q073-finmind-ttm-eps-year-start.md) **5／5 PASS**，新增 C5（EPS TTM 最多 2 位，FinMind＋yfinance 季表、年表全表，11 個值 0 違規）；**[I040](issues/I040-ttm-float-sum-noise.md) closed**。第 84–87 輪把修復 agent 上線的 I037、I038、I039、I040 全部驗證關單，各加一條全表防線。
+- **未結 issue 只剩 [I041](issues/I041-t51sb02-eps-margin-mismatch-nci.md)**（S3，L0，MOPS 財務分析頁 5347 的 EPS、純益率對不上損益表；傾向方案 B 只揭露，修復 agent 跳過）。要不要改成只揭露後關單，請使用者決定。
+- **清空前 passing 重跑**：第 84 輪起因修復同步優先順延了 4 輪；deployed 的 fixes 已清空，**第 88 輪插入**（`last_run` 早於清空日的 passing 裡 ID 最小的 Q001），之後回到輪號 3 的倍數（90、93…）。
+- **出題（指令 2）**：可跑的 draft 有 3 題（Q090、Q091、Q092），不用補。
+- **修復佇列（給修復 agent，§7.4）**：沒有 diagnosed 的 issue 要修。
+- **挑題時跳過**：Q005（C1 保留 FAIL）、Q069（C7 保留 FAIL）、Q084（依賴 I041）。
+
 ## 前次盤點發現（2026-12-05 第 86 輪指令 7，`snapshots/2026-12-05_1843.json`）
 
 - **第 85 輪的提交**：`f0675ee` → CI 全過（run 47510590519）。

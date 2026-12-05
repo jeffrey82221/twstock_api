@@ -2,7 +2,7 @@
 id: Q090
 title: 2330、2412、2886、2603 在 2026-11-05 的殖利率有 4% 以上嗎？估值的殖利率乘收盤價，對得上股利表同一股利年度的現金股利合計嗎？股利表的息值對得上證交所除權除息計算結果表嗎？
 strategy: income             # §5.1 收益
-status: draft
+status: passing
 stocks: ["2330", "2412", "2886", "2603"]
 window: {since: 2025-09-01, until: 2026-11-05}
 pop_tables: [company_valuation, dividend]
@@ -12,14 +12,14 @@ crawl:                       # 母體由 crawl_card.py 自動補（§8.1）
     order_by: ["valuation_date"]
     since: 2026-11-05
     until: 2026-11-05
-    budget: 4                # TWSE BWIBBU_d 日檔跨股共用；2330、2886 出題時已在庫
+    budget: 4                # TWSE BWIBBU_d 日檔跨股共用；2330、2886 出題時已在庫（第 89 輪補 2412、2603 2 列）
   - seed: dividend_event_list
     filters: {stk_code: ["2330", "2412", "2886", "2603"]}
     order_by: ["reference_date"]
     since: 2025-09-01
     budget: 4                # FinMind；出題時四檔都已在庫（Q077 等）
 issues: []
-last_run: null
+last_run: 2026-12-05
 ---
 
 ## 決策情境
@@ -117,3 +117,4 @@ WHERE d.announcement_date IS NULL OR d.announcement_date > DATE '2026-11-05'
 | 日期 | 結果 | run | 備註 |
 | --- | --- | --- | --- |
 | 2026-12-05 | 試跑（d） | — | 出題：SQL 都可執行；沒有 WARN；C2 7／7 已對上（股利表已在庫）；C1 2／4 可比對、0 違規（2330 反推 21.952 vs 四季合計 22.0、2886 1.75＝1.75）；2412、2603 的 11-05 估值還沒爬，C3 2 列 FAIL；C4 0 違規；dry-run 估值 2、股利 0 |
+| 2026-12-05 | PASS 4／4 | [run](../runs/2026-12-05_Q090_r89.md) | 第一次執行（第 89 輪）：補爬估值 2 列（2412、2603）；C1 4／4 可比對（2412 161.5 × 3.22% = 5.20、2603 259 × 6.18% = 16.01 對股利表 114 年合計）；C2 7／7；2603 殖利率 6.18% → 列入高殖利率名單 |
