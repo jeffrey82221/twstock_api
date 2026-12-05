@@ -2,7 +2,7 @@
 id: Q081
 title: 中華電信（2412）2026Q3 EPS 年增超過 20% 嗎？季報營收與 EPS、yfinance 單季淨利對得上公司公布值，產品別月營收三個月加總和季報營收一致、時點正確嗎？
 strategy: growth             # §5.1 成長
-status: draft
+status: passing
 stocks: ["2412"]
 window: {since: 2025-07-01, until: 2026-11-14}
 pop_tables: [mops_quarterly_financials, financial_quarterly_yfinance, raw_quarterly_financials_yfinance, product_revenue]
@@ -24,7 +24,7 @@ crawl:                       # 母體由 crawl_card.py 自動補（§8.1）
     order_by: ["report_month"]
     budget: 6                # MOPS t05st08；Q072 已補（MOPS 合計 ≤ 18）
 issues: []
-last_run: null
+last_run: 2026-12-05
 ---
 
 ## 決策情境
@@ -66,13 +66,14 @@ WHERE stk_code = '2412' AND (fiscal_year, quarter) IN ((2025, 3), (2026, 3)) AND
 ```
 
 ### C2 accuracy — yfinance 2026Q3 單季淨利 = 公司公布的歸屬母公司淨利 122.2 億（誤差 0.05 億），最新一季是 2026-09-30
-golden 同 C1（股感，2026Q3 歸屬母公司淨利 122.2 億、年增 29.5%）。另一條上游（Yahoo）、另一個 adapter（`app/yfinance_source.py`），Q071 的做法用在第四家公司。
+golden 同 C1（股感，2026Q3 歸屬母公司淨利 122.2 億、年增 29.5%）。另一條上游（Yahoo）、另一個 adapter（`app/yfinance_source.py`），Q071 的做法用在第四家公司。季別讀 raw 的 `financials->'net_income'->>'latest_quarter_date'`（Q071 C1 同）：pop 的 `latest_quarter_date` 是 **EPS** 的季別，I039 之後全是 NULL。第 74 輪第一次執行時本句原本讀 pop 欄位而 FAIL（淨利 122.215 億本身對上），改成讀淨利的季別（README §7.3：斷言寫錯）。
 ```sql
-SELECT f.stk_code, f.latest_quarter_net_income, 12220000000 AS reported, f.latest_quarter_date
+SELECT f.stk_code, f.latest_quarter_net_income, 12220000000 AS reported, r.financials->'net_income'->>'latest_quarter_date' AS ni_quarter
 FROM (VALUES ('2412')) s(stk_code)
 LEFT JOIN pop.financial_quarterly_yfinance f ON f.stk_code = s.stk_code AND f.as_of = DATE '2026-11-14'
+LEFT JOIN pop.raw_quarterly_financials_yfinance r ON r.stk_code = s.stk_code AND r.as_of = DATE '2026-11-14'
 WHERE f.latest_quarter_net_income IS NULL OR abs(f.latest_quarter_net_income - 12220000000) > 5000000
-   OR f.latest_quarter_date IS DISTINCT FROM DATE '2026-09-30'
+   OR r.financials->'net_income'->>'latest_quarter_date' IS DISTINCT FROM '2026-09-30'
 ```
 可比對列數（預期 1）：
 ```sql
@@ -107,9 +108,10 @@ SELECT 'mops' AS src, fiscal_year::text || 'Q' || quarter AS q, as_of, available
 WHERE stk_code = '2412' AND quarter = 3 AND fiscal_year IN (2025, 2026)
   AND (available_date IS DISTINCT FROM make_date(fiscal_year::int, 11, 14) OR available_date > as_of)
 UNION ALL
-SELECT 'yfinance', latest_quarter_date::text, as_of, NULL FROM pop.financial_quarterly_yfinance
-WHERE stk_code = '2412' AND latest_quarter_date IS NOT NULL
-  AND latest_quarter_date + CASE extract(month FROM latest_quarter_date) WHEN 6 THEN 62 WHEN 12 THEN 90 ELSE 45 END > as_of
+SELECT 'yfinance', financials->'net_income'->>'latest_quarter_date', as_of, NULL FROM pop.raw_quarterly_financials_yfinance
+WHERE stk_code = '2412' AND financials->'net_income'->>'latest_quarter_date' IS NOT NULL
+  AND (financials->'net_income'->>'latest_quarter_date')::date
+      + CASE extract(month FROM (financials->'net_income'->>'latest_quarter_date')::date) WHEN 6 THEN 62 WHEN 12 THEN 90 ELSE 45 END > as_of
 ```
 
 ### C5 completeness — 2025Q3 ～ 2026Q3 五季，季報每季都有營收與 EPS（期待集合 LEFT JOIN）
@@ -131,3 +133,4 @@ WHERE m.revenue_millions IS NULL OR m.eps IS NULL
 | 日期 | 結果 | run | 備註 |
 | --- | --- | --- | --- |
 | 2026-12-05 | 試跑（d） | — | 出題：試跑抓到 C4 `make_date(numeric, …)` 錯（改成 `fiscal_year::int`）與 `WARN §5.2`（補 C5）；2025Q3 部分已可比：C1 1／1、C3 1／1 對上；2026Q3 還沒爬，C1、C5 FAIL、C2 INCONCLUSIVE |
+| 2026-12-05 | PASS 5／5 | [run](../runs/2026-12-05_Q081.md) | 第一次執行；C2 第一次 FAIL（誤讀 pop `latest_quarter_date`，它是 EPS 季別，I039 後 NULL），C2、C4 改讀淨利季別後 PASS；三條管線一致；EPS +28.7% 列入（一次性收益） |

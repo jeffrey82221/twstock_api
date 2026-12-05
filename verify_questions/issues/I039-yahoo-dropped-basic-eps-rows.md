@@ -42,7 +42,7 @@ FROM pop.financial_quarterly_yfinance
 - **L0**：Yahoo 的財報 API 對台股拿掉「Basic EPS」「Diluted EPS」列（2026-12-01 ～ 12-05 之間）。
 - **L1**：adapter 只有一個 EPS 來源，沒有備援；缺 EPS 時也沒有區分「這一季沒有」與「整個欄位消失」。
 
-影響：今後新爬的 `financial_quarterly_yfinance`、`financial_yearly_yfinance` 的 `eps_ttm`、`latest_quarter_eps`、`latest_quarter_date` 全部 NULL（`latest_quarter_date` 是 EPS 的季別）；淨利、營收、營業利益率不受影響。用 yfinance EPS 的既有問題（例如對 MOPS 的一致性斷言）重跑時會 FAIL 或 INCONCLUSIVE。FinMind 與 MOPS 的 EPS 路徑不受影響。
+影響：今後新爬的 `financial_quarterly_yfinance`、`financial_yearly_yfinance` 的 `eps_ttm`、`latest_quarter_eps`、`latest_quarter_date` 全部 NULL（`latest_quarter_date` 是 EPS 的季別；欄位名看起來像「最新一季」，容易被當成淨利的季別誤用：第 74 輪 Q081 C2、C4 出題時就讀錯，C4 因 `IS NOT NULL` 濾掉 NULL 而 0 列 = PASS，改讀 raw `net_income` 的季別）；淨利、營收、營業利益率不受影響。用 yfinance EPS 的既有問題（例如對 MOPS 的一致性斷言）重跑時會 FAIL 或 INCONCLUSIVE。FinMind 與 MOPS 的 EPS 路徑不受影響。
 
 ## 同類掃描
 
