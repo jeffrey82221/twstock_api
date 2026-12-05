@@ -2,7 +2,7 @@
 id: Q093
 title: 2330、2317、2454、2882 在 2026-11-05 的自營商買超是不是八成以上來自避險部位？自營商的自行買賣＋避險＝合計、三大法人合計＝各法人加總嗎？自營商三個數字對得上證交所自營商買賣超彙總表（TWT43U）嗎？
 strategy: chips              # §5.1 籌碼
-status: draft
+status: passing
 stocks: ["2330", "2317", "2454", "2882"]
 window: {since: 2026-09-05, until: 2026-11-05}
 pop_tables: [institutional_net_buy_sell]
@@ -14,7 +14,7 @@ crawl:                       # 母體由 crawl_card.py 自動補（§8.1）
     until: 2026-11-05
     budget: 12               # 3 個取樣日 × 4 檔；TWSE T86 全市場日檔跨股共用，上游約 3 次
 issues: []
-last_run: null
+last_run: 2026-12-05
 ---
 
 ## 決策情境
@@ -116,3 +116,4 @@ WHERE i.stk_code IS NULL OR i.dealers_net_buy_sell IS NULL OR i.dealers_propriet
 | 日期 | 結果 | run | 備註 |
 | --- | --- | --- | --- |
 | 2026-12-05 | 試跑（d） | — | 出題（第 89 輪）：SQL 都可執行、沒有 WARN；C1 可比對 0（INCONCLUSIVE，還沒爬）、C2 0 違規（全表上市 35 列；第一版寫成 `market = 'twse'` 是空檢查，已改）、C3 0 違規、C4 FAIL 12（還沒爬）；dry-run pending 12（T86 約 3 次）；golden TWT43U 20261105、20260904 2026-12-05 下載 |
+| 2026-12-05 | PASS 4／4 | [run](../runs/2026-12-05_Q093_r94.md) | 第一次執行（第 94 輪）：補爬法人 12 列（T86 3 天）；C1 8／8 列 × 3 欄完全相等、C2 全表上市 47 列、C4 09-05 回溯到 09-04；四檔 11-05 避險占自營商合計 93%–219% → 都是「避險盤主導」 |
