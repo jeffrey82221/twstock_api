@@ -2,7 +2,7 @@
 id: Q091
 title: 環球晶、世界、穩懋（上櫃）在 2026-11-05 的殖利率有 3% 以上嗎？櫃買中心估值的殖利率乘收盤價，對得上股利表同一股利年度的現金股利合計（半年配要兩次相加）嗎？股利表的息值對得上櫃買中心除權除息計算結果表嗎？
 strategy: income             # §5.1 收益
-status: draft
+status: passing
 stocks: ["6488", "5347", "3105"]
 window: {since: 2025-06-01, until: 2026-11-05}
 pop_tables: [company_valuation, dividend]
@@ -22,7 +22,7 @@ crawl:                       # 母體由 crawl_card.py 自動補（§8.1）
     since: 2025-06-01
     budget: 7                # FinMind；6488 半年配 3 次、5347 與 3105 年配各 2 次（FinMind 合計 10 ≤ 20）
 issues: []
-last_run: null
+last_run: 2026-12-05
 ---
 
 ## 決策情境
@@ -118,3 +118,4 @@ WHERE d.announcement_date IS NULL OR d.announcement_date > DATE '2026-11-05'
 | 日期 | 結果 | run | 備註 |
 | --- | --- | --- | --- |
 | 2026-12-05 | 試跑（d） | — | 出題：SQL 都可執行；沒有 WARN；估值、股利都還沒爬：C1、C2 INCONCLUSIVE，C3 3 列 FAIL，C4 0 列（空集合）；dry-run 估值 3、FinMind 股利歷史 3（股利事件要等歷史進來才算得出，第一次 dry-run 漏了 company_finmind_list） |
+| 2026-12-05 | PASS 4／4 | [run](../runs/2026-12-05_Q091_r91.md) | 第一次執行（第 91 輪）：補爬估值 2、FinMind 股利歷史 3、股利事件 7 列；C1 3／3 可比對、C2 7／7；5347 殖利率 3.55% → 列入高殖利率名單 |

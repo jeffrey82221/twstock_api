@@ -2,6 +2,18 @@
 
 > LEDGER.md 只保留最近兩輪的盤點發現；更早的依時間由新到舊附在這裡（README §6.4）。
 
+## 前次盤點發現（2026-12-05 第 89 輪指令 7，`snapshots/2026-12-05_1902.json`）
+
+- **第 88 輪的提交**：`2a74be9`（CI 結果見下一輪）。
+- **盤點（指令 1）**：沒有新的全空欄位、實體重複不變；raw 平均 usable 92.0%。
+- **PIT 稽核（指令 9）**：exit 0。
+- **修復同步**：沒有 deployed 未驗證的 fixes。
+- **挑題**：最久未跑的 draft [Q090](questions/Q090-valuation-yield-vs-dividend-table.md)：**4／4 PASS**（draft → passing），補爬估值 2 列；2603 殖利率 6.18% 列入高殖利率名單。
+- **出題（指令 2）**：可跑的 draft 剩 2 題（Q091、Q092）＜ 3，出 [Q093](questions/Q093-dealer-hedge-share-twt43u.md)（籌碼，`institutional_net_buy_sell` 準確／一致／時點正確／完整）：自營商自行買賣、避險、合計對 TWSE TWT43U（另一張報表，2 天 × 4 檔，2026-12-05 下載）；維度矩陣只剩 `financial_yearly_yfinance` 的結構性空格，改補出題分數最高的時點正確性與這張表較少的拆欄準確性。預估補爬 12 列（T86 約 3 次）。試跑時 C2 的第一版把 `market` 寫成 `'twse'`（實際是 `'上市'`）變成空檢查，README 指令 2 補「篩選值先 SELECT DISTINCT、數條件成立的列數」。
+- **修復佇列（給修復 agent，§7.4）**：沒有 diagnosed 的 issue 要修；I041 傾向方案 B（只揭露），等使用者決定。
+- **挑題時跳過**：Q005（C1 保留 FAIL）、Q069（C7 保留 FAIL）、Q084（依賴 I041）。
+- **下一輪**：第 90 輪是 3 的倍數 → 清空前重跑 Q002。
+
 ## 前次盤點發現（2026-12-05 第 88 輪指令 7，`snapshots/2026-12-05_1901.json`）
 
 - **第 87 輪的提交**：`607d02d` → CI 第一次 `test-upstream` FAIL（TPEx `Name or service not known`，runner DNS），rerun 變成 TWSE／MOPS 307、TPEx HTML 封鎖頁（本機同 URL 200），第二次 rerun 8／8 通過（run 47511356538）。其餘 7 個 check 每次都過；本次只改 `verify_questions/`。README 指令 8 第 5 步補「兩次都是上游環境類就先做下一輪、邊做邊 rerun」。
