@@ -2,7 +2,7 @@
 id: Q064
 title: 2317、1101、2603 最新一季單季 EPS 是否年增、最新月營收是否年增？最新一季與最新一月都已入庫嗎？
 strategy: growth             # §5.1 成長
-status: draft
+status: passing
 stocks: ["2317", "1101", "2603"]
 window: {since: 2025-07-01, until: 2026-12-05}
 pop_tables: [mops_quarterly_financials, monthly_revenue_twse]
@@ -18,7 +18,7 @@ crawl:                       # 母體由 crawl_card.py 自動補（§8.1）
     since: 2025-11-10        # 營收月 2025-10 ～ 2026-10（C5 要 2025Q4 起每季三個月）
     budget: 39               # 13 月 × 3 檔（t21sc03 一個月一頁全市場，上游約 13 次；MOPS 合計 54 ≤ 60）
 issues: []
-last_run: null
+last_run: 2026-12-05
 ---
 
 ## 決策情境
@@ -154,3 +154,4 @@ SELECT count(*) FROM (
 | 日期 | 結果 | run | 備註 |
 | --- | --- | --- | --- |
 | 2026-12-05 | 試跑（d） | — | 出題：SQL 都可執行；資料還沒爬，C1、C2、C4 FAIL、C5 可比對 0（INCONCLUSIVE），C3 0 違規 |
+| 2026-12-05 | PASS 5／5 | [run](../runs/2026-12-05_Q064.md) | 第一次執行；三檔都列入成長觀察；C5 可比對 12／12；抽查 1101 兩季、2603 2025Q3 相符，2603 2026Q3 INCONCLUSIVE |

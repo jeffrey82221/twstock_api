@@ -2,6 +2,15 @@
 
 > LEDGER.md 只保留最近兩輪的盤點發現；更早的依時間由新到舊附在這裡（README §6.4）。
 
+## 前次盤點發現（2026-12-05 第 54 輪指令 7，`snapshots/2026-12-05_1205.json`）
+
+- **第 53 輪提交**：`242bec1` → PR #82：7／8 通過，`test-pipeline` 失敗（run 47476643490，`tests/pipeline/test_crawl_card.py` 收集時 `ModuleNotFoundError: yaml`：CI 用 `requirements-py311.txt`，沒有 PyYAML）。`1b2c2a9` 補上 PyYAML 後 8／8 通過；README 指令 8 第 1 步寫進「本機與 CI 的 requirements 不同」。
+- **盤點（指令 1）**：和第 53 輪比，`company_list` 背景回補到 1,149 家；`raw_company_info` usable 83.0%（205 列 found=false，清空前 17.7%，同一類興櫃／下市代號，I014／I015 結構性）。實體重複回到清空前的基線（`company_business_items` 263 合法、`finmind_news` 2 合法）；沒有新的全空欄位。`http_log` 對經濟部 2,378 次全部 200。
+- **PIT 稽核（指令 9）**：K1 0、K2 0、K3b 0、K5 0。K3 回填比例 97–100%（本輪補的都是歷史取樣日，預期如此）；即時 6 個 URL（今天 12-05 的估值與 11-29 期限的季報）。
+- **挑題**：failing 的 Q005、Q029 跳過（使用者保留）；draft Q061、Q062、Q063 都沒跑過，依 ID 執行 [Q061](questions/Q061-news-heat-availability.md)。crawl 區塊改成自足，**`crawl_card.py` 新增 `until`**：今天就是取樣日，FinMind 只收當天新聞，中午爬會凍結成半天的新聞數（補進 [I037](issues/I037-mi-qfiis-today-empty-body-frozen.md) 的同類掃描，方案 B 的理由多一條）。4／4 PASS，draft → passing；11-05 新聞 37 則 < 40（前 6 個月平均 × 1.5）→ 不判斷。
+- **出題（指令 2）**：可跑的 draft 剩 2 題（Q062、Q063），補 1 題到 3 題：**[Q064](questions/Q064-latest-quarter-revenue-freshness.md)**（成長；2317、1101、2603 最新一季 EPS 與最新月營收年增）。填維度矩陣 2 個空格：`monthly_revenue_twse`、`mops_quarterly_financials` 的及時性（freshness，用台北日期與 seed 的期限算「應該已入庫」的期別）；錯值防線是季營收 vs 三個月月營收（不同申報、不同 adapter）；PIT：決策 T = 2026-12-05、只取 `available_date ≤ T`，C3 point-in-time。試跑時三檔都還沒爬，C1、C2、C4 FAIL 是「還沒爬」。
+- **建議修復順序（§7.4）**：I037（S2，可取得性）方案 A（只對今天以後的空 body 回溯）或方案 B（月取樣 seed 上限改成台北時間昨天，一併解決當天新聞與盤中資料凍結），需要使用者選。
+
 ## 前次盤點發現（2026-12-05 第 53 輪指令 7，`snapshots/2026-12-05_1148.json`，資料庫清空重建後第一輪）
 
 - **前置條件**：使用者清空 Docker（container 與 volume）後，依新的 [`SETUP.md`](../SETUP.md) 重建：poc 70、pop 70、hidden 27，`pop_definition_drift` 70／70 ok，離線與 SQL 測試 617 passed。MCP 已註冊但本 session 沒載入 tool，改用 `server.py` 函式；API 在 5002，`app/` 沒有未 commit 的改動。
