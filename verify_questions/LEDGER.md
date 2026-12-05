@@ -89,9 +89,10 @@
 | [Q081](questions/Q081-cht-q3-three-pipelines.md) | 成長 | 2412 2026Q3 EPS 年增 > 20%；季報營收與 EPS、yfinance 淨利對公司公布值，產品別三個月加總對季報營收、可用日 = 期限、五季完整 | passing | 2026-12-05 | — |
 | [Q082](questions/Q082-trading-halt-cross-table.md) | 事件 | 玉山金、三商、三商壽 2025-11-05 併購停牌前後報酬；停牌日日 K 成交 0 無價格、估值回溯到 11-04、法人列 NULL 不是 0、三表日期一致 | passing | 2026-12-05 | — |
 | [Q083](questions/Q083-otc-monthly-revenue-announcements.md) | 成長 | 6488、5347（上櫃）最新月營收年增 > 10%；上櫃月營收與年增率對公司公告、兩個月都入庫、公告日 = 次月 10 日 | passing | 2026-12-05 | — |
-| [Q084](questions/Q084-otc-annual-ratios-eps-margin.md) | 體質 | 6488、5347、3105（上櫃）2025 年 ROE > 15% 且負債比 < 50%；財務分析 EPS 對公司公布值、純益率對四季季報加權、可用日 = 年報期限 | draft | — | — |
+| [Q084](questions/Q084-otc-annual-ratios-eps-margin.md) | 體質 | 6488、5347、3105（上櫃）2025 年 ROE > 15% 且負債比 < 50%；財務分析 EPS 對公司公布值、純益率對四季季報加權、可用日 = 年報期限 | failing | 2026-12-05 | [I041](issues/I041-t51sb02-eps-margin-mismatch-nci.md) |
 | [Q085](questions/Q085-otc-holding-company-code-change.md) | 事件 | 中光電 5371 → 中光電投控 3718（上櫃，1 比 1 股份轉換）換股首日報酬；舊碼停在最後交易日、新碼從上櫃日開始、首日參考價接上舊碼收盤、上下櫃日對公告 | draft | — | — |
 | [Q086](questions/Q086-distressed-delisting-full-delivery.md) | 事件 | 森崴能源 6806 淨值為負打入全額交割、分盤到 2026-06-23 下市，05-14 → 06-22 的持有報酬；全額交割期間日 K 每天都有、價量對 MI_INDEX、估值不超過下市日、估值收盤對日 K | draft | — | — |
+| [Q087](questions/Q087-nci-companies-t51sb02-consistency.md) | 體質 | 1216、1402、2002（非控制權益大）2025 下半年 EPS 高於上半年；財務分析頁 EPS、純益率對季報四季（I041 範圍掃描）、完整、可用日 | draft | — | — |
 
 ## Issues
 
@@ -137,6 +138,7 @@
 | [I038](issues/I038-product-revenue-filer-list-frozen-before-deadline.md) | S2 | 完整性 | L3＋L0 | 產品營收申報清單 scope 上限是當月，期限（次月 10 日）前抓到的清單只有部分公司（12-05 打 11511 上市 13 家、10 月 143 家），IMMV 凍結後晚申報的公司永遠缺 | diagnosed | [Q067](questions/Q067-product-mix-shift-filer-freeze.md)（出題） | — |
 | [I039](issues/I039-yahoo-dropped-basic-eps-rows.md) | S2 | 完整性 | L0＋L1 | Yahoo 季財報對台股拿掉「Basic EPS」列（12-01 時還有），yfinance 路徑的最新一季 EPS、EPS TTM、`latest_quarter_date` 全部 NULL；`earnings_history.epsActual` 仍有最近 4 季 | diagnosed | [Q069](questions/Q069-yfinance-quarterly-net-income.md)（出題） | — |
 | [I040](issues/I040-ttm-float-sum-noise.md) | S4 | 精確性 | L1 | EPS TTM 是 4 季 float 直接 `sum()`，沒有捨入到來源的 2 位小數：`raw_yearly_financials` 6 列中 3 列帶浮點雜訊（`13.709999999999999`）；yfinance 路徑同一寫法（目前 NULL，I039） | diagnosed | [Q073](questions/Q073-finmind-ttm-eps-year-start.md)（執行） | — |
+| [I041](issues/I041-t51sb02-eps-margin-mismatch-nci.md) | S3 | 準確性 | L0 | MOPS 財務分析頁（t51sb02）的 EPS、純益率和同公司損益表對不上：5347 2025 年 EPS 4.22（公告與季報加總 4.30）、純益率 16.27%（季報加權 15.99%）；原頁就是這個值，疑似非控制權益口徑；6 家可比只有 1 家 | diagnosed | [Q084](questions/Q084-otc-annual-ratios-eps-margin.md)（執行） | — |
 
 ## 維度矩陣（pop 表 × DAMA 維度）
 
@@ -151,7 +153,7 @@
 | `mops_quarterly_financials` | 成長 | Q012-C3 ✓；Q007-C1 ✓；Q034-C4 ✓；Q039-C3 ✓；Q050-C4 ✓；Q063-C2 ✓；Q081-C5 ✓ | Q012-C4 ✓；Q010-C3 ✓（[I019](issues/I019-financial-q3-frozen-as-previous-quarter.md) 修後）；Q034-C5 ✓；Q039-C4 ✓；Q063-C3 ✓ | Q064-C2 ✓ | Q002-C4 ✓；Q063-C4 ✓；Q010-C4 ✓；Q081-C4 ✓ | Q007-C5 ✓ | Q012-C2 ✓（8 列）；Q034-C1、C2、C3 ✓；Q037-C1、C2 ✓；Q039-C1、C2 ✓；Q050-C1 ✓（三率 7 個）；Q063-C1 ✓（上櫃 5 個值）；Q081-C1 ✓（2412 公司公布營收＋EPS 2 季） | Q002-C5、Q003-C4 ✓；Q001-C6 ✓；Q050-C3 ✓（全表） | Q012-C5 ✓ | Q055-C4 ✓ | Q050-C2 ✓（全表） |
 | `financial_quarterly_yfinance` | 成長 | Q069-C1 ✗（[I039](issues/I039-yahoo-dropped-basic-eps-rows.md)，5／5 列 EPS NULL） | Q069-C3 ✓（全表） | Q069-C2 ✓ | Q007-C4 ✓；Q071-C2 ✓ | Q069-C4 ✓（全表） | Q071-C1 ✓（公司公布母公司淨利 3 列）；Q081-C2 ✓（2412 公司公布淨利） | Q007-C3 ✓；Q071-C3 ✓（營收 TTM 對 MOPS 3 列） | Q069-C5 ✓（全表） | Q007-C2 ✓（[I016](issues/I016-yfinance-financials-ttm-always-null.md) 修後，只看 found=true） | Q069-C6 ✓（全表） |
 | `financial_yearly_yfinance` | 體質 | 剖析 | Q069-C3 ✓（全表） | 剖析 | — | Q069-C4 ✓（全表） | — | — | — | Q007-C2 ✓（年表目前 0 列可比對） | — |
-| `financial_analysis` | 體質 | Q003-C1 ✓；Q012-C3 ✓；Q052-C4 ✓；Q076-C4 ✓；Q084-C4(d，未爬；上櫃) | 剖析；Q052-C1 ✓（全表） | Q019-C5 ✓ | Q052-C5 ✓（全表，I032）；Q076-C3 ✓；Q084-C3(d，未爬) | Q003-C3 ✓；Q019-C4 ✓；Q052-C3 ✓（全表） | Q012-C1 ✓（9 列）；Q076-C1 ✓（公司公布 EPS 2412、2603）；Q084-C1(d，未爬；上櫃公司公布 EPS 6488、5347) | Q003-C4 ✓；Q019-C3 ✓；Q052-C2 ✓（全表 84 組）；Q057-C2 ✓；Q076-C2 ✓（純益率對季報加權 3 檔）；Q084-C2(d，未爬；上櫃純益率對季報加權) | Q012-C5 ✓ | Q003-C2 ✓ | Q019-C2 ✓ |
+| `financial_analysis` | 體質 | Q003-C1 ✓；Q012-C3 ✓；Q052-C4 ✓；Q076-C4 ✓；Q084-C4 ✓（上櫃）；Q087-C3(d，未爬) | 剖析；Q052-C1 ✓（全表） | Q019-C5 ✓ | Q052-C5 ✓（全表，I032）；Q076-C3 ✓；Q084-C3 ✓；Q087-C4(d，未爬) | Q003-C3 ✓；Q019-C4 ✓；Q052-C3 ✓（全表） | Q012-C1 ✓（9 列）；Q076-C1 ✓（公司公布 EPS 2412、2603）；Q084-C1 ✗（[I041](issues/I041-t51sb02-eps-margin-mismatch-nci.md)，5347 4.22 vs 4.30） | Q003-C4 ✓；Q019-C3 ✓；Q052-C2 ✓（全表 84 組）；Q057-C2 ✓；Q076-C2 ✓（純益率對季報加權 3 檔）；Q084-C2 ✗（[I041](issues/I041-t51sb02-eps-margin-mismatch-nci.md)，5347）；Q087-C1、C2(d，未爬；非控制權益大的三家，I041 範圍) | Q012-C5 ✓ | Q003-C2 ✓ | Q019-C2 ✓ |
 | `raw_yearly_financials`（FinMind，無正規化表） | 體質 | Q035-C1 ✓；Q044-C2 ✓；Q055-C5 ✓；Q073-C4 ✓ | Q044-C3 ✓（全表） | Q073-C1 ✓ | Q035-C3 ✓；Q073-C3 ✓ | Q044-C4 ✓（全表） | Q044-C1 ✓（6 列）；Q073-C2 ✓（公司公布 EPS 3 個） | Q035-C2、C5、C6 ✓（C6 全表）；Q055-C3 ✓（24 組） | Q055-C1 ✓（全表，單季）；[I040](issues/I040-ttm-float-sum-noise.md)（TTM 3／6 沒捨入，不在斷言內） | Q035-C4 ✓ | Q055-C2 ✓（全表） |
 | `dividend` | 股利 | Q005-C2 ✓；Q077-C5 ✓（兩條路徑事件一一對上）；Q020-C1 ✓；Q014-C3、C6 ✓；Q031-C2 ✓；Q051-C3 ✓ | Q020-C5 ✓；Q014-C4 ✓；Q031-C3 ✓；Q077-C4 ✓ | Q068-C1 ✓ | Q020-C3 ✓；Q031-C4 ✓；Q068-C4 ✓（10 個事件）；Q077-C3 ✓ | Q014-C5 ✓（[I024](issues/I024-dividend-rights-issue-as-event.md) 修後）；Q051-C4 ✓（全表） | Q014-C1 ✓（27 列）；Q031-C1 ✓；Q077-C1 ✓（公司公告金額＋發放日 4 個事件） | Q005-C1 ✗（使用者決定保留，[I003](issues/I003-yfinance-dividend-adjusted.md)）；Q051-C1 ✓（59 個事件） | Q068-C3 ✓（全表） | Q005-C4 ✓ | Q051-C2 ✓（全表） |
 | `dividend_yfinance` | 股利 | Q014-C3 ✓；Q077-C5 ✓；Q029-C1 ✗（[I026](issues/I026-yfinance-otc-dividend-wrong-and-missing.md)，缺 1 筆）；Q054-C6 ✓；Q058-C2 ✓（18 個事件） | Q014-C4 ✓；Q029-C5 ✓；Q058-C4 ✓（全表）；Q077-C4 ✓ | Q068-C2 ✓ | Q054-C5 ✓（全表） | Q054-C2 ✓（全表） | Q014-C2 ✓（上市 27 列）；Q058-C1 ✓（上市 18 個事件）；Q077-C2 ✓（公司公告 4 個事件） | Q005-C1 ✗（[I003](issues/I003-yfinance-dividend-adjusted.md) 殘留）；Q029-C2 ✗（[I026](issues/I026-yfinance-otc-dividend-wrong-and-missing.md)）；Q054-C3 ✓（60 個事件） | Q058-C3 ✓（全表）；Q068-C3 ✓（全表） | Q054-C1 ✓（全表） | Q054-C4 ✓（全表） |
@@ -284,23 +286,24 @@
 | 2026-12-05（第 74 輪指令 7，重建中） | 89.8（23 個有列；另 2 個 0 列） | `raw_quarterly_financials_yfinance` 0.0、`raw_yearly_financials_yfinance` 0.0（I039＋I016） | 0 | 不變（基線） | 執行 [Q081](questions/Q081-cht-q3-three-pipelines.md)（draft → passing，C2、C4 改讀淨利季別）；出 [Q084](questions/Q084-otc-annual-ratios-eps-margin.md)；沒有新 issue；PIT K1 0、K2 0、K3b 0 |
 | 2026-12-05（第 75 輪指令 7，重建中） | 89.8（23 個有列；另 2 個 0 列） | `raw_quarterly_financials_yfinance` 0.0、`raw_yearly_financials_yfinance` 0.0（I039＋I016） | 0 | 不變（基線） | 執行 [Q082](questions/Q082-trading-halt-cross-table.md)（draft → passing）；出 [Q085](questions/Q085-otc-holding-company-code-change.md)；沒有新 issue；PIT K1 0、K2 0、K3b 0 |
 | 2026-12-05（第 76 輪指令 7，重建中） | 89.8（23 個有列；另 2 個 0 列） | `raw_quarterly_financials_yfinance` 0.0、`raw_yearly_financials_yfinance` 0.0（I039＋I016） | 0 | 不變（基線） | 執行 [Q083](questions/Q083-otc-monthly-revenue-announcements.md)（draft → passing，C1 改門檻）；出 [Q086](questions/Q086-distressed-delisting-full-delivery.md)；沒有新 issue；PIT K1 0、K2 0、K3b 0 |
+| 2026-12-05（第 77 輪指令 7，重建中） | 89.8（23 個有列；另 2 個 0 列） | `raw_quarterly_financials_yfinance` 0.0、`raw_yearly_financials_yfinance` 0.0（I039＋I016） | 0 | 不變（基線） | 執行 [Q084](questions/Q084-otc-annual-ratios-eps-margin.md)（draft → failing，I041）；出 [Q087](questions/Q087-nci-companies-t51sb02-consistency.md)；新 issue [I041](issues/I041-t51sb02-eps-margin-mismatch-nci.md)（S3，執行時發現）；PIT K1 0、K2 0、K3b 0 |
 
-## 最新盤點發現（2026-12-05 第 76 輪指令 7，`snapshots/2026-12-05_1349.json`）
+## 最新盤點發現（2026-12-05 第 77 輪指令 7，`snapshots/2026-12-05_1352.json`）
+
+- **第 76 輪提交**：`42335de` → PR #82，8／8 通過。
+- **盤點（指令 1）**：沒有新的全空欄位、實體重複不變；raw 平均 usable 89.8%（不變）。
+- **PIT 稽核（指令 9）**：K1 0、K2 0、K3b 0、K5 0。
+- **挑題**：failing 的 Q005、Q029（使用者保留）、Q069（依賴未修的 I039）跳過；執行最舊的可跑 draft [Q084](questions/Q084-otc-annual-ratios-eps-margin.md)（第一次）。C3、C4 PASS；**C1、C2 FAIL，都是 5347 世界**：財務分析頁 EPS 4.22（公告與季報四季加總 4.30）、純益率 16.27%（季報營收加權 15.99%）。§7.3 分流：直接 POST MOPS t51sb02 原頁就是這兩個值（不是暫時性、adapter 21 欄對位正確、golden 口徑沒錯）→ L0，開 **[I041](issues/I041-t51sb02-eps-margin-mismatch-nci.md)**（S3，準確性）。數字關係顯示財務分析頁的純益率像用歸屬母公司淨利、EPS 像用合併淨利，和損益表口徑相反；5347 是 6 家可比裡唯一非控制權益明顯的（VSMC 60%）。draft → failing；之後挑題依「依賴未修 issue」跳過，和 Q069 同。
+- **出題（指令 2）**：可跑的 draft 剩 2 題（Q085、Q086），補 1 題：**[Q087](questions/Q087-nci-companies-t51sb02-consistency.md)**（體質；I041 的範圍掃描）。挑子公司多、非控制權益大的統一、遠東新、中鋼，比財務分析頁和季報四季的 EPS、純益率；三家都一致代表 I041 可能只是 5347 的申報問題，都不一致代表 MOPS 的系統性口徑。
+- **建議修復順序（§7.4）**：I037＋I038 同一次修；I039＋I040 同一次修（同一組 TTM 函式）；I041 先等 Q087 量出範圍再選方案（A 新增損益表 EPS 欄位／B 只揭露）。
+
+## 前次盤點發現（2026-12-05 第 76 輪指令 7，`snapshots/2026-12-05_1349.json`）
 
 - **第 75 輪提交**：`0f1580e` → PR #82，8／8 通過。
 - **盤點（指令 1）**：沒有新的全空欄位、實體重複不變；raw 平均 usable 89.8%（不變）。
 - **PIT 稽核（指令 9）**：K1 0、K2 0、K3b 0、K5 0。
 - **挑題**：failing 的 Q005、Q029（使用者保留）、Q069（依賴未修的 I039）跳過；執行最舊的可跑 draft [Q083](questions/Q083-otc-monthly-revenue-announcements.md)（第一次）。年增率 2／2、完整性、可用日都 PASS。**C1 第一次 FAIL**：5347 9 月 DB 59.037 億，中時寫 59.03 億（捨去，不是四捨五入）。README §7.2 已寫「新聞金額容許一個最小單位」，出題時寫成半個單位 → 門檻寫錯，改成 100 萬重跑 PASS，draft → passing。README 指令 2 加一句提醒（Q074 同樣寫成半個單位，剛好沒踩到）。
 - **出題（指令 2）**：可跑的 draft 剩 2 題（Q084、Q085），補 1 題：**[Q086](questions/Q086-distressed-delisting-full-delivery.md)**（事件；財務危機下市）。補 Q075、Q078 已知限制裡的「非併購下市」：森崴能源 2026-05-15 起全額交割＋分盤集合競價、06-23 終止上市。C2 用 TWSE FMTQIK 的交易日當期待集合（扣 06-19 端午），驗全額交割期間 26 個交易日的日 K 都在；C1 最後正常交易日（跌停一價到底）、全額交割首日、最後交易日對 MI_INDEX；出題時 C3（下市日對公告）已一致。
-- **建議修復順序（§7.4）**：I037＋I038 同一次修；I039＋I040 同一次修（同一組 TTM 函式）。
-
-## 前次盤點發現（2026-12-05 第 75 輪指令 7，`snapshots/2026-12-05_1346.json`）
-
-- **第 74 輪提交**：`b14b03b` → PR #82，8／8 通過。
-- **盤點（指令 1）**：沒有新的全空欄位、實體重複不變；raw 平均 usable 89.8%（不變）。
-- **PIT 稽核（指令 9）**：K1 0、K2 0、K3b 0、K5 0。
-- **挑題**：failing 的 Q005、Q029（使用者保留）、Q069（依賴未修的 I039）跳過；執行最舊的可跑 draft [Q082](questions/Q082-trading-halt-cross-table.md)（第一次）。5／5 PASS，draft → passing：玉山金、三商、三商壽 2025-11-05 停牌，三張表各自合理且一致（日 K「有列、成交 0、無價格」、估值回溯 11-04 且收盤對日 K、法人「有列、全欄 NULL、raw reason null」），停牌前後 9 個價量對 MI_INDEX 完全相同。2905 +5.30%、2867 +1.12% 正面，收購方 2884 −1.16%。
-- **出題（指令 2）**：可跑的 draft 剩 2 題（Q083、Q084），補 1 題：**[Q085](questions/Q085-otc-holding-company-code-change.md)**（事件；上櫃換代號）。從 `delisted_company_list` 2025-06 起的 16 家找到 5371 中光電 2026-09-03 以 1 比 1 股份轉換成 3718 中光電投控：公司沒消失、代號換了，是倖存者偏差的另一種樣子。C4 用上游的漲跌欄驗「新碼首日參考價 = 舊碼最後收盤」（83.50），C5 驗新碼沒被回填舊歷史；出題時 C2（上下櫃日對公告）已 2／2。另外看到 6806 森崴能源、1589 永冠-KY 這類非併購下市，可做全額交割／暫停交易後下市的題目（Q075、Q078 已知限制提過）。
 - **建議修復順序（§7.4）**：I037＋I038 同一次修；I039＋I040 同一次修（同一組 TTM 函式）。
 
 ## 重爬紀錄（crawl_delete_rows → crawl_insert_filtered）

@@ -2,7 +2,7 @@
 id: Q084
 title: 環球晶、世界、穩懋（上櫃）2025 年 ROE > 15% 且負債比 < 50% 嗎？上櫃公司的年度財務分析 EPS 對得上公司公布值、純益率和四季季報加權一致、可用日是年報期限嗎？
 strategy: quality            # §5.1 體質
-status: draft
+status: failing
 stocks: ["6488", "5347", "3105"]
 window: {since: 2025-01-01, until: 2025-12-31}
 pop_tables: [financial_analysis, mops_quarterly_financials]
@@ -16,8 +16,8 @@ crawl:                       # 母體由 crawl_card.py 自動補（§8.1）
     since: 2025-03-31
     until: 2025-12-31
     budget: 12               # MOPS t163sb06，3 檔 × 4 季（MOPS 合計 15 ≤ 18）
-issues: []
-last_run: null
+issues: [I041]
+last_run: 2026-12-05
 ---
 
 ## 決策情境
@@ -94,9 +94,11 @@ WHERE f.roe IS NULL OR f.debt_ratio IS NULL OR f.net_profit_margin IS NULL OR f.
 
 ## 已知限制
 - golden 只有 2 檔的 EPS；3105 沒找到全年 EPS 報導。
+- 5347 的財務分析頁 EPS（4.22）與純益率（16.27）和損益表口徑不一致（[I041](../issues/I041-t51sb02-eps-margin-mismatch-nci.md)，L0）；修好或使用者決定揭露前，C1、C2 會 FAIL。
 - ROE、負債比沒有 golden（Q076 已知限制：要找公司自己公布的數字，不用第三方網站）。
 
 ## 歷次結果
 | 日期 | 結果 | run | 備註 |
 | --- | --- | --- | --- |
 | 2026-12-05 | 試跑（d） | — | 出題：SQL 都可執行；沒有 WARN §5.2；還沒爬，C1、C2 可比對 0（INCONCLUSIVE）、C3、C4 FAIL（期待集合，還沒爬）；dry-run 3＋11 |
+| 2026-12-05 | FAIL 2／4 | [run](../runs/2026-12-05_Q084.md) | 第一次執行；C1、C2 都是 5347：財務分析頁 EPS 4.22（公告與季報加總 4.30）、純益率 16.27（季報加權 15.99），原頁就是這個值（L0），開 I041 |
