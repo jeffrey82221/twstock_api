@@ -4,7 +4,7 @@ title: Yahoo 季財報對台股不再提供「Basic EPS」列，yfinance 路徑�
 severity: S2                 # 缺值，不是錯值；系統性（所有台股），新爬的列全部凍結成 NULL
 dimension: 完整性
 layer: L0（Yahoo quarterly_financials 拿掉 EPS 列）＋L1（app/yfinance_source.py 只認「Basic EPS」）
-status: diagnosed            # 2026-12-05 第 59 輪指令 7 出 Q069 時發現並診斷（指令 4）；使用者決定方案 A，修復 agent 實作中（fixes/I039.md）
+status: closed               # 第 59 輪診斷；使用者決定方案 A；修復 agent 上線（942714e、e6d1796，fixes/I039.md）；第 86 輪驗證 agent 重跑 Q069（C1 FAIL → PASS）後關單，EPS 準確度落差保留為已知限制（Q069 C7）
 pop_tables: [raw_quarterly_financials_yfinance, financial_quarterly_yfinance, raw_yearly_financials_yfinance, financial_yearly_yfinance]
 seeds: [financial_quarter_yfinance_list, financial_year_yfinance_list]
 found_by: [Q069（出題，第 59 輪；第 62 輪執行 C1 FAIL 5／5）]
@@ -60,7 +60,7 @@ FROM pop.financial_quarterly_yfinance
 
 ## 方案決定
 
-**使用者 2026-12-05 18:2x 決定走方案 A**（看過 `fixes/I039.md` 的 MOPS 對照後；修復 agent `942714e` 實作中，`fixes/I039.md` status fixing）。`earnings_history.epsActual` 對 MOPS 42 季：21 季相同、12 季差 0.01、3 季差 30% 以上，修復 agent 寫成已知限制並揭露在 API 文件。
+**使用者 2026-12-05 18:2x 決定走方案 A**（看過 `fixes/I039.md` 的 MOPS 對照後；修復 agent `942714e` 實作、`e6d1796` 上線）。`earnings_history.epsActual` 對 MOPS 42 季：21 季相同、12 季差 0.01、3 季差 30% 以上，修復 agent 寫成已知限制並揭露在 API 文件。
 
 驗證 agent 在 deployed 後要做：重跑 Q069；加一條 accuracy 斷言比對 yfinance 路徑的 EPS 與 MOPS 同季，把已知的大差距季度列進問題卡的已知限制（不視為 FAIL 的依據要寫明），其餘季度差 ≤ 0.01，避免差距擴大時沒有發現。
 
@@ -70,8 +70,15 @@ FROM pop.financial_quarterly_yfinance
 
 ## 修復紀錄
 
-（未修）
+修復 agent 依方案 A 修改（詳見 [`fixes/I039.md`](../fixes/I039.md)），commit `942714e`（程式＋測試）、`e6d1796`、`f2ca9e2`（上線與 CI 紀錄），CI 都全部通過；先前 `9024327` 是 blocked 紀錄：
+
+- `app/yfinance_source.py`：季度沒有 Basic EPS 時用 `Ticker.earnings_history.epsActual` 補（Basic EPS 優先）；`earnings_history` 例外記 source error、其他欄位照常；`source` 欄位含 `earnings_history`，可分辨修前修後的列。
+- 已知限制寫進 docstring 與 API 文件（`app/main.py`）。
+- 新增 `tests/source/test_yfinance_eps_fallback.py`（拿掉修改 4 FAIL）；全套 662 passed。
 
 ## 重爬與驗證
 
-（未修）
+- 修復 agent：重啟 API；`crawl_delete_rows` 季表 10 列、年表 3 列（0 次 API），`crawl_insert_filtered` 放回原本的 10＋3 列（Yahoo 5 個 ticker）。`raw_quarterly_financials_yfinance` 10 列中 5 列 found（as_of 11-14 五檔），最新一季 EPS 10／10 有值（修前 0）；年表 3 列 `outside_yahoo_window`。
+- 驗證 agent（第 86 輪修復同步）：重跑 Q069（[run](../runs/2026-12-05_Q069_r86.md)）：**C1 FAIL 5／5 → PASS**（comparable 5），C2–C6 PASS。新增 C7（最新一季 EPS 對 MOPS 同季差 ≤ 0.01，全表）：8 組可比 1 組違規（2317 2026Q2 4.24 vs 4.28），是方案 A 的已知限制（使用者決定時已看過對照），保留 FAIL 作監控，寫進 Q069 已知限制。
+- 殘留：`epsActual` 不是公司公布值（修復 agent 實測 42 季 21 同、12 差 0.01、9 差更多），TTM 也受影響（6488 as_of 11-14 18.63 vs MOPS 19.61）；earnings_history 只有最近 4 季，較早的 as_of 仍沒有 TTM。需要公告 EPS 的決策用 MOPS／FinMind。
+

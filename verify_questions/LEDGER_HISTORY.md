@@ -2,6 +2,17 @@
 
 > LEDGER.md 只保留最近兩輪的盤點發現；更早的依時間由新到舊附在這裡（README §6.4）。
 
+## 前次盤點發現（2026-12-05 第 84 輪指令 7，`snapshots/2026-12-05_1824.json`）
+
+- **第 83 輪的提交**：`45be425` → PR #82 全過。修復 agent 之後推了 I037（`f9e4b3b`、`b3adfad`）、I038（deployed，CI 紀錄 `e7c00bf`）、I039（`9024327` blocked → 使用者決定方案 A，`942714e` fixing）、I040（`6488ad0`、`6146a10`、`4eb7a61`，deployed），CI 都通過。
+- **使用者決定（§10.7 第 8 條）**：每 3 輪插一題清空前的 passing 重跑（輪號 3 的倍數；修復同步優先時順延一輪）；README 指令 7 新增「重跑清空前的 passing」。本輪 84 被修復同步用掉，順延到第 85 輪（第 85 輪若還有 deployed 的 fixes，修復同步仍優先）。
+- **盤點（指令 1）**：沒有新的全空欄位、實體重複不變；raw 平均 usable 89.8%；`raw_foreign_ownership` 98.4% → 100.0%（I037 修後重爬）。
+- **PIT 稽核（指令 9）**：K1 0、K2 0、K3b 0、K5 0。
+- **修復同步**：deployed 有 I037、I038、I040，一輪處理一個 issue，本輪 I037：重跑 [Q010](questions/Q010-financial-holding-valuation.md) **7／7 PASS**，新增 C6（`raw_foreign_ownership` 沒有 NULL，全表）、C7（外資持股資料日落後 ≤ 12 天，全表）；**[I037](issues/I037-mi-qfiis-today-empty-body-frozen.md) closed**。方案 B（月取樣上限 `CURRENT_DATE`）沒有凍結證據，記在 I037「同類但未修」，不另開。下一輪：I038（Q067）、再下一輪 I040（Q073）。
+- **I039**：使用者決定走方案 A（`earnings_history.epsActual` 補 EPS，對不上的季度揭露為已知限制）；修復 agent `942714e` 實作中（fixing）。Q069 仍依賴 I039，跳過。
+- **出題（指令 2）**：可跑的 draft 有 3 題（Q090、Q091、Q092），不用補。
+- **修復佇列（給修復 agent，§7.4）**：I039 進行中（方案 A）；I041 傾向方案 B（只揭露，屬文件，修復 agent 跳過）。
+
 ## 前次盤點發現（2026-12-05 第 83 輪指令 7，`snapshots/2026-12-05_1537.json`）
 
 - **第 82 輪與流程拆分的提交**：`f0f8e1f`（第 82 輪）、`3aec60b`（README §11.0 兩 agent 分工、`agent_lock.py`）→ PR #82，都 8／8 通過。修復 agent 的 `c1626b6`、`51dce2d`（I042）也都通過。
