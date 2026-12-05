@@ -1,8 +1,8 @@
 ---
 id: Q087
-title: 統一、遠東新、中鋼（子公司多、非控制權益大）2025 年 EPS 年增嗎？財務分析頁（t51sb02）的 EPS、純益率和季報（t163sb06）四季一致嗎？——I041 的範圍掃描
+title: 統一、遠東新、中鋼（子公司多、非控制權益大）2025 下半年 EPS 高於上半年嗎？財務分析頁（t51sb02）的 EPS、純益率和季報（t163sb06）四季一致嗎？——I041 的範圍掃描
 strategy: quality            # §5.1 體質
-status: draft
+status: passing
 stocks: ["1216", "1402", "2002"]
 window: {since: 2024-01-01, until: 2025-12-31}
 pop_tables: [financial_analysis, mops_quarterly_financials]
@@ -17,7 +17,7 @@ crawl:                       # 母體由 crawl_card.py 自動補（§8.1）
     until: 2025-12-31
     budget: 12               # MOPS t163sb06，3 檔 × 4 季（MOPS 合計 15 ≤ 18）
 issues: []
-last_run: null
+last_run: 2026-12-05
 ---
 
 ## 決策情境
@@ -123,3 +123,4 @@ WHERE stk_code IN ('1216','1402','2002') AND fiscal_year = 2025 AND quarter = 4
 | 日期 | 結果 | run | 備註 |
 | --- | --- | --- | --- |
 | 2026-12-05 | 試跑（d） | — | 出題：SQL 都可執行；沒有 WARN §5.2；還沒爬，C1、C2 INCONCLUSIVE、C3、C4 FAIL（期待集合）；決策原本比 2024／2025 全年（crawl 沒補 2024，一定是資料不足），改成 2025 下半年對上半年；dry-run 3＋12 |
+| 2026-12-05 | PASS 4／4 | [run](../runs/2026-12-05_Q087.md) | 第一次執行；三檔 EPS、純益率兩頁一致（2002 純益率差 0.15，門檻 0.2）→ I041 不是非控制權益的系統性口徑，只剩 5347 一家；1402 維持持有，1216、2002 降低權重 |
