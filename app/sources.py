@@ -254,6 +254,7 @@ _mops_revenue_history_cache: TTLCache = TTLCache(maxsize=200, ttl=60 * 60 * 24)
 _mops_revenue_history_locks: dict[tuple[str, int, int], asyncio.Lock] = {}
 
 _basic_lock = asyncio.Lock()
+_BASIC_MINIMUM_COUNTS = {"上市": 500, "上櫃": 300}
 
 
 async def _http_get(
@@ -366,9 +367,23 @@ async def load_basic_table() -> dict[str, dict]:
                     "english_name": (row.get("Symbol") or "").strip(),
                 }
 
-        # 只有兩個市場都成功才快取：一邊失敗時快取會讓整段 TTL 都缺上市或上櫃（I028，與 I010 同型）。
-        if merged and not isinstance(twse_data, Exception) and not isinstance(tpex_data, Exception):
-            _basic_cache["merged"] = merged
+        if isinstance(twse_data, Exception):
+            raise UpstreamFetchError(f"TWSE listed-company list failed: {twse_data}") from twse_data
+        if isinstance(tpex_data, Exception):
+            raise UpstreamFetchError(f"TPEx listed-company list failed: {tpex_data}") from tpex_data
+
+        counts = {
+            market: sum(row["market"] == market for row in merged.values())
+            for market in _BASIC_MINIMUM_COUNTS
+        }
+        incomplete = {
+            market: count for market, count in counts.items()
+            if count < _BASIC_MINIMUM_COUNTS[market]
+        }
+        if incomplete:
+            raise UpstreamFetchError(f"listed-company list is incomplete: {incomplete}")
+
+        _basic_cache["merged"] = merged
         return merged
 
 

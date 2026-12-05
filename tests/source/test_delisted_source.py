@@ -93,7 +93,6 @@ def test_load_caches_only_complete_lists(monkeypatch):
         return payloads.pop(0)
 
     monkeypatch.setattr(ds, "load_basic_table", basic)
-    monkeypatch.setattr(ds, "_current_table_is_complete", lambda current: True)
     monkeypatch.setattr(ds, "_fetch_twse_rows", twse)
     monkeypatch.setattr(ds, "_fetch_tpex_payload", tpex)
     with pytest.raises(ds.UpstreamFetchError):
@@ -115,7 +114,6 @@ def test_load_does_not_cache_when_one_market_fails(monkeypatch):
         return TPEX_PAYLOAD
 
     monkeypatch.setattr(ds, "load_basic_table", basic)
-    monkeypatch.setattr(ds, "_current_table_is_complete", lambda current: True)
     monkeypatch.setattr(ds, "_fetch_twse_rows", twse)
     monkeypatch.setattr(ds, "_fetch_tpex_payload", tpex)
     with pytest.raises(ds.UpstreamFetchError):
@@ -126,13 +124,12 @@ def test_load_does_not_cache_when_one_market_fails(monkeypatch):
 @pytest.mark.real_delisted
 def test_load_does_not_cache_when_current_list_is_incomplete(monkeypatch):
     async def basic():
-        return CURRENT
+        raise ds.UpstreamFetchError("listed-company list is incomplete")
 
     monkeypatch.setattr(ds, "load_basic_table", basic)
-    monkeypatch.setattr(ds, "_current_table_is_complete", lambda current: False)
     monkeypatch.setattr(ds, "_fetch_twse_rows", lambda: asyncio.sleep(0, result=TWSE_ROWS))
     monkeypatch.setattr(ds, "_fetch_tpex_payload", lambda: asyncio.sleep(0, result=TPEX_PAYLOAD))
-    with pytest.raises(ds.UpstreamFetchError, match="current listed-company table is incomplete"):
+    with pytest.raises(ds.UpstreamFetchError, match="listed-company list is incomplete"):
         asyncio.run(ds.load_delisted_table())
     assert "merged" not in ds._cache
 

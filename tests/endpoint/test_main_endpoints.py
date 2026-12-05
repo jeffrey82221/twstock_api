@@ -309,8 +309,40 @@ def test_basic_table_not_cached_when_one_market_fails(monkeypatch):
 
     monkeypatch.setattr(sources, "_http_get", fake_get)
     sources._basic_cache.clear()
-    merged = asyncio.run(sources.load_basic_table())
-    assert "2330" in merged and "merged" not in sources._basic_cache
+    with pytest.raises(sources.UpstreamFetchError, match="TPEx listed-company list failed"):
+        asyncio.run(sources.load_basic_table())
+    assert "merged" not in sources._basic_cache
+
+
+def test_basic_table_rejects_short_market_list_before_caching(monkeypatch):
+    import asyncio
+    import app.sources as sources
+
+    async def fake_get(url, **kwargs):
+        if url == sources.TWSE_BASIC_URL:
+            return [{"公司代號": "2330", "公司簡稱": "台積電"}]
+        return [
+            {"SecuritiesCompanyCode": str(6000 + i), "CompanyName": f"TPEx {i}"}
+            for i in range(300)
+        ]
+
+    monkeypatch.setattr(sources, "_http_get", fake_get)
+    sources._basic_cache.clear()
+    with pytest.raises(sources.UpstreamFetchError, match="上市.*1"):
+        asyncio.run(sources.load_basic_table())
+    assert "merged" not in sources._basic_cache
+
+
+def test_basic_table_upstream_error_is_retryable(client, monkeypatch):
+    import app.sources as sources
+
+    async def unavailable():
+        raise sources.UpstreamFetchError("listed-company list is incomplete")
+
+    monkeypatch.setattr(sources, "load_basic_table", unavailable)
+    response = client.get("/api/companies/listed")
+    assert response.status_code == 503
+    assert "listed-company list is incomplete" in response.json()["detail"]
 
 
 # --- I034: /api/companies/delisted is the delisted population for delisted_company_list ---
