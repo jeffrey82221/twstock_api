@@ -78,9 +78,10 @@
 | [Q070](questions/Q070-foreign-ownership-top20-accuracy.md) | 籌碼 | 3711、1590、6415、2923 外資持股比率三個月變動 > 2pp；持股數與比率對 TWSE 前二十名彙總表（12 列）、資料日 PIT、股數與比率自洽 | passing | 2026-12-05 | — |
 | [Q071](questions/Q071-yfinance-net-income-vs-company-reports.md) | 成長 | 2317、2454、6488 2026Q3 單季淨利季增 > 10%；yfinance 單季淨利對公司公布的歸屬母公司淨利、最新一季 PIT、營收 TTM 對 MOPS 四季 | passing | 2026-12-05 | — |
 | [Q072](questions/Q072-cht-segment-revenue-accuracy.md) | 產業 | 2412 企業客戶事業群 2026Q3 年增 > 10%；產品別三個月加總對公司公布的事業群季營收（5 列）、每月四個事業群都在、可用日 = 申報期限 | passing | 2026-12-05 | — |
-| [Q073](questions/Q073-finmind-ttm-eps-year-start.md) | 成長 | 2330、2317、2882 年初 EPS TTM 年增 > 20%；FinMind 年初快照最新一季 = 前一年 Q3、EPS 對公司公布值（3 個）、TTM 4 季都已公告、完整 | draft | — | — |
+| [Q073](questions/Q073-finmind-ttm-eps-year-start.md) | 成長 | 2330、2317、2882 年初 EPS TTM 年增 > 20%；FinMind 年初快照最新一季 = 前一年 Q3、EPS 對公司公布值（3 個）、TTM 4 季都已公告、完整 | passing | 2026-12-05 | [I040](issues/I040-ttm-float-sum-noise.md) |
 | [Q074](questions/Q074-monthly-revenue-company-announcements.md) | 成長 | 2330、2317、2412 10 月營收月增 > 10%；月營收與年增率對公司公告（4＋3 個）、兩個月都入庫、公告日 = 次月 10 日 | draft | — | — |
 | [Q075](questions/Q075-delisted-financials-survivorship.md) | 估值 | 2025-06-05 新光金、京城銀、三商壽（之後併購下市）PBR < 1；下市日對證交所公告、下市前每月都有估值（倖存者偏差）、下市後沒有估值 | draft | — | — |
+| [Q076](questions/Q076-annual-ratios-eps-margin-cross-source.md) | 體質 | 2330、2412、2603 2025 年 ROE > 15% 且負債比 < 50%；財務分析 EPS 對公司公布值、純益率對四季季報加權、可用日 = 年報期限 | draft | — | — |
 
 ## Issues
 
@@ -125,6 +126,7 @@
 | [I037](issues/I037-mi-qfiis-today-empty-body-frozen.md) | S2 | 可取得性 | L1＋L0 | 取樣日是今天而且不是交易日時，TWSE MI_QFIIS 回空 body，adapter 當成封鎖頁回 502，上市股外資持股凍結成 NULL | diagnosed | [Q010](questions/Q010-financial-holding-valuation.md)（第 53 輪補爬） | — |
 | [I038](issues/I038-product-revenue-filer-list-frozen-before-deadline.md) | S2 | 完整性 | L3＋L0 | 產品營收申報清單 scope 上限是當月，期限（次月 10 日）前抓到的清單只有部分公司（12-05 打 11511 上市 13 家、10 月 143 家），IMMV 凍結後晚申報的公司永遠缺 | diagnosed | [Q067](questions/Q067-product-mix-shift-filer-freeze.md)（出題） | — |
 | [I039](issues/I039-yahoo-dropped-basic-eps-rows.md) | S2 | 完整性 | L0＋L1 | Yahoo 季財報對台股拿掉「Basic EPS」列（12-01 時還有），yfinance 路徑的最新一季 EPS、EPS TTM、`latest_quarter_date` 全部 NULL；`earnings_history.epsActual` 仍有最近 4 季 | diagnosed | [Q069](questions/Q069-yfinance-quarterly-net-income.md)（出題） | — |
+| [I040](issues/I040-ttm-float-sum-noise.md) | S4 | 精確性 | L1 | EPS TTM 是 4 季 float 直接 `sum()`，沒有捨入到來源的 2 位小數：`raw_yearly_financials` 6 列中 3 列帶浮點雜訊（`13.709999999999999`）；yfinance 路徑同一寫法（目前 NULL，I039） | diagnosed | [Q073](questions/Q073-finmind-ttm-eps-year-start.md)（執行） | — |
 
 ## 維度矩陣（pop 表 × DAMA 維度）
 
@@ -139,8 +141,8 @@
 | `mops_quarterly_financials` | 成長 | Q012-C3 ✓；Q007-C1 ✓；Q034-C4 ✓；Q039-C3 ✓；Q050-C4 ✓；Q063-C2 ✓ | Q012-C4 ✓；Q010-C3 ✓（[I019](issues/I019-financial-q3-frozen-as-previous-quarter.md) 修後）；Q034-C5 ✓；Q039-C4 ✓；Q063-C3 ✓ | Q064-C2 ✓ | Q002-C4 ✓；Q063-C4 ✓；Q010-C4 ✓ | Q007-C5 ✓ | Q012-C2 ✓（8 列）；Q034-C1、C2、C3 ✓；Q037-C1、C2 ✓；Q039-C1、C2 ✓；Q050-C1 ✓（三率 7 個）；Q063-C1 ✓（上櫃 5 個值） | Q002-C5、Q003-C4 ✓；Q001-C6 ✓；Q050-C3 ✓（全表） | Q012-C5 ✓ | Q055-C4 ✓ | Q050-C2 ✓（全表） |
 | `financial_quarterly_yfinance` | 成長 | Q069-C1 ✗（[I039](issues/I039-yahoo-dropped-basic-eps-rows.md)，5／5 列 EPS NULL） | Q069-C3 ✓（全表） | Q069-C2 ✓ | Q007-C4 ✓；Q071-C2 ✓ | Q069-C4 ✓（全表） | Q071-C1 ✓（公司公布母公司淨利 3 列） | Q007-C3 ✓；Q071-C3 ✓（營收 TTM 對 MOPS 3 列） | Q069-C5 ✓（全表） | Q007-C2 ✓（[I016](issues/I016-yfinance-financials-ttm-always-null.md) 修後，只看 found=true） | Q069-C6 ✓（全表） |
 | `financial_yearly_yfinance` | 體質 | 剖析 | Q069-C3 ✓（全表） | 剖析 | — | Q069-C4 ✓（全表） | — | — | — | Q007-C2 ✓（年表目前 0 列可比對） | — |
-| `financial_analysis` | 體質 | Q003-C1 ✓；Q012-C3 ✓；Q052-C4 ✓ | 剖析；Q052-C1 ✓（全表） | Q019-C5 ✓ | Q052-C5 ✓（全表，I032） | Q003-C3 ✓；Q019-C4 ✓；Q052-C3 ✓（全表） | Q012-C1 ✓（9 列） | Q003-C4 ✓；Q019-C3 ✓；Q052-C2 ✓（全表 84 組）；Q057-C2 ✓ | Q012-C5 ✓ | Q003-C2 ✓ | Q019-C2 ✓ |
-| `raw_yearly_financials`（FinMind，無正規化表） | 體質 | Q035-C1 ✓；Q044-C2 ✓；Q055-C5 ✓；Q073-C4(d，未爬) | Q044-C3 ✓（全表） | Q073-C1(d，未爬) | Q035-C3 ✓；Q073-C3(d，未爬) | Q044-C4 ✓（全表） | Q044-C1 ✓（6 列）；Q073-C2(d，未爬；公司公布 EPS 3 個) | Q035-C2、C5、C6 ✓（C6 全表）；Q055-C3 ✓（24 組） | Q055-C1 ✓（全表） | Q035-C4 ✓ | Q055-C2 ✓（全表） |
+| `financial_analysis` | 體質 | Q003-C1 ✓；Q012-C3 ✓；Q052-C4 ✓；Q076-C4(d，未爬) | 剖析；Q052-C1 ✓（全表） | Q019-C5 ✓ | Q052-C5 ✓（全表，I032）；Q076-C3(d，未爬) | Q003-C3 ✓；Q019-C4 ✓；Q052-C3 ✓（全表） | Q012-C1 ✓（9 列）；Q076-C1(d，未爬；公司公布 EPS 2412、2603) | Q003-C4 ✓；Q019-C3 ✓；Q052-C2 ✓（全表 84 組）；Q057-C2 ✓；Q076-C2(d，未爬；純益率對季報加權) | Q012-C5 ✓ | Q003-C2 ✓ | Q019-C2 ✓ |
+| `raw_yearly_financials`（FinMind，無正規化表） | 體質 | Q035-C1 ✓；Q044-C2 ✓；Q055-C5 ✓；Q073-C4 ✓ | Q044-C3 ✓（全表） | Q073-C1 ✓ | Q035-C3 ✓；Q073-C3 ✓ | Q044-C4 ✓（全表） | Q044-C1 ✓（6 列）；Q073-C2 ✓（公司公布 EPS 3 個） | Q035-C2、C5、C6 ✓（C6 全表）；Q055-C3 ✓（24 組） | Q055-C1 ✓（全表，單季）；[I040](issues/I040-ttm-float-sum-noise.md)（TTM 3／6 沒捨入，不在斷言內） | Q035-C4 ✓ | Q055-C2 ✓（全表） |
 | `dividend` | 股利 | Q005-C2 ✓；Q020-C1 ✓；Q014-C3、C6 ✓；Q031-C2 ✓；Q051-C3 ✓ | Q020-C5 ✓；Q014-C4 ✓；Q031-C3 ✓ | Q068-C1 ✓ | Q020-C3 ✓；Q031-C4 ✓；Q068-C4 ✓（10 個事件） | Q014-C5 ✓（[I024](issues/I024-dividend-rights-issue-as-event.md) 修後）；Q051-C4 ✓（全表） | Q014-C1 ✓（27 列）；Q031-C1 ✓ | Q005-C1 ✗（使用者決定保留，[I003](issues/I003-yfinance-dividend-adjusted.md)）；Q051-C1 ✓（59 個事件） | Q068-C3 ✓（全表） | Q005-C4 ✓ | Q051-C2 ✓（全表） |
 | `dividend_yfinance` | 股利 | Q014-C3 ✓；Q029-C1 ✗（[I026](issues/I026-yfinance-otc-dividend-wrong-and-missing.md)，缺 1 筆）；Q054-C6 ✓；Q058-C2 ✓（18 個事件） | Q014-C4 ✓；Q029-C5 ✓；Q058-C4 ✓（全表） | Q068-C2 ✓ | Q054-C5 ✓（全表） | Q054-C2 ✓（全表） | Q014-C2 ✓（上市 27 列）；Q058-C1 ✓（上市 18 個事件） | Q005-C1 ✗（[I003](issues/I003-yfinance-dividend-adjusted.md) 殘留）；Q029-C2 ✗（[I026](issues/I026-yfinance-otc-dividend-wrong-and-missing.md)）；Q054-C3 ✓（60 個事件） | Q058-C3 ✓（全表）；Q068-C3 ✓（全表） | Q054-C1 ✓（全表） | Q054-C4 ✓（全表） |
 | `institutional_net_buy_sell` | 籌碼 | Q004-C1 ✓；Q015-C1 ✓；Q040-C2 ✓ | 剖析；Q015-C4 ✓；Q040-C3 ✓ | Q015-C5 ✓ | Q040-C4 ✓ | Q018-C4 ✓ | Q040-C1 ✓（15 列） | Q004-C2 ✓；Q049-C3 ✓（全表） | Q015-C6 ✓ | Q049-C2 ✓ | Q018-C2 ✓ |
@@ -261,23 +263,25 @@
 | 2026-12-05（第 63 輪指令 7，重建中） | 88.2（20 個有列；另 5 個 0 列） | `raw_quarterly_financials_yfinance` 0.0、`raw_yearly_financials_yfinance` 0.0（Q069 的 9 列全是 found=false：I039＋I016 窗口外，不是新缺陷） | 0 | 不變（基線） | 執行 [Q070](questions/Q070-foreign-ownership-top20-accuracy.md)（draft → passing）；出 [Q073](questions/Q073-finmind-ttm-eps-year-start.md)；沒有新 issue；PIT K1 0、K2 0、K3b 0 |
 | 2026-12-05（第 64 輪指令 7，重建中） | 88.2（20 個有列；另 5 個 0 列） | `raw_quarterly_financials_yfinance` 0.0、`raw_yearly_financials_yfinance` 0.0（I039＋I016） | 0 | 不變（基線） | 執行 [Q071](questions/Q071-yfinance-net-income-vs-company-reports.md)（draft → passing）；出 [Q074](questions/Q074-monthly-revenue-company-announcements.md)；沒有新 issue；PIT K1 0、K2 0、K3b 0 |
 | 2026-12-05（第 65 輪指令 7，重建中） | 88.2（20 個有列；另 5 個 0 列） | `raw_quarterly_financials_yfinance` 0.0、`raw_yearly_financials_yfinance` 0.0（I039＋I016） | 0 | 不變（基線） | 執行 [Q072](questions/Q072-cht-segment-revenue-accuracy.md)（draft → passing）；出 [Q075](questions/Q075-delisted-financials-survivorship.md)；沒有新 issue；PIT K1 0、K2 0、K3b 0 |
+| 2026-12-05（第 66 輪指令 7，重建中） | 88.2（20 個有列；另 5 個 0 列） | `raw_quarterly_financials_yfinance` 0.0、`raw_yearly_financials_yfinance` 0.0（I039＋I016） | 0 | 不變（基線） | 執行 [Q073](questions/Q073-finmind-ttm-eps-year-start.md)（draft → passing）；出 [Q076](questions/Q076-annual-ratios-eps-margin-cross-source.md)；新 issue [I040](issues/I040-ttm-float-sum-noise.md)（S4，執行時發現）；PIT K1 0、K2 0、K3b 0 |
 
-## 最新盤點發現（2026-12-05 第 65 輪指令 7，`snapshots/2026-12-05_1256.json`）
+## 最新盤點發現（2026-12-05 第 66 輪指令 7，`snapshots/2026-12-05_1259.json`）
+
+- **第 65 輪提交**：`e957072` → PR #82，8／8 通過。
+- **盤點（指令 1）**：沒有新的全空欄位、實體重複不變；raw 平均 usable 88.2%（yfinance 財報 found=false，I039＋I016）。
+- **PIT 稽核（指令 9）**：K1 0、K2 0、K3b 0、K5 0。
+- **挑題**：failing 的 Q005、Q029（使用者保留）、Q069（依賴未修的 I039）跳過；執行最舊的可跑 draft [Q073](questions/Q073-finmind-ttm-eps-year-start.md)（第一次）。4／4 PASS，draft → passing：FinMind 年初快照的最新一季 6／6 都是前一年 Q3；2330 TTM 61.20、單季 17.44、2317 單季 4.15 和公司公布值誤差 0。2330 +52.9% 列入年度成長名單、2317 +19.2% 不動作、2882 −13.8% 移出。
+- **新 issue [I040](issues/I040-ttm-float-sum-noise.md)（S4 精確性）**：決策輸出的 TTM 是 `13.709999999999999`。`app/service.py` 的 `_ttm_value`、`_yf_anchored_ttm` 直接 `sum()` 4 個 float，6 列中 3 列帶雜訊；Q055 C1 只驗單季位數所以之前沒抓到。只診斷（指令 7 不跑指令 5），建議方案 A：回傳前 `round(x, 2)`，6 列重爬。
+- **出題（指令 2）**：可跑的 draft 剩 2 題（Q074、Q075），補 1 題：**[Q076](questions/Q076-annual-ratios-eps-margin-cross-source.md)**（體質；2025 年 ROE／負債比）。`financial_analysis` 的準確性只有 Q012 的 EPS（2330、2317、2454），本題補 2412、2603 的公司公布 EPS，並加跨頁一致性：年度純益率（t51sb02）對四季季報（t163sb06）營收加權。ROE、負債比沒有口徑一致的公司公布值（台積電法說會 ROE 35.4% 和財報比率網站 35.06% 不同），不拿來當 golden；年報 PDF 本機沒有文字工具可讀，寫進已知限制。
+- **建議修復順序（§7.4）**：I037＋I038 同一次修；I039 方案 A 獨立（修好後重跑 Q069）；I040 可以和 I039 一起修（同一個檔案、同一組 TTM 函式，修好後 `raw_yearly_financials` 6 列重爬）。
+
+## 前次盤點發現（2026-12-05 第 65 輪指令 7，`snapshots/2026-12-05_1256.json`）
 
 - **第 64 輪提交**：`cd38454` → PR #82，8／8 通過。
 - **盤點（指令 1）**：沒有新的全空欄位、實體重複不變；raw 平均 usable 88.2%（yfinance 財報 found=false，I039＋I016）。
 - **PIT 稽核（指令 9）**：K1 0、K2 0、K3b 0、K5 0。
 - **挑題**：failing 的 Q005、Q029（使用者保留）、Q069（依賴未修的 I039）跳過；執行最舊的可跑 draft [Q072](questions/Q072-cht-segment-revenue-accuracy.md)（第一次）。3／3 PASS，draft → passing：中華電信產品別三個月加總 5／5 對上公司公布的事業群季營收；企業客戶 2026Q3 年增 8.2% → 不動作；國際電信 +6.6% 和公司新聞稿的「年增 6.6%」一致。
 - **出題（指令 2）**：可跑的 draft 剩 2 題（Q073、Q074），補 1 題：**[Q075](questions/Q075-delisted-financials-survivorship.md)**（估值；2025-06-05 三檔之後併購下市的金融股）。依 §4.3 時點正確性的建議補「歷史橫斷面含已下市公司」：C2 從 golden 的最後交易日推期待集合（每月 5 日都要有 PBR），C3 守下市後沒有估值、資料日不晚於最後交易日；C1 下市日對證交所公告（出題時 3／3 已一致）。
-- **建議修復順序（§7.4）**：I037＋I038 同一次修；I039 方案 A 獨立（修好後重跑 Q069）。
-
-## 前次盤點發現（2026-12-05 第 64 輪指令 7，`snapshots/2026-12-05_1253.json`）
-
-- **第 63 輪提交**：`8147972` → PR #82，8／8 通過。
-- **盤點（指令 1）**：沒有新的全空欄位、實體重複不變；raw 平均 usable 88.2%（同第 63 輪，原因是 yfinance 財報 found=false，I039＋I016）。
-- **PIT 稽核（指令 9）**：K1 0、K2 0、K3b 0、K5 0。
-- **挑題**：failing 的 Q005、Q029（使用者保留）、Q069（依賴未修的 I039）跳過；執行最舊的可跑 draft [Q071](questions/Q071-yfinance-net-income-vs-company-reports.md)（第一次）。3／3 PASS，draft → passing：yfinance 2026Q3 單季淨利 3／3 在公司公布的歸屬母公司淨利 0.004 億內；營收 TTM 對 MOPS 四季合計差 < 0.001%。2317 +29.3%、2454 +14.6% 列入獲利動能觀察，6488 −60.3% 降低權重。出題時以為 6488 as_of 08-31 會是 NULL，實際只有 TTM 是 NULL、單季淨利有值（`_latest_quarter_value` 不需要 4 季），卡片已更正。
-- **出題（指令 2）**：可跑的 draft 剩 2 題（Q072、Q073），補 1 題：**[Q074](questions/Q074-monthly-revenue-company-announcements.md)**（成長；10 月營收月增）。維度矩陣只剩結構性空格（`sbl_history` 準確性：TWSE 借券每日成交 `t13sa710` 也回空，確認沒有替代來源；`financial_yearly_yfinance` 要到 2027），所以改成「準確性最高、同一張表多一種 golden」：`monthly_revenue_twse` 第一次用公司公告（Q021、Q033 用 MOPS 原始頁），出題時 2317 已在庫的 10 月 1,305,319,612,000 元、年增 45.7304% 都和公告一致。
 - **建議修復順序（§7.4）**：I037＋I038 同一次修；I039 方案 A 獨立（修好後重跑 Q069）。
 
 ## 重爬紀錄（crawl_delete_rows → crawl_insert_filtered）

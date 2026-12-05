@@ -2,7 +2,7 @@
 id: Q073
 title: 2330、2317、2882 年初（1 月 1 日）的 EPS TTM 比前一年初成長超過 20% 嗎？FinMind 年初快照的最新一季是當時應有的那一季、數字對得上公司公布值、4 季都在年初前已公告嗎？
 strategy: growth             # §5.1 成長
-status: draft
+status: passing
 stocks: ["2330", "2317", "2882"]
 window: {since: 2025-01-01, until: 2026-01-01}
 pop_tables: [raw_yearly_financials]
@@ -12,8 +12,8 @@ crawl:                       # 母體由 crawl_card.py 自動補（§8.1）
     order_by: ["year_start_date"]
     since: 2025-01-01
     budget: 6                # 2025-01-01、2026-01-01 × 3 檔（FinMind 6 次 ≤ 20）
-issues: []
-last_run: null
+issues: [I040]
+last_run: 2026-12-05
 ---
 
 ## 決策情境
@@ -99,8 +99,10 @@ WHERE r.stk_code IS NULL OR r.financials->>'found' IS DISTINCT FROM 'true'
 ## 已知限制
 - golden 只有 2026-01-01 的 3 個值；2025-01-01 的快照只驗 freshness、PIT 與完整性。
 - 年初快照不含 Q4：年度再平衡若想用全年 EPS，要等 3/31 之後的快照（本表沒有，需要季表）。
+- EPS TTM 存成 float 加總（`13.709999999999999`，I040）；比對都要容差，不能用 `=`。
 - FinMind 免費層每小時 300 次（cron 已用約 240），本題 6 次。
 
 ## 歷次結果
 | 日期 | 結果 | run | 備註 |
 | --- | --- | --- | --- |
+| 2026-12-05 | PASS 4／4 | [run](../runs/2026-12-05_Q073.md) | 第一次執行；C2 3／3 誤差 0；2330 +52.9% 列入、2317 +19.2% 不動作、2882 −13.8% 移出；發現 I040（TTM 浮點雜訊） |

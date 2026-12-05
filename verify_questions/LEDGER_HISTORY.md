@@ -2,6 +2,15 @@
 
 > LEDGER.md 只保留最近兩輪的盤點發現；更早的依時間由新到舊附在這裡（README §6.4）。
 
+## 前次盤點發現（2026-12-05 第 64 輪指令 7，`snapshots/2026-12-05_1253.json`）
+
+- **第 63 輪提交**：`8147972` → PR #82，8／8 通過。
+- **盤點（指令 1）**：沒有新的全空欄位、實體重複不變；raw 平均 usable 88.2%（同第 63 輪，原因是 yfinance 財報 found=false，I039＋I016）。
+- **PIT 稽核（指令 9）**：K1 0、K2 0、K3b 0、K5 0。
+- **挑題**：failing 的 Q005、Q029（使用者保留）、Q069（依賴未修的 I039）跳過；執行最舊的可跑 draft [Q071](questions/Q071-yfinance-net-income-vs-company-reports.md)（第一次）。3／3 PASS，draft → passing：yfinance 2026Q3 單季淨利 3／3 在公司公布的歸屬母公司淨利 0.004 億內；營收 TTM 對 MOPS 四季合計差 < 0.001%。2317 +29.3%、2454 +14.6% 列入獲利動能觀察，6488 −60.3% 降低權重。出題時以為 6488 as_of 08-31 會是 NULL，實際只有 TTM 是 NULL、單季淨利有值（`_latest_quarter_value` 不需要 4 季），卡片已更正。
+- **出題（指令 2）**：可跑的 draft 剩 2 題（Q072、Q073），補 1 題：**[Q074](questions/Q074-monthly-revenue-company-announcements.md)**（成長；10 月營收月增）。維度矩陣只剩結構性空格（`sbl_history` 準確性：TWSE 借券每日成交 `t13sa710` 也回空，確認沒有替代來源；`financial_yearly_yfinance` 要到 2027），所以改成「準確性最高、同一張表多一種 golden」：`monthly_revenue_twse` 第一次用公司公告（Q021、Q033 用 MOPS 原始頁），出題時 2317 已在庫的 10 月 1,305,319,612,000 元、年增 45.7304% 都和公告一致。
+- **建議修復順序（§7.4）**：I037＋I038 同一次修；I039 方案 A 獨立（修好後重跑 Q069）。
+
 ## 前次盤點發現（2026-12-05 第 63 輪指令 7，`snapshots/2026-12-05_1250.json`）
 
 - **第 62 輪提交**：`c57fc8d` → PR #82，8／8 通過。
