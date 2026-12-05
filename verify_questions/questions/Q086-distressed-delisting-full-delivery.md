@@ -1,8 +1,8 @@
 ---
 id: Q086
-title: 森崴能源（6806）因淨值為負被打入全額交割、分盤交易到 2026-06-23 終止上市，從公告前最後一個正常交易日抱到最後交易日虧多少？日 K 在全額交割期間每天都有、停在最後交易日、價量對得上證交所，估值不超過下市日嗎？
+title: 森崴能源（6806）因鉅額虧損被打入全額交割、分盤交易到 2026-06-23 終止上市，從公告前最後一個正常交易日抱到最後交易日虧多少？日 K 在全額交割期間每天都有、停在最後交易日、價量對得上證交所，估值不超過下市日嗎？
 strategy: event              # §5.1 事件（下市）
-status: draft
+status: passing
 stocks: ["6806"]
 window: {since: 2026-04-01, until: 2026-06-22}
 pop_tables: [ohlcv_daily, company_valuation, delisted_company_list]
@@ -20,7 +20,7 @@ crawl:                       # 母體來自 delisted_company_list（終止上市
     until: 2026-06-05
     budget: 3
 issues: []
-last_run: null
+last_run: 2026-12-05
 ---
 
 ## 決策情境
@@ -29,7 +29,7 @@ last_run: null
 **這是 Q075、Q078 已知限制裡說的「非併購下市」**：併購下市的股票停牌前都正常交易，財務危機下市的股票在終止上市前一個多月就打入全額交割、分盤集合競價（每 30 分鐘撮合一次），日 K 仍每天有，但價格連續跌停、量縮。日 K 若在全額交割期間斷掉，回測的出場價會錯；若下市後還有列，回測會以為還能賣。
 
 邊界案例（經濟日報 money.udn.com/money/amp/story/5607/9501000、ETtoday finance.ettoday.net/news/3165597，2026-12-05 取得）：
-- 2025 年財報認列預期成本虧損 158.65 億，最新財報淨值為負；證交所公告 2026-05-15 起變更交易方法（全額交割）並採分盤集合競價，2026-06-23 終止上市。
+- 2025 年財報認列預期成本虧損 158.65 億，新聞稱最新財報淨值為負（但 TWSE 的 PBR 一直是正的，見已知限制）；證交所公告 2026-05-15 起變更交易方法（全額交割）並採分盤集合競價，2026-06-23 終止上市。
 - 05-14 收盤 17.30 一價到底（跌停鎖死，開高低收同價）；MI_INDEX 當天漲跌欄標 `X`。
 - 2026-06-19 端午節休市（TWSE FMTQIK 6 月沒有 06-19）。
 
@@ -37,9 +37,11 @@ last_run: null
 ```sql
 SELECT a.close AS close_0514, b.close AS close_0622, round(100.0 * (b.close / a.close - 1), 1) AS ret_pct,
        CASE WHEN a.close IS NULL OR b.close IS NULL THEN '資料不足' WHEN b.close < 0.5 * a.close THEN '公告當天出場規則有效' ELSE '規則無效' END AS signal
-FROM pop.ohlcv_daily a JOIN pop.ohlcv_daily b ON b.stk_code = a.stk_code AND b.trade_date = DATE '2026-06-22'
-WHERE a.stk_code = '6806' AND a.trade_date = DATE '2026-05-14'
+FROM (SELECT 1) one
+LEFT JOIN pop.ohlcv_daily a ON a.stk_code = '6806' AND a.trade_date = DATE '2026-05-14'
+LEFT JOIN pop.ohlcv_daily b ON b.stk_code = '6806' AND b.trade_date = DATE '2026-06-22'
 ```
+（第 79 輪執行前改成 LEFT JOIN，README §7.2「決策 SQL 也從期待集合出發」；原本的 inner join 在缺列時回 0 列。）
 
 ## 斷言（每句回傳違規列，0 列 = PASS）
 
@@ -101,9 +103,10 @@ WHERE v.stk_code = '6806' AND v.as_of BETWEEN DATE '2026-04-05' AND DATE '2026-0
 ## 已知限制
 - 只有一檔；暫停交易後直接下市（沒有全額交割期間）的股票，最後一筆日 K 可能早於下市日很多，C2 的期待集合要另外推。
 - 端午休市與交易日寫死（FMTQIK）；換期間要重查。
-- 淨值為負時 TWSE 不給 PBR（可能是 NULL），C4 只比收盤價。
+- C4 只比收盤價。出題時以為淨值為負會讓 PBR 變 NULL，第 79 輪執行時 PBR 是 6.8／4.07／8.55（財報 114/4、114/4、115/1，隱含每股淨值 5.11、5.11、0.66），和 TWSE 個股月查詢 `afterTrading/BWIBBU?stockNo=6806` 原頁相同；新聞說的「淨值為負」和 TWSE 採用的淨值口徑不同，原因未查，本題不用 PBR 決策。
 
 ## 歷次結果
 | 日期 | 結果 | run | 備註 |
 | --- | --- | --- | --- |
 | 2026-12-05 | 試跑（d） | — | 出題：SQL 都可執行；沒有 WARN §5.2；C3 0 違規（下市日已對上）；日 K、估值還沒爬，C1、C4 INCONCLUSIVE、C2 26 列 FAIL；dry-run 3＋3 |
+| 2026-12-05 | PASS 4／4 | [run](../runs/2026-12-05_Q086.md) | 第一次執行；全額交割 26 個交易日都有日 K（17 天一價到底）、停在 06-22；05-14 → 06-22 −79.7% → 公告當天出場規則有效；決策 SQL 執行前改 LEFT JOIN；PBR 是正的，卡片「淨值為負」改成新聞說法 |
