@@ -8,7 +8,7 @@
 | --- | --- | --- | --- | --- | --- |
 | [Q001](questions/Q001-valuation-per-percentile.md) | 估值 | 2330、2317、6488 本益比在近 3 年第幾百分位；TWSE 隱含 EPS vs MOPS | passing | 2026-12-05 | —（清空前重跑，第 88 輪） |
 | [Q002](questions/Q002-growth-revenue-momentum.md) | 成長 | 2330、2454、6488 月營收 YoY 連 3 月 > 20%，季營收對得起來 | passing | 2026-12-05 | —（清空前重跑，第 90 輪） |
-| [Q003](questions/Q003-quality-roe-debt.md) | 體質 | 2330、2882、1101 連 3 年 ROE > 15% 且負債比 < 50% | passing | 2026-11-26 | — |
+| [Q003](questions/Q003-quality-roe-debt.md) | 體質 | 2330、2882、1101 連 3 年 ROE > 15% 且負債比 < 50% | passing | 2026-12-05 | —（清空前重跑，第 93 輪） |
 | [Q004](questions/Q004-flow-foreign-institutional.md) | 籌碼 | 2330、2317、6488 外資持股、法人買賣超、借券趨勢 | passing | 2026-11-26 | — |
 | [Q005](questions/Q005-income-dividend-consistency.md) | 股利 | 2330、2317、2882、1101 連 5 年配息與殖利率 | failing（C1 刻意保留） | 2026-11-26 | [I003](issues/I003-yfinance-dividend-adjusted.md)（使用者決定保留 FAIL 作提醒） |
 | [Q006](questions/Q006-market-per-percentile.md) | 市場 | 上市大盤本益比在近 5 年第幾百分位 | passing | 2026-12-02 | — |
@@ -311,8 +311,20 @@
 | 2026-12-05（第 90 輪指令 7，重建中） | 92.0（23 個有列；另 2 個 0 列） | `raw_yearly_financials_yfinance` 0.0（窗口外）、`raw_quarterly_financials_yfinance` 50.0 | 0 | 不變（基線） | 清空前重跑：[Q002](questions/Q002-growth-revenue-momentum.md)（7／7，crawl 補 since，補爬 35 列）；沒有新 issue；PIT K1 0、K2 0、K3b 0 |
 | 2026-12-05（第 91 輪指令 7，重建中） | 92.0（23 個有列；另 2 個 0 列） | `raw_yearly_financials_yfinance` 0.0（窗口外）、`raw_quarterly_financials_yfinance` 50.0 | 0 | 不變（基線） | 執行 [Q091](questions/Q091-otc-valuation-yield-vs-dividend.md)（draft → passing，4／4）；出題補到 3 題；沒有新 issue；PIT K1 0、K2 0、K3b 0 |
 | 2026-12-05（第 92 輪指令 7，重建中） | 92.0（23 個有列；另 2 個 0 列） | `raw_yearly_financials_yfinance` 0.0（窗口外）、`raw_quarterly_financials_yfinance` 50.0 | 0 | 不變（基線） | 執行 [Q092](questions/Q092-ex-dividend-gap-fill.md)（draft → passing，5／5）；出題補到 3 題；沒有新 issue；PIT K1 0、K2 0、K3b 0 |
+| 2026-12-05（第 93 輪指令 7，重建中） | 92.0（23 個有列；另 2 個 0 列） | `raw_yearly_financials_yfinance` 0.0（窗口外）、`raw_quarterly_financials_yfinance` 50.0 | 0 | 不變（基線） | 清空前重跑：[Q003](questions/Q003-quality-roe-debt.md)（4／4，crawl 補 since／until，補爬 40 列）；沒有新 issue；PIT K1 0、K2 0、K3b 0 |
 
-## 最新盤點發現（2026-12-05 第 92 輪指令 7，`snapshots/2026-12-05_1912.json`）
+## 最新盤點發現（2026-12-05 第 93 輪指令 7，`snapshots/2026-12-05_1915.json`）
+
+- **第 92 輪的提交**：`3606e82`（CI 見下一輪）。
+- **盤點（指令 1）**：沒有新的全空欄位、實體重複不變；raw 平均 usable 92.0%。
+- **PIT 稽核（指令 9）**：exit 0。
+- **修復同步**：沒有 deployed 未驗證的 fixes。
+- **清空前 passing 重跑（第三題，輪號 3 的倍數）**：[Q003](questions/Q003-quality-roe-debt.md) **4／4 PASS**。和 Q002 一樣，卡片 crawl 沒有 `since`（會從 2012 年的舊年度吃 budget），補上 since／until 後補爬財務分析 14、季報 26 列（MOPS 40 次）。清空前的卡片普遍有這個問題（只補差額時不需要 since），之後重跑每題都要先檢查。下一題（第 96 輪）Q004。
+- **出題（指令 2）**：可跑的 draft 3 題（Q093、Q094、Q095），不用補。
+- **修復佇列（給修復 agent，§7.4）**：沒有 diagnosed 的 issue 要修；I041 傾向方案 B（只揭露），等使用者決定。
+- **挑題時跳過**：Q005（C1 保留 FAIL）、Q069（C7 保留 FAIL）、Q084（依賴 I041）。
+
+## 前次盤點發現（2026-12-05 第 92 輪指令 7，`snapshots/2026-12-05_1912.json`）
 
 - **第 91 輪的提交**：`efe121b` → CI 8／8（run 47513286480）。
 - **盤點（指令 1）**：沒有新的全空欄位、實體重複不變；raw 平均 usable 92.0%。
@@ -323,18 +335,6 @@
 - **修復佇列（給修復 agent，§7.4）**：沒有 diagnosed 的 issue 要修；I041 傾向方案 B（只揭露），等使用者決定。
 - **挑題時跳過**：Q005（C1 保留 FAIL）、Q069（C7 保留 FAIL）、Q084（依賴 I041）。
 - **下一輪**：第 93 輪是 3 的倍數 → 清空前重跑 Q003。
-
-## 前次盤點發現（2026-12-05 第 91 輪指令 7，`snapshots/2026-12-05_1908.json`）
-
-- **前兩輪的提交**：第 89 輪 `5a42a50` → CI 8／8（run 47512710419）；第 90 輪 `1a5522e` → CI 8／8（run 47512901041）。
-- **盤點（指令 1）**：沒有新的全空欄位、實體重複不變；raw 平均 usable 92.0%。
-- **PIT 稽核（指令 9）**：exit 0。
-- **修復同步**：沒有 deployed 未驗證的 fixes。
-- **挑題**：最久未跑的 draft [Q091](questions/Q091-otc-valuation-yield-vs-dividend.md)：**4／4 PASS**（draft → passing），補爬估值 2、FinMind 股利歷史 3、股利事件 7 列；5347 殖利率 3.55% 列入高殖利率名單。
-- **出題（指令 2）**：可跑的 draft 剩 2 題（Q092、Q093），出 [Q094](questions/Q094-news-heat-fetched-after-day-end.md)（事件，`finmind_news` 完整／時點正確／唯一／可取得）：新聞 raw 的**實際抓取時間**要晚於取樣日結束（`job_control.fetch_record`，全表），把 I037「同類但未修」的方案 B 風險（月取樣上限 `CURRENT_DATE`，當天抓的新聞數是半天的值）變成斷言，不再只靠卡片的 `until: yesterday`。負對照：門檻放寬到 30 天會抓到 2330 2026-11-05（12-05 抓）。維度矩陣只剩結構性空格；`finmind_news` 斷言數全表次少（8 條）。預估補爬 FinMind 18 次。
-- **修復佇列（給修復 agent，§7.4）**：沒有 diagnosed 的 issue 要修；I041 傾向方案 B（只揭露），等使用者決定。
-- **挑題時跳過**：Q005（C1 保留 FAIL）、Q069（C7 保留 FAIL）、Q084（依賴 I041）。
-- **下一輪**：第 92 輪跑 Q092；第 93 輪清空前重跑 Q003。
 
 ## 重爬紀錄（crawl_delete_rows → crawl_insert_filtered）
 
