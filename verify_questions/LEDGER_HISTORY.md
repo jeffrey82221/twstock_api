@@ -2,6 +2,19 @@
 
 > LEDGER.md 只保留最近兩輪的盤點發現；更早的依時間由新到舊附在這裡（README §6.4）。
 
+## 前次盤點發現（2026-12-05 第 101 輪指令 7，`snapshots/2026-12-05_1952.json`）
+
+- **第 100 輪的提交**：`97cc20a`（CI 見下一輪）。
+- **盤點（指令 1）**：沒有新的全空欄位、實體重複不變；raw 平均 usable 92.2%（`raw_market_valuation_summary` retry 後 100%）。
+- **PIT 稽核（指令 9）**：exit 0。
+- **修復同步**：fixes 有 **I043 `fixing`**（修復 agent 進行中，還沒 deployed）。
+- **挑題**：最久未跑的 draft [Q098](questions/Q098-otc-foreign-ownership-vs-tpex-openapi.md)（只打 TPEx）：補爬外資持股 3 列；**4／4 PASS**：4 檔 × 6 欄對 TPEx OpenAPI 排行表完全相等（含 8450 上限 49.99%、4804 禁止投資可投資 0）；C2 全表 375 列，負對照（拿掉禁止投資分支）4804 違規 1，分支有作用。draft → passing。
+- **I043 同類掃描（指令 4）**：上櫃兩條路徑除權息日的漲跌欄是文字（tradingStock 3680 115/11/12 `除息`、dailyQuotes 4749 2026-12-04 `除息 `），`_parse_num` 轉成 NULL，`/api/ohlcv` 兩條路徑都回 null：符合契約，I043 只在上市當月（MI_INDEX）。I043 方案 A 的「同時查 TPEx」不用做，issue 已更新。
+- **出題（指令 2）**：可跑的 draft 0 題（Q099 等 I043），出 [Q100](questions/Q100-otc-current-month-ex-day-change.md)（技術，上櫃當月除權息日守門：exDailyQ 9 個事件漲跌 NULL、除權息前收盤對 exDailyQ、完整）。試跑：SQL 都可執行、沒有 WARN；還沒爬：C1 INCONCLUSIVE、C2 FAIL 3、C3 FAIL 15；dry-run 15（dailyQuotes 已快取）。
+- **修復佇列（給修復 agent，§7.4）**：I043（fixing）、**I044**（diagnosed，建議方案 A：揭露＋查詢改歷史表優先）；I041 傾向方案 B，等使用者決定。
+- **挑題時跳過**：Q005（C1 保留 FAIL）、Q069（C7 保留 FAIL）、Q084（依賴 I041）、Q099（等 I043）。
+- **下一輪**：第 102 輪是 3 的倍數 → 清空前重跑 Q007（I043 若 deployed，修復同步優先）。
+
 ## 前次盤點發現（2026-12-05 第 100 輪指令 7，`snapshots/2026-12-05_1947.json`）
 
 - **第 99 輪的提交**：`a261a12` CI success。

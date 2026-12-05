@@ -185,6 +185,8 @@ WHERE stk_code IN ('2330','2454','6488','2882','7769') AND data_date >= DATE '20
 - yfinance 的季資料只保留最近約 5 季（出題時實測 2330：2025-09-30 ～ 2026-09-30）。[I016](../issues/I016-yfinance-financials-ttm-always-null.md) 修好後 seed 只在「最近已過的公告期限」取樣，窗口外回 `found=false`＋reason，不再是 `found=true` 的空結果。
 - **Yahoo 對多數台股沒有單獨的 Q4 EPS**（公司只公告全年 EPS），任何連續 4 季都含 Q4，所以 EPS TTM 只有 2330 這類單獨公告 Q4 的公司算得出來（2026-12-01：1,540 列中 2 列）；其餘回 `reason: eps_not_reported_on_yahoo`，淨利 TTM 仍有值（1,334 列）。C2 只檢查 `found=true` 的列，可比對列數因此很少；要 EPS TTM 用 MOPS（`mops_quarterly_financials`）。
 
+- C4 的期限是一般公司的 45 天；上市金控 Q1／Q3 是 60 天（I019），2882 as_of 11-14 看到 Q3 會被 PIT 稽核報 K1（[I045](../issues/I045-yfinance-holding-q3-deadline-45-days.md)），I045 修好後 C4 改用金控規則。
+
 ## 歷次結果
 | 日期 | 結果 | run | 備註 |
 | --- | --- | --- | --- |

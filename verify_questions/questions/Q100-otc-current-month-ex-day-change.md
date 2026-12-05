@@ -2,7 +2,7 @@
 id: Q100
 title: 豪展、欣技、新應材（上櫃）12 月第一週（11-30 收盤 → 12-04 收盤）跌超過 3% 嗎？週內的除權息日在上櫃當月日 K 的漲跌是 NULL 嗎？除權息前一日收盤對得上櫃買中心除權除息計算結果表（exDailyQ）嗎？
 strategy: technical          # §5.1 技術／短線動能（含除權息事件）
-status: draft
+status: passing
 stocks: ["4735", "6160", "4749"]
 window: {since: 2026-11-30, until: 2026-12-04}
 pop_tables: [ohlcv_daily_current]
@@ -14,7 +14,7 @@ crawl:                       # 母體由 crawl_card.py 自動補（§8.1）
     until: 2026-12-04
     budget: 15               # 5 個交易日 × 3 檔；TPEx dailyQuotes 全市場日檔磁碟快取跨股共用（Q097 已抓過），上游約 0 次
 issues: []
-last_run: null
+last_run: 2026-12-05
 ---
 
 ## 決策情境
@@ -108,3 +108,4 @@ WHERE c.close IS NULL
 | 日期 | 結果 | run | 備註 |
 | --- | --- | --- | --- |
 | 2026-12-05 | 試跑（d） | — | 出題（第 101 輪）：SQL 都可執行、沒有 WARN；三檔當月表還沒爬：C1 可比對 0（INCONCLUSIVE）、C2 FAIL 3、C3 FAIL 15；dry-run 15（dailyQuotes 已快取）；出題前直接呼叫 `/api/ohlcv`：4749 12-04（當月 dailyQuotes）、3680 11-12（歷史 tradingStock）除權息日 change 都是 null；golden exDailyQ 2026-11-02～12-04 2026-12-05 下載 |
+| 2026-12-05 | PASS 3／3 | [run](../runs/2026-12-05_Q100_r103.md) | 第一次執行（第 103 輪）：補爬當月 15 列（dailyQuotes 快取）；三檔除權息日漲跌都是 NULL、除權息前收盤 = exDailyQ；決策三檔都「改用還原價判斷」 |
