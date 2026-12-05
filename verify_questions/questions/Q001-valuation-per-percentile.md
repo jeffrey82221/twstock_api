@@ -145,7 +145,7 @@ FROM judged
 WHERE abs(eps_ttm - mops_4q) > 0.05
   AND (mops_4q <= 0 OR eps_ttm / mops_4q NOT BETWEEN 0.98 AND 1.02)
 ```
-可比對列數（`comparable` 必須 > 0，否則 INCONCLUSIVE；`undeterminable` 是連續 4 季但股本有變動或股數取樣不全的列）。2026-12-02 舊規則（區間）為 92 列：2330 34、2317 30、6488 28，其中 27 列四季內股本有變動；新規則尚未重跑：
+可比對列數（單列：第一欄 `comparable` 必須 > 0，否則 INCONCLUSIVE；`undeterminable` 是連續 4 季但股本有變動或股數取樣不全的列；`by_stock` 逐股列出「可比對/不可判定」）。2026-12-02 舊規則（區間）為 92 列：2330 34、2317 30、6488 28，其中 27 列四季內股本有變動；新規則尚未重跑：
 ```sql
 WITH q AS (
   SELECT DISTINCT stk_code, fiscal_year, quarter, eps, available_date
@@ -169,12 +169,17 @@ WITH q AS (
       AND f.issued_shares IS NOT NULL) sh
   WHERE v.stk_code IN ('2330','2317','6488') AND v.as_of >= DATE '2023-11-01'
     AND v.eps_ttm IS NOT NULL AND extract(month FROM v.as_of) <> 3
+), c AS (
+  SELECT stk_code, coalesce(sh_months >= months_needed AND sh_max <= sh_min * 1.005, false) AS ok
+  FROM m WHERE n_q = 4 AND span = 3
 )
-SELECT stk_code,
-       count(*) FILTER (WHERE sh_months >= months_needed AND sh_max <= sh_min * 1.005) AS comparable,
-       count(*) FILTER (WHERE NOT coalesce(sh_months >= months_needed AND sh_max <= sh_min * 1.005, false)) AS undeterminable
-FROM m WHERE n_q = 4 AND span = 3
-GROUP BY stk_code ORDER BY stk_code
+-- 單列彙總：run_checks 讀第一列的 comparable（= 0 → INCONCLUSIVE）；by_stock 是逐股「可比對/不可判定」診斷
+SELECT count(*) FILTER (WHERE ok) AS comparable,
+       count(*) FILTER (WHERE NOT ok) AS undeterminable,
+       (SELECT string_agg(stk_code || ' ' || n_ok || '/' || n_bad, ', ' ORDER BY stk_code)
+        FROM (SELECT stk_code, count(*) FILTER (WHERE ok) AS n_ok, count(*) FILTER (WHERE NOT ok) AS n_bad
+              FROM c GROUP BY stk_code) s) AS by_stock
+FROM c
 ```
 
 ## 已知限制

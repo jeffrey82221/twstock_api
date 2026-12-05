@@ -95,7 +95,7 @@ SELECT stk_code, as_of, frp, round(eps_ttm, 3) AS twse_implied_eps, mops_4q, rou
 FROM judged
 WHERE eps_ttm / mops_4q NOT BETWEEN common_ratio - 0.01 AND 1.02
 ```
-可比對列數（`comparable` 必須 > 0，否則 INCONCLUSIVE；2026-12-01 舊規則：2882 12 列，期間股本沒變；新規則尚未重跑）：
+可比對列數（單列：第一欄 `comparable` 必須 > 0，否則 INCONCLUSIVE；`undeterminable`、`by_stock` 同 Q001 C6；2026-12-01 舊規則：2882 12 列，期間股本沒變；新規則尚未重跑）：
 ```sql
 WITH q AS (
   SELECT DISTINCT stk_code, fiscal_year, quarter, eps
@@ -123,12 +123,17 @@ WITH q AS (
            count(DISTINCT date_trunc('month', f.as_of)) AS sh_months
     FROM pop.foreign_ownership f
     WHERE f.stk_code = w.stk_code AND f.as_of BETWEEN w.fy_start AND w.as_of AND f.issued_shares IS NOT NULL) sh
+), c AS (
+  SELECT stk_code, coalesce(sh_months >= months_needed AND sh_max <= sh_min * 1.005, false) AS ok
+  FROM m WHERE n_q = 4 AND mops_4q > 0
 )
-SELECT stk_code,
-       count(*) FILTER (WHERE sh_months >= months_needed AND sh_max <= sh_min * 1.005) AS comparable,
-       count(*) FILTER (WHERE NOT coalesce(sh_months >= months_needed AND sh_max <= sh_min * 1.005, false)) AS undeterminable
-FROM m WHERE n_q = 4 AND mops_4q > 0
-GROUP BY stk_code ORDER BY stk_code
+-- 單列彙總：run_checks 讀第一列的 comparable（= 0 → INCONCLUSIVE）；by_stock 是逐股「可比對/不可判定」診斷
+SELECT count(*) FILTER (WHERE ok) AS comparable,
+       count(*) FILTER (WHERE NOT ok) AS undeterminable,
+       (SELECT string_agg(stk_code || ' ' || n_ok || '/' || n_bad, ', ' ORDER BY stk_code)
+        FROM (SELECT stk_code, count(*) FILTER (WHERE ok) AS n_ok, count(*) FILTER (WHERE NOT ok) AS n_bad
+              FROM c GROUP BY stk_code) s) AS by_stock
+FROM c
 ```
 
 ### C3 uniqueness — 每檔每季只有一列季報（[I019](../issues/I019-financial-q3-frozen-as-previous-quarter.md)）
