@@ -129,11 +129,13 @@ def crawl(qid: str, dry_run: bool) -> list[dict]:
     for step in with_base_steps(load_crawl(qid)):
         seed, filters, budget = step["seed"], dict(step["filters"]), int(step["budget"])
         order_by = step.get("order_by")
+        short = sum(n for up, n in upstream_pending.items() if _reads(seed, up))
+        low = f"（可能低估：它讀的 seed 還有 {short} 列沒 insert）" if dry_run and short else ""
         if step.get("since") is not None:
             column = step.get("since_column") or order_by[0].split()[0]
             values = _since_filter(server, seed, filters, column, step["since"], step.get("until"))
             if not values:
-                print(f"{seed:40s} pending=    0 inserted=   0    0.0s （hidden 沒有 {column} >= {step['since']} 的列）",
+                print(f"{seed:40s} pending=    0 inserted=   0    0.0s {low}（hidden 沒有 {column} >= {step['since']} 的列）",
                       flush=True)
                 out.append({"seed": seed, "filters": filters, "pending_before": 0, "inserted": 0,
                             "seconds": 0.0, "errors": []})
@@ -164,9 +166,8 @@ def crawl(qid: str, dry_run: bool) -> list[dict]:
         notes = list(rec["errors"])
         if step.get("auto"):
             notes.insert(0, "（自動補母體，§8.1）")
-        short = sum(n for up, n in upstream_pending.items() if _reads(seed, up))
-        if dry_run and short:
-            notes.insert(0, f"（可能低估：它讀的 seed 還有 {short} 列沒 insert）")
+        if low:
+            notes.insert(0, low)
         if dry_run and rec["pending_before"]:
             upstream_pending[seed] = rec["pending_before"]
         out.append(rec)

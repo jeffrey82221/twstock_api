@@ -2,6 +2,15 @@
 
 > LEDGER.md 只保留最近兩輪的盤點發現；更早的依時間由新到舊附在這裡（README §6.4）。
 
+## 前次盤點發現（2026-12-05 第 56 輪指令 7，`snapshots/2026-12-05_1215.json`）
+
+- **第 55 輪提交**：`64de3ec` → PR #82，8／8 通過。
+- **盤點（指令 1）**：沒有新的全空欄位、實體重複不變。`company_list` 回補完成（2,392 列），`company_basic_info_list` 回補中。
+- **PIT 稽核（指令 9）**：K1 0、K2 0、K3b 0、K5 0。
+- **挑題**：failing 的 Q005、Q029 跳過；Q062 要等母體回補完，執行 [Q064](questions/Q064-latest-quarter-revenue-freshness.md)（第一次）。5／5 PASS，draft → passing：三檔「最新一季 EPS 年增＋最新月營收年增」→ 列入成長觀察；freshness C1、C2 用台北日期算出應有的期別，第一次在 `monthly_revenue_twse`、`mops_quarterly_financials` 守住「資料夠新」。抽查 1101 兩季（−1.36／0.24 vs DB −1.35／0.25，累計相減捨入）與 2603 2025Q3 相符；2603 2026Q3 找不到公司公布值（INCONCLUSIVE）。
+- **出題（指令 2）**：可跑的 draft 剩 2 題（Q062、Q065），補 1 題：**[Q066](questions/Q066-food-industry-business-items.md)**（產業；上市食品工業登記食品什貨零售的比例）。填 2 個空格：`company_basic_info_list` 可取得性（C2：1,988 家上市櫃公司的基本資料全部 found，**確認 `raw_company_info` 的 found=false 都是興櫃／下市代號**）、`company_business_items` 唯一性（同一代碼兩種敘述才算矛盾；完全相同的重複是上游合法重複，全表 16 家）。錯值防線 C1：母體對照 TWSE ISIN 的「食品工業」24 家（取得於 12:17）。
+- **建議修復順序（§7.4）**：I037（S2，可取得性）方案 A 或 B，需要使用者選。
+
 ## 前次盤點發現（2026-12-05 第 55 輪指令 7，`snapshots/2026-12-05_1212.json`）
 
 - **第 54 輪提交**：`980de9d` → PR #82，8／8 通過。
