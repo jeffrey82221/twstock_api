@@ -2,6 +2,19 @@
 
 > LEDGER.md 只保留最近兩輪的盤點發現；更早的依時間由新到舊附在這裡（README §6.4）。
 
+## 前次盤點發現（2026-12-05 第 53 輪指令 7，`snapshots/2026-12-05_1148.json`，資料庫清空重建後第一輪）
+
+- **前置條件**：使用者清空 Docker（container 與 volume）後，依新的 [`SETUP.md`](../SETUP.md) 重建：poc 70、pop 70、hidden 27，`pop_definition_drift` 70／70 ok，離線與 SQL 測試 617 passed。MCP 已註冊但本 session 沒載入 tool，改用 `server.py` 函式；API 在 5002，`app/` 沒有未 commit 的改動。
+- **盤點（指令 1）**：pop 總列數 117,314 → 9,855（只剩本輪補的根節點 seed 與母體），**是重建基準點，不是品質變化**（README §10.7）。全空欄位 0、實體重複 289 → 0 都是因為表是空的。`snapshot.py` 原本把 21 個 0 列的 raw 排除在平均之外、印出「usable 100.0%」，本輪改成同時印出 0 列欄位數，並在總列數掉到 10% 以下時標出重建。
+- **PIT 稽核（指令 9）**：K1 0、K2 0、K3b 0、K5 未登記 0；K3、K4 沒有市場資料，空白。`fetch_record` 從 2026-12-05 起重新累計。
+- **重建補爬**：根節點 seed 全部（`listed_company_list` 1,988、`delisted_company_list` 653、`chain_list` 47、`chain_info_list` 6,944）；`company_list` → `company_basic_info_list` 2,385 家在背景回補（row_cnt 20、間隔 2 秒）。
+- **挑題**：failing 的 Q005、Q029 只剩使用者保留的 FAIL（跳過）；執行最舊的 draft [Q010](questions/Q010-financial-holding-valuation.md)。問題卡原本假設 2882 已有資料，改成從空資料庫也能跑（加 `foreign_ownership` 與 `since`）。5／5 PASS，draft → passing；2891 PER 是近 3 年中位數的 128% → 不追價（PER 15.44 對 TWSE 個股月查詢相符）。
+- **新 issue**：[I037](issues/I037-mi-qfiis-today-empty-body-frozen.md)（S2，可取得性，L1＋L0，diagnosed）：今天是 12-05（週六、每月 5 日取樣日），TWSE MI_QFIIS 對今天的非交易日回空 body（過去的週末有「表頭、0 列」），adapter 的 I010 防線把它當成封鎖頁 → 502 → 3 列 NULL 凍結。同類掃描：BWIBBU、T86、t13sa870、TPEx qfii 都正確回溯，只有 MI_QFIIS。
+- **補爬中的其他失敗**：MOPS 2886 三列 502（mopsov Unreachable Server）、正規化 IMMV 自己拿到 200（I011 型）。`retry_failed.py` 刪除被 rollback，照 §10.5 依序 `refresh_immv`，0 次 HTTP，NULL 3 → 0。
+- **出題（指令 2）**：可跑的 draft 剩 3 題（Q061、Q062、Q063），不出新題。
+- **流程改善**：`crawl_card.py` 自動補卡片股票的母體（`company_list` → `company_basic_info_list`），dry run 會標出因上游還沒 insert 而低估的 pending；README 新增 §10.7「資料庫被清空、沒有備份時」與指令 7 的清空後挑題規則（先重爬 `last_run` 早於清空日的 passing、這段期間不跑指令 6）；`tests/` 根目錄的 3 個工具測試不在任何 CI job 裡，搬進 `tests/pipeline/`。
+- **建議修復順序（§7.4）**：I037（S2，可取得性：方案 A 只對「今天以後」的空 body 回溯，保留 I010 防線；修好後 `retry_failed.py raw_foreign_ownership` 重爬 3 列）。
+
 ## 前次盤點發現（2026-12-02 第 52 輪指令 7＋第一次 PIT 稽核，`snapshots/2026-12-01.json`，branch `enhance/point-in-time-quality`）
 
 - **前置條件**：MCP `twstock-db` 連線逾時，改用 `server.py` 函式；API 在 5002，`app/` 沒有未 commit 的改動。

@@ -2,13 +2,18 @@
 id: Q063
 title: 上櫃 6488、3105 的 2026Q3 EPS 比上一季加速還是轉弱？上櫃公司的季營收、季 EPS、毛利率和公司公布的一樣嗎？
 strategy: growth             # §5.1 成長
-status: draft
+status: passing
 stocks: ["6488", "3105", "5483", "3264"]
 window: {since: 2026-01-01, until: 2026-09-30}
 pop_tables: [mops_quarterly_financials]
-crawl: []                    # 出題時（2026-11-30）4 檔 2026Q1–Q3 都已爬（Q025）
+crawl:                       # 2026-12-05 資料庫清空後改成自足（README §10.7）；母體由 crawl_card.py 自動補
+  - seed: mops_quarterly_financials_quarter_list
+    filters: {stk_code: ["6488", "3105", "5483", "3264"]}
+    order_by: ["quarter_end"]
+    since: 2026-01-01
+    budget: 12               # 3 季 × 4 檔（MOPS 上限 60）
 issues: []
-last_run: null
+last_run: 2026-12-05
 ---
 
 ## 決策情境
@@ -85,3 +90,4 @@ WHERE stk_code IN ('6488','3105','5483','3264') AND (available_date IS NULL OR a
 | 日期 | 結果 | run | 備註 |
 | --- | --- | --- | --- |
 | 2026-11-30 | PASS（d） | — | 出題試跑：C1 5 個值相符（3105 EPS 差 0.01，相減捨入），C2–C4 0 違規 |
+| 2026-12-05 | PASS 4／4 | [run](../runs/2026-12-05_Q063.md) | 資料庫清空後重爬 12 列；3105、3264 獲利加速（3264 EPS 3.10 抽查相符） |
