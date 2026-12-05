@@ -849,7 +849,7 @@ python verify_questions/retry_failed.py raw_monthly_revenue_twse --apply --inclu
 每題照 §5.2：斷言標題用 §7.1 的標籤、至少 3 個 DAMA 維度、至少一道錯值防線（先查 adapter，確認比對的兩邊獨立，§7.2）、
 §13.5 的 PIT 檢查清單（決策 SQL 寫出決策時點 T、週期性資料以 known ≤ T 篩選、至少一條 point-in-time 斷言）、
 至少一個邊界案例，補爬量要在 §8.3 預算內。accuracy 的 golden 值從管線以外的權威來源取得，註解寫出處與取得日期。
-門檻依 §7.2 寫出理由；新規則先對全表跑一次。每句 SQL 都先用 select 確認可執行；用 run_checks.py 試跑時，draft 少了完整性、不到 3 個維度或斷言數不在 3–8 會印 `WARN §5.2`，要補到沒有警告。`WARN` 印在題目標題**之前**，用 `| tail` 看結果會被截掉（第 66 輪出 Q077 時就是這樣漏掉，第 70 輪執行時才補 C5）；試跑改用 `run_checks.py Qxxx 2>&1 | grep -E 'WARN|^   C'`。
+門檻依 §7.2 寫出理由；新規則先對全表跑一次。每句 SQL 都先用 select 確認可執行；用 run_checks.py 試跑時，draft 少了完整性、不到 3 個維度或斷言數不在 3–8 會印 `WARN §5.2`，要補到沒有警告。`WARN` 印在題目標題**之前**，用 `| tail` 看結果會被截掉（第 66 輪出 Q077 時就是這樣漏掉，第 70 輪執行時才補 C5）；試跑改用 `run_checks.py Qxxx 2>&1 | grep -E 'WARN|^   C'`。新聞轉載的金額當 golden 時，容許值取**一個**最小單位（§7.2 門檻那條）：第 64 輪出 Q074、第 73 輪出 Q083 都寫成半個單位（Q074 剛好沒踩到），Q083 第一次執行就因 5347 的 59.037 億被新聞捨去成 59.03 而 FAIL。
 寫完更新 DATA_QUALITY_DIMENSIONS.md §4（題數、斷言數、表覆蓋），列出清單（標題、策略、覆蓋的表 × 維度、預估補爬列數）給我審，不要補爬。
 ```
 
