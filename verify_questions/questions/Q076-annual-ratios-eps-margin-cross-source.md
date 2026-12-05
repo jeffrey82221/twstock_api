@@ -39,17 +39,17 @@ ORDER BY 1
 
 ## 斷言（每句回傳違規列，0 列 = PASS）
 
-### C1 accuracy — 2025 年 EPS = 公司公布值（誤差 0.005 元）
-golden（2026-12-05 取得）：2330 66.25（台積電 2025Q4 法說會，經濟日報 money.udn.com/money/story/5607/9267197）、2412 4.99（中華電信 2025 年財報，鉅亨 news.cnyes.com/news/id/6308119、優分析 uanalyze.com.tw/index.php/articles/6258845041）、2603 31.68（長榮董事會通過的 2025 年財報，中時 wantrich.chinatimes.com/news/20260312900749-420101）。管線走 MOPS t51sb02（`app/` 財務分析 adapter），golden 走公司公告（新聞轉載），README §7.1 accuracy 第 2 類。抓得到欄位錯位（EPS 和其他比率對調）、年度錯位（民國／西元）、單位；抓不到公司事後重編。
+### C1 accuracy — 2412、2603 的 2025 年 EPS = 公司公布值（誤差 0.005 元）
+2330 不放：法說會的 66.25 是稀釋 EPS，t51sb02 是基本 EPS 66.26（README §7.2「定義相同」，Q012 C1 已用基本 EPS 驗 2330）。golden（2026-12-05 取得，董事會通過的財報，新聞報的是基本 EPS）：2412 4.99（中華電信 2025 年財報，鉅亨 news.cnyes.com/news/id/6308119、優分析 uanalyze.com.tw/index.php/articles/6258845041）、2603 31.68（長榮董事會通過的 2025 年財報，中時 wantrich.chinatimes.com/news/20260312900749-420101）。管線走 MOPS t51sb02（`app/` 財務分析 adapter），golden 走公司公告（新聞轉載），README §7.1 accuracy 第 2 類。抓得到欄位錯位（EPS 和其他比率對調）、年度錯位（民國／西元）、單位；抓不到公司事後重編。
 ```sql
-WITH golden(stk_code, eps) AS (VALUES ('2330', 66.25), ('2412', 4.99), ('2603', 31.68))
+WITH golden(stk_code, eps) AS (VALUES ('2412', 4.99), ('2603', 31.68))
 SELECT g.stk_code, f.eps AS db_eps, g.eps AS reported
 FROM golden g LEFT JOIN pop.financial_analysis f ON f.stk_code = g.stk_code AND f.year = 2025
 WHERE f.eps IS NULL OR abs(f.eps - g.eps) > 0.005
 ```
-可比對列數（預期 3）：
+可比對列數（預期 2）：
 ```sql
-SELECT count(*) FROM pop.financial_analysis WHERE stk_code IN ('2330','2412','2603') AND year = 2025 AND eps IS NOT NULL
+SELECT count(*) FROM pop.financial_analysis WHERE stk_code IN ('2412','2603') AND year = 2025 AND eps IS NOT NULL
 ```
 
 ### C2 consistency — 年度純益率（t51sb02）= 四季季報純益率以營收加權（t163sb06），誤差 0.2 個百分點
@@ -92,10 +92,11 @@ WHERE f.roe IS NULL OR f.debt_ratio IS NULL OR f.net_profit_margin IS NULL OR f.
 ```
 
 ## 已知限制
-- golden 只有 EPS：ROE、負債比的公司公布值口徑不一（台積電法說會 ROE 35.4% 是平均權益、歸屬母公司；財務分析頁是另一種平均），不適合當 golden；年報 PDF 的財務分析表本機沒有 PDF 文字工具可讀（2026-12-05 試過）。
+- golden 只有 2412、2603 的 EPS（2330 的公開數字是稀釋 EPS，見 C1）：ROE、負債比的公司公布值口徑不一（台積電法說會 ROE 35.4% 是平均權益、歸屬母公司；財務分析頁是另一種平均），不適合當 golden；年報 PDF 的財務分析表本機沒有 PDF 文字工具可讀（2026-12-05 試過）。
 - 2412 的 4.99 來自 2 月的財報新聞（董事會通過），若會計師查核後有調整，C1 會 FAIL，要先查證再判斷。
 - C2 只驗純益率；毛利率、營業利益率財務分析頁沒有。
 
 ## 歷次結果
 | 日期 | 結果 | run | 備註 |
 | --- | --- | --- | --- |
+| 2026-12-05 | 試跑（d） | — | 出題：SQL 都可執行；資料還沒爬，C1、C2 可比對 0（INCONCLUSIVE）、C4 FAIL（還沒爬），C3 0 違規；出題時 C1 原本含 2330 法說會 66.25（稀釋 EPS），對照 README §7.2 後拿掉 |

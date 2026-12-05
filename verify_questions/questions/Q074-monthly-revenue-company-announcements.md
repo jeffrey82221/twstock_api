@@ -2,7 +2,7 @@
 id: Q074
 title: 2330、2317、2412 的 2026 年 10 月營收月增都超過 10% 嗎？月營收與年增率對得上公司公告、兩個月都已入庫、公告日正確嗎？
 strategy: growth             # §5.1 成長
-status: draft
+status: passing
 stocks: ["2330", "2317", "2412"]
 window: {since: 2026-09-01, until: 2026-11-10}
 pop_tables: [monthly_revenue_twse, raw_monthly_revenue_twse]
@@ -13,7 +13,7 @@ crawl:                       # 母體由 crawl_card.py 自動補（§8.1）
     since: 2026-10-10        # 營收月 2026-09、2026-10
     budget: 6                # 2 月 × 3 檔（2317 已在 Q064 補過）
 issues: []
-last_run: null
+last_run: 2026-12-05
 ---
 
 ## 決策情境
@@ -100,3 +100,4 @@ WHERE stk_code IN ('2330','2317','2412') AND latest_month_label IN ('2026/09', '
 ## 歷次結果
 | 日期 | 結果 | run | 備註 |
 | --- | --- | --- | --- |
+| 2026-12-05 | PASS 4／4 | [run](../runs/2026-12-05_Q074.md) | 第一次執行；C1 4／4、C2 3／3；2317 +12.66%、2330 +14.66% 列入短線營收動能名單，2412 −2.67% 不動作 |
