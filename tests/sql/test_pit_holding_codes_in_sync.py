@@ -6,13 +6,18 @@ from pathlib import Path
 
 from app import pit
 
-SQL = Path(__file__).resolve().parents[2] / "db" / "poc" / "mops_quarterly_financials_quarter_list.sql"
+import pytest
+
+POC = Path(__file__).resolve().parents[2] / "db" / "poc"
+# I045: the yfinance quarterly seed samples at the filing deadline too.
+SEEDS = ["mops_quarterly_financials_quarter_list.sql", "financial_quarter_yfinance_list.sql"]
 
 
-def test_holding_codes_in_seed_match_pit():
-    text = SQL.read_text(encoding="utf-8")
+@pytest.mark.parametrize("seed", SEEDS)
+def test_holding_codes_in_seed_match_pit(seed):
+    text = (POC / seed).read_text(encoding="utf-8")
     block = re.search(r"stk_code IN \(([^)]*)\)\s*THEN 60", text, re.S)
-    assert block, "holding-company CASE not found in the seed SQL"
+    assert block, f"holding-company CASE not found in {seed}"
     codes = set(re.findall(r"'(\d{4})'", block.group(1)))
     assert codes == set(pit.FINANCIAL_HOLDING_CODES)
 

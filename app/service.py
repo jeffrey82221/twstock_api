@@ -126,15 +126,16 @@ def _build_quarter_map(rows: list[dict]) -> dict[str, dict[str, float]]:
     return out
 
 
-def _is_quarter_before(quarter_date: str, as_of: date) -> bool:
+def _is_quarter_before(quarter_date: str, as_of: date, holding: bool = False) -> bool:
     """True when the quarter ending `quarter_date` was public on `as_of`.
 
     Point-in-time (app/pit.py): the quarter's filing deadline, not its end date, must be
-    <= as_of. The company type is unknown here, so the longer financial-company Q2
-    deadline applies (never early, at worst 17 days late for Q2).
+    <= as_of. The longer financial-company Q2 deadline always applies (never early, at worst
+    17 days late for Q2). `holding=True` (上市金控, `pit.is_financial_holding`) also applies the
+    60-day Q1 / Q3 deadline (I045: 2882 as_of 11-14 saw Q3, due 11-29).
     """
     qd = _parse_date(quarter_date)
-    return qd is not None and pit.quarter_available_on(qd, as_of)
+    return qd is not None and pit.quarter_available_on(qd, as_of, holding=holding)
 
 
 def _quarters_consecutive(dates_desc: list[str]) -> bool:
@@ -165,11 +166,13 @@ def _sum_ttm(field: str, values) -> float:
     return round(total, decimals) if decimals is not None else total
 
 
-def _ttm_value(quarter_map: dict[str, dict], as_of: date, field: str) -> tuple[Optional[float], list[str]]:
+def _ttm_value(
+    quarter_map: dict[str, dict], as_of: date, field: str, holding: bool = False
+) -> tuple[Optional[float], list[str]]:
     eligible = [
         (d, vals[field])
         for d, vals in quarter_map.items()
-        if field in vals and _is_quarter_before(d, as_of)
+        if field in vals and _is_quarter_before(d, as_of, holding)
     ]
     eligible.sort(key=lambda x: x[0], reverse=True)
     eligible = eligible[:4]
@@ -182,12 +185,12 @@ def _ttm_value(quarter_map: dict[str, dict], as_of: date, field: str) -> tuple[O
 
 
 def _latest_quarter_value(
-    quarter_map: dict[str, dict], as_of: date, field: str
+    quarter_map: dict[str, dict], as_of: date, field: str, holding: bool = False
 ) -> tuple[Optional[float], Optional[str]]:
     eligible = [
         (d, vals[field])
         for d, vals in quarter_map.items()
-        if field in vals and _is_quarter_before(d, as_of)
+        if field in vals and _is_quarter_before(d, as_of, holding)
     ]
     if not eligible:
         return None, None
@@ -288,18 +291,19 @@ async def query_financials(stock_id: str, as_of_str: Optional[str] = None) -> di
 
     fs_rows = await get_financial_statements(stock_id, start, end)
     qmap = _build_quarter_map(fs_rows)
+    holding = pit.is_financial_holding(stock_id)   # 金控 Q1／Q3 期限 60 天（I019、I045）
 
-    eps_ttm, eps_quarters = _ttm_value(qmap, as_of, "EPS")
-    revenue_ttm_fs, _ = _ttm_value(qmap, as_of, "Revenue")
-    net_income_ttm, ni_quarters = _ttm_value(qmap, as_of, "IncomeAfterTaxes")
-    op_income_ttm, _ = _ttm_value(qmap, as_of, "OperatingIncome")
+    eps_ttm, eps_quarters = _ttm_value(qmap, as_of, "EPS", holding)
+    revenue_ttm_fs, _ = _ttm_value(qmap, as_of, "Revenue", holding)
+    net_income_ttm, ni_quarters = _ttm_value(qmap, as_of, "IncomeAfterTaxes", holding)
+    op_income_ttm, _ = _ttm_value(qmap, as_of, "OperatingIncome", holding)
 
     op_margin: Optional[float] = None
     if op_income_ttm is not None and revenue_ttm_fs and revenue_ttm_fs != 0:
         op_margin = op_income_ttm / revenue_ttm_fs * 100
 
-    latest_eps_q, latest_eps_q_date = _latest_quarter_value(qmap, as_of, "EPS")
-    latest_ni_q, latest_ni_q_date = _latest_quarter_value(qmap, as_of, "IncomeAfterTaxes")
+    latest_eps_q, latest_eps_q_date = _latest_quarter_value(qmap, as_of, "EPS", holding)
+    latest_ni_q, latest_ni_q_date = _latest_quarter_value(qmap, as_of, "IncomeAfterTaxes", holding)
 
     return {
         "found": True,
@@ -332,13 +336,14 @@ YF_MISS_OUTSIDE_WINDOW = "outside_yahoo_window"       # as_of 需要的季度已
 YF_MISS_EPS_NOT_REPORTED = "eps_not_reported_on_yahoo"  # 4 季都在 Yahoo，但有一季沒有 EPS（台股多半沒有單獨的 Q4 EPS，I016）
 
 
-def _yf_expected_quarter(as_of: date) -> str:
+def _yf_expected_quarter(as_of: date, holding: bool = False) -> str:
     """as_of 當天應已公告的最新一季季末日（ISO）。
 
     與 `_is_quarter_before` 一致採金融業較長的 Q2 期限（financial=True），
     否則 08-15～08-30 期間預期 Q2、但 Q2 又不被視為已公告，TTM 永遠算不出來。
+    `holding=True`（上市金控）Q1／Q3 用 60 天期限（I045）。
     """
-    year, quarter = pit.latest_available_quarter(as_of, financial=True)
+    year, quarter = pit.latest_available_quarter(as_of, financial=True, holding=holding)
     return pit.quarter_end(year, quarter).isoformat()
 
 
@@ -353,7 +358,7 @@ def _yf_quarter_chain(expected: str, n: int = 4) -> list[str]:
 
 
 def _yf_anchored_ttm(
-    quarter_map: dict[str, dict], as_of: date, field: str, expected: str
+    quarter_map: dict[str, dict], as_of: date, field: str, expected: str, holding: bool = False
 ) -> tuple[Optional[float], list[str]]:
     """以 expected 為錨點的連續 4 季 TTM。
 
@@ -364,7 +369,7 @@ def _yf_anchored_ttm(
     values: list[float] = []
     for q in _yf_quarter_chain(expected):
         vals = quarter_map.get(q)
-        if not vals or field not in vals or not _is_quarter_before(q, as_of):
+        if not vals or field not in vals or not _is_quarter_before(q, as_of, holding):
             break
         quarters.append(q)
         values.append(vals[field])
@@ -413,18 +418,19 @@ async def query_financials_yfinance(stock_id: str, as_of_str: Optional[str] = No
     # TTM「as of as_of」必須從 as_of 當天應已公告的最新一季起算、且 4 季連續（I016）。
     # Yahoo 只保留最近約 5 季：歷史 as_of 湊不滿、或 Yahoo 還沒更新最新一季時，TTM 一律回 null，
     # 不拿較舊或跳季的 4 季冒充。
-    expected = _yf_expected_quarter(as_of)
-    eps_ttm, eps_quarters = _yf_anchored_ttm(qmap, as_of, "EPS", expected)
-    revenue_ttm_fs, _ = _yf_anchored_ttm(qmap, as_of, "Revenue", expected)
-    net_income_ttm, ni_quarters = _yf_anchored_ttm(qmap, as_of, "IncomeAfterTaxes", expected)
-    op_income_ttm, _ = _yf_anchored_ttm(qmap, as_of, "OperatingIncome", expected)
+    holding = pit.is_financial_holding(stock_id)   # 金控 Q1／Q3 期限 60 天（I045）
+    expected = _yf_expected_quarter(as_of, holding)
+    eps_ttm, eps_quarters = _yf_anchored_ttm(qmap, as_of, "EPS", expected, holding)
+    revenue_ttm_fs, _ = _yf_anchored_ttm(qmap, as_of, "Revenue", expected, holding)
+    net_income_ttm, ni_quarters = _yf_anchored_ttm(qmap, as_of, "IncomeAfterTaxes", expected, holding)
+    op_income_ttm, _ = _yf_anchored_ttm(qmap, as_of, "OperatingIncome", expected, holding)
 
     op_margin: Optional[float] = None
     if op_income_ttm is not None and revenue_ttm_fs and revenue_ttm_fs != 0:
         op_margin = op_income_ttm / revenue_ttm_fs * 100
 
-    latest_eps_q, latest_eps_q_date = _latest_quarter_value(qmap, as_of, "EPS")
-    latest_ni_q, latest_ni_q_date = _latest_quarter_value(qmap, as_of, "IncomeAfterTaxes")
+    latest_eps_q, latest_eps_q_date = _latest_quarter_value(qmap, as_of, "EPS", holding)
+    latest_ni_q, latest_ni_q_date = _latest_quarter_value(qmap, as_of, "IncomeAfterTaxes", holding)
 
     reason = _yf_financials_miss_reason(qmap, expected, eps_ttm)
     return {

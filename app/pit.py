@@ -86,10 +86,10 @@ def quarter_of(period_end: date) -> tuple[int, int]:
     return period_end.year, (period_end.month - 1) // 3 + 1
 
 
-def quarter_available_on(period_end: date, as_of: date, financial: bool = True) -> bool:
-    """True when the quarter ending `period_end` was public on `as_of`."""
+def quarter_available_on(period_end: date, as_of: date, financial: bool = True, holding: bool = False) -> bool:
+    """True when the quarter ending `period_end` was public on `as_of` (`holding`: 60-day Q1 / Q3)."""
     year, quarter = quarter_of(period_end)
-    return quarterly_available_date(year, quarter, financial) <= as_of
+    return quarterly_available_date(year, quarter, financial, holding) <= as_of
 
 
 def previous_quarter(year: int, quarter: int) -> tuple[int, int]:
