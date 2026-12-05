@@ -6,7 +6,7 @@
 
 | ID | 策略 | 標題 | 狀態 | 最後執行 | 未結 issue |
 | --- | --- | --- | --- | --- | --- |
-| [Q001](questions/Q001-valuation-per-percentile.md) | 估值 | 2330、2317、6488 本益比在近 3 年第幾百分位；TWSE 隱含 EPS vs MOPS | passing | 2026-12-02 | [I036](issues/I036-implied-eps-vs-share-count-change.md)（closed：C6 改成股數變動區間，6／6 PASS） |
+| [Q001](questions/Q001-valuation-per-percentile.md) | 估值 | 2330、2317、6488 本益比在近 3 年第幾百分位；TWSE 隱含 EPS vs MOPS | passing | 2026-12-05 | —（清空前重跑，第 88 輪） |
 | [Q002](questions/Q002-growth-revenue-momentum.md) | 成長 | 2330、2454、6488 月營收 YoY 連 3 月 > 20%，季營收對得起來 | passing | 2026-11-30 | — |
 | [Q003](questions/Q003-quality-roe-debt.md) | 體質 | 2330、2882、1101 連 3 年 ROE > 15% 且負債比 < 50% | passing | 2026-11-26 | — |
 | [Q004](questions/Q004-flow-foreign-institutional.md) | 籌碼 | 2330、2317、6488 外資持股、法人買賣超、借券趨勢 | passing | 2026-11-26 | — |
@@ -303,8 +303,20 @@
 | 2026-12-05（第 85 輪指令 7，重建中） | 92.0（23 個有列；另 2 個 0 列） | `raw_yearly_financials_yfinance` 0.0、`raw_quarterly_financials_yfinance` 50.0（I039 修後重爬 5／10） | 0 | 不變（基線） | 修復同步：重跑 [Q067](questions/Q067-product-mix-shift-filer-freeze.md)（6／6，新增 C6）；[I038](issues/I038-product-revenue-filer-list-frozen-before-deadline.md) closed；沒有新 issue；PIT K1 0、K2 0、K3b 0 |
 | 2026-12-05（第 86 輪指令 7，重建中） | 92.0（23 個有列；另 2 個 0 列） | `raw_yearly_financials_yfinance` 0.0（窗口外）、`raw_quarterly_financials_yfinance` 50.0 | 0 | 不變（基線） | 修復同步：重跑 [Q069](questions/Q069-yfinance-quarterly-net-income.md)（C1 FAIL → PASS；新增 C7 準確性 FAIL 1／8，保留為已知限制）；[I039](issues/I039-yahoo-dropped-basic-eps-rows.md) closed；沒有新 issue；PIT K1 0、K2 0、K3b 0 |
 | 2026-12-05（第 87 輪指令 7，重建中） | 92.0（23 個有列；另 2 個 0 列） | `raw_yearly_financials_yfinance` 0.0（窗口外）、`raw_quarterly_financials_yfinance` 50.0 | 0 | 不變（基線） | 修復同步：重跑 [Q073](questions/Q073-finmind-ttm-eps-year-start.md)（5／5，新增 C5）；[I040](issues/I040-ttm-float-sum-noise.md) closed；deployed 的 fixes 全部驗證完，未結只剩 I041；沒有新 issue；PIT K1 0、K2 0、K3b 0 |
+| 2026-12-05（第 88 輪指令 7，重建中） | 92.0（23 個有列；另 2 個 0 列） | `raw_yearly_financials_yfinance` 0.0（窗口外）、`raw_quarterly_financials_yfinance` 50.0 | 0 | 不變（基線） | 清空前重跑：[Q001](questions/Q001-valuation-per-percentile.md)（6／6，從空資料庫補爬 438 列，卡片 crawl 補 MOPS seed）；沒有新 issue；PIT K1 0、K2 0、K3b 0 |
 
-## 最新盤點發現（2026-12-05 第 87 輪指令 7，`snapshots/2026-12-05_1848.json`）
+## 最新盤點發現（2026-12-05 第 88 輪指令 7，`snapshots/2026-12-05_1901.json`）
+
+- **第 87 輪的提交**：`607d02d` → CI 第一次 `test-upstream` FAIL（TPEx `Name or service not known`，runner DNS），rerun 變成 TWSE／MOPS 307、TPEx HTML 封鎖頁（本機同 URL 200），第二次 rerun 8／8 通過（run 47511356538）。其餘 7 個 check 每次都過；本次只改 `verify_questions/`。README 指令 8 第 5 步補「兩次都是上游環境類就先做下一輪、邊做邊 rerun」。
+- **盤點（指令 1）**：沒有新的全空欄位、實體重複不變；raw 平均 usable 92.0%；Q001 補爬帶進估值 110、日 K 2,161、外資持股 180、季報 41 列。
+- **PIT 稽核（指令 9）**：exit 0。
+- **修復同步**：沒有 deployed 未驗證的 fixes。
+- **清空前 passing 重跑（第一題）**：[Q001](questions/Q001-valuation-per-percentile.md) **6／6 PASS**（last_run 2026-12-02 → 12-05）。卡片 crawl 補上 C6 要的 MOPS 季報 seed（清空前 pop 已有、卡片沒寫），budget 改成從空資料庫的數字；C6 的新規則（股本變動 ≤ 0.5% 才判，I036 後）第一次執行：可比對 69、不可判定 36。下一題（第 90 輪）是 Q002。
+- **出題（指令 2）**：可跑的 draft 有 3 題（Q090、Q091、Q092），不用補。第 89 輪跑 Q090。
+- **修復佇列（給修復 agent，§7.4）**：沒有 diagnosed 的 issue 要修；I041 傾向方案 B（只揭露），等使用者決定。
+- **挑題時跳過**：Q005（C1 保留 FAIL）、Q069（C7 保留 FAIL）、Q084（依賴 I041）。
+
+## 前次盤點發現（2026-12-05 第 87 輪指令 7，`snapshots/2026-12-05_1848.json`）
 
 - **第 86 輪的提交**：`3465f84` → CI 全過（run 47511011553）。
 - **盤點（指令 1）**：沒有新的全空欄位、實體重複不變；raw 平均 usable 92.0%（不變）。
@@ -314,17 +326,6 @@
 - **清空前 passing 重跑**：第 84 輪起因修復同步優先順延了 4 輪；deployed 的 fixes 已清空，**第 88 輪插入**（`last_run` 早於清空日的 passing 裡 ID 最小的 Q001），之後回到輪號 3 的倍數（90、93…）。
 - **出題（指令 2）**：可跑的 draft 有 3 題（Q090、Q091、Q092），不用補。
 - **修復佇列（給修復 agent，§7.4）**：沒有 diagnosed 的 issue 要修。
-- **挑題時跳過**：Q005（C1 保留 FAIL）、Q069（C7 保留 FAIL）、Q084（依賴 I041）。
-
-## 前次盤點發現（2026-12-05 第 86 輪指令 7，`snapshots/2026-12-05_1843.json`）
-
-- **第 85 輪的提交**：`f0675ee` → CI 全過（run 47510590519）。
-- **盤點（指令 1）**：沒有新的全空欄位、實體重複不變；raw 平均 usable 92.0%（不變）。
-- **PIT 稽核（指令 9）**：exit 0。
-- **修復同步**：本輪 I039（使用者決定方案 A）：重跑 [Q069](questions/Q069-yfinance-quarterly-net-income.md)，**C1 FAIL 5／5 → PASS**；新增 C7（yfinance 最新一季 EPS 對 MOPS 同季差 ≤ 0.01，全表）**FAIL 1／8**：2317 2026Q2 4.24 vs 4.28。這是 `epsActual` 不是公司公布值的已知限制（使用者看過對照後選 A），保留 FAIL 作監控、寫進問題卡；**[I039](issues/I039-yahoo-dropped-basic-eps-rows.md) closed**。Q069 狀態維持 failing，但唯一的 FAIL 是保留的，挑題時視同 passing（同 Q005）。**C7 的門檻（0.01）若要放寬，或要把它改成不計 FAIL 的揭露，請使用者決定。**
-- **還有 deployed**：I040（Q073），下一輪處理；之後插清空前 passing 的重跑（從 Q001 起）。
-- **出題（指令 2）**：可跑的 draft 有 3 題（Q090、Q091、Q092），不用補。
-- **修復佇列（給修復 agent，§7.4）**：沒有待修的 diagnosed issue（I040 deployed 待驗證）；I041 傾向方案 B（只揭露，屬文件，修復 agent 跳過）。
 - **挑題時跳過**：Q005（C1 保留 FAIL）、Q069（C7 保留 FAIL）、Q084（依賴 I041）。
 
 ## 重爬紀錄（crawl_delete_rows → crawl_insert_filtered）

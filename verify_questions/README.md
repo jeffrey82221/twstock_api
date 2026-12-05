@@ -1056,6 +1056,7 @@ K3 回填比例、K4 存活者偏差記一行到 LEDGER 品質趨勢；比上一
    - 程式或測試造成的（包括測試裡寫死、已和新邏輯不一致的值）：修好 → 回到第 1 步，再 commit、push、等 CI。
    - 上游環境造成的（例如 TWSE／MOPS 對 CI runner 回 307 WAF 封鎖頁、`rate_limited=True`、FinMind 402；或 `test-live-sql` 某個 poc view `Operation timed out after 45001 milliseconds with 0 bytes received`，同一段 log 還有其他 endpoint 的 504——2026-11-27 出現兩次，`c1606a3` 與 `270af87`，都只改了 `verify_questions/`，rerun 後通過；`test-upstream` 的 TPEx OpenAPI `mopsfin_t187ap03_O` 對 runner 回 403 或 525，`1c86c23`、`89c2e89` 連兩次，本機同一 URL 回 200，rerun 後通過；`test-upstream` 的 `test_tpex_revenue_contract` `httpx.ConnectError: [Errno -2] Name or service not known`，是 runner 的 DNS 解析失敗，`597960e`，rerun 後通過）：
      附上 log 證據，用 `gh run rerun <run-id> --failed` 重跑一次；重跑仍失敗才當成程式問題處理。
+     重跑仍失敗、但兩次的錯誤都是上游環境類（而且不一樣，例：第 87 輪 `607d02d` 只改 `verify_questions/`，第一次 TPEx DNS 失敗，重跑變成 TWSE／MOPS 對 runner 回 307、TPEx 回 HTML 封鎖頁，本機同一 URL 200；之後第二次 rerun 通過）時，不是程式問題：先做下一輪，邊做邊再 rerun 一次（不要用 sleep 空等）；在 LEDGER「最新盤點發現」記 run id、兩次的錯誤與本機對照。只有錯誤指向本次改到的程式或測試時，才照「程式或測試造成的」處理。
    重複直到所有 check 都通過。
 6. 把 commit hash、PR 連結、CI 結果（含補救過程）寫下來：驗證 agent 寫進 LEDGER「最新盤點發現」，修復 agent 寫進 `fixes/I###.md` 的「CI」段。
    一個 commit 記不了自己的 CI 結果：留在工作目錄，下一次自己的 commit 一起提交（驗證 agent 是下一輪，修復 agent 是同一 issue 的上線紀錄 commit 或下一個 issue），不要為了記錄 CI 再開一個 commit。

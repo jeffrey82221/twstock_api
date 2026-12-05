@@ -4,26 +4,31 @@ title: 2330、2317、6488 目前本益比在自身近 3 年的第幾百分位？
 strategy: valuation
 status: passing
 stocks: ["2330", "2317", "6488"]
-window: {since: 2023-11-01, until: 2026-11-29}
+window: {since: 2023-11-01, until: 2026-12-05}
 pop_tables: [company_valuation, ohlcv_daily, mops_quarterly_financials]
-crawl:
+crawl:                       # 2026-12-05 第 88 輪起寫成「從空資料庫也能跑」（§10.7 第 6 條）；母體由 crawl_card.py 自動補（§8.1）
   - seed: company_valuation_monthly_list
     filters: {stk_code: ["2330", "2317", "6488"]}
     order_by: ["valuation_date"]
     since: 2023-11-01        # 沒寫 since 時 pending 145 列全是窗口外的舊月份（2026-11-29）
-    budget: 72               # TWSE；3 年 × 12 月 × 3 檔扣掉已爬（2330 已滿、2317 缺 24、6488 未爬）
+    budget: 110              # 從空資料庫：2023-11 ～ 2026-12 約 37 個取樣日 × 3 檔（2026-12-05 dry run 110）；BWIBBU／TPEx 是全市場日檔，同日期 Q010 已抓過，多數命中快取
   - seed: ohlcv_monthly_list
     filters: {stk_code: ["2330", "2317", "6488"]}
     order_by: ["month_start_date"]
     since: 2023-11-01
-    budget: 40               # TWSE／TPEx；2026-11-29 補 2317、6488 窗口內缺的 37 個月，讓 C4 涵蓋整個窗口
+    budget: 107              # 從空資料庫：約 36 個月 × 3 檔（2026-12-05 dry run 107）；TWSE STOCK_DAY 個股月檔 2330、2317 約 71 次（已結束月份有磁碟快取）、TPEx 6488 約 36 次
   - seed: foreign_ownership_monthly_list
     filters: {stk_code: ["2330", "2317", "6488"]}
     order_by: ["month_start_date"]
     since: 2022-01-05        # C6 可判定條件：最早的比對（as_of 2023-11）用 2022Q3–2023Q2，股數要從該會計年度 1/1 起（2022-01～06 尚未補爬，補爬前那幾列是不可判定）
-    budget: 113              # 2026-12-02 補 2022-07～2025-08：TWSE 74 列、TPEx 39 列；上游日檔 TWSE 24＋TPEx 59 次
+    budget: 180              # 從空資料庫：2022-01 ～ 2026-12 共 60 月 × 3 檔；MI_QFIIS／TPEx 是全市場日檔，同日期 Q010 已抓過（上市），TPEx 約 60 次
+  - seed: mops_quarterly_financials_quarter_list   # C6 的 MOPS 單季 EPS（2026-12-05 第 88 輪補：清空前 pop 已有，卡片沒寫，§10.7 第 6 條）
+    filters: {stk_code: ["2330", "2317", "6488"]}
+    order_by: ["quarter_end"]
+    since: 2022-01-01
+    budget: 41               # 2026-12-05 dry run 41（2330 已有部分季度）
 issues: []
-last_run: 2026-12-02
+last_run: 2026-12-05
 ---
 
 ## 決策情境
@@ -145,7 +150,7 @@ FROM judged
 WHERE abs(eps_ttm - mops_4q) > 0.05
   AND (mops_4q <= 0 OR eps_ttm / mops_4q NOT BETWEEN 0.98 AND 1.02)
 ```
-可比對列數（單列：第一欄 `comparable` 必須 > 0，否則 INCONCLUSIVE；`undeterminable` 是連續 4 季但股本有變動或股數取樣不全的列；`by_stock` 逐股列出「可比對/不可判定」）。2026-12-02 舊規則（區間）為 92 列：2330 34、2317 30、6488 28，其中 27 列四季內股本有變動；新規則尚未重跑：
+可比對列數（單列：第一欄 `comparable` 必須 > 0，否則 INCONCLUSIVE；`undeterminable` 是連續 4 季但股本有變動或股數取樣不全的列；`by_stock` 逐股列出「可比對/不可判定」）。2026-12-02 舊規則（區間）為 92 列：2330 34、2317 30、6488 28，其中 27 列四季內股本有變動；新規則 2026-12-05 第 88 輪（清空重建後）：comparable 69、undeterminable 36（2330 35／0、2317 22／13、6488 12／23）：
 ```sql
 WITH q AS (
   SELECT DISTINCT stk_code, fiscal_year, quarter, eps, available_date
@@ -198,3 +203,4 @@ FROM c
 | 2026-11-29 | PASS | [run](../runs/2026-11-29_Q001.md) | 6／6 PASS。C3 改寫成只驗範圍（原互推必定成立），新增 C6（TWSE 隱含 EPS vs MOPS，78 列可比對） |
 | 2026-12-02 | failing（C6 FAIL，其餘 PASS） | [run](../runs/2026-12-02_Q001.md) | 第 52 輪回歸：Q007 補爬 6488 舊季度後 C6 多出 3 列，6488 增資 → 隱含 EPS 用期末股數（[I036](../issues/I036-implied-eps-vs-share-count-change.md)） |
 | 2026-12-02 | passing（6／6） | [run](../runs/2026-12-02_Q001b.md) | 指令 5 修 I036：C6 改成股數變動區間（補爬 `foreign_ownership` 113 列）；舊規則 6 列違規（全是 6488 增資期間）→ 0，可比對 92 列 |
+| 2026-12-05 | passing（6／6） | [run](../runs/2026-12-05_Q001_r88.md) | 第 88 輪清空前重跑（§10.7 第 8 條）：從空資料庫補爬 438 列（估值 110、日 K 107、外資持股 180、MOPS 41），卡片 crawl 補上 MOPS seed、budget 改成自足；C4 可比對 111；C6 新規則第一次跑 69／36；三檔都不在買進或不追價區間 |

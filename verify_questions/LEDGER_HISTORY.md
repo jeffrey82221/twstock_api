@@ -2,6 +2,17 @@
 
 > LEDGER.md 只保留最近兩輪的盤點發現；更早的依時間由新到舊附在這裡（README §6.4）。
 
+## 前次盤點發現（2026-12-05 第 86 輪指令 7，`snapshots/2026-12-05_1843.json`）
+
+- **第 85 輪的提交**：`f0675ee` → CI 全過（run 47510590519）。
+- **盤點（指令 1）**：沒有新的全空欄位、實體重複不變；raw 平均 usable 92.0%（不變）。
+- **PIT 稽核（指令 9）**：exit 0。
+- **修復同步**：本輪 I039（使用者決定方案 A）：重跑 [Q069](questions/Q069-yfinance-quarterly-net-income.md)，**C1 FAIL 5／5 → PASS**；新增 C7（yfinance 最新一季 EPS 對 MOPS 同季差 ≤ 0.01，全表）**FAIL 1／8**：2317 2026Q2 4.24 vs 4.28。這是 `epsActual` 不是公司公布值的已知限制（使用者看過對照後選 A），保留 FAIL 作監控、寫進問題卡；**[I039](issues/I039-yahoo-dropped-basic-eps-rows.md) closed**。Q069 狀態維持 failing，但唯一的 FAIL 是保留的，挑題時視同 passing（同 Q005）。**C7 的門檻（0.01）若要放寬，或要把它改成不計 FAIL 的揭露，請使用者決定。**
+- **還有 deployed**：I040（Q073），下一輪處理；之後插清空前 passing 的重跑（從 Q001 起）。
+- **出題（指令 2）**：可跑的 draft 有 3 題（Q090、Q091、Q092），不用補。
+- **修復佇列（給修復 agent，§7.4）**：沒有待修的 diagnosed issue（I040 deployed 待驗證）；I041 傾向方案 B（只揭露，屬文件，修復 agent 跳過）。
+- **挑題時跳過**：Q005（C1 保留 FAIL）、Q069（C7 保留 FAIL）、Q084（依賴 I041）。
+
 ## 前次盤點發現（2026-12-05 第 85 輪指令 7，`snapshots/2026-12-05_1838.json`）
 
 - **第 84 輪的提交**：`7445965` → CI 全過。修復 agent 之後推了 I039 的上線紀錄（`e6d1796`、`f2ca9e2`，deployed），CI 全過。等 CI 的方法改了：`gh run list --commit` 回空陣列，改依 `headSha` 找（README §11.0 第 7 條）。
