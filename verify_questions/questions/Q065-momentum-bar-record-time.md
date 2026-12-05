@@ -2,7 +2,7 @@
 id: Q065
 title: 2330、2317、2454 近 20 個交易日漲跌是否超過 10%？每根日 K 都是收盤後才抓的、兩張日 K 表重疊的日子值一樣、借券資料是最新的嗎？
 strategy: technical          # §5.1 技術
-status: draft
+status: passing
 stocks: ["2330", "2317", "2454"]
 window: {since: 2026-10-01, until: 2026-12-04}
 pop_tables: [ohlcv_daily, ohlcv_daily_current, sbl_history, company_valuation]
@@ -30,7 +30,7 @@ crawl:                       # 母體由 crawl_card.py 自動補（§8.1）
     until: yesterday
     budget: 6                # C5 的估值收盤價（TWSE 合計 45 ≤ 120）
 issues: []
-last_run: null
+last_run: 2026-12-05
 ---
 
 ## 決策情境
@@ -175,3 +175,4 @@ FROM o WHERE change IS NOT NULL AND close - change > 0 AND abs(change) > 0.10 * 
 | 日期 | 結果 | run | 備註 |
 | --- | --- | --- | --- |
 | 2026-12-05 | 試跑（d） | — | 出題：SQL 都可執行；資料還沒爬，C1、C3、C5 可比對 0（INCONCLUSIVE）、C2 FAIL（還沒爬），C4、C6 0 違規 |
+| 2026-12-05 | PASS 6／6 | [run](../runs/2026-12-05_Q065.md) | 第一次執行；2454 列入動能觀察（+13.57%）；C1 可比對 141、C3 3、C5 6；抽查 2454 11-06 弱相符、12-04 INCONCLUSIVE |

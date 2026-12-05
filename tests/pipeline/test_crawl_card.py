@@ -18,3 +18,11 @@ def test_base_steps_not_duplicated_or_added_for_market_seeds():
         ["company_list", "company_basic_info_list", "ohlcv_monthly_list"]
     market = [{"seed": "market_valuation_date_list", "filters": {}, "budget": 12}]
     assert crawl_card.with_base_steps(market) == market
+
+
+def test_seed_dependency_follows_raw_tables_and_ignores_comments():
+    # product_revenue_filer_list 經 raw_product_revenue_filers 讀 scope：dry run 的「可能低估」要標它
+    assert crawl_card._reads("product_revenue_filer_list", "product_revenue_filer_scope_list")
+    # ohlcv_current_day_list 只在註解提到 ohlcv_monthly_list，不算相依
+    assert not crawl_card._reads("ohlcv_current_day_list", "ohlcv_monthly_list")
+    assert not crawl_card._reads("company_list", "company_basic_info_list")

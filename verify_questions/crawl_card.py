@@ -70,9 +70,30 @@ POC_DIR = os.path.join(os.path.dirname(HERE), "db", "poc")
 BASE_SEEDS = ["company_list", "company_basic_info_list"]   # README §8.1：主題 seed 的母體
 
 
+def _upstreams(table: str) -> set[str]:
+    """db/poc/<table>.sql 直接讀的 poc 表（`{{ schema }}.<name>`；註解提到的不算）。"""
+    path = os.path.join(POC_DIR, f"{table}.sql")
+    if not os.path.exists(path):
+        return set()
+    sql = re.sub(r"--[^\n]*", "", open(path, encoding="utf-8").read())
+    return set(re.findall(r"\{\{\s*schema\s*\}\}\.(\w+)", sql))
+
+
+def _reads(seed: str, upstream: str) -> bool:
+    """seed 是否直接或經由中間表（raw IMMV 等）讀 upstream（seed 之間的相依，README §8.1）。"""
+    seen, todo = set(), [seed]
+    while todo:
+        t = todo.pop()
+        ups = _upstreams(t) - seen
+        if upstream in ups:
+            return True
+        seen |= ups
+        todo.extend(ups)
+    return False
+
+
 def _reads_base(seed: str) -> bool:
-    path = os.path.join(POC_DIR, f"{seed}.sql")
-    return os.path.exists(path) and "company_basic_info_list" in open(path, encoding="utf-8").read()
+    return _reads(seed, "company_basic_info_list")
 
 
 def with_base_steps(steps: list[dict]) -> list[dict]:
@@ -104,7 +125,7 @@ def crawl(qid: str, dry_run: bool) -> list[dict]:
     with contextlib.redirect_stdout(sys.stderr):
         import server
     out = []
-    upstream_pending = 0   # dry run：前面的 seed 還沒 insert，後面 seed 的 pending 會低估
+    upstream_pending = {}  # dry run：前面的 seed 還沒 insert；只有讀它的 seed 的 pending 會低估
     for step in with_base_steps(load_crawl(qid)):
         seed, filters, budget = step["seed"], dict(step["filters"]), int(step["budget"])
         order_by = step.get("order_by")
@@ -143,10 +164,11 @@ def crawl(qid: str, dry_run: bool) -> list[dict]:
         notes = list(rec["errors"])
         if step.get("auto"):
             notes.insert(0, "（自動補母體，§8.1）")
-        if dry_run and upstream_pending:
-            notes.insert(0, f"（可能低估：前面的 seed 還有 {upstream_pending} 列沒 insert）")
-        if dry_run:
-            upstream_pending += rec["pending_before"]
+        short = sum(n for up, n in upstream_pending.items() if _reads(seed, up))
+        if dry_run and short:
+            notes.insert(0, f"（可能低估：它讀的 seed 還有 {short} 列沒 insert）")
+        if dry_run and rec["pending_before"]:
+            upstream_pending[seed] = rec["pending_before"]
         out.append(rec)
         print(f"{seed:40s} pending={rec['pending_before']:5d} inserted={rec['inserted']:4d} "
               f"{rec['seconds']:6.1f}s {'; '.join(notes)}", flush=True)

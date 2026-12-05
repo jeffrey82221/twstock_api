@@ -2,6 +2,15 @@
 
 > LEDGER.md 只保留最近兩輪的盤點發現；更早的依時間由新到舊附在這裡（README §6.4）。
 
+## 前次盤點發現（2026-12-05 第 55 輪指令 7，`snapshots/2026-12-05_1212.json`）
+
+- **第 54 輪提交**：`980de9d` → PR #82，8／8 通過。
+- **盤點（指令 1）**：和第 54 輪比沒有新的全空欄位、實體重複不變（基線）；`company_list` 背景回補中（`raw_company_info` 82.7%，found=false 都是興櫃／下市代號）。
+- **PIT 稽核（指令 9）**：K1 0、K2 0、K3b 0、K5 0。
+- **挑題**：failing 的 Q005、Q029 跳過；draft 依 ID 執行 [Q063](questions/Q063-otc-quarterly-accuracy.md)（Q062 要等母體回補完）。crawl 區塊改自足（12 列 MOPS otc）。4／4 PASS，draft → passing：3105（+98%）、3264（+27%）獲利加速 → 列入觀察；5483、6488 轉弱。3264 EPS 3.10 抽查與鉅亨 CSIA 報告相符（只有一家轉載）。
+- **出題（指令 2）**：可跑的 draft 剩 2 題（Q062、Q064），補 1 題：**[Q065](questions/Q065-momentum-bar-record-time.md)**（技術；2330、2317、2454 近 20 日漲跌）。填 2 個空格：`ohlcv_daily` 時點正確性（**第一次用記錄時間做 PIT**：每根日 K 的 `fetch_record.first_at` 要晚於該交易日 14:30，守住 `ohlcv_current_day_list` 上界 `CURRENT_DATE - 1` 的設計）、`sbl_history` 及時性（freshness，不期待今天的取樣日）。設計時發現 `ohlcv_current_day_list` 從「月初與 7 天前較早者」開始，月初會和上個月的月表重疊（12-05 時是 11-28）：C3 要求重疊日兩張表量價相同，否則 `UNION` 去不掉、同一天算兩次。
+- **建議修復順序（§7.4）**：I037（S2，可取得性）方案 A 或 B，需要使用者選。
+
 ## 前次盤點發現（2026-12-05 第 54 輪指令 7，`snapshots/2026-12-05_1205.json`）
 
 - **第 53 輪提交**：`242bec1` → PR #82：7／8 通過，`test-pipeline` 失敗（run 47476643490，`tests/pipeline/test_crawl_card.py` 收集時 `ModuleNotFoundError: yaml`：CI 用 `requirements-py311.txt`，沒有 PyYAML）。`1b2c2a9` 補上 PyYAML 後 8／8 通過；README 指令 8 第 1 步寫進「本機與 CI 的 requirements 不同」。
