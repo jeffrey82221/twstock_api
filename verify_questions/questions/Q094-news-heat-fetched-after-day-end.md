@@ -2,7 +2,7 @@
 id: Q094
 title: 鴻海、聯發科、長榮在 2026-11-05（週四）的新聞則數，是否比前 5 個月「平日」取樣日的平均高 50% 以上？新聞是在取樣日結束後才抓的嗎（沒有凍結成半天的則數）？每則新聞的日期就是取樣日、同一天同一連結只出現一次嗎？
 strategy: event              # §5.1 事件／新聞熱度
-status: draft
+status: passing
 stocks: ["2317", "2454", "2603"]
 window: {since: 2026-06-05, until: 2026-11-05}
 pop_tables: [finmind_news, raw_finmind_news]
@@ -14,7 +14,7 @@ crawl:                       # 母體由 crawl_card.py 自動補（§8.1）
     until: 2026-11-05        # 不含 2026-12-05：今天（週六）還沒結束，抓了會凍結成半天的則數（C1 要抓的就是這件事）
     budget: 18               # FinMind；6 個取樣日 × 3 檔（≤ 20）
 issues: []
-last_run: null
+last_run: 2026-12-05
 ---
 
 ## 決策情境
@@ -82,24 +82,32 @@ FROM pop.finmind_news
 GROUP BY 1, 2, 3 HAVING count(*) > 1
 ```
 
-### C4 availability — 三檔 6 個取樣日（2026-06-05 ～ 11-05）的新聞 raw 都是 found=true（沒有新聞時 adapter 回 404，見 Q061 C1）
+### C4 availability — 三檔 6 個取樣日（2026-06-05 ～ 11-05）都有新聞 raw 列；不是 found=true 的列，最近一次 HTTP 狀態必須是 404（adapter 的「沒有新聞」），不是 5xx 或其他錯誤（同 Q061 C1；第 95 輪第一次執行時 2603 2026-08-05 是 404，原版只接受 found=true 而 FAIL，依已知限制改寫）
 ```sql
 WITH e AS (
   SELECT s.stk_code, d::date AS as_of
   FROM unnest(ARRAY['2317','2454','2603']) AS s(stk_code)
   CROSS JOIN generate_series(DATE '2026-06-05', DATE '2026-11-05', INTERVAL '1 month') AS d
 )
-SELECT e.stk_code, e.as_of, r.finmind_news->>'found' AS found
+SELECT e.stk_code, e.as_of, r.finmind_news->>'found' AS found,
+       (SELECT h.status_code FROM job_control.http_log h
+         WHERE h.url LIKE '%/' || e.stk_code || '/news/finmind?as_of=' || e.as_of::text || '%'
+         ORDER BY h.started_at DESC LIMIT 1) AS last_status
 FROM e LEFT JOIN pop.raw_finmind_news r ON r.stk_code = e.stk_code AND r.as_of = e.as_of
-WHERE r.stk_code IS NULL OR (r.finmind_news->>'found') IS DISTINCT FROM 'true'
+WHERE r.stk_code IS NULL
+   OR ((r.finmind_news->>'found') IS DISTINCT FROM 'true'
+       AND (SELECT h.status_code FROM job_control.http_log h
+             WHERE h.url LIKE '%/' || e.stk_code || '/news/finmind?as_of=' || e.as_of::text || '%'
+             ORDER BY h.started_at DESC LIMIT 1) IS DISTINCT FROM 404)
 ```
 
 ## 已知限制
 - 沒有準確性斷言：新聞則數沒有管線外的權威來源（FinMind 本身就是彙整來源）。錯值防線是 C2（日期對不上就是抓錯天）與 C3（重複連結會灌水則數）。
 - C1 只看第一次抓取；同一 URL 之後重抓（`n_fetches` > 1）而內容變了，raw 仍是第一次的版本（IMMV 凍結）。
-- 某檔在某取樣日真的沒有新聞時 raw 是 found=false（404），C4 會 FAIL；那時要確認是「沒有新聞」而不是抓取失敗（Q061 C1 的做法），再決定要不要把 C4 改成接受 404。
+- 某檔在某取樣日沒有新聞時 adapter 回 404、raw 是 NULL：C4 接受 404（第 95 輪 2603 2026-08-05（週三），12-05 重打 API 仍是 404 `no FinMind news`）。沒有管線外的來源確認 FinMind 真的沒收錄；決策的基準平均因此少一天（2603 只有 2 個平日）。
 
 ## 歷次結果
 | 日期 | 結果 | run | 備註 |
 | --- | --- | --- | --- |
 | 2026-12-05 | 試跑（d） | — | 出題（第 91 輪）：SQL 都可執行、沒有 WARN；三檔還沒爬：C4 FAIL 18、決策資料不足；C1 可比對 12（2330，Q061 爬的）0 違規，負對照把門檻放寬成「取樣日後 30 天內抓」會抓到 1 列（2026-11-05，12-05 抓）；C2 全表 366 則 0 違規、C3 0 違規；dry-run FinMind 18 |
+| 2026-12-05 | PASS 4／4（C4 改寫後） | [run](../runs/2026-12-05_Q094_r95.md) | 第一次執行（第 95 輪）：補爬新聞 18 列（FinMind 18 次）；C1 可比對 29、C2、C3 0 違規；C4 原版 FAIL 1（2603 2026-08-05 是 404 沒有新聞），依已知限制改成接受 404 後 PASS；三檔都不動作 |
