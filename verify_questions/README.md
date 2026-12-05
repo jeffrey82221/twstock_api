@@ -53,6 +53,8 @@
             └──── 指令 6 回歸（定期重跑所有 passing 題）◄──────┘
 ```
 
+出題／驗證（指令 1、2、3、4、6、7、9）和修 issue（指令 5）由兩個 agent 平行執行，各自的工作目錄、可寫的檔與 commit 分開，交接只透過 `issues/` 與 `fixes/`（§11.0）。
+
 ## 2. 前置條件
 
 與 [`SETUP.md`](../SETUP.md) 的步驟編號相同（從空 Docker 建置的完整步驟也在那裡）：
@@ -71,7 +73,7 @@ curl -s http://localhost:5002/api/health  # API 存活
 
 沒通過時：
 
-- **API 沒在跑**：在 repo 根目錄以背景方式執行 `.venv/bin/uvicorn app.main:app --host 0.0.0.0 --port 5002`，再確認 health 回 200。
+- **API 沒在跑**：先看 `agent_lock.py status`，`fix` 持有中代表修復 agent 正在重啟或上線，等它釋放（§11.0 第 3 條）；沒有人持有時，在 repo 根目錄以背景方式執行 `.venv/bin/uvicorn app.main:app --host 0.0.0.0 --port 5002`，再確認 health 回 200。
 - **MCP 連不上**：`server.py` 的 tool 也可以直接呼叫，結果相同（`run_checks.py`、`snapshot.py` 就是這樣做的）：`.venv/bin/python -c "import server; print(server.select('SELECT 1'))"`。寫入類 tool（`crawl_insert_filtered` 等）同樣先 dry run。在 run 紀錄的「前置條件」寫明用的是哪一種。
 - **API 跑的是工作目錄的程式**：`git status` 顯示 `app/` 有未 commit 的改動時，先看 diff。補爬會把當下 API 的回應凍結進 IMMV，所以不要補爬受這些改動影響的 endpoint，並寫進 run 紀錄。
 
@@ -96,6 +98,10 @@ verify_questions/
 ├── run_checks.py               # 執行問題卡的決策 SQL 與斷言
 ├── upstream_peek.py            # 繞過 adapter 直接看上游原始頁面（準確性抽查、§9.1 診斷）
 ├── retry_failed.py             # 重爬被凍結的上游失敗列（§10.5）
+├── agent_lock.py               # 驗證 agent／修復 agent 共用 DB 與 API 的執行期鎖（§11.0）
+├── fixes/                      # 修復 agent 的修復紀錄，一個 issue 一檔（§6.5），只有修復 agent 寫
+│   └── I042.md
+├── locks/                      # agent_lock.py 的鎖檔（gitignore，不 commit）
 └── snapshots/                  # 每次盤點的 MCP 原始輸出與剖析
     └── 2026-11-24.json
 ```
@@ -352,7 +358,7 @@ title: raw_sbl_history 在 2015-09 以前全部 404
 severity: S4                 # §7.4
 dimension: 可取得性           # 違反的 DAMA 維度（§7.1）
 layer: null                  # 診斷後填 L0–L7（§9.2）
-status: open                 # open | diagnosed | fixing | verifying | closed | wontfix
+status: open                 # open | diagnosed | closed | wontfix（修復中的進度在 fixes/I###.md，§6.5）
 pop_tables: [raw_sbl_history, sbl_history]
 seeds: [sbl_history_monthly_list]
 found_by: [Q005]
@@ -364,9 +370,12 @@ found_by: [Q005]
 ## 同類掃描（同一個失效模式寫成 SQL 掃所有 pop 表的結果；不同根因另開 issue）
 ## 修復方案（改哪些檔、要不要新增 _v2 SQL、影響多少既有列、預估重打 API 次數）
 ## db/poc 規則檢查（修復方案動到 SQL 時必填，逐條對照 db/poc/README.md，見 §10.1）
-## 修復紀錄（diff 摘要、測試結果）
-## 重爬與驗證（http_cache_evict／crawl_delete_rows／crawl_insert_filtered 的實際數字、重跑的斷言結果）
+## 修復紀錄（驗證 agent 關單時寫：diff 摘要、測試結果，連到 fixes/I###.md）
+## 重爬與驗證（驗證 agent 關單時寫：重爬的實際數字、found_by 問題重跑的結果與 run 連結）
+## 修復驗證失敗（只在退回 diagnosed 時寫：哪個斷言、實際值，給修復 agent 看）
 ````
+
+issue 檔只有驗證 agent 寫。修復 agent 不改 issue 檔，進度寫在 `fixes/I###.md`（§6.5），驗證 agent 關單時把摘要搬進上面兩段。
 
 ### 6.4 `LEDGER.md`
 
@@ -400,6 +409,30 @@ found_by: [Q005]
 ```
 
 `snapshots/<日期>_<時分>.json`（2026-12-05 前是一天一個 `<日期>.json`，同一天重跑會覆寫）的格式是 `{"taken_at": ..., "crawl_pop_tables": [...], "pop_raw_quality": [...], "crawl_status": [...], "http_stats": {...}, "profile": {...}}`。前五項是各 tool 的原始輸出；`profile` 是 §7.5 的剖析：`fields`（每表 `rows` 與每欄 `non_null` 列數）、`entity_dups`（每表的實體鍵、`keys` 重複組數、`extra_rows` 多出的列數）、`latest`（每表最新資料日）。
+
+### 6.5 修復紀錄 `fixes/I###.md`（修復 agent 專用）
+
+````markdown
+---
+issue: I042
+status: fixing               # fixing | deployed | blocked
+branch: fix/I042-tpex-first-day
+plan: A                      # 採用 issue「修復方案」的哪一個
+commits: []                  # 這個 issue 的 fix commit（程式＋上線紀錄）
+blocked_reason: null         # blocked 時寫原因與解除條件
+---
+
+## 修改（diff 摘要、新增的重現測試）
+## 測試（§10.1 該層必跑測試的指令與結果）
+## 上線（重啟 API／重建 view、IMMV 的步驟，持有 fix 鎖的起訖時間）
+## 刪除與重爬（crawl_delete_rows／http_cache_evict／crawl_insert_filtered 的實際數字，先 dry run）
+## found_by 斷言（run_checks.py 唯讀重跑的結果；不寫 runs/、不改問題卡）
+## CI（commit、run、結果與補救）
+## 給驗證 agent（流程文件的建議、要補的復發防線斷言、要更新的已知限制）
+````
+
+- `deployed`：程式已快轉併回共用分支、API／view 已上線、壞列已重爬、found_by 的斷言用 `run_checks.py` 重跑全過、CI 全過。驗證 agent 看到 `deployed` 才會去正式重跑與關單（§11.0 第 6 條）。
+- `blocked`：缺使用者決定、上游額度、或修到一半發現方案不成立；寫清楚，驗證 agent 會在「最新盤點發現」列出。
 
 ## 7. 品質斷言
 
@@ -703,7 +736,7 @@ endpoint 測試都在 `tests/endpoint/test_main_endpoints.py`（新聞另有 `te
 | --- | --- | --- | --- | --- |
 | L0 | 不改資料；上游格式改版就按 L1 處理 | `RUN_UPSTREAM_CONTRACT_TESTS=1 pytest tests/upstream/ -m upstream_contract -q` | — | 寫進問題卡「已知限制」與 `db/poc/README.md` 對應章節 |
 | L1／L2 | `app/` | `pytest tests/source/ tests/endpoint/ -q`，並新增重現本 issue 的測試 | 重啟 uvicorn | §10.2 重爬受影響的列 |
-| L3 | `db/poc/*_list.sql` | `pytest tests/sql/ -q` | `poc_rebuild_views` → `pop_check_definitions` → `pop_update_mat_views(dry_run=true)` → 執行（seed 只替換 `hidden` view，資料保留） | 新邊界外的舊列：保留或刪除，在 issue 寫明理由 |
+| L3 | `db/poc/*_list.sql` | `pytest tests/sql/ -q` | `poc_rebuild_views` → `pop_check_definitions` → `pop_update_mat_views(dry_run=true)` → 執行（seed 只替換 `hidden` view，資料保留） | 新邊界外的舊列：保留或刪除，在 fixes 檔寫明理由 |
 | L4／L5 | `db/poc/raw_*.sql`、`db/poc/<view>.sql` | `pytest tests/sql/ -q`；`RUN_POC_VIEW_SELECT_TESTS=1 pytest -m poc_view_select tests/live_sql/ -v` | 同 L3，但 IMMV 會 DROP 再重建，對所有既有 seed 列重打 API | 執行前先估重打成本（見下方注意事項） |
 | L6 | 排程、`job_control.http_config` | — | `crawl_set_schedule`／`crawl_pause` | §10.2 重爬被凍結的列 |
 | 已被修好的舊問題 | — | — | — | API 現在已回正確資料、只是舊列被凍結（例：§12 的借券 404）→ 直接 §10.2 重爬 |
@@ -737,7 +770,7 @@ seed 列一旦 insert，下游 IMMV 的那一列就固定了，修好 API 後舊
 2. **刪除壞列**：`crawl_delete_rows`，先 dry run，看 `matching_rows`、`pinned_responses`，以及每個下游 IMMV 的 `one_to_one`；確認後以 `dry_run=false` 執行，結果必須是 `deleted`。
 3. **確認快取**：`crawl_delete_rows` 已清掉它 pin 過的 URL。若還有其他相關 URL 在一小時內被抓過（2xx、4xx 都會被 cache），用 `http_cache_evict` 先 dry run 再清。
 4. **重爬**：`crawl_insert_filtered`（同 §8.3 預算）。
-5. **重跑**：重跑 `found_by` 所列問題的斷言，結果寫回 issue，並記一行到 LEDGER 的「重爬紀錄」。
+5. **重跑**：用 `run_checks.py` 唯讀重跑 `found_by` 所列問題的斷言，結果與 1–4 步的數字寫進 `fixes/I###.md`（修復 agent 不寫 LEDGER；驗證 agent 修復同步時把它記成 LEDGER「重爬紀錄」的一行，§11.0 第 6 條）。
 
 注意：
 
@@ -772,7 +805,7 @@ seed 列一旦 insert，下游 IMMV 的那一列就固定了，修好 API 後舊
 ### 10.4 護欄
 
 - 不 `DROP SCHEMA pop`、不 truncate seed 表；只刪 issue 中列舉的列。例外：使用者明確要求整個資料庫重建時，照 §10.6 先備份再重建。
-- 所有寫入 tool 先 dry run，並把 dry run 的數字寫進 issue。
+- 所有寫入 tool 先 dry run，並把 dry run 的數字寫進 `fixes/I###.md`。
 - 程式修改在 feature branch 上進行。跑完測試後回報 diff 與測試輸出，**等使用者確認再 commit**。
 - 一個 issue 對應一個根因與一個修復範圍。修復時順手發現的其他問題另開 issue。
 - 不為了讓斷言通過而放寬斷言（見 §1）。
@@ -822,9 +855,67 @@ python verify_questions/retry_failed.py raw_monthly_revenue_twse --apply --inclu
 
 ## 11. AI 指令
 
-把下列文字貼給 Claude Code（在本專案目錄）。`<...>` 換成實際值。
+把下列文字貼給 Claude Code（驗證 agent 在 repo 根目錄、修復 agent 在 worktree，見 §11.0）。`<...>` 換成實際值。
 
-**品質提升總結的維護（所有指令共通）**：[`DATA_QUALITY_DIMENSIONS.md`](DATA_QUALITY_DIMENSIONS.md) §4 是各維度的品質提升總結與出題優先序，數字來自 LEDGER、問題卡與 run。任何指令只要改了下列任一項，就要在同一次 commit 重算並更新 §4（做法見該檔 §4.4），不要留到之後：新增或刪除問題卡、問題卡的斷言增減或標籤改變、最新斷言結果改變、issue 開立或 status 改變（含嚴重度、維度）、維度矩陣的格子改變、品質趨勢出現新的量測值。做法：先核對問題卡與最新 run 並更新矩陣，把不適用的格子標 `N/A`，再執行 `.venv/bin/python verify_questions/quality_summary.py`，把輸出貼進 §4.1，重算 §4.3 通過率並依「出題分數」更新「本次快照的判讀」，再更新 §4.2 的「已解決的問題」與可量測改善、檔頭的截止日期與題數／斷言數／issue 數。數字一律用腳本重算，不可只改文字。
+### 11.0 兩個 agent 平行運作：驗證 agent 與修復 agent（2026-12-05 起）
+
+第 53–82 輪的指令 7 只診斷、不修，六個 issue（I037–I042）排著等使用者另外下指令 5。現在拆成兩個 agent，各跑各的迴圈，互不等待：
+
+| | 驗證 agent | 修復 agent |
+| --- | --- | --- |
+| 執行的指令 | 1、2、3、4、6、7、9（出題、執行、開 issue、診斷） | 5（修 issue，含它自己的指令 8） |
+| 工作目錄 | 主目錄（repo 根，API 從這裡啟動） | worktree `../twstock_api-fix` |
+| 分支 | 共用分支（目前 `enhance/data_quality`，PR #82），直接 commit | 每個 issue 一條短分支 `fix/I###-<slug>`，從共用分支開，完成後**快轉**併回共用分支 |
+| 可以寫的檔 | `verify_questions/**`（`fixes/` 除外）；`tests/pipeline/` 裡測 `verify_questions/*.py` 的測試 | `app/`、`db/`、`tests/`（左欄那些除外）、`server.py`、`pipeline.py`、`pop_maintenance.py`、`requirements*.txt`、`SETUP.md`、`.github/`、`verify_questions/fixes/I###.md` |
+| 只讀 | 所有程式碼 | `LEDGER*.md`、`issues/`、`questions/`、`runs/`、`DATA_QUALITY_DIMENSIONS.md`、`README.md` |
+| commit 訊息 | `robot: [verify] 第 N 輪指令 7 — …` | `robot: [fix] I### — …` |
+| 動 DB／API 前 | `agent_lock.py acquire verify` | `agent_lock.py acquire fix` |
+
+1. **檔案所有權不重疊**：表外的檔兩邊都不改。需要對方改的東西寫下來交給對方，不要自己動手：
+   - 驗證 agent 發現的程式問題一律開 issue（含指令 9 的 K5 要在 `app/pit.py` 補登、`verify_questions/*.py` 以外的工具要改）。
+   - 修復 agent 對流程文件的建議、要補的復發防線斷言、要更新的已知限制，寫在 `fixes/I###.md` 的「給驗證 agent」段，驗證 agent 關單時併進 README、問題卡。
+2. **commit 分開**：一個 commit 只含一個 agent 的檔，所以兩件事的 commit 天生分開。主目錄的 index 會被兩邊用到（修復 agent 快轉併回時），commit 一律帶路徑：`git add <自己的檔>` 之後 `git commit -m "…" -- <同一批路徑>`；不要用不帶路徑的 `git commit`、`git commit -a`、`git add -A`／`git add .`，它們會把對方暫存的檔一起帶走。遇到 `.git/index.lock` 已存在就等 5 秒重試，不要刪它。
+3. **執行期鎖**（`verify_questions/agent_lock.py`）：DB 與 API 只有一份，兩邊不能同時寫。鎖檔在主目錄的 `verify_questions/locks/`（gitignore），從 worktree 執行也指到同一處。
+   - 驗證 agent：從補爬（`crawl_card.py` 不帶 `--dry-run`）到斷言跑完持有 `verify`：`agent_lock.py acquire verify --note "Q085 補爬＋斷言（ohlcv_daily、company_valuation）" --wait 30`，結束 `agent_lock.py release verify`。`snapshot.py`、`pit_audit.py`、出題的試跑是唯讀，不必持有；但 `fix` 持有中時讀到的可能是刪到一半、重爬到一半的資料，等它釋放再跑。
+   - 修復 agent：從上線（重啟 API、`poc_rebuild_views`／`pop_update_mat_views`）、`crawl_delete_rows`、`http_cache_evict`、重爬，到 found_by 斷言重跑完持有 `fix`。
+   - 拿不到（exit 2）：驗證 agent 本輪只做不碰 DB 的事（寫題目、整理文件），在 LEDGER「最新盤點發現」記一行；修復 agent 再等。超過 3 小時的鎖視為過期（agent 當掉）。中途失敗也要 release；exit 3 代表自己的鎖還在，確定是自己留下的才加 `--force`。
+   - **只有修復 agent 會重啟 API**。驗證 agent 發現 API 沒在跑而且沒有 `fix` 鎖時，才依 §2 啟動。
+4. **修復 agent 的分支與併回**：
+   ```bash
+   MAIN=$(git worktree list | head -1 | awk '{print $1}')        # 主目錄
+   # 第一次：建立 worktree 與第一條 fix 分支
+   git -C "$MAIN" worktree add -b fix/I042-tpex-first-day "$MAIN/../twstock_api-fix" enhance/data_quality
+   # 之後每個 issue（在 worktree 裡）：
+   git switch -c fix/I###-<slug> enhance/data_quality
+   ```
+   在 worktree 改程式、跑測試：用主目錄的 venv（`"$MAIN"/.venv/bin/python -m pytest …`）；`tests/sql` 等用自己的 pgserver，不碰共用 DB。測試全綠後在 worktree commit，再併回共用分支：
+   ```bash
+   git rebase enhance/data_quality                          # worktree 裡，接上驗證 agent 新的 commit
+   git -C "$MAIN" merge --ff-only fix/I042-tpex-first-day    # 主目錄快轉，API 跑的就是主目錄的程式
+   git push origin enhance/data_quality
+   ```
+   `--ff-only` 失敗（驗證 agent 剛好又 commit）就重新 rebase 再併。只能快轉，不做 merge commit、不 cherry-pick、不改寫驗證 agent 的 commit；修復 agent 也不直接編輯主目錄的檔。程式要先併回主目錄才能上線（API 從主目錄啟動）；上線、刪列、重爬、found_by 斷言重跑都在主目錄執行（`cd "$MAIN" && .venv/bin/python -c 'import server; …'`、`.venv/bin/python verify_questions/run_checks.py Q###`），那裡的程式才是上線的版本，worktree 的 session 也可能沒有設定 MCP `twstock-db`。
+5. **issue 狀態的交接**：
+
+   | 狀態 | 誰改 | 寫在哪裡 |
+   | --- | --- | --- |
+   | `open` → `diagnosed` | 驗證 agent（指令 3、4） | `issues/I###.md`、LEDGER |
+   | `fixing` → `deployed`（或 `blocked`） | 修復 agent（指令 5） | `fixes/I###.md`（§6.5） |
+   | `closed`，或退回 `diagnosed` | 驗證 agent（第 6 條的修復同步） | `issues/I###.md`、LEDGER、DATA_QUALITY_DIMENSIONS.md §4 |
+
+   修復 agent 挑 issue：LEDGER Issues 表裡 `diagnosed` 的，依 §7.4（嚴重度高的先；同級先修改動小的）。跳過：修復方案沒有標「建議」或寫明要使用者決定的；使用者決定保留的（例：I026 方案 C）；L0 而且方案只有「揭露」的（那是文件，留給驗證 agent）；已有 `fixes/I###.md` 而且不是 `blocked` 的。issue 被驗證 agent 退回（有「修復驗證失敗」段）時優先處理。使用者指定 issue 時照指定。
+6. **修復同步**（驗證 agent 每輪指令 1 之後做）：找 `fixes/*.md` 裡 `status: deployed`、對應 issue 還沒 closed 的。這一輪的挑題改成執行它 `found_by` 的問題（指令 3，含補爬；同一個 issue 的 found_by 可以這一輪全部跑完）。
+   - 全部通過 → issue 改 `closed`，「修復紀錄」「重爬與驗證」兩段寫摘要並連到 fixes 檔；把「給驗證 agent」段的建議併進 README、問題卡（復發防線斷言）；更新 LEDGER Issues 表與 DATA_QUALITY_DIMENSIONS.md §4.2。
+   - 仍有 FAIL → issue 退回 `diagnosed`，加「修復驗證失敗」段（哪個斷言、實際值）。
+   - `blocked` 的 fixes 檔把原因列進「最新盤點發現」。
+7. **CI**：兩邊推同一個分支，一次 push 的 CI 可能也含對方的 commit。各自等含自己 commit 的那次 run 跑完。失敗時用 `gh run view <run-id> --log-failed` 看失敗的測試或檔案屬於誰（第 1 條的表），只修自己的；對方的留給對方（修復 agent 造成的由修復 agent 在下一個 `[fix]` commit 修，驗證 agent 造成的在下一輪修）。上游環境造成的失敗（指令 8 第 5 步）誰碰到誰 rerun。指令 8 結尾「前一次 push 的 CI 還沒通過時，不要開始下一個 issue」只約束修復 agent 自己的 commit。
+8. **啟動**：開兩個 Claude Code session。
+   - 驗證 agent（repo 根目錄）：`/loop 3h 依 verify_questions/README.md 執行指令 7`
+   - 修復 agent（`cd ../twstock_api-fix`，第一次先照第 4 條建立 worktree）：`/loop 2h 依 verify_questions/README.md 以修復 agent 身分執行指令 5`
+
+   只開一個也可以，那個 agent 仍然只做自己那一欄的事。兩個都沒開時，照舊由使用者手動下指令。兩邊都不 merge PR。
+
+**品質提升總結的維護（驗證 agent 的指令共通）**：[`DATA_QUALITY_DIMENSIONS.md`](DATA_QUALITY_DIMENSIONS.md) §4 是各維度的品質提升總結與出題優先序，數字來自 LEDGER、問題卡與 run。驗證 agent 的指令只要改了下列任一項，就要在同一次 commit 重算並更新 §4（做法見該檔 §4.4），不要留到之後；修復 agent 不改這個檔，issue 關單造成的變化由驗證 agent 在修復同步時重算。會觸發重算的變動：新增或刪除問題卡、問題卡的斷言增減或標籤改變、最新斷言結果改變、issue 開立或 status 改變（含嚴重度、維度）、維度矩陣的格子改變、品質趨勢出現新的量測值。做法：先核對問題卡與最新 run 並更新矩陣，把不適用的格子標 `N/A`，再執行 `.venv/bin/python verify_questions/quality_summary.py`，把輸出貼進 §4.1，重算 §4.3 通過率並依「出題分數」更新「本次快照的判讀」，再更新 §4.2 的「已解決的問題」與可量測改善、檔頭的截止日期與題數／斷言數／issue 數。數字一律用腳本重算，不可只改文字。
 
 ### 指令 0：初始化（只做一次；2026-11-25 已完成，結果見 §10.3）
 
@@ -861,7 +952,7 @@ python verify_questions/retry_failed.py raw_monthly_revenue_twse --apply --inclu
 
 ```text
 依 verify_questions/README.md §4 步驟 3–5 執行 <Q###>：
-先 select 現有資料 → 依 §8 補爬（先 dry run，遵守 §8.1 依賴鏈與 §8.3 預算）→ 跑決策 SQL → 跑全部斷言。
+先 select 現有資料 → agent_lock.py acquire verify（§11.0 第 3 條）→ 依 §8 補爬（先 dry run，遵守 §8.1 依賴鏈與 §8.3 預算）→ 跑決策 SQL → 跑全部斷言 → agent_lock.py release verify。
 寫 runs/<今天>_<Q###>.md（格式 §6.2），含維度結論：十個維度各是 PASS、FAIL 或未驗證。
 補爬用 crawl_card.py（先 --dry-run）。決策結論會觸發動作時（例：列入觀察），對觸發結論的 1–2 個關鍵值做準確性抽查：查官網或公司公告（MOPS 可用 upstream_peek.py），
 算進 §8.3 預算，上游封鎖時記 INCONCLUSIVE。更新問題卡的 status、last_run、歷次結果，以及 LEDGER（含維度矩陣）。
@@ -879,15 +970,20 @@ python verify_questions/retry_failed.py raw_monthly_revenue_twse --apply --inclu
 結果寫進 issue 的「同類掃描」；掃到不同根因的另開 issue。status 改為 diagnosed。只讀，不改程式，也不寫 DB。
 ```
 
-### 指令 5：修復
+### 指令 5：修復（修復 agent）
 
 ```text
-依 verify_questions/README.md §10 修復 <I###>（照 issue 裡已寫好的方案）：
-開 feature branch 修改 → 動到 db/poc SQL 時，照 §10.1 對照 db/poc/README.md 的規則並更新 issue 的「db/poc 規則檢查」→
-補上能重現本 issue 的測試 → 跑該層的必跑測試 → 上線（重啟 API 或重建 view／IMMV，先 dry run）→
-依 §10.2 用 crawl_delete_rows 刪壞列（先 dry run）、必要時 http_cache_evict、crawl_insert_filtered 重爬 → 重跑 found_by 所列問題的斷言 →
-確認復發時有東西會報警：某個問題卡的斷言或 §7.5 剖析抓得到這個失效模式，沒有就在 found_by 的問題卡補一個斷言。
-每一步的實際數字寫回 issue；斷言全部通過才把 status 改為 closed，並更新 DATA_QUALITY_DIMENSIONS.md §4（§4.2 寫該維度可量測的改善，§4.1 的未結負擔與修復率）。完成後執行指令 8（commit、push、確認 PR check 全過）。
+以修復 agent 的身分（verify_questions/README.md §11.0），依 §10 修一個 issue：<I###>，沒指定時照 §11.0 第 5 條從 LEDGER 挑。
+只在 worktree ../twstock_api-fix 工作，只改 §11.0 表上修復 agent 那一欄的檔；LEDGER、issues/、questions/、runs/、
+DATA_QUALITY_DIMENSIONS.md、README.md 只讀。
+建立 verify_questions/fixes/<I###>.md（格式 §6.5，status: fixing）→ 開 fix/<I###>-<slug> 分支照 issue 已寫好的方案修改 →
+動到 db/poc SQL 時照 §10.1 對照 db/poc/README.md 的規則，檢查結果寫進 fixes 檔 → 補上能重現本 issue 的測試 →
+跑該層的必跑測試（用主目錄的 venv）→ commit（robot: [fix] <I###> — …，帶路徑）→ rebase 共用分支後在主目錄 merge --ff-only 併回 → push、等 CI 全過 →
+agent_lock.py acquire fix --wait 60 → 上線（重啟 API 或重建 view／IMMV，先 dry run）→ 依 §10.2 用 crawl_delete_rows 刪壞列（先 dry run）、
+必要時 http_cache_evict、crawl_insert_filtered 重爬 → 用 run_checks.py 唯讀重跑 found_by 所列問題的斷言（不寫 runs/、不改問題卡）→ agent_lock.py release fix。
+確認復發時有東西會報警：found_by 的斷言或 §7.5 剖析抓得到這個失效模式，沒有就把要補的斷言寫進 fixes 檔的「給驗證 agent」段。
+每一步的實際數字寫進 fixes 檔；斷言全部通過、CI 全過才把 fixes 檔改成 status: deployed，再 commit 一次（robot: [fix] <I###> — 上線與重爬紀錄）、併回、push、等 CI。
+issue 的 closed 由驗證 agent 重跑後決定（§11.0 第 6 條）。卡住時 status: blocked 並寫原因，換下一個 issue。不要 merge PR。
 ```
 
 ### 指令 6：回歸
@@ -903,10 +999,10 @@ python verify_questions/retry_failed.py raw_monthly_revenue_twse --apply --inclu
 ### 指令 7：一輪完整循環
 
 ```text
-依 verify_questions/README.md 跑一輪：
-§2 前置條件 → 指令 1 → 指令 9（PIT 稽核）→ 挑一題（優先順序：failing > 最久未跑的 draft > 最久未跑的 passing；跳過的題見下方）執行指令 3 →
+以驗證 agent 的身分（verify_questions/README.md §11.0）跑一輪：
+§2 前置條件 → 指令 1 → 指令 9（PIT 稽核）→ §11.0 第 6 條的修復同步（有 deployed 的 fixes 檔時，這輪就跑它的 found_by 題）→ 否則挑一題（優先順序：failing > 最久未跑的 draft > 最久未跑的 passing；跳過的題見下方）執行指令 3 →
 對新開的 issue 執行指令 4 → 可跑的 draft（扣掉下方「挑題時跳過」的）少於 3 題時執行指令 2，補到 3 題，但每輪最多 2 題（指令 7 不修 issue，被擋住的 draft 會越積越多，不設上限的話出題會吃掉整輪；優先填維度矩陣的空格）。補爬遵守 §8.3。
-不要執行指令 5，把建議修復的 issue 依 §7.4 嚴重度排好（附維度）列給我。最後執行指令 8（commit、push、確認 PR check 全過）。
+不要執行指令 5、不改程式（那是修復 agent 的事）；把建議修復的 issue 依 §7.4 嚴重度排好（附維度）寫進「最新盤點發現」，修復 agent 從這裡挑。補爬與斷言前後拿放 verify 鎖。最後執行指令 8（commit 只帶 verify_questions/ 的路徑、訊息以 robot: [verify] 開頭，push、確認 PR check 全過）。
 ```
 
 資料庫清空後（§10.7）：「最久未跑的 passing」改成先挑 `last_run` 早於清空日的題目，依 LEDGER 的 ID 由小到大，直到每題都重爬過一次；這段期間不跑指令 6。
@@ -926,7 +1022,7 @@ python verify_questions/retry_failed.py raw_monthly_revenue_twse --apply --inclu
 ```text
 依 verify_questions/README.md §13 執行 PIT 稽核：.venv/bin/python verify_questions/pit_audit.py。
 K1（known > as_of）或 K2 有違規：依 §7.3 開 S1 issue（dimension 及時性，layer 多半是 L2／L3），附 pit_audit 的輸出。
-K5 有未登記的表：在 PIT_REGISTRY 補登（event、known、known_src、rule），不確定公告時間時查法定期限並寫進 app/pit.py。
+K5 有未登記的表：開 issue（layer L1，修復方案寫要在 app/pit.py 的 PIT_REGISTRY 補登的 event、known、known_src、rule，不確定公告時間時查法定期限），由修復 agent 補登（§11.0：驗證 agent 不改 app/）。
 K3 回填比例、K4 存活者偏差記一行到 LEDGER 品質趨勢；比上一輪變差（例：新表 K3 100%、K4 差額變大）時寫進「最新盤點發現」。
 同時檢查本輪新出或執行的題目是否符合 §13.5 的清單；不符合的題目在「最新盤點發現」列出並在下一次執行時修正。
 最後依「品質提升總結的維護」更新 DATA_QUALITY_DIMENSIONS.md §5（PIT 指標）。
@@ -934,16 +1030,16 @@ K3 回填比例、K4 存活者偏差記一行到 LEDGER 品質趨勢；比上一
 
 ### 指令 8：提交並確認 PR check 全過（每次改 pipeline 邏輯或解完一個 issue 都要做）
 
-觸發時機：只要改了 data pipeline 邏輯（`app/`、`db/poc/*.sql`、`db/setting.sql`、`pipeline.py`、`pop_maintenance.py`、`server.py` 等），或解完一個 issue（指令 5 把 status 改為 closed），就立刻執行，不要累積多個改動才一起提交。
+觸發時機：修復 agent 每修好一個 issue（程式 commit、上線紀錄 commit 各一次），驗證 agent 每跑完一輪；兩邊各自提交自己的檔（§11.0 第 1、2 條），不要累積多個改動才一起提交，也不要把對方的檔一起 commit。
 
 ```text
 依 verify_questions/README.md 指令 8 提交這次的改動：
 0. 確認 DATA_QUALITY_DIMENSIONS.md §4 已隨這次的問題卡、issue、LEDGER 變動重算（見「品質提升總結的維護」），並一起 stage。
 1. 跑該層的必跑測試（至少 `pytest -q` 全綠）。用 `| tail` 看結果時先 `set -o pipefail`，否則 `&&` 串的 commit 看的是 tail 的結束碼（第 21 輪就因此在 234 個 error 時照樣 commit）。本機記憶體不足時 pgserver 會被 macOS 以 SIGKILL 砍掉（`initdb: program "postgres" is needed` 或 `pg_ctl ... died with SIGKILL`），等記憶體恢復重跑，不要當成程式錯誤。這次改到 db/poc/*.sql 或 db/setting.sql 時，確認 issue 的「db/poc 規則檢查」
    已逐條填好（§10.1），而且 `pytest tests/sql/ -q` 全綠。
-   只 stage 這次指令產生的檔案；工作目錄裡不屬於這次的改動（例如使用者進行中的 app/ 修改）不要一起 commit。
+   只 stage 這次指令產生的檔案，commit 時帶路徑（`git commit -m "…" -- <路徑>`，§11.0 第 2 條）；工作目錄裡不屬於這次的改動（使用者進行中的修改、另一個 agent 的檔）不要一起 commit。
    **CI 和本機裝的套件不同**：本機 `.venv` 用 `requirements.txt`，CI 用 `requirements-py311.txt`。新程式或新測試 import 了新套件（含 `verify_questions/` 的工具被 `tests/pipeline/` 測到時），兩份都要加；本機全綠、CI 收集階段 `ModuleNotFoundError` 就是這個（第 53 輪 PyYAML，`1b2c2a9`）。
-2. git commit（訊息以 `robot:` 開頭，寫明 issue 編號、根因、修法、實測數字），然後 git push 到目前的 feature branch。
+2. git commit（訊息以 `robot: [verify]` 或 `robot: [fix]` 開頭，寫明輪次或 issue 編號、根因、修法、實測數字），然後 git push 共用分支（修復 agent 先依 §11.0 第 4 條快轉併回主目錄再 push）。
    使用者可能從別的地方往同一個 branch 推文件提交（第 31 輪 push 被拒：遠端多了 8 個提交）。push 被拒時 `git fetch` 看遠端多了什麼，再 `git rebase origin/<branch>`：使用者的工作目錄改動先 `git stash`，衝突的 LEDGER 以遠端為底重做本輪變更（不要整份蓋掉），遠端新增的規則（例：DATA_QUALITY_DIMENSIONS.md §4 的維護）當輪就照做。
 3. 找出這個 branch 對 main 的 PR（`gh pr list --head <branch> --base main`）。
    沒有 PR 就開一個（base main），不要 merge。
@@ -953,21 +1049,25 @@ K3 回填比例、K4 存活者偏差記一行到 LEDGER 品質趨勢；比上一
    - 上游環境造成的（例如 TWSE／MOPS 對 CI runner 回 307 WAF 封鎖頁、`rate_limited=True`、FinMind 402；或 `test-live-sql` 某個 poc view `Operation timed out after 45001 milliseconds with 0 bytes received`，同一段 log 還有其他 endpoint 的 504——2026-11-27 出現兩次，`c1606a3` 與 `270af87`，都只改了 `verify_questions/`，rerun 後通過；`test-upstream` 的 TPEx OpenAPI `mopsfin_t187ap03_O` 對 runner 回 403 或 525，`1c86c23`、`89c2e89` 連兩次，本機同一 URL 回 200，rerun 後通過；`test-upstream` 的 `test_tpex_revenue_contract` `httpx.ConnectError: [Errno -2] Name or service not known`，是 runner 的 DNS 解析失敗，`597960e`，rerun 後通過）：
      附上 log 證據，用 `gh run rerun <run-id> --failed` 重跑一次；重跑仍失敗才當成程式問題處理。
    重複直到所有 check 都通過。
-6. 把 commit hash、PR 連結、CI 結果（含補救過程）寫回對應的 issue 與 LEDGER。
-   一個 commit 記不了自己的 CI 結果：留在工作目錄，下一輪指令 1 更新 LEDGER 時一起提交，不要為了記錄 CI 再開一個 commit。
+6. 把 commit hash、PR 連結、CI 結果（含補救過程）寫下來：驗證 agent 寫進 LEDGER「最新盤點發現」，修復 agent 寫進 `fixes/I###.md` 的「CI」段。
+   一個 commit 記不了自己的 CI 結果：留在工作目錄，下一次自己的 commit 一起提交（驗證 agent 是下一輪，修復 agent 是同一 issue 的上線紀錄 commit 或下一個 issue），不要為了記錄 CI 再開一個 commit。
 ```
 
-注意：前一次 push 的 CI 還沒通過時，不要開始下一個 issue。每個 issue 都要在 check 全過的狀態下收尾，CI 失敗才找得到是哪一次改動造成的。
+注意（修復 agent）：自己前一次 push 的 CI 還沒通過時，不要開始下一個 issue。每個 issue 都要在 check 全過的狀態下收尾，CI 失敗才找得到是哪一次改動造成的。
 
 ### 持續執行
 
-指令 7 只補爬、只寫 `verify_questions/` 內的檔案，不改程式，所以適合排程：
+兩個 agent 各開一個迴圈（§11.0 第 8 條）：
 
 ```text
+# 驗證 agent（repo 根目錄）：只補爬、只寫 verify_questions/，不改程式
 /loop 3h 依 verify_questions/README.md 執行指令 7
+
+# 修復 agent（../twstock_api-fix）：一次修一個 issue，上線與重爬時持有 fix 鎖
+/loop 2h 依 verify_questions/README.md 以修復 agent 身分執行指令 5
 ```
 
-注意：主機睡眠時 Docker 會暫停，迴圈與 cron 都會停（長時間跑可用 `caffeinate -s`）。FinMind 額度與 cron 共用，迴圈間隔不要短於 1 小時。
+注意：主機睡眠時 Docker 會暫停，迴圈與 cron 都會停（長時間跑可用 `caffeinate -s`）。FinMind 額度與 cron 共用，兩個迴圈都會打 FinMind（補爬、重爬），間隔不要短於 1 小時；修復 agent 估重爬成本時（§10.1 IMMV 重建）把驗證 agent 同一小時的補爬算進去。
 
 ## 12. 現況基線（2026-11-24）
 
