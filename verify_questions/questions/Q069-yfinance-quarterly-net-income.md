@@ -2,7 +2,7 @@
 id: Q069
 title: 2330、2454、6488 最近兩個季報期限的淨利 TTM 是否成長、營業利益率是否改善？yfinance 季財報的 EPS 有值、最新一季是期限要的那一季、位數與範圍合理嗎？
 strategy: growth             # §5.1 成長
-status: draft
+status: failing
 stocks: ["2330", "2454", "6488"]
 window: {since: 2026-08-31, until: 2026-11-14}
 pop_tables: [financial_quarterly_yfinance, raw_quarterly_financials_yfinance, financial_yearly_yfinance]
@@ -14,7 +14,7 @@ crawl:                       # 母體由 crawl_card.py 自動補（§8.1）
     filters: {stk_code: ["2330", "2454", "6488"]}
     budget: 3                # 期限 2026-03-31；已在 Yahoo 窗口外（I016），只驗唯一性與有效性
 issues: [I039]
-last_run: null
+last_run: 2026-12-05
 ---
 
 ## 決策情境
@@ -110,3 +110,5 @@ WHERE operating_margin_pct NOT BETWEEN -100 AND 100 OR revenue_ttm <= 0
 ## 歷次結果
 | 日期 | 結果 | run | 備註 |
 | --- | --- | --- | --- |
+| 2026-12-05 | 試跑（d） | — | 出題：SQL 都可執行；資料還沒爬，C1 可比對 0（INCONCLUSIVE），C2–C6 0 違規 |
+| 2026-12-05 | FAIL 5／6 | [run](../runs/2026-12-05_Q069.md) | 第一次執行；C1 FAIL 5／5（I039）；2330、2454 列入成長觀察，6488 08-31 窗口外 → 不動作 |

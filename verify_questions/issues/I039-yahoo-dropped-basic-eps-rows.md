@@ -7,7 +7,7 @@ layer: L0（Yahoo quarterly_financials 拿掉 EPS 列）＋L1（app/yfinance_sou
 status: diagnosed            # 2026-12-05 第 59 輪指令 7 出 Q069 時發現並診斷（指令 4）；不改程式
 pop_tables: [raw_quarterly_financials_yfinance, financial_quarterly_yfinance, raw_yearly_financials_yfinance, financial_yearly_yfinance]
 seeds: [financial_quarter_yfinance_list, financial_year_yfinance_list]
-found_by: [Q069（出題，第 59 輪）]
+found_by: [Q069（出題，第 59 輪；第 62 輪執行 C1 FAIL 5／5）]
 ---
 
 ## 症狀（附可重現的 SQL）
@@ -28,7 +28,7 @@ I016 修好時（2026-12-01）同一張表重爬 1,540 列：「最新一季 EPS
 SELECT count(*) AS n, count(latest_quarter_eps) AS has_eps, count(net_income_ttm) AS has_ni
 FROM pop.financial_quarterly_yfinance
 ```
-（即 [Q069](../questions/Q069-yfinance-quarterly-net-income.md) C1。）
+（即 [Q069](../questions/Q069-yfinance-quarterly-net-income.md) C1。第 62 輪執行：淨利 TTM 有值的 5 列全部沒有 EPS，`reason = eps_not_reported_on_yahoo`，[run](../runs/2026-12-05_Q069.md)。）
 
 ## 證據
 
