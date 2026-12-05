@@ -771,7 +771,7 @@ seed 列一旦 insert，下游 IMMV 的那一列就固定了，修好 API 後舊
 
 1. **確認 API 已是修好的版本**：直接 `curl` 一個受影響的 URL，確認回應已正確。
 2. **刪除壞列**：`crawl_delete_rows`，先 dry run，看 `matching_rows`、`pinned_responses`，以及每個下游 IMMV 的 `one_to_one`；確認後以 `dry_run=false` 執行，結果必須是 `deleted`。
-3. **確認快取**：`crawl_delete_rows` 已清掉它 pin 過的 URL。若還有其他相關 URL 在一小時內被抓過（2xx、4xx 都會被 cache），用 `http_cache_evict` 先 dry run 再清。
+3. **確認快取**：`crawl_delete_rows` 已清掉它 pin 過的 URL。若還有其他相關 URL 在一小時內被抓過（2xx、4xx 都會被 cache），用 `http_cache_evict` 先 dry run 再清。API 端的磁碟快取（`/tmp/ohlcv_cache/`、`/tmp/valuation_cache/`、`/tmp/foreign_ownership_cache/`）存的是**解析後**的 dict：改了解析邏輯，受影響日期／月份的快取檔要先刪（備份到 scratchpad）再重抓，否則重啟 API、重爬 pop 都還是舊值（I042 刪 tradingStock 月檔、I043 刪 MI_INDEX 日檔）。
 4. **重爬**：`crawl_insert_filtered`（同 §8.3 預算）。
 5. **重跑**：用 `run_checks.py` 唯讀重跑 `found_by` 所列問題的斷言，結果與 1–4 步的數字寫進 `fixes/I###.md`（修復 agent 不寫 LEDGER；驗證 agent 修復同步時把它記成 LEDGER「重爬紀錄」的一行，§11.0 第 6 條）。
 

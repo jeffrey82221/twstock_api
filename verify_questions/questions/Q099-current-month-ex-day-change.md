@@ -2,7 +2,7 @@
 id: Q099
 title: 勤益控、大眾控、智邦 12 月第一週（11-30 收盤 → 12-04 收盤）跌超過 3% 嗎？週內有除權息日時漲跌欄能標出來嗎（當月日 K 在除權息日的漲跌是 NULL，不是 0）？當月日 K 對得上 STOCK_DAY、除權息前收盤對得上 TWT49U 嗎？
 strategy: technical          # §5.1 技術／短線動能（含除權息事件）
-status: draft
+status: passing
 stocks: ["1437", "3701", "2345"]
 window: {since: 2026-11-30, until: 2026-12-04}
 pop_tables: [ohlcv_daily_current]
@@ -14,7 +14,7 @@ crawl:                       # 母體由 crawl_card.py 自動補（§8.1）
     until: 2026-12-04
     budget: 15               # 5 個交易日 × 3 檔；MI_INDEX 全市場日檔磁碟快取跨股共用（Q096 已抓過），上游約 0 次
 issues: [I043]
-last_run: null
+last_run: 2026-12-05
 ---
 
 ## 決策情境
@@ -134,3 +134,4 @@ WHERE c.close IS NULL
 | 日期 | 結果 | run | 備註 |
 | --- | --- | --- | --- |
 | 2026-12-05 | 試跑（d） | — | 出題（第 99 輪）：SQL 都可執行、沒有 WARN；三檔當月表還沒爬：C1、C2 可比對 0（INCONCLUSIVE）、C3 FAIL 3、C4 FAIL 15；dry-run 15（MI_INDEX 日檔已快取）；直接呼叫 `/api/ohlcv` 三個除權息日的 change 都是 0.0 → 開 [I043](../issues/I043-current-month-ex-day-change-zero.md)；golden STOCK_DAY 202612、TWT49U 2026-11～12-04 2026-12-05 下載 |
+| 2026-12-05 | PASS 4／4 | [run](../runs/2026-12-05_Q099_r104.md) | 修復同步 I043（第 104 輪）：修復 agent 已補 15 列（MI_INDEX 快取重抓）；C1 三個除權息日漲跌 NULL（修復前 0.0）、C2 12／12、C3、C4 PASS；I043 關閉 |

@@ -4,7 +4,7 @@ title: 當月日 K（MI_INDEX 日檔路徑）在除權息日的漲跌是 0.00，
 severity: S2                 # 除權息日的漲跌被記成平盤，用漲跌欄算報酬或找「除權息日」的決策都會錯；每個月都有數十檔（含 ETF）
 dimension: 有效性
 layer: L1（adapter：`app/ohlcv_source.py` MI_INDEX 解析把漲跌方向 `X` 當成正號）
-status: diagnosed            # 2026-12-05 第 99 輪指令 2 出 Q099 時發現並診斷（指令 4）；不改程式
+status: closed               # 第 99 輪發現並診斷；修復 agent 方案 A（fd0c9ff）；第 104 輪修復同步 Q099 4／4 後關閉
 pop_tables: [ohlcv_daily_current]
 seeds: [ohlcv_current_day_list]
 found_by: [Q099（第 99 輪出題，直接呼叫 /api/ohlcv 確認）]
@@ -63,3 +63,18 @@ L1：MI_INDEX 把方向與價差拆成兩欄，adapter 沒有處理 `X`（除權
 ## db/poc 規則檢查
 
 方案 A 只改 adapter，不動 SQL；重爬當月 raw（rule 18：raw 凍結，刪列後由 seed 重新產生）。
+
+## 修復紀錄
+
+修復 agent 依方案 A 修改（詳見 [`fixes/I043.md`](../fixes/I043.md)），commit `fd0c9ff`（程式＋測試）、`59107e9`（上線紀錄），CI 都通過（`fd0c9ff` 第一次 `raw_foreign_ownership` 上游逾時，rerun 後通過）：
+
+- `app/ohlcv_source.py` `_parse_twse_mi_index_csv`：方向欄只接受 `+`、`-`、空白；其他值（`X`＝除權息或其他不比價）→ `change = None`，和 STOCK_DAY `X0.00` 一致；平盤（空白）照舊 0.0。
+- 新增 `tests/source/test_ohlcv_ex_dividend_change.py` 4 個（拿掉修改 2 個 FAIL）；TPEx 兩條路徑 `除息` → None 加契約測試鎖住。
+- 上游實測：12-04 MI_INDEX 方向 `X` 共 8 列，不只除權息（2024 志聯、2891C、0200xx 也是不比價）。
+
+## 重爬與驗證
+
+- 修復 agent（fix 鎖 19:57–19:58）：重啟 API；MI_INDEX 磁碟快取存的是**解析後**的 dict，修正前的 0.0 也在裡面 → 刪 11-30～12-04 五個日檔、各重抓一次（TWSE 5 次）；新舊快取只有 `change` 不同，45 個股票日全是方向 `X` 的列。`pop.ohlcv_daily_current` 已入庫的列沒有落在這 45 個股票日，0 列刪除。補爬 Q099 的 15 列（快取命中，上游 0 次）。
+- 驗證 agent（第 104 輪修復同步）：Q099 **4／4 PASS**（[run](../runs/2026-12-05_Q099_r104.md)）：C1 三個除權息日漲跌都是 NULL（原本 API 回 0.0）、C2 12／12 = STOCK_DAY、C3 除權息前收盤 = TWT49U、C4 完整。
+- 復發防線：Q099 C1（全表，TWT49U 一週 12 個除權息事件）；上櫃由 Q100 C1 守住。
+- 契約文字：「方向 `X`（不比價，含除權息、減資恢復交易等）→ NULL」；README §10.2 補「全市場日檔快取存解析後結果，改解析要刪快取」。
