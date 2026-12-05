@@ -55,7 +55,7 @@
 
 ## 2. 前置條件
 
-與頂層 [`README.md`](../README.md) 相同：
+與 [`SETUP.md`](../SETUP.md) 的步驟編號相同（從空 Docker 建置的完整步驟也在那裡）：
 
 - (3) Postgres 正在執行
 - (5) API 在 port 5002
@@ -789,7 +789,7 @@ python verify_questions/retry_failed.py raw_monthly_revenue_twse --apply --inclu
 
 ### 10.6 整個資料庫重建（使用者要求時）
 
-依 repo README 的步驟 (4)(8)：`Pipeline().create_views()` 重建 poc，`Pipeline().create_mat_views(recreate=True)` 重建 pop 與 hidden。重建會清掉所有 seed 列，先備份、重建後還原涵蓋範圍：
+依 [`SETUP.md`](../SETUP.md) 的步驟 (4)(8)：`Pipeline().create_views()` 重建 poc，`Pipeline().create_mat_views(recreate=True)` 重建 pop 與 hidden。重建會清掉所有 seed 列，先備份、重建後還原涵蓋範圍：
 
 1. 備份：`pg_dump -n pop -n hidden -Fc` 與 seed 表 data-only dump 放 `data/backup/`（已 gitignore），並把每張 `pop.*_list` 複製到 DB 內的 `seed_backup_<日期>` schema（重建不會動到）。
 2. 確認 API 是新版、上游可用（TWSE／FinMind 沒有封鎖）。快取中毒的磁碟快取先清掉（I010）。
