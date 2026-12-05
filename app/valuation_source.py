@@ -98,6 +98,11 @@ _MARKET_CALCULATION_METHOD = (
     "estimated_market_cap_weighted "
     "(shares = TWSE MI_QFIIS issued shares on data_date; fallback paid_in_capital / 10)"
 )
+# 已下市公司（I034）的單股估值：沒有現行實收資本額，股數取 data_date 當天的發行股數
+_DELISTED_CALCULATION_METHOD = (
+    "estimated_market_cap_weighted "
+    "(shares = issued shares on data_date: TWSE MI_QFIIS / TPEx qfii; delisted company)"
+)
 _SOURCE = "TWSE BWIBBU_d (per-day)"
 _SOURCE_TPEX = "TPEx peQryDate + dailyQuotes (per-day)"
 
@@ -641,7 +646,7 @@ async def get_company_valuation(stock_id: str, d: date) -> dict:
             "data_date": data_date.isoformat() if data_date else None,
             "stock_id": code,
             "reason": reason,
-            "calculation_method": _CALCULATION_METHOD,
+            "calculation_method": _DELISTED_CALCULATION_METHOD if delisted is not None else _CALCULATION_METHOD,
             "source": _SOURCE_TPEX if market == "上櫃" else _SOURCE,
             "constituent": constituent,
         }

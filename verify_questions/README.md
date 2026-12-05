@@ -107,7 +107,7 @@ verify_questions/
 
 | 步驟 | 做什麼 | 用到的 MCP tool | 產出 |
 | --- | --- | --- | --- |
-| 1 盤點 | 拍下資料庫現況，和最近一份比較（`.venv/bin/python verify_questions/snapshot.py` 一次做完四個呼叫與 §7.5 維度剖析，並印出比較；同一天重跑時比的是今天稍早那份，檔案會被覆寫，所以要和 git 裡的版本比時用 `git show HEAD:verify_questions/snapshots/<日期>.json`） | `crawl_pop_tables`、`pop_raw_quality`、`crawl_status(1440)`、`http_stats(1440)`、`select` | `snapshots/<日期>.json`、LEDGER 品質趨勢、維度矩陣、剖析基線 |
+| 1 盤點 | 拍下資料庫現況，和最近一份比較（`.venv/bin/python verify_questions/snapshot.py` 一次做完四個呼叫與 §7.5 維度剖析，並印出比較；同一天重跑時比的是今天稍早那份；每次執行另存一個檔，不覆寫，LEDGER 引用印出的檔名） | `crawl_pop_tables`、`pop_raw_quality`、`crawl_status(1440)`、`http_stats(1440)`、`select` | `snapshots/<日期>_<時分>.json`、LEDGER 品質趨勢、維度矩陣、剖析基線 |
 | 2 出題 | 依維度矩陣的空格、覆蓋缺口與策略維度（§5）寫問題卡 | `describe_table`、`select`（確認欄位與現有資料） | `questions/Q###.md`（`status: draft`） |
 | 3 補爬 | 依問題卡的 `crawl` 區塊補資料（規則見 §8；`.venv/bin/python verify_questions/crawl_card.py Q001 --dry-run` 先看 pending，再拿掉 `--dry-run` 執行） | `select` 看現有 → `crawl_insert_filtered` dry run → 實際寫入 | run 紀錄的「補爬」表 |
 | 4 取數 | 執行問題卡的決策 SQL | `select` | run 紀錄的「決策資料」與結論 |
@@ -399,7 +399,7 @@ found_by: [Q005]
 | 日期 | seed | filters | 刪除列數 | pinned | 重爬後狀態 | 相關 issue |
 ```
 
-`snapshots/<日期>.json` 的格式是 `{"taken_at": ..., "crawl_pop_tables": [...], "pop_raw_quality": [...], "crawl_status": [...], "http_stats": {...}, "profile": {...}}`。前五項是各 tool 的原始輸出；`profile` 是 §7.5 的剖析：`fields`（每表 `rows` 與每欄 `non_null` 列數）、`entity_dups`（每表的實體鍵、`keys` 重複組數、`extra_rows` 多出的列數）、`latest`（每表最新資料日）。
+`snapshots/<日期>_<時分>.json`（2026-12-05 前是一天一個 `<日期>.json`，同一天重跑會覆寫）的格式是 `{"taken_at": ..., "crawl_pop_tables": [...], "pop_raw_quality": [...], "crawl_status": [...], "http_stats": {...}, "profile": {...}}`。前五項是各 tool 的原始輸出；`profile` 是 §7.5 的剖析：`fields`（每表 `rows` 與每欄 `non_null` 列數）、`entity_dups`（每表的實體鍵、`keys` 重複組數、`extra_rows` 多出的列數）、`latest`（每表最新資料日）。
 
 ## 7. 品質斷言
 
@@ -820,7 +820,7 @@ python verify_questions/retry_failed.py raw_monthly_revenue_twse --apply --inclu
 ```text
 依 verify_questions/README.md §4 步驟 1 盤點資料庫：執行 .venv/bin/python verify_questions/snapshot.py
 （crawl_pop_tables、pop_raw_quality、crawl_status(lookback_minutes=1440)、http_stats(minutes=1440) 加上 §7.5 維度剖析），
-存成 snapshots/<今天>.json；再執行指令 9 的 PIT 稽核（.venv/bin/python verify_questions/pit_audit.py）。與上一份 snapshot 及 LEDGER「剖析基線」比較，更新 LEDGER.md 的品質趨勢、維度矩陣與剖析基線；
+存成 snapshots/<今天>_<時分>.json（每次執行一個檔，LEDGER 引用印出的檔名）；再執行指令 9 的 PIT 稽核（.venv/bin/python verify_questions/pit_audit.py）。與上一份 snapshot 及 LEDGER「剖析基線」比較，更新 LEDGER.md 的品質趨勢、維度矩陣與剖析基線；
 基線裡還沒分類的欄位與實體重複，依 §7.5 分類。最後依上方「品質提升總結的維護」更新 DATA_QUALITY_DIMENSIONS.md §4。列出：usable% 下降的 raw、新的全空欄位或非空率下降的欄位、
 新出現或變多的實體重複、最新資料日異常的表、維度矩陣的空格（準確、唯一優先）、可疑的新現象（各附一句證據）。
 ```

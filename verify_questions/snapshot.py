@@ -1,4 +1,7 @@
-"""指令 1 盤點：把 MCP tool 的原始輸出存成 snapshots/<日期>.json，並與上一份比較。
+"""指令 1 盤點：把 MCP tool 的原始輸出存成 snapshots/<日期>_<時分>.json，並與上一份比較。
+
+每次執行一個檔（2026-12-05 起）：同一天多輪指令 7 以前會覆寫 snapshots/<日期>.json，LEDGER_HISTORY
+引用的「當輪 snapshot」只剩最後一輪，無法重現。舊的 <日期>.json 照舊保留，排序上早於同一天的 <日期>_<時分>.json。
 
 用法（repo 根目錄）：
     .venv/bin/python verify_questions/snapshot.py            # 存今天的 snapshot 並印出比較
@@ -31,6 +34,7 @@ SNAP_DIR = os.path.join(HERE, "snapshots")
 # 借券上游在同一份回應裡本來就可能列出條件完全相同的多筆交易。
 ENTITY_KEYS: dict[str, tuple[str, bool]] = {
     "ohlcv_daily": ("stk_code, trade_date", False),
+    "ohlcv_daily_current": ("stk_code, trade_date", False),     # I021：當月逐日
     "company_valuation": ("stk_code, data_date", False),
     "market_valuation_summary": ("data_date", False),
     "institutional_net_buy_sell": ("stk_code, trade_date", False),
@@ -42,6 +46,7 @@ ENTITY_KEYS: dict[str, tuple[str, bool]] = {
     "dividend": ("stk_code, reference_date", False),
     "dividend_yfinance": ("stk_code, reference_date", False),
     "finmind_news": ("stk_code, link", False),
+    "finmind_news_daily": ("stk_code, link", False),             # I018：逐日（adapter 已依 link 去重）
     "product_revenue": ("stk_code, ym, rank", False),
     "company_business_items": ("stock_id, code", False),
     "sbl_history": ("stk_code, transaction_date, transaction_type, quantity_lots, fee_rate_pct, "
@@ -65,6 +70,8 @@ LATEST_COLUMN = {
     "dividend": "reference_date",
     "dividend_yfinance": "reference_date",
     "finmind_news": "news_date",
+    "finmind_news_daily": "news_date",
+    "ohlcv_daily_current": "trade_date",
     "product_revenue": "report_month",
 }
 
@@ -199,17 +206,25 @@ def summarize(cur: dict, prev: dict | None) -> str:
     return "\n".join(lines + _profile_lines(cur, prev))
 
 
+def snapshot_path(now: dt.datetime) -> str:
+    """snapshots/<日期>_<時分>.json；同一分鐘重跑（極少見）時加秒，仍不覆寫既有檔。"""
+    path = os.path.join(SNAP_DIR, f"{now:%Y-%m-%d_%H%M}.json")
+    if os.path.exists(path):
+        path = os.path.join(SNAP_DIR, f"{now:%Y-%m-%d_%H%M%S}.json")
+    return path
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--no-save", action="store_true")
     args = ap.parse_args()
-    # 一律和「最近一次」盤點比（同一天重跑時就是今天稍早那份，讀進記憶體後才覆寫）。
-    # 一天跑多輪指令 7 時，和前一天比會把今天稍早的變化重複報告一次，也看不出這一輪的變化。
+    # 一律和「最近一次」盤點比（同一天重跑時就是今天稍早那份）。每次執行另存一個檔，不覆寫：
+    # LEDGER 引用的 snapshot 檔名要能重現那一輪的盤點。
     previous = sorted(glob.glob(os.path.join(SNAP_DIR, "*.json")))
     prev = json.load(open(previous[-1], encoding="utf-8")) if previous else None
     cur = take()
     if not args.no_save:
-        path = os.path.join(SNAP_DIR, f"{dt.date.today().isoformat()}.json")
+        path = snapshot_path(dt.datetime.now())
         with open(path, "w", encoding="utf-8") as f:
             json.dump(cur, f, ensure_ascii=False, indent=1, default=str)
         print(f"saved {os.path.relpath(path)}")

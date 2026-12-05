@@ -904,7 +904,10 @@ class MarketValuationSummary(BaseModel):
     yield_included: int = Field(..., description="納入殖利率加總的股票數。")
     excluded_count: int = Field(..., description="被排除的股票數 = total_rows - constituent_count。原因為缺收盤價或缺 paid_in_capital。")
     excluded_no_price: int = Field(..., description="因缺收盤價被排除的股票數。")
-    excluded_no_shares: int = Field(..., description="因缺 paid_in_capital 被排除的股票數。")
+    excluded_no_shares: int = Field(..., description="因缺股數（當天 MI_QFIIS 沒有、現行 paid_in_capital 也沒有）被排除的股票數。")
+    shares_from_date: Optional[int] = Field(None, description="股數取自當天 TWSE MI_QFIIS 發行股數的成分股數（I033）。")
+    shares_from_current_basic: Optional[int] = Field(None, description="當天 MI_QFIIS 沒有該股、退回現行 `paid_in_capital / 10` 的成分股數；正常應為 0（事後視角，Q006 C6 監控）。")
+    not_in_current_list: Optional[int] = Field(None, description="當天有交易、但不在現行上市清單的股票數（之後下市；存活者偏差的量測，pit_audit K4）。")
     sample_constituents: list[MarketValuationConstituent] = Field(
         default_factory=list,
         description="少量成分股明細（預設 5 筆，前綴 payload 順序），供交叉驗證計算。",
@@ -920,8 +923,9 @@ class MarketValuationSummaryResponse(BaseModel):
     * 每日收盤後更新；非交易日 / 當日尚未收盤 → 回溯最近交易日（最多 14 天），以 `data_date` 標示。
       回溯範圍內都無資料 → 404 (`reason="no_market_data"`)；上游失敗 → 502 (`reason="upstream_error"`)。
     * 磁碟 cache：`/tmp/valuation_cache/twse/{YYYYMMDD}.json.gz`。
-    * 全市場指標為 **市值加權**：市值 = 收盤價 × (paid_in_capital / 10)。這是**估算**，
-      因台股面額慣例為 10 元、未扣除庫藏股，量級對得上實際值但存在誤差。
+    * 全市場指標為 **市值加權**：市值 = 收盤價 × 當天 TWSE MI_QFIIS 發行股數（I033）；當天日檔缺該股時
+      退回 `paid_in_capital / 10`（`shares_from_current_basic` 計數）。MI_QFIIS 失敗或交易日日檔整份為空 → 502。
+      仍是**估算**（未扣除庫藏股、只有普通股），量級對得上實際值但存在誤差。
 
     **反推公式**（TWSE payload 只提供比率 + 收盤價）：
       * `每股淨值 BVPS = close / PBR`（PBR > 0 才成立）
@@ -940,7 +944,7 @@ class MarketValuationSummaryResponse(BaseModel):
     data_date: Optional[str] = Field(None, description="實際資料交易日（`YYYY-MM-DD`）；查詢日為非交易日時早於 `date`，無資料時為 null。")
     reason: Optional[str] = Field(None, description="`found=false` 時的原因：`no_market_data` / `upstream_error`。")
     market_scope: str = Field(..., description="市場範圍描述（本 endpoint 僅上市；上櫃須另接資料源）。")
-    calculation_method: str = Field(..., description="計算方法標記。目前固定為 `estimated_market_cap_weighted`。")
+    calculation_method: str = Field(..., description="計算方法與股數來源：`estimated_market_cap_weighted (shares = TWSE MI_QFIIS issued shares on data_date; fallback paid_in_capital / 10)`。")
     source: str = Field(..., description="資料來源註記。")
     summary: Optional[MarketValuationSummary] = Field(None, description="全市場彙總結果；查無資料時為 null（配合 HTTP 404）。")
 

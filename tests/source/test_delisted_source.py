@@ -238,6 +238,7 @@ def test_company_valuation_uses_shares_on_date_for_delisted(monkeypatch):
     monkeypatch.setattr(fo, "_fetch_day", fake_qfiis)
     out = asyncio.run(vs.get_company_valuation("2325", d))
     assert out["found"] is True and set(markets) == {"上市"}
+    assert "issued shares on data_date" in out["calculation_method"]   # 股數來源寫在回應裡，不是 paid_in_capital / 10
     c = out["constituent"]
     assert c["eps_ttm"] == pytest.approx(48.6 / 16.25)
     assert c["estimated_shares"] == pytest.approx(3_116_361_139.0)

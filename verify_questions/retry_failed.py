@@ -70,6 +70,20 @@ RAW = {
                           {"stk_code": "stk_code", "month_start_date": "month_start_date"}),
     "raw_ohlcv_current_day": ("ohlcv", "ohlcv_current_day_list",            # I021：當月逐日
                               {"stk_code": "stk_code", "trade_date": "trade_date"}),
+    # 大盤估值沒有股票代號：MI_QFIIS 失敗或空日檔時 endpoint 回 502（I033，不退回現行股數），
+    # raw 存 NULL；沒有登記在這裡就永遠不會重打。
+    "raw_market_valuation_summary": ("market_valuation_summary", "market_valuation_date_list",
+                                     {"valuation_date": "valuation_date"}),
+}
+
+# 刻意不重打的 raw（理由）。每張 raw_* 都要在 RAW 或這裡登記（tests/pipeline/test_retry_failed_registry.py）：
+# 沒登記的 raw 遇到 5xx 就永遠凍結成 NULL。http_get_content 對 4xx、5xx 都回 NULL，所以「正常會回 404」的
+# raw 放進 RAW 會每輪重打一批真的沒有資料的列。
+NOT_RETRIED = {
+    "raw_company_info": "company_list 約 17% 代號（產業鏈收錄、OpenAPI 查無）/basic 正常回 404，NULL 分不出 503；"
+                        "現行清單不完整時改看 /api/companies/listed（503）與 company_basic_info_list 的筆數",
+    "raw_chain_info": "/api/chain/{ic_code} 查無產業鏈正常回 404；47 條鏈，失敗時整張重建成本低",
+    "raw_product_revenue_filers": "沒有申報的年月／市場正常回 404，NULL 分不出 5xx",
 }
 
 # What counts as "said no data" for --include-not-found, when it is not `found = false`.
@@ -87,6 +101,23 @@ def failed_keys(cur, raw: str, include_not_found: bool = False) -> list[dict]:
     cur.execute(f'SELECT {select} FROM pop."{raw}" WHERE {where}')
     names = [d[0] for d in cur.description]
     return [dict(zip(names, row)) for row in cur.fetchall()]
+
+
+def group_by_stock(rows: list[dict]) -> dict:
+    """依股票分批；沒有股票代號的 seed（大盤估值）整批一組，key 是 None。"""
+    groups: dict = defaultdict(list)
+    for r in rows:
+        groups[r.get("stk_code")].append(r)
+    return groups
+
+
+def retry_filters(keys: dict, code, chunk: list[dict]) -> dict:
+    """delete_seed_rows 的 filters：有股票代號時鎖定那檔，其餘 seed 鍵用 IN 清單。"""
+    filters = {"stk_code": code} if "stk_code" in keys else {}
+    for c in keys:
+        if c != "stk_code":
+            filters[c] = [str(r[c]) for r in chunk]
+    return filters
 
 
 def reinsert(conn, seed: str, rows: list[dict]) -> int:
@@ -121,17 +152,11 @@ def main() -> None:
         print(f"{raw}: {len(rows)} failed rows (seed {seed})", flush=True)
         if not args.apply or not rows:
             continue
-        by_stock: dict[str, list[dict]] = defaultdict(list)
-        for r in rows:
-            by_stock[r["stk_code"]].append(r)
         fixed = failed = 0
-        for code, group in by_stock.items():
+        for code, group in group_by_stock(rows).items():
             for i in range(0, len(group), args.batch):
                 chunk = group[i:i + args.batch]
-                filters = {"stk_code": code}
-                for c in keys:
-                    if c != "stk_code":
-                        filters[c] = [str(r[c]) for r in chunk]
+                filters = retry_filters(keys, code, chunk)
                 out = pop_maintenance.delete_seed_rows(conn, pipeline, seed, filters, dry_run=False)
                 if out.get("result") != "deleted":
                     print(f"  {code} {filters}: delete {out.get('result')} {out.get('reason', '')}", flush=True)
