@@ -2,7 +2,7 @@
 id: Q082
 title: 玉山金、三商、三商壽 2025-11-05 停牌（併購重大訊息）前後股價怎麼走？日 K、估值、法人三張表對停牌日的處理一致嗎：日 K 成交 0 且沒有價格、估值回溯到前一個交易日、法人買賣超是 NULL 不是 0？
 strategy: event              # §5.1 事件（併購公告）
-status: draft
+status: passing
 stocks: ["2884", "2905", "2867"]
 window: {since: 2025-11-04, until: 2025-11-06}
 pop_tables: [ohlcv_daily, company_valuation, institutional_net_buy_sell]
@@ -26,7 +26,7 @@ crawl:                       # 母體由 crawl_card.py 自動補（§8.1）；28
     until: 2025-11-05
     budget: 3                # TWSE T86 日檔 1 次
 issues: []
-last_run: null
+last_run: 2026-12-05
 ---
 
 ## 決策情境
@@ -119,3 +119,4 @@ WHERE NOT EXISTS (SELECT 1 FROM pop.ohlcv_daily o WHERE o.stk_code = s.stk_code 
 | 日期 | 結果 | run | 備註 |
 | --- | --- | --- | --- |
 | 2026-12-05 | 試跑（d） | — | 出題：試跑抓到 `WARN §5.2`，補 C5；2867 的日 K 與估值已在庫（C1 3／3 對上），2884、2905 還沒爬，C1、C3、C4 FAIL；C2 全表 0 違規 |
+| 2026-12-05 | PASS 5／5 | [run](../runs/2026-12-05_Q082.md) | 第一次執行；C1 9／9；三表停牌處理一致；2867 +1.12%、2905 +5.30% 正面，2884 −1.16% 負面 |
