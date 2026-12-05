@@ -2,7 +2,7 @@
 id: Q089
 title: 東擎科技（7710）2026-10-27 上市，首日收盤買進抱到 11-30 虧超過 10% 嗎？上市首日的日 K 在（上市版的 I042 對照）、價量對得上證交所、之後每個交易日都有、漲跌接得上前一日收盤、上市日對得上 ISIN、上市前沒有估值嗎？
 strategy: event              # §5.1 事件（新股上市）
-status: draft
+status: passing
 stocks: ["7710"]
 window: {since: 2026-10-27, until: 2026-11-30}
 pop_tables: [ohlcv_daily, company_valuation, company_basic_info_list]
@@ -20,7 +20,7 @@ crawl:                       # 母體來自 company_basic_info_list（上市日 
     until: 2026-11-05
     budget: 1                # 上市日 27 日 > 5 日，第一個取樣日是 11-05
 issues: []
-last_run: null
+last_run: 2026-12-05
 ---
 
 ## 決策情境
@@ -118,3 +118,4 @@ SELECT greatest(count(*) - 1, 0) FROM pop.ohlcv_daily WHERE stk_code = '7710' AN
 | 日期 | 結果 | run | 備註 |
 | --- | --- | --- | --- |
 | 2026-12-05 | 試跑（d） | — | 出題：SQL 都可執行；沒有 WARN；C3 1／1 已對上（母體已在庫）；日 K、估值還沒爬：C1、C5 INCONCLUSIVE、C2 25 列 FAIL，C4 0 列（還沒有估值列，空集合）；dry-run 2＋1 |
+| 2026-12-05 | PASS 5／5 | [run](../runs/2026-12-05_Q089.md) | 第一次執行；上市首日 10-27 有列（I042 的上市對照組正常）、三天價量對 MI_INDEX、25 個交易日都有、24 天漲跌接前日收盤；首日收盤抱到 11-30 −24.7% → 新股首日不追價規則成立 |
