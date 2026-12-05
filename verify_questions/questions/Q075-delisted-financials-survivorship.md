@@ -2,7 +2,7 @@
 id: Q075
 title: 2025-06-05 當天，新光金、京城銀、三商壽（之後都因併購下市）的股價淨值比低於 1 嗎？下市日期對得上、下市前每個月都有估值、下市後沒有估值嗎？
 strategy: valuation          # §5.1 估值
-status: draft
+status: passing
 stocks: ["2888", "2809", "2867"]
 window: {since: 2025-01-05, until: 2026-08-31}
 pop_tables: [company_valuation, delisted_company_list]
@@ -13,7 +13,7 @@ crawl:                       # 下市股不在 company_basic_info_list，母體�
     since: 2025-01-05
     budget: 36               # 2888 7 個月＋2809 9 個月＋2867 20 個月（TWSE BWIBBU 日檔跨股共用，約 20 次）
 issues: []
-last_run: null
+last_run: 2026-12-05
 ---
 
 ## 決策情境
@@ -80,3 +80,4 @@ WHERE v.as_of >= d.delisting_date OR v.data_date > v.as_of OR v.data_date > l.d
 ## 歷次結果
 | 日期 | 結果 | run | 備註 |
 | --- | --- | --- | --- |
+| 2026-12-05 | PASS 3／3 | [run](../runs/2026-12-05_Q075.md) | 第一次執行（出題時 C1 已一致）；36 個取樣日都有 PBR；三檔 PBR 0.83／0.99／0.81 都列入價值股名單，抽查 TWSE 個股介面一致 |
