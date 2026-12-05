@@ -2,7 +2,7 @@
 id: Q078
 title: 2025-06-05 買進新光金、京城銀、三商壽（之後併購下市）抱到最後交易日，報酬是正的嗎？日 K 停在最後交易日、最後一天的價量對得上證交所每日收盤行情、和估值表的收盤價一致嗎？
 strategy: valuation          # §5.1 估值（Q075 價值股名單的持有報酬）
-status: draft
+status: passing
 stocks: ["2888", "2809", "2867"]
 window: {since: 2025-06-01, until: 2026-08-31}
 pop_tables: [ohlcv_daily, company_valuation]
@@ -32,7 +32,7 @@ crawl:                       # 下市股的母體來自 delisted_company_list（
     until: 2025-06-05
     budget: 3                # C3 用的 2025-06-05 估值（Q075 已補就是 0）
 issues: []
-last_run: null
+last_run: 2026-12-05
 ---
 
 ## 決策情境
@@ -111,3 +111,4 @@ WHERE v.stk_code IN ('2888','2809','2867') AND v.as_of = DATE '2025-06-05'
 | 日期 | 結果 | run | 備註 |
 | --- | --- | --- | --- |
 | 2026-12-05 | 試跑（d） | — | 出題：SQL 都可執行；日 K 還沒爬，C1、C3 可比對 0（INCONCLUSIVE）、C2 FAIL（還沒爬）；dry-run 21 個月＋估值 0（Q075 已補） |
+| 2026-12-05 | PASS 3／3 | [run](../runs/2026-12-05_Q078.md) | 第一次執行；最後交易日 3／3 對 MI_INDEX；2809 +13.8%、2867 +85.5% 策略有效，2888 −0.8% 無效 |
