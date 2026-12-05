@@ -2,7 +2,7 @@
 id: Q077
 title: 長榮（2603）、中華電（2412）2026 年現金股利比 2025 年減少超過 30% 嗎？兩條股利路徑的金額、除息日、發放日對得上公司公告，公告早於除息嗎？
 strategy: dividend           # §5.1 股利
-status: draft
+status: passing
 stocks: ["2603", "2412"]
 window: {since: 2025-06-01, until: 2026-08-31}
 pop_tables: [dividend, dividend_yfinance]
@@ -21,7 +21,7 @@ crawl:                       # 母體由 crawl_card.py 自動補（§8.1）；24
     since: 2025-06-01
     budget: 4
 issues: []
-last_run: null
+last_run: 2026-12-05
 ---
 
 ## 決策情境
@@ -108,6 +108,18 @@ WHERE stk_code IN ('2603','2412') AND cash_dividend > 0 AND cash_ex_dividend_dat
 GROUP BY 1, 2, 3 HAVING count(*) > 1
 ```
 
+### C5 completeness — 兩條路徑在窗口內的現金事件一一對上（FinMind 有的 yfinance 也有，反之亦然；兩檔 2025-06 ～ 2026-08）
+第 70 輪執行時補（試跑漏看 `WARN §5.2`）。C1、C2 只看 golden 的 4 個事件；一邊多出 golden 以外的事件（例：同一次配息被拆成兩個日期）時，決策的年加總會錯。
+```sql
+WITH f AS (SELECT stk_code, cash_ex_dividend_date AS d FROM pop.dividend
+           WHERE stk_code IN ('2603','2412') AND cash_dividend > 0 AND cash_ex_dividend_date BETWEEN DATE '2025-06-01' AND DATE '2026-08-31'),
+y AS (SELECT stk_code, cash_ex_dividend_date AS d FROM pop.dividend_yfinance
+      WHERE stk_code IN ('2603','2412') AND cash_dividend > 0 AND cash_ex_dividend_date BETWEEN DATE '2025-06-01' AND DATE '2026-08-31')
+SELECT coalesce(f.stk_code, y.stk_code) AS stk_code, f.d AS finmind_date, y.d AS yfinance_date
+FROM f FULL JOIN y ON y.stk_code = f.stk_code AND y.d = f.d
+WHERE f.d IS NULL OR y.d IS NULL
+```
+
 ## 已知限制
 - golden 是新聞轉載的公司公告，每個值都有兩家以上媒體一致；2603 2025 年的發放日沒查到，C1 不比。
 - 公告日不當 golden：新聞報導日（2412 2026-06-05）早於 FinMind 的 `announcement_date`（06-15），FinMind 的公告日可能是除權息公告而不是董事會決議日，兩者定義不同。
@@ -117,3 +129,4 @@ GROUP BY 1, 2, 3 HAVING count(*) > 1
 | 日期 | 結果 | run | 備註 |
 | --- | --- | --- | --- |
 | 2026-12-05 | 試跑（d） | — | 出題：SQL 都可執行；2412 的兩個事件 Q068 已爬，C1、C2 2／2 已對上（金額與發放日）；2603 還沒爬，C1、C2 各 2 列 FAIL；C3、C4 0 違規 |
+| 2026-12-05 | PASS 5／5 | [run](../runs/2026-12-05_Q077.md) | 第一次執行；補 C5 completeness（試跑漏看 WARN §5.2）；2603 −50.8% 降低殖利率權重、2412 +4.0% 不動作 |
