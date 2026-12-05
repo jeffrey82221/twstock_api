@@ -2,7 +2,7 @@
 id: Q062
 title: 上市公司家數一年內是否增加超過 3%（IPO 熱潮）？大盤估值的總列數和 TWSE ISIN 的上市股票數一樣嗎？取樣日唯一、資料日不超前嗎？
 strategy: market             # §5.1 市場
-status: draft
+status: passing
 stocks: []
 window: {since: 2025-11-01, until: 2026-11-30}
 pop_tables: [market_valuation_summary]
@@ -10,10 +10,11 @@ crawl:
   - seed: market_valuation_date_list
     filters: {}
     order_by: ["valuation_date"]
-    since: 2025-11-01        # 出題時（2026-11-30）窗口內 13 列都已爬
-    budget: 2                # TWSE BWIBBU_d
+    since: 2025-11-01
+    until: yesterday         # 今天的取樣日不補（I037 同類：當天的取樣日還沒定案）
+    budget: 13               # 2025-11-05 ～ 2026-11-05（TWSE BWIBBU_d＋股數；2026-12-05 清空後自足，§10.7 第 6 步）
 issues: []
-last_run: null
+last_run: 2026-12-05
 ---
 
 ## 決策情境
@@ -59,11 +60,12 @@ SELECT as_of, data_date FROM pop.market_valuation_summary
 WHERE data_date IS NULL OR data_date > as_of OR data_date < as_of - 12
 ```
 
-### C4 completeness — 2025-11 起每月 5 日都有一列，且成分股家數有值
+### C4 completeness — 2025-11 起每月 5 日（到台北昨天為止）都有一列，且成分股家數有值
+今天的取樣日不期待（I037：當天還沒結束；2026-12-05 第 61 輪改，原本是 `<= CURRENT_DATE`）。
 ```sql
 SELECT (date_trunc('month', g) + INTERVAL '4 days')::date AS missing_as_of
 FROM generate_series(DATE '2025-11-01', CURRENT_DATE, INTERVAL '1 month') AS g
-WHERE (date_trunc('month', g) + INTERVAL '4 days')::date <= CURRENT_DATE
+WHERE (date_trunc('month', g) + INTERVAL '4 days')::date < (now() AT TIME ZONE 'Asia/Taipei')::date
   AND NOT EXISTS (SELECT 1 FROM pop.market_valuation_summary m
                   WHERE m.as_of = (date_trunc('month', g) + INTERVAL '4 days')::date AND m.constituent_count IS NOT NULL)
 ```
@@ -76,3 +78,4 @@ WHERE (date_trunc('month', g) + INTERVAL '4 days')::date <= CURRENT_DATE
 | 日期 | 結果 | run | 備註 |
 | --- | --- | --- | --- |
 | 2026-11-30 | PASS（d） | — | 出題試跑：C1 總列數 1,087 = ISIN 1,087，C2–C4 0 違規；家數一年 +3.4% → IPO 熱潮 |
+| 2026-12-05 | PASS 4／4 | [run](../runs/2026-12-05_Q062.md) | 第一次正式執行（清空後自足重爬 13 列）；C1 1,087 = ISIN 1,087；家數 +3.1% → IPO 熱潮（試跑 +3.4% 是 I033 修前） |

@@ -806,10 +806,10 @@ python verify_questions/retry_failed.py raw_monthly_revenue_twse --apply --inclu
 
 1. **照 [`SETUP.md`](../SETUP.md) 重建**：(1)(3)(4)(5)(8)，最後確認 `pop_definition_drift` 全部 `ok`。
 2. **先補根節點 seed**：`listed_company_list`、`delisted_company_list`（下游沒有 IMMV，0 次上游呼叫）、`chain_list`（47 次 `raw_chain_info`）、`chain_info_list`（下游沒有 IMMV）。全部 insert，`filters: {}`、`order_by: []`。
-3. **母體在背景回補**：`company_list` → `company_basic_info_list`，row_cnt 20、每批間隔 2 秒（每列各打一次經濟部、yfinance，2026-12-05 實測約 1.1、0.75 秒／列，2,385 家約 75 分鐘）。全市場題（Q022、Q046、Q056、Q062）要等它跑完。個股題不用等：`crawl_card.py` 會自動先補卡片上股票的母體（§8.1）。
+3. **母體在背景回補**：`company_list` → `company_basic_info_list`，row_cnt 20、每批間隔 2 秒（每列各打一次經濟部、yfinance，2026-12-05 實測約 1.1、0.75 秒／列，2,385 家約 75 分鐘）。全市場題（Q022、Q046、Q056）要等它跑完（2026-12-05 實際：`company_list` 29 分鐘、`company_basic_info_list` 25 分鐘，期間有零星 15 秒連線逾時，腳本等 30 秒重試即可）。個股題不用等：`crawl_card.py` 會自動先補卡片上股票的母體（§8.1）。
 4. **盤點記成基準點**：`snapshot.py` 偵測到 pop 總列數掉到上一份的 10% 以下時會標「資料庫被清空或重建」。這一輪的列數變化、usable%、實體重複變少都不是品質變化；LEDGER 品質趨勢記一行「重建基準」，剖析基線等回補後再比。
 5. **題目狀態照舊、資料要重爬**：`passing` 不改，但 `last_run` 早於清空日的題目視同沒有資料。指令 6 回歸（只跑斷言、不補爬）在這段期間會全部 FAIL，**不要執行**；改由指令 7 逐題執行（含補爬），挑題時把「`last_run` 早於清空日的 passing」排在一般 passing 前面（見指令 7 的挑題規則）。
-6. **問題卡的 crawl 區塊要自足**：以前的卡片常假設「某檔已有資料」只補差額（例：Q010 原本只補 2891、2886 的季報）。重跑時把 crawl 區塊改成從空資料庫也能得到斷言要的全部資料（含斷言 JOIN 到的表，例：Q010 C2 的 `foreign_ownership`），budget 依完整窗口重算。
+6. **問題卡的 crawl 區塊要自足**：以前的卡片常假設「某檔已有資料」只補差額（例：Q010 原本只補 2891、2886 的季報）。重跑時把 crawl 區塊改成從空資料庫也能得到斷言要的全部資料（含斷言 JOIN 到的表，例：Q010 C2 的 `foreign_ownership`），budget 依完整窗口重算。清空前出的 draft 也一樣：試跑時窗口內的列都已爬，budget 只寫差額（Q062 原本 2，清空後要 13）。全市場題如果只靠自己的 seed（例：Q062 只讀 `market_valuation_date_list`），改成自足後不必等第 3 步回補完；只補 golden 那幾家也可以（Q066 只補 ISIN 的 24 家）。
 7. **記錄時間重新累計**：`job_control.fetch_record` 也清空了，PIT 稽核 K3 從清空日起重算即時／回填比例；`http_cache` 是空的，第一次補爬的上游呼叫比平常多。
 
 ## 11. AI 指令

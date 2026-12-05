@@ -2,6 +2,16 @@
 
 > LEDGER.md 只保留最近兩輪的盤點發現；更早的依時間由新到舊附在這裡（README §6.4）。
 
+## 前次盤點發現（2026-12-05 第 59 輪指令 7，`snapshots/2026-12-05_1232.json`）
+
+- **第 58 輪提交**：`a6a5a12` → PR #82，8／8 通過。
+- **盤點（指令 1）**：沒有新的全空欄位、實體重複不變。`company_basic_info_list` 回補中（+396）。
+- **PIT 稽核（指令 9）**：K1 0、K2 0、K3b 0、K5 0。
+- **挑題**：failing 的 Q005、Q029 跳過；Q062 等母體回補完；執行 [Q067](questions/Q067-product-mix-shift-filer-freeze.md)（第一次）。5／5 PASS，draft → passing：2412 個人家庭占比 52.99% → 60.25%（+7.26pp）→ 業務結構在變（項目相同、「其他」大降，媒體報導 10 月手機銷售熱絡），2303、3711 不動作。C1 第一次守住 I038：3 包申報清單都在期限後才抓。抽查 2412 10 月營收 237.48 億相符。
+- **出題（指令 2）**：可跑的 draft 只剩 Q068，補 1 題：**[Q069](questions/Q069-yfinance-quarterly-net-income.md)**（成長；2330、2454、6488 淨利 TTM 與營業利益率）。填 `financial_quarterly_yfinance` 6 個空格（完整、唯一、及時、有效、精確、合理）＋`financial_yearly_yfinance` 2 個（唯一、有效）。
+- **新 issue（指令 4）**：出題時直接打 API 發現 **[I039](issues/I039-yahoo-dropped-basic-eps-rows.md)**（S2，完整性，L0＋L1）：Yahoo 季財報對台股拿掉「Basic EPS」列（yfinance 1.6.0 直接驗證，2330.TW、2454.TW 都沒有任何 EPS 列），yfinance 路徑的 EPS 全部 NULL；12-01 修 I016 時 1,536 列還有最新一季 EPS。`earnings_history.epsActual` 仍有最近 4 季（方案 A 的備援來源）。目前 0 列，Q069 C1 會在執行時 FAIL。剖析基線的 `latest_quarter_eps`（99.7% 合法）已加註。
+- **建議修復順序（§7.4）**：三個 S2：I037＋I038 同一次修（取樣當下還沒定案），I039 方案 A（EPS 改用 earnings_history 備援）獨立；都需要使用者選方案。
+
 ## 前次盤點發現（2026-12-05 第 58 輪指令 7，`snapshots/2026-12-05_1228.json`）
 
 - **第 57 輪提交**：`57d8fe5` → PR #82，8／8 通過。
