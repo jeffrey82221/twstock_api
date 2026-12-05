@@ -2,6 +2,16 @@
 
 > LEDGER.md 只保留最近兩輪的盤點發現；更早的依時間由新到舊附在這裡（README §6.4）。
 
+## 前次盤點發現（2026-12-05 第 63 輪指令 7，`snapshots/2026-12-05_1250.json`）
+
+- **第 62 輪提交**：`c57fc8d` → PR #82，8／8 通過。
+- **盤點（指令 1）**：沒有新的全空欄位、實體重複不變。**raw 平均 usable 98.0% → 88.2%**：第 62 輪 Q069 補的 yfinance 財報 9 列全部 `found=false`（季表 5 列 `eps_not_reported_on_yahoo`＝I039、1 列與年表 3 列 `outside_yahoo_window`＝I016 已知），兩個欄位各 0%，拉低平均；不是新的缺陷。I039 修好後季表的 5 列會變成 found。
+- **PIT 稽核（指令 9）**：K1 0、K2 0、K3b 0、K5 0。
+- **挑題**：failing 的 Q005、Q029（使用者保留）、Q069（依賴未修的 I039）跳過；執行最舊的可跑 draft [Q070](questions/Q070-foreign-ownership-top20-accuracy.md)（第一次）。4／4 PASS，draft → passing：C1 外資持股數與比率 12／12 等於 TWSE「外資持股比率前二十名」；1590 −2.29pp → 降低權重，其餘不動作。
+- **出題（指令 2）**：可跑的 draft 剩 2 題（Q071、Q072），補 1 題：**[Q073](questions/Q073-finmind-ttm-eps-year-start.md)**（成長；2330、2317、2882 年初 EPS TTM）。填 `raw_yearly_financials` 的及時性空格（C1：年初快照最新一季 = 前一年 Q3），並加一種 golden（C2：台積電新聞稿 TTM 61.20、2025Q3 17.44，鴻海 2025Q3 4.15；出題時直接打 API 2330 TTM 61.2、最新一季 17.44）。出題時發現 C1 原寫法在還沒爬時會「0 列 = PASS」，改成從期待的「股票 × 年」出發 LEFT JOIN，缺列也算違規。
+- **流程改進**：指令 8 補上 runner DNS 解析失敗的例子（第 61 輪 `597960e`）。
+- **建議修復順序（§7.4）**：I037＋I038 同一次修；I039 方案 A 獨立（修好後重跑 Q069）。
+
 ## 前次盤點發現（2026-12-05 第 62 輪指令 7，`snapshots/2026-12-05_1244.json`）
 
 - **第 61 輪提交**：`597960e` → PR #82：`test-upstream` 第一次 FAIL（`test_tpex_revenue_contract`：CI runner 解析 TPEx 網域失敗 `Name or service not known`，與本輪改動無關），`gh run rerun --failed` 後 8／8 通過。

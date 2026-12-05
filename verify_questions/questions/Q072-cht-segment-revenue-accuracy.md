@@ -2,7 +2,7 @@
 id: Q072
 title: 中華電信（2412）企業客戶事業群 2026Q3 營收年增超過 10% 嗎？產品別月營收三個月加總對得上公司公布的事業群季營收、每月都有申報、時點正確嗎？
 strategy: industry           # §5.1 產業
-status: draft
+status: passing
 stocks: ["2412"]
 window: {since: 2025-07-01, until: 2026-09-30}
 pop_tables: [product_revenue, raw_product_revenue]
@@ -15,7 +15,7 @@ crawl:
     order_by: ["report_month"]
     budget: 9                # MOPS t05st08；9 個月（MOPS 合計 ≤ 18）
 issues: []
-last_run: null
+last_run: 2026-12-05
 ---
 
 ## 決策情境
@@ -104,3 +104,5 @@ WHERE stk_code = '2412' AND report_month BETWEEN DATE '2025-07-01' AND DATE '202
 ## 歷次結果
 | 日期 | 結果 | run | 備註 |
 | --- | --- | --- | --- |
+| 2026-12-05 | 試跑（d） | — | 出題：SQL 都可執行；資料還沒爬，C1 可比對 0（INCONCLUSIVE）、C2 FAIL（還沒爬），C3 0 違規 |
+| 2026-12-05 | PASS 3／3 | [run](../runs/2026-12-05_Q072.md) | 第一次執行；C1 5／5；企業客戶年增 8.2% → 不動作；國際電信 +6.6% 與公司公布一致 |
