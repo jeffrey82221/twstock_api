@@ -12,7 +12,7 @@
 | [Q004](questions/Q004-flow-foreign-institutional.md) | 籌碼 | 2330、2317、6488 外資持股、法人買賣超、借券趨勢 | passing | 2026-12-05 | —（清空前重跑，第 96 輪） |
 | [Q005](questions/Q005-income-dividend-consistency.md) | 股利 | 2330、2317、2882、1101 連 5 年配息與殖利率 | failing（C1 刻意保留） | 2026-11-26 | [I003](issues/I003-yfinance-dividend-adjusted.md)（使用者決定保留 FAIL 作提醒） |
 | [Q006](questions/Q006-market-per-percentile.md) | 市場 | 上市大盤本益比在近 5 年第幾百分位 | passing | 2026-12-05 | —（清空前重跑：第 99 輪 39 列被 TWSE 428 凍結，第 100 輪 retry 後 6／6） |
-| [Q007](questions/Q007-quarterly-eps-yfinance-vs-mops.md) | 成長 | 2330、2454、6488、2882、7769 近四季 EPS 年增；yfinance vs MOPS 季 EPS | passing | 2026-12-01 | — |
+| [Q007](questions/Q007-quarterly-eps-yfinance-vs-mops.md) | 成長 | 2330、2454、6488、2882、7769 近四季 EPS 年增；yfinance vs MOPS 季 EPS | passing | 2026-12-05 | —（清空前重跑，第 102 輪） |
 | [Q008](questions/Q008-product-revenue-concentration.md) | 產業 | 1402、2308、3045、2882、1519 產品營收集中度；產品營收 vs 月營收 | passing | 2026-11-30 | — |
 | [Q009](questions/Q009-sbl-fee-pressure.md) | 籌碼 | 2330、2317、6488 近 3 個月借券費率是否明顯上升 | passing | 2026-11-27 | — |
 | [Q010](questions/Q010-financial-holding-valuation.md) | 估值 | 金控 2882、2891、2886 PER 是否低於近 3 年中位數 | passing | 2026-12-05 | — |
@@ -327,8 +327,21 @@
 | 2026-12-05（第 99 輪指令 7，重建中） | 90.8（24 個有列；另 1 個 0 列） | `raw_market_valuation_summary` 66.1（39 列 TWSE 428 凍結）、`raw_yearly_financials_yfinance` 0.0（窗口外）、`raw_quarterly_financials_yfinance` 50.0 | 0 | 不變（基線） | 清空前重跑：[Q006](questions/Q006-market-per-percentile.md) INCONCLUSIVE（C2、C5：補爬 102 列被 TWSE 428 擋 39 列）；出 [Q099](questions/Q099-current-month-ex-day-change.md)；新 issue [I043](issues/I043-current-month-ex-day-change-zero.md)（S2，當月日 K 除權息日漲跌 0）；PIT K1 0、K2 0、K3b 0 |
 | 2026-12-05（第 100 輪指令 7，重建中） | 90.8（24 個有列；另 1 個 0 列；盤點在 retry 之前） | `raw_market_valuation_summary` 66.1 → retry 後 100、`raw_yearly_financials_yfinance` 0.0（窗口外）、`raw_quarterly_financials_yfinance` 50.0 | 0 | 不變（基線） | 執行 [Q097](questions/Q097-otc-current-month-ohlcv-vs-trading-stock.md)（draft → failing，C1 成交量口徑）→ 新 issue [I044](issues/I044-otc-volume-definition-differs-between-paths.md)；[Q006](questions/Q006-market-per-percentile.md) retry 39 列後 6／6；PIT K1 0、K2 0、K3b 0 |
 | 2026-12-05（第 101 輪指令 7，重建中） | 92.2（24 個有列；另 1 個 0 列） | `raw_yearly_financials_yfinance` 0.0（窗口外）、`raw_quarterly_financials_yfinance` 50.0 | 0 | 不變（基線） | 執行 [Q098](questions/Q098-otc-foreign-ownership-vs-tpex-openapi.md)（draft → passing，4／4）；出 [Q100](questions/Q100-otc-current-month-ex-day-change.md)（上櫃除權息日守門）；I043 同類掃描：上櫃兩條路徑符合契約；PIT K1 0、K2 0、K3b 0 |
+| 2026-12-05（第 102 輪指令 7，重建中） | 92.2（24 個有列；另 1 個 0 列） | `raw_yearly_financials_yfinance` 0.0（窗口外）、`raw_quarterly_financials_yfinance` 50.0 | 0 | 不變（基線） | 清空前重跑：[Q007](questions/Q007-quarterly-eps-yfinance-vs-mops.md)（5／5，MOPS seed 補 since／until，補爬 13 列）；沒有新 issue；PIT K1 0、K2 0、K3b 0 |
 
-## 最新盤點發現（2026-12-05 第 101 輪指令 7，`snapshots/2026-12-05_1952.json`）
+## 最新盤點發現（2026-12-05 第 102 輪指令 7，`snapshots/2026-12-05_1956.json`）
+
+- **第 101 輪的提交**：`12fedbd`（CI 見下一輪）；第 100 輪 `97cc20a` CI success。
+- **盤點（指令 1）**：沒有新的全空欄位、實體重複不變；raw 平均 usable 92.2%。
+- **PIT 稽核（指令 9）**：exit 0。
+- **修復同步**：I043 修復 agent 已提交 `fd0c9ff`（MI_INDEX 方向 `X` → NULL），fixes 狀態仍是 `fixing`，等 deployed 再跑 Q099。
+- **清空前 passing 重跑（第六題，輪號 3 的倍數）**：[Q007](questions/Q007-quarterly-eps-yfinance-vs-mops.md) **5／5 PASS**。MOPS 季報 seed 沒有 since，補上 2024Q4–2026Q3 後只差 9 季（其餘之前的題目已補），yfinance 4 列；觀察名單 2330、2882、6488 同清空前。下一題（第 105 輪）Q008。
+- **出題（指令 2）**：可跑的 draft 1 題（Q100；Q099 等 I043），本輪先做清空前重跑，出題延到第 103 輪。
+- **修復佇列（給修復 agent，§7.4）**：I043（fixing，已提交）、**I044**（diagnosed，建議方案 A）；I041 傾向方案 B，等使用者決定。
+- **挑題時跳過**：Q005（C1 保留 FAIL）、Q069（C7 保留 FAIL）、Q084（依賴 I041）、Q099（等 I043）。
+- **下一輪**：第 103 輪 → I043 deployed 就先修復同步（Q099）；否則最久未跑的 draft Q100，並出題。
+
+## 前次盤點發現（2026-12-05 第 101 輪指令 7，`snapshots/2026-12-05_1952.json`）
 
 - **第 100 輪的提交**：`97cc20a`（CI 見下一輪）。
 - **盤點（指令 1）**：沒有新的全空欄位、實體重複不變；raw 平均 usable 92.2%（`raw_market_valuation_summary` retry 後 100%）。
@@ -340,19 +353,6 @@
 - **修復佇列（給修復 agent，§7.4）**：I043（fixing）、**I044**（diagnosed，建議方案 A：揭露＋查詢改歷史表優先）；I041 傾向方案 B，等使用者決定。
 - **挑題時跳過**：Q005（C1 保留 FAIL）、Q069（C7 保留 FAIL）、Q084（依賴 I041）、Q099（等 I043）。
 - **下一輪**：第 102 輪是 3 的倍數 → 清空前重跑 Q007（I043 若 deployed，修復同步優先）。
-
-## 前次盤點發現（2026-12-05 第 100 輪指令 7，`snapshots/2026-12-05_1947.json`）
-
-- **第 99 輪的提交**：`a261a12` CI success。
-- **盤點（指令 1）**：raw 平均 usable 90.8%（盤點在 retry 之前；`raw_market_valuation_summary` 的 39 列 NULL 本輪 retry 後補上）。
-- **PIT 稽核（指令 9）**：exit 0。
-- **修復同步**：沒有 deployed 未驗證的 fixes。
-- **挑題**：最久未跑的 draft [Q097](questions/Q097-otc-current-month-ohlcv-vs-trading-stock.md)（只打 TPEx，避開 TWSE 封鎖）：補爬當月 15、月檔 2 列。C2–C4 PASS；**C1 FAIL 3**：開高低收 12／12 相等，成交量 3 列差 547,277／40,774／29,010 股，等於 TPEx 當天的鉅額交易（OpenAPI `tpex_daily_trading_block`：547,000／41,000／29,000）——dailyQuotes 含鉅額、單位股，tradingStock 不含、張。月底重疊日 11-30 上櫃 3 檔兩張表成交量也對不上（上市 6 檔完全相同）。開 **[I044](issues/I044-otc-volume-definition-differs-between-paths.md)**（S3，一致性，L1 契約，diagnosed；方案 A：揭露＋查詢改歷史表優先）。draft → failing；Q096 卡片已知限制補「C2 下次會 FAIL 3」。
-- **補完 Q006**：只 curl 一次確認 TWSE 回 200 後，`retry_failed.py raw_market_valuation_summary --apply --batch 5 --pause 5`：39 列全部重爬成功；[Q006](questions/Q006-market-per-percentile.md) **6／6 PASS**（PER 百分位 75.4 不變），`last_run` 更新。
-- **出題（指令 2）**：可跑的 draft 2 題（Q098、Q099），本輪處理 I044 與 Q006 補完，不出題；第 101 輪補。
-- **修復佇列（給修復 agent，§7.4）**：**I043**（diagnosed，方案 A：MI_INDEX `X` → NULL）、**I044**（diagnosed，建議方案 A，涉及查詢契約，可能要使用者決定）；I041 傾向方案 B，等使用者決定。
-- **挑題時跳過**：Q005（C1 保留 FAIL）、Q069（C7 保留 FAIL）、Q084（依賴 I041）、Q099（等 I043，先跑會 FAIL）。
-- **下一輪**：第 101 輪 → 最久未跑的 draft Q098（只打 TPEx）＋出題。第 102 輪是 3 的倍數 → 清空前重跑 Q007。
 
 ## 重爬紀錄（crawl_delete_rows → crawl_insert_filtered）
 

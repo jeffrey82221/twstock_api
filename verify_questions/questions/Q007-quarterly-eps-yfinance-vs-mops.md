@@ -10,14 +10,16 @@ crawl:
   - seed: mops_quarterly_financials_quarter_list
     filters: {stk_code: ["2330", "2454", "6488", "2882", "7769"]}
     order_by: ["quarter_end"]
-    budget: 20               # MOPS；每檔最近 8 季，已有的不重爬（2330／2454／6488 已有 2024Q3 起）
+    since: 2024-10-01
+    until: 2026-09-30        # 2024Q4–2026Q3（C1 的 8 季）；清空後自足（§10.7 第 6 條）
+    budget: 40               # MOPS；5 檔 × 8 季（上限 60），已有的不重爬
   - seed: financial_quarter_yfinance_list
     filters: {stk_code: ["2330", "2454", "6488", "2882", "7769"]}
     order_by: ["quater"]
     budget: 10               # yfinance；I016 後 seed 是最近 2 個已過的公告期限（每檔 2 列）
   # financial_year_yfinance_list 不補爬：I016 後只產生最近的 3/31，2026-03-31 已在 Yahoo 窗口外（只會凍結成 found=false）
 issues: []
-last_run: 2026-12-01
+last_run: 2026-12-05
 ---
 
 ## 決策情境
@@ -187,3 +189,4 @@ WHERE stk_code IN ('2330','2454','6488','2882','7769') AND data_date >= DATE '20
 | 日期 | 結果 | run | 備註 |
 | --- | --- | --- | --- |
 | 2026-12-01 | passing（5／5） | [run](../runs/2026-12-01_Q007.md) | 指令 7 第一次執行：決策 SQL 改成 PIT（只用 available_date ≤ T、會計季排序、8 季連續）；2330、2882、6488 列入觀察 |
+| 2026-12-05 | PASS 5／5 | [run](../runs/2026-12-05_Q007_r102.md) | 清空前重跑（第 102 輪）：MOPS seed 補 since／until（2024Q4–2026Q3），補爬季報 9、yfinance 4 列；2330、2882、6488 列入觀察（同清空前） |

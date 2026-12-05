@@ -2,6 +2,19 @@
 
 > LEDGER.md 只保留最近兩輪的盤點發現；更早的依時間由新到舊附在這裡（README §6.4）。
 
+## 前次盤點發現（2026-12-05 第 100 輪指令 7，`snapshots/2026-12-05_1947.json`）
+
+- **第 99 輪的提交**：`a261a12` CI success。
+- **盤點（指令 1）**：raw 平均 usable 90.8%（盤點在 retry 之前；`raw_market_valuation_summary` 的 39 列 NULL 本輪 retry 後補上）。
+- **PIT 稽核（指令 9）**：exit 0。
+- **修復同步**：沒有 deployed 未驗證的 fixes。
+- **挑題**：最久未跑的 draft [Q097](questions/Q097-otc-current-month-ohlcv-vs-trading-stock.md)（只打 TPEx，避開 TWSE 封鎖）：補爬當月 15、月檔 2 列。C2–C4 PASS；**C1 FAIL 3**：開高低收 12／12 相等，成交量 3 列差 547,277／40,774／29,010 股，等於 TPEx 當天的鉅額交易（OpenAPI `tpex_daily_trading_block`：547,000／41,000／29,000）——dailyQuotes 含鉅額、單位股，tradingStock 不含、張。月底重疊日 11-30 上櫃 3 檔兩張表成交量也對不上（上市 6 檔完全相同）。開 **[I044](issues/I044-otc-volume-definition-differs-between-paths.md)**（S3，一致性，L1 契約，diagnosed；方案 A：揭露＋查詢改歷史表優先）。draft → failing；Q096 卡片已知限制補「C2 下次會 FAIL 3」。
+- **補完 Q006**：只 curl 一次確認 TWSE 回 200 後，`retry_failed.py raw_market_valuation_summary --apply --batch 5 --pause 5`：39 列全部重爬成功；[Q006](questions/Q006-market-per-percentile.md) **6／6 PASS**（PER 百分位 75.4 不變），`last_run` 更新。
+- **出題（指令 2）**：可跑的 draft 2 題（Q098、Q099），本輪處理 I044 與 Q006 補完，不出題；第 101 輪補。
+- **修復佇列（給修復 agent，§7.4）**：**I043**（diagnosed，方案 A：MI_INDEX `X` → NULL）、**I044**（diagnosed，建議方案 A，涉及查詢契約，可能要使用者決定）；I041 傾向方案 B，等使用者決定。
+- **挑題時跳過**：Q005（C1 保留 FAIL）、Q069（C7 保留 FAIL）、Q084（依賴 I041）、Q099（等 I043，先跑會 FAIL）。
+- **下一輪**：第 101 輪 → 最久未跑的 draft Q098（只打 TPEx）＋出題。第 102 輪是 3 的倍數 → 清空前重跑 Q007。
+
 ## 前次盤點發現（2026-12-05 第 99 輪指令 7，`snapshots/2026-12-05_1945.json`）
 
 - **第 98 輪的提交**：`cfaf453` CI success；第 97 輪 `2ac853e` CI success。
