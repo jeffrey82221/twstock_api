@@ -2,6 +2,16 @@
 
 > LEDGER.md 只保留最近兩輪的盤點發現；更早的依時間由新到舊附在這裡（README §6.4）。
 
+## 前次盤點發現（2026-12-05 第 85 輪指令 7，`snapshots/2026-12-05_1838.json`）
+
+- **第 84 輪的提交**：`7445965` → CI 全過。修復 agent 之後推了 I039 的上線紀錄（`e6d1796`、`f2ca9e2`，deployed），CI 全過。等 CI 的方法改了：`gh run list --commit` 回空陣列，改依 `headSha` 找（README §11.0 第 7 條）。
+- **盤點（指令 1）**：沒有新的全空欄位、實體重複不變；raw 平均 usable 89.8% → 92.0%：`raw_quarterly_financials_yfinance` 0% → 50%（I039 方案 A 上線，5／10 列有 EPS），`raw_yearly_financials_yfinance` 仍 0%。
+- **PIT 稽核（指令 9）**：exit 0（K1 0、K2 0、K3b 0、K5 0）。
+- **修復同步**：本輪 I038：重跑 [Q067](questions/Q067-product-mix-shift-filer-freeze.md) **6／6 PASS**，新增 C6（申報清單掃描範圍不含期限未過的月份，hidden＋pop；負對照：今天換成 11-01 會抓到 11510）；**[I038](issues/I038-product-revenue-filer-list-frozen-before-deadline.md) closed**。還有 deployed：I039（Q069）、I040（Q073），各一輪。
+- **清空前 passing 重跑**：第 84 輪順延到本輪，修復同步優先，再順延；I039、I040 處理完後的第一輪插入（從 Q001 起）。
+- **出題（指令 2）**：可跑的 draft 有 3 題（Q090、Q091、Q092），不用補。
+- **修復佇列（給修復 agent，§7.4）**：沒有待修的 diagnosed issue（I039、I040 已 deployed 待驗證）；I041 傾向方案 B（只揭露，屬文件，修復 agent 跳過）。
+
 ## 前次盤點發現（2026-12-05 第 84 輪指令 7，`snapshots/2026-12-05_1824.json`）
 
 - **第 83 輪的提交**：`45be425` → PR #82 全過。修復 agent 之後推了 I037（`f9e4b3b`、`b3adfad`）、I038（deployed，CI 紀錄 `e7c00bf`）、I039（`9024327` blocked → 使用者決定方案 A，`942714e` fixing）、I040（`6488ad0`、`6146a10`、`4eb7a61`，deployed），CI 都通過。

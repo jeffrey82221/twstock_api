@@ -4,7 +4,7 @@ title: EPS TTM 是 4 季浮點數直接相加，沒有捨入，回應出現 13.7
 severity: S4                 # 顯示與精確比對問題，數值誤差 < 1e-14，不影響門檻判斷
 dimension: 精確性
 layer: L1（app/service.py `_ttm_value`、`_yf_anchored_ttm` 回傳 `sum(...)` 沒有 round）
-status: diagnosed            # 2026-12-05 第 66 輪指令 7 執行 Q073 時發現並診斷（指令 4）；不改程式
+status: closed               # 第 66 輪診斷；修復 agent 上線（6488ad0、6146a10，fixes/I040.md）；第 87 輪驗證 agent 重跑 Q073 5／5 PASS 後關單
 pop_tables: [raw_yearly_financials, raw_quarterly_financials_yfinance, raw_yearly_financials_yfinance]
 seeds: [financial_year_list, financial_quarter_yfinance_list, financial_year_yfinance_list]
 found_by: [Q073（第 66 輪執行時的決策輸出）]
@@ -55,8 +55,15 @@ WHERE (financials->'eps'->>'ttm')::numeric <> round((financials->'eps'->>'ttm'):
 
 ## 修復紀錄
 
-（未修）
+修復 agent 依方案 A 修改（詳見 [`fixes/I040.md`](../fixes/I040.md)），commit `6488ad0`（程式＋測試）、`6146a10`、`4eb7a61`（上線與 CI 紀錄），CI 都全部通過：
+
+- `app/service.py`：新增 `_sum_ttm`，FinMind（`_ttm_value`）與 yfinance（`_yf_anchored_ttm`）的 EPS TTM 捨入到 2 位小數；淨利、營收、營業利益照舊加總。
+- `app/schemas.py`：`EpsSection.ttm` 寫明捨入到 2 位；`operating_margin_pct` 寫明推導值、未捨入。
+- 新增 `tests/source/test_ttm_rounding.py`（5 個，用 2882 真實 4 季重現 `6.209999999999999`；拿掉修改 2 FAIL）。
 
 ## 重爬與驗證
 
-（未修）
+- 修復 agent：重啟 API；`raw_yearly_financials` 只刪除重爬有雜訊的 3 列（2330 2025、2317 2026、2882 2025；FinMind 3 次），另 3 列修前修後相同不動 → `ttm <> round(ttm, 2)` 3 → 0。
+- 驗證 agent（第 87 輪修復同步）：重跑 Q073 **5／5 PASS**（[run](../runs/2026-12-05_Q073_r87.md)）。新增 C5（EPS TTM 最多 2 位，FinMind 與 yfinance 季表、年表全表）：11 個值 0 違規；yfinance 季表的 5 個值是 I039 修後才有的，這條對 yfinance 路徑不再是空檢查。
+- 同類但未修：月營收年增率、估值隱含 EPS 等比率是推導值，不捨入（API 文件寫明），查詢端用容差。
+

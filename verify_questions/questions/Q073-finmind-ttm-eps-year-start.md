@@ -5,14 +5,14 @@ strategy: growth             # §5.1 成長
 status: passing
 stocks: ["2330", "2317", "2882"]
 window: {since: 2025-01-01, until: 2026-01-01}
-pop_tables: [raw_yearly_financials]
+pop_tables: [raw_yearly_financials, raw_quarterly_financials_yfinance, raw_yearly_financials_yfinance]
 crawl:                       # 母體由 crawl_card.py 自動補（§8.1）
   - seed: financial_year_list
     filters: {stk_code: ["2330", "2317", "2882"]}
     order_by: ["year_start_date"]
     since: 2025-01-01
     budget: 6                # 2025-01-01、2026-01-01 × 3 檔（FinMind 6 次 ≤ 20）
-issues: [I040]
+issues: []
 last_run: 2026-12-05
 ---
 
@@ -96,13 +96,26 @@ WHERE r.stk_code IS NULL OR r.financials->>'found' IS DISTINCT FROM 'true'
    OR r.financials->'eps'->>'ttm' IS NULL OR jsonb_array_length(r.financials->'eps'->'ttm_quarters') <> 4
 ```
 
+### C5 precision — EPS TTM 最多 2 位小數（FinMind 與 yfinance 兩條路徑，全表；[I040](../issues/I040-ttm-float-sum-noise.md) 復發防線：修前 4 季 float 直接加總，`13.709999999999999`）
+```sql
+SELECT 'raw_yearly_financials' AS t, stk_code, as_of, financials->'eps'->>'ttm' AS ttm FROM pop.raw_yearly_financials
+WHERE (financials->'eps'->>'ttm')::numeric <> round((financials->'eps'->>'ttm')::numeric, 2)
+UNION ALL
+SELECT 'raw_quarterly_financials_yfinance', stk_code, as_of, financials->'eps'->>'ttm' FROM pop.raw_quarterly_financials_yfinance
+WHERE (financials->'eps'->>'ttm')::numeric <> round((financials->'eps'->>'ttm')::numeric, 2)
+UNION ALL
+SELECT 'raw_yearly_financials_yfinance', stk_code, as_of, financials->'eps'->>'ttm' FROM pop.raw_yearly_financials_yfinance
+WHERE (financials->'eps'->>'ttm')::numeric <> round((financials->'eps'->>'ttm')::numeric, 2)
+```
+
 ## 已知限制
 - golden 只有 2026-01-01 的 3 個值；2025-01-01 的快照只驗 freshness、PIT 與完整性。
 - 年初快照不含 Q4：年度再平衡若想用全年 EPS，要等 3/31 之後的快照（本表沒有，需要季表）。
-- EPS TTM 存成 float 加總（`13.709999999999999`，I040）；比對都要容差，不能用 `=`。
+- EPS TTM 2026-12-05 起捨入到 2 位小數（I040 修後，C5 守住）；比率類推導欄位（營業利益率等）沒有捨入，比對仍要容差。
 - FinMind 免費層每小時 300 次（cron 已用約 240），本題 6 次。
 
 ## 歷次結果
 | 日期 | 結果 | run | 備註 |
 | --- | --- | --- | --- |
 | 2026-12-05 | PASS 4／4 | [run](../runs/2026-12-05_Q073.md) | 第一次執行；C2 3／3 誤差 0；2330 +52.9% 列入、2317 +19.2% 不動作、2882 −13.8% 移出；發現 I040（TTM 浮點雜訊） |
+| 2026-12-05 | PASS 5／5 | [run](../runs/2026-12-05_Q073_r87.md) | 第 87 輪修復同步：I040 修後重跑並關單；新增 C5（EPS TTM 最多 2 位，三張表全表：FinMind 6、yfinance 季表 5 個有值，0 違規）；決策同前 |
