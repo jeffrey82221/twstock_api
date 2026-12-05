@@ -2,6 +2,18 @@
 
 > LEDGER.md 只保留最近兩輪的盤點發現；更早的依時間由新到舊附在這裡（README §6.4）。
 
+## 前次盤點發現（2026-12-05 第 99 輪指令 7，`snapshots/2026-12-05_1945.json`）
+
+- **第 98 輪的提交**：`cfaf453` CI success；第 97 輪 `2ac853e` CI success。
+- **盤點（指令 1）**：本輪補爬後才跑（開頭漏跑）；raw 平均 usable 90.8%：`raw_market_valuation_summary` 115 列有 39 列 NULL（見下）。
+- **PIT 稽核（指令 9）**：exit 0。
+- **修復同步**：沒有 deployed 未驗證的 fixes。
+- **清空前 passing 重跑（第五題，輪號 3 的倍數）**：[Q006](questions/Q006-market-per-percentile.md) **INCONCLUSIVE**。卡片原本 `crawl: []`，補上 `market_valuation_date_list` 2017-05-05 ～ yesterday（C1 上限對齊 `CURRENT_DATE − 1`）後一次補 102 列；每列打 TWSE 兩次（BWIBBU_d＋MI_QFIIS 股數），約 200 次，後段 MI_QFIIS 被 TWSE 回 **428 Anti-DDoS Flood Protection**，2017-05 ～ 2020-07 的 39 列 raw 凍結 NULL（adapter 照 I033 回 upstream_error，沒有退回現行股數）。C2、C5 各 39 列記 INCONCLUSIVE；C1、C3、C4、C6 PASS；PER 百分位 75.4 不變。`last_run` 不更新。README §8.3 補規則 8（預算按上游請求數算，這個 seed 一題 ≤ 60 列；封鎖期間不要再試探）。
+- **出題（指令 2）**：可跑的 draft 2 題（Q097、Q098），先 grep 既有題目（第 98 輪的規則）後出 [Q099](questions/Q099-current-month-ex-day-change.md)（技術，當月日 K 的除權息日）：TWSE MI_INDEX 的漲跌拆成方向／價差兩欄，除權息日是 `X`／`0.00`；直接呼叫 `/api/ohlcv` 確認當月路徑把 1437 12-03、3701 12-04、2345 12-04 記成 0.0（歷史表 STOCK_DAY `X0.00` → NULL）。開 **[I043](issues/I043-current-month-ex-day-change-zero.md)**（S2，L1，diagnosed，方案 A：`X` → NULL、刪當月 raw 重爬；上櫃兩條路徑待查）。試跑：SQL 都可執行、沒有 WARN；還沒爬：C1、C2 INCONCLUSIVE、C3 FAIL 3、C4 FAIL 15；dry-run 15（MI_INDEX 已快取）。
+- **修復佇列（給修復 agent，§7.4）**：**I043**（diagnosed，方案 A）；I041 傾向方案 B（只揭露），等使用者決定。
+- **挑題時跳過**：Q005（C1 保留 FAIL）、Q069（C7 保留 FAIL）、Q084（依賴 I041）。
+- **下一輪**：第 100 輪 → 先確認 TWSE 不再回 428（只 curl 一次），恢復就 `retry_failed.py raw_market_valuation_summary --apply --batch 5 --pause 3` 補 Q006 的 39 列、重跑 C2、C5；再跑最久未跑的 draft Q097。Q099 第一次執行要等 I043 修好，否則 C1 會 FAIL 3（先執行也可，記 FAIL 連到 I043）。
+
 ## 前次盤點發現（2026-12-05 第 98 輪指令 7，`snapshots/2026-12-05_1932.json`）
 
 - **第 97 輪的提交**：`2ac853e`（CI 見下一輪）；第 96 輪 `1ff16f9` CI success。

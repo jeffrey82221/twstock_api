@@ -52,11 +52,12 @@ L1：MI_INDEX 把方向與價差拆成兩欄，adapter 沒有處理 `X`（除權
 | --- | --- | --- |
 | 上市歷史（STOCK_DAY） | `X0.00` → NULL | 符合契約 |
 | 上市當月（MI_INDEX） | `X` + `0.00` → 0.0 | **本 issue** |
-| 上櫃歷史（tradingStock）、上櫃當月（dailyQuotes） | 未查（`_parse_num(r[3])`／`r[7]` 直接轉；TPEx 的除權息標記格式還沒看過） | 待查 |
+| 上櫃歷史（tradingStock） | 漲跌欄是文字 `除息`／`除權` → NULL（3680 115/11/12，第 101 輪查） | 符合契約 |
+| 上櫃當月（dailyQuotes） | 漲跌欄是文字 `除息 ` → NULL（4749 2026-12-04；`/api/ohlcv` 回 change null，第 101 輪查） | 符合契約（[Q100](../questions/Q100-otc-current-month-ex-day-change.md) 守住） |
 
 ## 修復方案
 
-- **方案 A（建議）**：MI_INDEX 解析遇到 `sign` 是 `X`（或任何非 `+`／`-`／空白的值）時 `change = None`，和 STOCK_DAY 一致；已入庫的當月列刪掉重爬（`raw_ohlcv_current_day` 是 IMMV 凍結，要刪 raw 列）。同時查 TPEx 兩條路徑的除權息格式。
+- **方案 A（建議）**：MI_INDEX 解析遇到 `sign` 是 `X`（或任何非 `+`／`-`／空白的值）時 `change = None`，和 STOCK_DAY 一致；已入庫的當月列刪掉重爬（`raw_ohlcv_current_day` 是 IMMV 凍結，要刪 raw 列）。TPEx 兩條路徑已確認是文字標記、解析成 NULL，不用改。
 - **方案 B**：改契約，兩條路徑都算「相對參考價的漲跌」（收盤 − 除權息參考價，參考價取 TWT49U／TPEx 除權息表）。要多打一個上游、歷史表 31 列要重爬，改動大；目前沒有決策需要。
 
 ## db/poc 規則檢查

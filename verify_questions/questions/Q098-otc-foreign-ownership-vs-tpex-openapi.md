@@ -2,7 +2,7 @@
 id: Q098
 title: 環球晶、大拓-KY、霹靂、大略-KY（上櫃）在 2026-12-05 取樣日，外資還能再買多少？外資持股的發行股數、持股、可投資股數與上限，對得上櫃買中心 OpenAPI 的僑外資持股比例排行表嗎？可投資股數＝上限股數－已持有（禁止投資的股票為 0）嗎？
 strategy: chips              # §5.1 籌碼
-status: draft
+status: passing
 stocks: ["6488", "8455", "8450", "4804"]
 window: {since: 2026-12-05, until: 2026-12-05}
 pop_tables: [foreign_ownership]
@@ -14,7 +14,7 @@ crawl:                       # 母體由 crawl_card.py 自動補（§8.1）
     until: 2026-12-05
     budget: 4                # 1 個取樣日 × 4 檔；TPEx qfii 全上櫃日檔跨股共用，上游約 1 次
 issues: []
-last_run: null
+last_run: 2026-12-05
 ---
 
 ## 決策情境
@@ -110,3 +110,4 @@ WHERE f.stk_code IS NULL OR f.data_date IS DISTINCT FROM DATE '2026-12-04' OR f.
 | 日期 | 結果 | run | 備註 |
 | --- | --- | --- | --- |
 | 2026-12-05 | 試跑（d） | — | 出題（第 97 輪）：SQL 都可執行、沒有 WARN；C1 可比對 1（6488，Q004 第 96 輪已爬）0 違規；C2、C3 全表 372 列 0 違規（目前沒有禁止投資的列，C2 的禁止投資分支要爬了 4804 才會用到）；C4 FAIL 3（還沒爬）；dry-run 3；golden TPEx OpenAPI `tpex_3insti_qfii`（Date 1151204）2026-12-05 下載 |
+| 2026-12-05 | PASS 4／4 | [run](../runs/2026-12-05_Q098_r101.md) | 第一次執行（第 101 輪）：補爬外資持股 3 列；C1 4 檔 × 6 欄完全相等；C2 全表 375 列，禁止投資分支的負對照有作用（4804）；6488、8455 外資主導 |
