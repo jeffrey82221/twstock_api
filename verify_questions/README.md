@@ -638,7 +638,7 @@ seed 的 INSERT 要求**所有欄位 NOT NULL**（[`pipeline.py` `_build_seed_in
 2. **dry run 再寫入**：看 `pending_matching` 和產生的 SQL，確認在預算內才以 `dry_run=false` 執行。pending 遠大於 budget 時，先確認 DESC 取到的是窗口內的列：窗口有下限時在 crawl 步驟寫 `since`，否則窗口內補完後 budget 會被更舊的列吃掉（Q009：360 列 pending 全在窗口外）。
 3. **分批**：`row_cnt` 不超過上表，`timeout_seconds=300`。逾時會整批 rollback，此時把 `row_cnt` 減半重試。
 4. **爬完立刻驗可得性**：只看本次 insert 的列的 raw 可用率，不必等整體的 `pop_raw_quality`。`found=true` 不代表內容完整：上游回 200 但頁面被截斷時，adapter 可能把缺的部分當成「沒資料」（I023）。所以再看一眼本次列的實體鍵有沒有重複（§7.5 的 `ENTITY_KEYS`，例：同一個營收月出現在兩個 as_of）。
-5. **當月的日 K 在另一張表**：2026-12-01 起（I021 方案 B）`ohlcv_monthly_list` 只產生已結束的月份，當月的交易日由 `ohlcv_current_day_list` 逐日補（`ohlcv_daily_current`）。題目要用最近幾天的日 K 時，補爬 `ohlcv_current_day_list {stk_code: [...]}`（同一天所有股票共用一次全市場呼叫），查詢讀 `ohlcv_daily UNION ohlcv_daily_current`。不再需要刪當月列重爬。
+5. **當月的日 K 在另一張表**：2026-12-01 起（I021 方案 B）`ohlcv_monthly_list` 只產生已結束的月份，當月的交易日由 `ohlcv_current_day_list` 逐日補（`ohlcv_daily_current`）。題目要用最近幾天的日 K 時，補爬 `ohlcv_current_day_list {stk_code: [...]}`（同一天所有股票共用一次全市場呼叫），查詢以歷史表為準、當月表只補歷史表沒有的日子（`UNION ALL … WHERE NOT EXISTS` anti-join，db/poc README 查詢契約），不要用 `UNION` 去重：上櫃兩張表的成交量口徑不同（當月 dailyQuotes 含鉅額交易、單位股；歷史 tradingStock 不含、張 × 1000，[I044](issues/I044-otc-volume-definition-differs-between-paths.md)），同一天兩列不會被 `UNION` 合併。比對兩張表成交量的斷言，上櫃的容差要加當天鉅額交易股數（TPEx `tpex_daily_trading_block`，Q096 C2、Q097 C1）；用上櫃成交量算量能指標的題目，已知限制要寫月份交界換口徑。不再需要刪當月列重爬。
 6. **FinMind 先查額度**：`crawl_status` 只算 cron（`crawl_runs`），**手動 `crawl_insert_filtered` 不會算進去**（第 11 輪：Q013 剛補爬 17 列 FinMind，`crawl_status` 仍是 0）。改數 `http_log` 裡打 FinMind 系 endpoint 的真實請求，加上 `crawl_status` 的 cron 列數，合計超過 200 時延後這題的 FinMind 補爬：
    ```sql
    SELECT count(*) FROM job_control.http_log
@@ -1144,7 +1144,7 @@ PIT 正確 = `known ≤ as_of`（看得到）且 `record ≈ known`（看到的�
      WHERE m.stk_code = o.stk_code AND m.available_date <= o.trade_date
      ORDER BY m.available_date DESC LIMIT 1) r
    ```
-4. **滾動指標從 T 當天應已公告的最新一期起算，而且期數連續**（I016、I027）。缺期就回 NULL，不拿更舊的一期湊數。
+4. **滾動指標從 T 當天應已公告的最新一期起算，而且期數連續**（I016、I027）。缺期就回 NULL，不拿更舊的一期湊數。季報的法定期限以 `app/pit.py` 為準：上市金控（`FINANCIAL_HOLDING_CODES`，14 家）Q1／Q3 是 60 天（05-30、11-29），不是一般公司的 45 天（I019、[I045](issues/I045-yfinance-holding-q3-deadline-45-days.md)）；斷言或決策 SQL 手寫期限時要套同一規則（Q007 決策 SQL 與 C4）。
 5. **不覆寫、不更新**。pop 只 insert；上游更正以新的 as_of 進來。重爬（§10.2）會換掉舊版本，只在「舊版本本身是錯的」時才做，並記進 issue。
 6. **企業行動**：日 K（`ohlcv_daily`）是原始成交價；yfinance 股利是還原值（I003）。要還原報酬時用除權息事件（`dividend`）自己算，不用外部的還原價；還原只能用 T 以前已發生的事件。
 7. **母體與屬性用當時的版本**。現行上市清單沒有已下市公司（存活者偏差），產業別、名稱、股數都是現在的值（[I033](issues/I033-market-valuation-uses-current-shares.md)、[I034](issues/I034-population-survivorship-and-current-attributes.md)）。歷史橫斷面的題目要在已知限制寫出偏差大小（§13.4 K4）。

@@ -2,6 +2,18 @@
 
 > LEDGER.md 只保留最近兩輪的盤點發現；更早的依時間由新到舊附在這裡（README §6.4）。
 
+## 前次盤點發現（2026-12-05 第 103 輪指令 7，`snapshots/2026-12-05_1957.json`）
+
+- **第 102 輪的提交**：`778c73f`（CI 見下一輪）；第 101 輪 `12fedbd` CI success。
+- **盤點（指令 1）**：沒有新的全空欄位、實體重複不變；raw 平均 usable 92.2%。
+- **PIT 稽核（指令 9）**：**exit 1**：`financial_quarterly_yfinance` K1 1（最多早 15 天）。2882 國泰金 as_of 2026-11-14 看到 2026Q3；上市金控 Q1／Q3 期限是 60 天（11-29，I019），但 yfinance seed 與 `_yf_expected_quarter` 仍用 45 天。I019 當時把這項記在「未處理（同類，另記）」、等 I016 修好再處理；I016／I039 修好後 yfinance 有資料，第 102 輪 Q007 補爬 2882 才出現實際的 K1 列。開 **[I045](issues/I045-yfinance-holding-q3-deadline-45-days.md)**（S3，時點正確性，L3＋L1，diagnosed，方案 A：seed 與 adapter 套金控規則、刪列重爬、Q007 C4 同步）。Q007 卡片已知限制補一條。
+- **修復同步**：I043 仍是 `fixing`（修復 agent 已提交 `fd0c9ff`）。
+- **挑題**：最久未跑、可跑的 draft [Q100](questions/Q100-otc-current-month-ex-day-change.md)：補爬當月 15 列（dailyQuotes 快取，上游 0 次）；**3／3 PASS**：三檔上櫃除權息日漲跌都是 NULL、除權息前收盤 = exDailyQ；決策三檔都正確標成「週內有除權息日」。draft → passing。
+- **出題（指令 2）**：可跑的 draft 0 題（Q099 等 I043）；本輪診斷 I045，出題延到第 104 輪（第 104 輪先出題）。
+- **修復佇列（給修復 agent，§7.4）**：I043（fixing，已提交）、**I044**（diagnosed，建議方案 A）、**I045**（diagnosed，方案 A）；I041 傾向方案 B，等使用者決定。
+- **挑題時跳過**：Q005（C1 保留 FAIL）、Q069（C7 保留 FAIL）、Q084（依賴 I041）、Q099（等 I043）。
+- **下一輪**：第 104 輪 → I043 deployed 就先修復同步（Q099）；出題 1～2 題。第 105 輪是 3 的倍數 → 清空前重跑 Q008。
+
 ## 前次盤點發現（2026-12-05 第 102 輪指令 7，`snapshots/2026-12-05_1956.json`）
 
 - **第 101 輪的提交**：`12fedbd`（CI 見下一輪）；第 100 輪 `97cc20a` CI success。

@@ -4,7 +4,7 @@ title: 個股母體只有現行上市櫃公司（存活者偏差），公司屬�
 severity: S2                 # 目前的題目多是「現在」的決策或指定個股；歷史橫斷面（例：某年的產業分布、因子回測）會被系統性美化
 dimension: 完整性／時點正確性            # 2026-12-03 時點正確性從及時性拆出（使用者決定 3A）
 layer: L0（OpenAPI 只有現行上市櫃）＋L3（母體與屬性沒有有效區間）
-status: diagnosed            # 2026-12-02 使用者選 A＋C；C 已生效（README §13.5），A 已完成 endpoint 實測，實作待使用者確認範圍
+status: closed               # 2026-12-02 使用者選 A＋C；2026-12-03 指令 5 修完（431bfb0、3e373e1、2fc01a2，見「修復紀錄」「重爬與驗證」）；2026-12-06 第 105 輪補改 status（LEDGER 12-03 已記 closed，這行漏改）
 pop_tables: [company_list, company_basic_info_list, company_business_items, chain_info_list]
 seeds: [listed_company_list, company_list, company_basic_info_list]
 found_by: [pit_audit.py K4（2026-12-01）]

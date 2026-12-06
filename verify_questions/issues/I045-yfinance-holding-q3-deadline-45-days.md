@@ -4,7 +4,7 @@ title: yfinance 季報路徑不知道金控 Q1／Q3 期限是 60 天：2882 國�
 severity: S3                 # 只影響 13 家上市金控的 Q1／Q3，每年 2 個 15 天窗口；以 yfinance 最新一季做決策的回測會用到未公告的季報
 dimension: 時點正確性
 layer: L3（seed：`financial_quarter_yfinance_list` 的期限一律 45 天）＋ L1（`app/service.py` `_yf_expected_quarter` 不分金控）
-status: diagnosed            # 2026-12-05 第 103 輪指令 9（PIT 稽核 exit 1）發現並診斷（指令 4）；不改程式。I019「未處理（同類，另記）」的那一項
+status: closed               # 第 103 輪指令 9 發現並診斷（I019「未處理（同類，另記）」的那一項）；修復 agent 方案 A（f6a6937）；第 105 輪修復同步：PIT K1 0、Q007 5／5 後關閉
 pop_tables: [financial_quarterly_yfinance, financial_yearly_yfinance]
 seeds: [financial_quarter_yfinance_list]
 found_by: [pit_audit.py（第 103 輪，K1）, Q007（第 102 輪補爬 2882 的 yfinance 列）]
@@ -50,3 +50,19 @@ L3＋L1：金控的 60 天期限只在 MOPS 路徑（I019）套用；yfinance se
 ## db/poc 規則檢查
 
 方案 A 改 `db/poc/financial_quarter_yfinance_list.sql`（seed 期限）與 `app/service.py`；raw 列刪除重爬。
+
+## 修復紀錄
+
+修復 agent 依方案 A 修改，詳見 [`fixes/I045.md`](../fixes/I045.md)。commit `f6a6937`（程式＋SQL＋測試）、`3501b29`（上線紀錄），CI 都通過（`3501b29` 第一次 TPEx tradingStock 對 runner 回 520，rerun 後通過）：
+
+- 把 `app/pit.py` 的金控規則（`FINANCIAL_HOLDING_CODES`，Q1／Q3 60 天）套到 yfinance 與 FinMind 兩條季財報路徑（L1），以及 yfinance seed `financial_quarter_yfinance_list`（L3）。
+- `tests/sql/test_pit_holding_codes_in_sync.py` 同時檢查 MOPS 與 yfinance 兩個 seed 的金控代號和 `app/pit.py` 一致。
+
+## 重爬與驗證
+
+- 修復 agent（2026-12-06 00:10）：`crawl_delete_rows` 刪 2882 as_of 2026-11-14 那 1 列（0 次 API 呼叫），以 as_of 11-29 重爬 1 列（Yahoo 1 次）；FinMind 金控列只有 01-01 年初快照，不受影響。
+- 驗證 agent（第 105 輪修復同步，2026-12-06）：
+  - `pit_audit.py` exit **0**；`financial_quarterly_yfinance` K1 **0**（修前 1），全部表 K1、K2 都是 0。
+  - [Q007](../questions/Q007-quarterly-eps-yfinance-vs-mops.md) **5／5 PASS**（[run](../runs/2026-12-06_Q007_r105.md)）。C4 依「給驗證 agent」第 1 條改用金控規則（Q1／Q3 60 天）。用 2882 as_of 11-14、最新季 Q3 這一列模擬，新 C4 會回報違規（期限 11-29 > 11-14），舊 C4（一律 45 天）不會。
+- 復發防線：PIT 稽核 K1（全表）、Q007 C4（金控規則）、`test_pit_holding_codes_in_sync.py`。
+- 已知限制：yfinance 季表對金控在 05-30／11-29 取樣（比一般公司晚 15 天），已寫進 Q007 的已知限制。

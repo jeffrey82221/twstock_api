@@ -19,7 +19,7 @@ crawl:
     budget: 10               # yfinance；I016 後 seed 是最近 2 個已過的公告期限（每檔 2 列）
   # financial_year_yfinance_list 不補爬：I016 後只產生最近的 3/31，2026-03-31 已在 Yahoo 窗口外（只會凍結成 found=false）
 issues: []
-last_run: 2026-12-05
+last_run: 2026-12-06
 ---
 
 ## 決策情境
@@ -91,7 +91,7 @@ ORDER BY stk_code
 
 ## 斷言（每句回傳違規列，0 列 = PASS）
 
-### C1 completeness — MOPS 有 2024Q4–2026Q3 連續 8 季（7769 從上市後那季起；2882 金融業 Q3 期限 11/14 已過）
+### C1 completeness — MOPS 有 2024Q4–2026Q3 連續 8 季（7769 從上市後那季起；2882 是上市金控，Q3 期限 11/29 已過）
 ```sql
 WITH e AS (
   SELECT s.stk_code, (date_trunc('quarter', g) + INTERVAL '3 months' - INTERVAL '1 day')::date AS quarter_end
@@ -150,7 +150,7 @@ WHERE y.stk_code IN ('2330','2454','6488','2882','7769') AND y.latest_quarter_ep
 ```
 
 ### C4 point-in-time — yfinance 回的最新一季，在 as_of 當天已過法定公告期限
-期限：Q1 5/15、Q2 8/14（金融業 8/31，這裡一律用 8/31 從寬）、Q3 11/14、Q4 隔年 3/31（`app/pit.py`）。
+期限：Q1 5/15、Q2 8/14（金融業 8/31，這裡一律用 8/31 從寬）、Q3 11/14、Q4 隔年 3/31；上市金控（`app/pit.py` 的 `FINANCIAL_HOLDING_CODES`，14 家）Q1／Q3 是 60 天（5/30、11/29，I019、I045）。2026-12-06 第 105 輪改：舊版一律 45 天，2882 as_of 11-14 看到 Q3 也會 PASS，抓不到 I045 的失效模式。
 ```sql
 WITH y AS (
   SELECT 'quarterly' AS tbl, stk_code, as_of, latest_quarter_date FROM pop.financial_quarterly_yfinance
@@ -159,14 +159,16 @@ WITH y AS (
 )
 SELECT tbl, stk_code, as_of, latest_quarter_date,
        CASE extract(month FROM latest_quarter_date)::int
-         WHEN 3 THEN latest_quarter_date + 45 WHEN 6 THEN latest_quarter_date + 62
-         WHEN 9 THEN latest_quarter_date + 45
+         WHEN 3 THEN latest_quarter_date + CASE WHEN stk_code IN ('2880','2881','2882','2883','2884','2885','2886','2887','2888','2889','2890','2891','2892','5880') THEN 60 ELSE 45 END
+         WHEN 6 THEN latest_quarter_date + 62
+         WHEN 9 THEN latest_quarter_date + CASE WHEN stk_code IN ('2880','2881','2882','2883','2884','2885','2886','2887','2888','2889','2890','2891','2892','5880') THEN 60 ELSE 45 END
          ELSE make_date(extract(year FROM latest_quarter_date)::int + 1, 3, 31) END AS deadline
 FROM y
 WHERE stk_code IN ('2330','2454','6488','2882','7769') AND latest_quarter_date IS NOT NULL
   AND CASE extract(month FROM latest_quarter_date)::int
-        WHEN 3 THEN latest_quarter_date + 45 WHEN 6 THEN latest_quarter_date + 62
-        WHEN 9 THEN latest_quarter_date + 45
+        WHEN 3 THEN latest_quarter_date + CASE WHEN stk_code IN ('2880','2881','2882','2883','2884','2885','2886','2887','2888','2889','2890','2891','2892','5880') THEN 60 ELSE 45 END
+        WHEN 6 THEN latest_quarter_date + 62
+        WHEN 9 THEN latest_quarter_date + CASE WHEN stk_code IN ('2880','2881','2882','2883','2884','2885','2886','2887','2888','2889','2890','2891','2892','5880') THEN 60 ELSE 45 END
         ELSE make_date(extract(year FROM latest_quarter_date)::int + 1, 3, 31) END > as_of
 ```
 
@@ -185,10 +187,11 @@ WHERE stk_code IN ('2330','2454','6488','2882','7769') AND data_date >= DATE '20
 - yfinance 的季資料只保留最近約 5 季（出題時實測 2330：2025-09-30 ～ 2026-09-30）。[I016](../issues/I016-yfinance-financials-ttm-always-null.md) 修好後 seed 只在「最近已過的公告期限」取樣，窗口外回 `found=false`＋reason，不再是 `found=true` 的空結果。
 - **Yahoo 對多數台股沒有單獨的 Q4 EPS**（公司只公告全年 EPS），任何連續 4 季都含 Q4，所以 EPS TTM 只有 2330 這類單獨公告 Q4 的公司算得出來（2026-12-01：1,540 列中 2 列）；其餘回 `reason: eps_not_reported_on_yahoo`，淨利 TTM 仍有值（1,334 列）。C2 只檢查 `found=true` 的列，可比對列數因此很少；要 EPS TTM 用 MOPS（`mops_quarterly_financials`）。
 
-- C4 的期限是一般公司的 45 天；上市金控 Q1／Q3 是 60 天（I019），2882 as_of 11-14 看到 Q3 會被 PIT 稽核報 K1（[I045](../issues/I045-yfinance-holding-q3-deadline-45-days.md)），I045 修好後 C4 改用金控規則。
+- [I045](../issues/I045-yfinance-holding-q3-deadline-45-days.md)（第 105 輪關單）：yfinance seed 對金控改在 05-30／11-29 取樣，2882 的季表列是 as_of 2026-11-29（不是 11-14）；用 yfinance 季表做「11-14 橫斷面」時，金控的取樣日會晚 15 天。C4 已改用金控規則。
 
 ## 歷次結果
 | 日期 | 結果 | run | 備註 |
 | --- | --- | --- | --- |
 | 2026-12-01 | passing（5／5） | [run](../runs/2026-12-01_Q007.md) | 指令 7 第一次執行：決策 SQL 改成 PIT（只用 available_date ≤ T、會計季排序、8 季連續）；2330、2882、6488 列入觀察 |
 | 2026-12-05 | PASS 5／5 | [run](../runs/2026-12-05_Q007_r102.md) | 清空前重跑（第 102 輪）：MOPS seed 補 since／until（2024Q4–2026Q3），補爬季報 9、yfinance 4 列；2330、2882、6488 列入觀察（同清空前） |
+| 2026-12-06 | PASS 5／5 | [run](../runs/2026-12-06_Q007_r105.md) | 修復同步 I045（第 105 輪）：C4 改用金控規則（Q1／Q3 60 天），模擬修前那列會被 C4 抓到；PIT K1 0；I045 closed |

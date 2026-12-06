@@ -4,7 +4,7 @@ title: 上櫃日 K 的成交量在兩條路徑定義不同：當月表（TPEx da
 severity: S3                 # 成交量差 0.01%～5%（有鉅額交易的日子）；用成交量的決策、跨月拼接、UNION 去重會受影響，價格不受影響
 dimension: 一致性
 layer: L1（adapter／契約：兩條路徑取的上游報表成交量口徑不同，db/poc README 寫「月份結束後同一天兩張表的值相同」）
-status: diagnosed            # 2026-12-05 第 100 輪指令 7 執行 Q097 時發現並診斷（指令 4）；不改程式
+status: closed               # 第 100 輪發現並診斷；修復 agent 方案 A（98721ab，文件與查詢契約）；第 105 輪修復同步：Q097 4／4、Q096 4／4 後關閉
 pop_tables: [ohlcv_daily_current, ohlcv_daily]
 seeds: [ohlcv_current_day_list, ohlcv_monthly_list]
 found_by: [Q097（第 100 輪執行，C1）, Q096 C2（全表重疊日：上櫃 3 列對不上，下次執行會 FAIL）]
@@ -62,3 +62,21 @@ L1（契約）：I021 把當月日 K 改走全市場日檔時，上櫃選了 dai
 ## db/poc 規則檢查
 
 方案 A 只改文件與斷言；B、C 改 adapter，已入庫的 raw 要刪列重爬（rule 18：raw 凍結）。
+
+## 修復紀錄
+
+修復 agent 依方案 A（揭露＋查詢契約）處理，詳見 [`fixes/I044.md`](../fixes/I044.md)。commit `98721ab`（文件）、`f65e0f2`（上線紀錄），CI 都通過：
+
+- 不改上游、不改資料：兩條路徑的值都照上游原樣，差異是口徑而不是錯值。
+- `db/poc` README 與 `/api/ohlcv` 說明寫明上櫃成交量口徑：當月表（dailyQuotes）含鉅額交易、單位股；歷史表（tradingStock）不含、張 × 1000。
+- 查詢契約改成歷史表優先、當月表 anti-join 補（`UNION ALL … WHERE NOT EXISTS`），不用 `UNION`。
+- 斷言改寫（驗證 agent 的檔，使用者在 `aa76659` 先改）：Q097 C1、Q096 C2 的上櫃成交量容差改成 [−500, 當天鉅額交易股數 + 500]；Q096、Q097 的決策 SQL 改用 anti-join。
+
+## 重爬與驗證
+
+- 修復 agent（fix 鎖 2026-12-05 20:06）：重啟 API；0 列刪除、0 次上游呼叫。found_by 用舊斷言重跑時 Q097 C1 FAIL 3、Q096 C2 FAIL 3，剛好是方案 A 要改寫的 6 列。
+- 驗證 agent（第 105 輪修復同步，2026-12-06）：
+  - 題卡寫死的鉅額交易股數，對 TPEx OpenAPI `tpex_daily_trading_block`（2026-12-06 下載，1,548 筆，1150102～1151204）逐筆核對，6 個值都相符：11-30 3105 3,000、5347 24,000、6488 11,000；12-01 6488 29,000；12-03 6488 41,000；12-04 5347 547,000。
+  - [Q097](../questions/Q097-otc-current-month-ohlcv-vs-trading-stock.md) **4／4 PASS**（[run](../runs/2026-12-06_Q097_r105.md)，failing → passing）；[Q096](../questions/Q096-current-month-ohlcv-vs-stock-day.md) **4／4 PASS**（[run](../runs/2026-12-06_Q096_r105.md)，C2 重疊日 9 列，含上櫃 3 列）。
+- 復發防線：Q096 C2（全表重疊日）。新的重疊日（12-31 起）若有上櫃鉅額交易，C2 會報差額 = 鉅額股數的列，要補 `blk` 清單再判斷（題卡已知限制已寫）。
+- 已知限制（方案 A）：上櫃成交量序列在月份交界換口徑（上月不含鉅額、當月含），量能類題目要揭露。方案 B／C（統一口徑）沒做，需要時另開 issue 由使用者決定成本。
