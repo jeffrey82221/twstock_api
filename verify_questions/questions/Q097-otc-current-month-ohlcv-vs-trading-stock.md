@@ -35,12 +35,13 @@ last_run: 2026-12-05
 
 ## 決策 SQL
 ```sql
-WITH k AS (
+WITH k AS (               -- 歷史表優先、當月表 anti-join 補（db/poc README 查詢契約，I044）
   SELECT stk_code, trade_date, close FROM pop.ohlcv_daily
   WHERE stk_code IN ('6488','5347','3105') AND trade_date = DATE '2026-11-30'
-  UNION
-  SELECT stk_code, trade_date, close FROM pop.ohlcv_daily_current
-  WHERE stk_code IN ('6488','5347','3105') AND trade_date IN (DATE '2026-11-30', DATE '2026-12-04')
+  UNION ALL
+  SELECT c.stk_code, c.trade_date, c.close FROM pop.ohlcv_daily_current c
+  WHERE c.stk_code IN ('6488','5347','3105') AND c.trade_date IN (DATE '2026-11-30', DATE '2026-12-04')
+    AND NOT EXISTS (SELECT 1 FROM pop.ohlcv_daily d WHERE d.stk_code = c.stk_code AND d.trade_date = c.trade_date)
 )
 SELECT s.stk_code, b.close AS close_1130, e.close AS close_1204,
        round(100 * (e.close / NULLIF(b.close, 0) - 1), 2) AS ret_pct,
@@ -49,34 +50,36 @@ SELECT s.stk_code, b.close AS close_1130, e.close AS close_1204,
             WHEN e.close / b.close - 1 < -0.03 THEN '短線轉弱'
             ELSE '不動作' END AS signal
 FROM unnest(ARRAY['6488','5347','3105']) AS s(stk_code)
-LEFT JOIN (SELECT DISTINCT stk_code, close FROM k WHERE trade_date = DATE '2026-11-30') b ON b.stk_code = s.stk_code
+LEFT JOIN (SELECT stk_code, close FROM k WHERE trade_date = DATE '2026-11-30') b ON b.stk_code = s.stk_code
 LEFT JOIN (SELECT stk_code, close FROM k WHERE trade_date = DATE '2026-12-04') e ON e.stk_code = s.stk_code
 ORDER BY 1
 ```
 
 ## 斷言（每句回傳違規列，0 列 = PASS）
 
-### C1 accuracy — 上櫃當月表 12-01～12-04 的開高低收 = TPEx tradingStock（完全相等），成交股數 = 成交張數 × 1000（誤差 500 股，張數四捨五入）
+### C1 accuracy — 上櫃當月表 12-01～12-04 的開高低收 = TPEx tradingStock（完全相等），成交股數 − 成交張數 × 1000 介於 −500 與當天鉅額交易股數 + 500（張數四捨五入；dailyQuotes 含鉅額、tradingStock 不含，I044 方案 A 改寫）
 ```sql
 -- golden：https://www.tpex.org.tw/www/zh-tw/afterTrading/tradingStock?code=XXXX&date=2026/12/01&id=&response=json（2026-12-05 下載）
-WITH g(stk_code, trade_date, lots, open, high, low, close) AS (VALUES
-  ('6488', DATE '2026-12-01',  8977, 618.00, 618.00, 584.00, 618.00),
-  ('6488', DATE '2026-12-02', 16614, 641.00, 642.00, 560.00, 565.00),
-  ('6488', DATE '2026-12-03',  8361, 570.00, 608.00, 570.00, 602.00),
-  ('6488', DATE '2026-12-04',  7300, 629.00, 629.00, 575.00, 578.00),
-  ('5347', DATE '2026-12-01', 24614, 126.50, 129.00, 122.50, 126.50),
-  ('5347', DATE '2026-12-02', 12827, 130.50, 134.50, 123.00, 124.00),
-  ('5347', DATE '2026-12-03', 10617, 124.50, 127.50, 123.50, 127.00),
-  ('5347', DATE '2026-12-04', 10926, 128.50, 129.00, 122.50, 123.50),
-  ('3105', DATE '2026-12-01', 27123, 523.00, 537.00, 508.00, 537.00),
-  ('3105', DATE '2026-12-02', 51759, 563.00, 590.00, 552.00, 564.00),
-  ('3105', DATE '2026-12-03', 54484, 569.00, 612.00, 566.00, 612.00),
-  ('3105', DATE '2026-12-04', 35567, 603.00, 612.00, 571.00, 584.00)
+-- block：當天鉅額交易股數，TPEx OpenAPI https://www.tpex.org.tw/openapi/v1/tpex_daily_trading_block（2026-12-05 下載）
+WITH g(stk_code, trade_date, lots, block, open, high, low, close) AS (VALUES
+  ('6488', DATE '2026-12-01', 8977,  29000, 618.00, 618.00, 584.00, 618.00),
+  ('6488', DATE '2026-12-02', 16614,      0, 641.00, 642.00, 560.00, 565.00),
+  ('6488', DATE '2026-12-03', 8361,  41000, 570.00, 608.00, 570.00, 602.00),
+  ('6488', DATE '2026-12-04', 7300,      0, 629.00, 629.00, 575.00, 578.00),
+  ('5347', DATE '2026-12-01', 24614,      0, 126.50, 129.00, 122.50, 126.50),
+  ('5347', DATE '2026-12-02', 12827,      0, 130.50, 134.50, 123.00, 124.00),
+  ('5347', DATE '2026-12-03', 10617,      0, 124.50, 127.50, 123.50, 127.00),
+  ('5347', DATE '2026-12-04', 10926, 547000, 128.50, 129.00, 122.50, 123.50),
+  ('3105', DATE '2026-12-01', 27123,      0, 523.00, 537.00, 508.00, 537.00),
+  ('3105', DATE '2026-12-02', 51759,      0, 563.00, 590.00, 552.00, 564.00),
+  ('3105', DATE '2026-12-03', 54484,      0, 569.00, 612.00, 566.00, 612.00),
+  ('3105', DATE '2026-12-04', 35567,      0, 603.00, 612.00, 571.00, 584.00)
 )
-SELECT g.stk_code, g.trade_date, c.open, g.open, c.high, g.high, c.low, g.low, c.close, g.close, c.volume, g.lots * 1000 AS golden_shares
+SELECT g.stk_code, g.trade_date, c.open, g.open, c.high, g.high, c.low, g.low, c.close, g.close, c.volume, g.lots * 1000 AS golden_shares, g.block
 FROM g JOIN pop.ohlcv_daily_current c ON c.stk_code = g.stk_code AND c.trade_date = g.trade_date
 WHERE c.open IS DISTINCT FROM g.open OR c.high IS DISTINCT FROM g.high OR c.low IS DISTINCT FROM g.low
-   OR c.close IS DISTINCT FROM g.close OR c.volume IS NULL OR abs(c.volume - g.lots * 1000) > 500
+   OR c.close IS DISTINCT FROM g.close OR c.volume IS NULL
+   OR c.volume - g.lots * 1000 < -500 OR c.volume - g.lots * 1000 > g.block + 500
 ```
 
 可比對列數：
@@ -128,7 +131,7 @@ WHERE close IS NOT NULL
 
 ## 已知限制
 - golden 只有 3 檔 × 4 天；成交量因張數捨入只能驗到 500 股。
-- tradingStock 的成交張數**不含鉅額交易**，dailyQuotes 的成交股數含（[I044](../issues/I044-otc-volume-definition-differs-between-paths.md)）：有鉅額交易的日子 C1 成交量會差鉅額股數。
+- tradingStock 的成交張數**不含鉅額交易**，dailyQuotes 的成交股數含（[I044](../issues/I044-otc-volume-definition-differs-between-paths.md)，方案 A 揭露）：C1 的成交量容差加上當天鉅額交易股數（golden `block` 欄）。上櫃成交量序列在月份交界換口徑（上月不含鉅額、當月含），用這兩張表算量能指標（例：5 日均量）的題目要寫進已知限制。
 - dailyQuotes 與 tradingStock 都是 TPEx 發布，數字同源；抓得到的是兩條 adapter 的解析、單位、欄位對應錯。
 - C2 只在前一筆日 K 存在時判斷；前一筆和當天之間若缺了交易日（缺列），差距會被誤判成漲跌錯，所以只比「前一筆距今 ≤ 4 天」的列（週末＋1 天假日）。
 

@@ -36,12 +36,13 @@ last_run: 2026-12-05
 
 ## 決策 SQL
 ```sql
-WITH k AS (
+WITH k AS (               -- 歷史表優先、當月表 anti-join 補（db/poc README 查詢契約，I044）
   SELECT stk_code, trade_date, close FROM pop.ohlcv_daily
   WHERE stk_code IN ('2603','2412','2886') AND trade_date = DATE '2026-11-30'
-  UNION
-  SELECT stk_code, trade_date, close FROM pop.ohlcv_daily_current
-  WHERE stk_code IN ('2603','2412','2886') AND trade_date IN (DATE '2026-11-30', DATE '2026-12-04')
+  UNION ALL
+  SELECT c.stk_code, c.trade_date, c.close FROM pop.ohlcv_daily_current c
+  WHERE c.stk_code IN ('2603','2412','2886') AND c.trade_date IN (DATE '2026-11-30', DATE '2026-12-04')
+    AND NOT EXISTS (SELECT 1 FROM pop.ohlcv_daily d WHERE d.stk_code = c.stk_code AND d.trade_date = c.trade_date)
 )
 SELECT s.stk_code, b.close AS close_1130, e.close AS close_1204,
        round(100 * (e.close / NULLIF(b.close, 0) - 1), 2) AS ret_pct,
@@ -50,7 +51,7 @@ SELECT s.stk_code, b.close AS close_1130, e.close AS close_1204,
             WHEN e.close / b.close - 1 < -0.03 THEN '短線轉弱'
             ELSE '不動作' END AS signal
 FROM unnest(ARRAY['2603','2412','2886']) AS s(stk_code)
-LEFT JOIN (SELECT DISTINCT stk_code, close FROM k WHERE trade_date = DATE '2026-11-30') b ON b.stk_code = s.stk_code
+LEFT JOIN (SELECT stk_code, close FROM k WHERE trade_date = DATE '2026-11-30') b ON b.stk_code = s.stk_code
 LEFT JOIN (SELECT stk_code, close FROM k WHERE trade_date = DATE '2026-12-04') e ON e.stk_code = s.stk_code
 ORDER BY 1
 ```
@@ -86,13 +87,22 @@ SELECT count(*) FROM pop.ohlcv_daily_current
 WHERE stk_code IN ('2603','2412','2886') AND trade_date BETWEEN DATE '2026-12-01' AND DATE '2026-12-04'
 ```
 
-### C2 cross-source — 同一檔同一天同時在歷史表（STOCK_DAY 月檔）與當月表（MI_INDEX 日檔）時，開高低收、成交股數、漲跌完全相同（全表）
+### C2 cross-source — 同一檔同一天同時在歷史表與當月表時，開高低收、漲跌完全相同；成交股數上市完全相同，上櫃差 = 當天鉅額交易股數 ± 500（全表；I044 方案 A 改寫）
+上市兩條路徑（STOCK_DAY 月檔、MI_INDEX 日檔）口徑相同；上櫃當月（dailyQuotes）含鉅額交易、單位股，歷史（tradingStock）不含、張 × 1000（[I044](../issues/I044-otc-volume-definition-differs-between-paths.md)），所以上櫃的 `當月 − 歷史` 應落在 [−500, 鉅額股數 + 500]。
 ```sql
-SELECT d.stk_code, d.trade_date, d.close, c.close, d.volume, c.volume, d.change, c.change
+-- golden（上櫃鉅額交易股數）：TPEx OpenAPI https://www.tpex.org.tw/openapi/v1/tpex_daily_trading_block（2026-12-05 下載；只列重疊日有鉅額交易的上櫃股）
+WITH blk(stk_code, trade_date, block_shares) AS (VALUES
+  ('3105', DATE '2026-11-30', 3000), ('5347', DATE '2026-11-30', 24000), ('6488', DATE '2026-11-30', 11000))
+SELECT d.stk_code, d.trade_date, m.market, d.close, c.close, d.volume, c.volume, c.volume - d.volume AS vol_diff, b.block_shares, d.change, c.change
 FROM pop.ohlcv_daily d
 JOIN pop.ohlcv_daily_current c ON c.stk_code = d.stk_code AND c.trade_date = d.trade_date
+LEFT JOIN pop.company_basic_info_list m ON m.stk_code = d.stk_code
+LEFT JOIN blk b ON b.stk_code = d.stk_code AND b.trade_date = d.trade_date
 WHERE d.open IS DISTINCT FROM c.open OR d.high IS DISTINCT FROM c.high OR d.low IS DISTINCT FROM c.low
-   OR d.close IS DISTINCT FROM c.close OR d.volume IS DISTINCT FROM c.volume OR d.change IS DISTINCT FROM c.change
+   OR d.close IS DISTINCT FROM c.close OR d.change IS DISTINCT FROM c.change
+   OR (m.market IS DISTINCT FROM '上櫃' AND d.volume IS DISTINCT FROM c.volume)
+   OR (m.market = '上櫃' AND (d.volume IS NULL OR c.volume IS NULL
+        OR c.volume - d.volume < -500 OR c.volume - d.volume > coalesce(b.block_shares, 0) + 500))
 ```
 
 可比對列數（重疊的 檔 × 日，必須 > 0，否則 INCONCLUSIVE）：
@@ -131,7 +141,7 @@ WHERE f.first_at AT TIME ZONE 'Asia/Taipei' < c.trade_date + TIME '14:30'
 ## 已知限制
 - golden 只有 3 檔 × 4 天；C2 的重疊日目前只有月底那一天（當月表 seed 只回看 7 天）。
 - STOCK_DAY 與 MI_INDEX 都是 TWSE 發布，數字同源；抓得到的是兩條 adapter 的解析、單位與欄位對應錯，抓不到 TWSE 本身的錯。
-- 只驗上市；上櫃當月走 TPEx dailyQuotes，歷史走 tradingStock（I042），重疊比對同一條 C2 也會涵蓋上櫃（全表）。第 100 輪 Q097 補爬上櫃 3 檔後，11-30 重疊日的上櫃成交量對不上（dailyQuotes 含鉅額交易、股；tradingStock 不含、張 × 1000，[I044](../issues/I044-otc-volume-definition-differs-between-paths.md)）：C2 下次執行會 FAIL 3，等 I044 決定方案再看是否改寫。
+- 只驗上市；上櫃當月走 TPEx dailyQuotes，歷史走 tradingStock（I042），重疊比對同一條 C2 也會涵蓋上櫃（全表）。上櫃重疊日的成交量口徑不同（[I044](../issues/I044-otc-volume-definition-differs-between-paths.md)，方案 A 揭露）：C2 的上櫃成交量容差用寫死的鉅額交易清單（目前只有 11-30 三檔）；之後新的重疊日（12-31 起）若有上櫃鉅額交易，C2 會報差額 = 鉅額股數的列，要補 `blk` 清單（TPEx `tpex_daily_trading_block`）再判斷。成交金額、筆數不比。`market` 取 `company_basic_info_list`，ETF 不在表內時按上市（完全相同）比。
 
 ## 歷次結果
 | 日期 | 結果 | run | 備註 |
