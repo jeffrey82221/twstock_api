@@ -283,7 +283,7 @@ ESTIMATE_OBSERVE_MINUTES=60 .venv/bin/python db/poc/scripts/estimate_seed_fill_a
 - 對應 [`/api/company/{stock_id}/quarterly-financials`](../../app/main.py) MOPS t163sb06 + t163sb04。
 - 設計理念（rule 14, 20）：季頻獨立 `_list`，不與既有 FinMind/yfinance 版季度母體混用（不同資料源分流）。
 - 設計理念（rule 13）：起點對齊到設立日所在季的季末月、步長 3 個月，不再逐月展開後用 WHERE 篩季末月（輸出相同，hidden 每 tick 少算 2/3 的列）。
-- **Point-in-time（2026-11-25，verify_questions I002）**：下游以 `as_of_date`（該季法定公告期限）呼叫 endpoint，endpoint 只回當天已公開的季度，所以每列恰好是 `quarter_end` 那一季且當時已公告。期限：Q1 5/15、Q2 8/31（金融業期限；一般公司 8/14 已公告）、Q3 11/14、Q4 隔年 3/31（`app/pit.py`）。未到期限的季度不產生（`WHERE as_of_date <= CURRENT_DATE`，rule 13 資料邊界）。舊版以季末日取樣，每列都拿到當天尚未公告的當季（Q002 C4 73/73 違規）。
+- **Point-in-time（2026-11-25，verify_questions I002）**：下游以 `as_of_date`（該季法定公告期限）呼叫 endpoint，endpoint 只回當天已公開的季度，所以每列恰好是 `quarter_end` 那一季且當時已公告。期限：Q1 5/15、Q2 8/31（金融業期限；一般公司 8/14 已公告）、Q3 11/14、Q4 隔年 3/31（`app/pit.py`）；上市金控的 Q1／Q3 是 5/30、11/29（2026-11-30，verify_questions I019：用 45 天取樣時金控的 Q3 還沒到期，凍結成重複的 Q2）。金控代號在 SQL 與 `app/pit.py FINANCIAL_HOLDING_CODES` 各寫一次，`tests/sql/test_pit_holding_codes_in_sync.py` 檢查兩邊相同。未到期限的季度不產生（`WHERE as_of_date <= CURRENT_DATE`，rule 13 資料邊界）。舊版以季末日取樣，每列都拿到當天尚未公告的當季（Q002 C4 73/73 違規）。
 
 | 欄位 | 型別 | 中文描述 | 來源 |
 | --- | --- | --- | --- |
@@ -368,6 +368,8 @@ ESTIMATE_OBSERVE_MINUTES=60 .venv/bin/python db/poc/scripts/estimate_seed_fill_a
 
 ## financial_analysis
 
+- **`available_date`（PIT，verify_questions I032）**：`custom.annual_report_available_date(year)`＝隔年 3/31（年報期限）。`year` 是事件鍵；查詢以 `available_date ≤ T` 篩選。
+
 - **上游 SQL**：[raw_financial_analysis](#raw_financial_analysis)
 - **HTTP API endpoint**：無（純 JSON 攤平）
 - 欄位 align `FinancialAnalysisResponse` + `FinancialAnalysisData`（t51sb02 21 欄財務比率）。
@@ -380,13 +382,21 @@ ESTIMATE_OBSERVE_MINUTES=60 .venv/bin/python db/poc/scripts/estimate_seed_fill_a
 | `reason` | TEXT | `found=false` 原因 | `financial_analysis.reason` |
 | `company_name` | TEXT | 公司名稱 | `financial_analysis.data.company_name` |
 | `market` | TEXT | `sii` / `otc` | `financial_analysis.data.market` |
-| `debt_ratio` … `cash_reinvestment_ratio` | NUMERIC | t51sb02 其餘 19 個財務比率欄位 | `financial_analysis.data.*` |
+| `debt_ratio` … `cash_reinvestment_ratio` | NUMERIC | t51sb02 其餘 19 個財務比率欄位（**公司自填、未經查核**，原樣保留） | `financial_analysis.data.*` |
+| `debt_ratio_audited`、`current_ratio_audited`、`roe_audited`、`pretax_profit_to_capital_ratio_audited`、`net_profit_margin_audited`、`eps_audited` | NUMERIC | 用會計師查核過的年報彙總表（t163sb04 綜合損益表、t163sb05 資產負債表，Q4）依證券發行人財務報告編製準則重算（合併口徑；ROE 用本年與上年年底權益平均；EPS 是損益表的基本每股盈餘）。不適用時 NULL（金融業沒有流動比率、營業收入）。**決策請用這幾欄** | `financial_analysis.data.<欄位>_audited` |
+| `audited_status` | TEXT | `ok`＝查核財報有這家；`not_filed`＝MOPS 有回應但查核財報沒有這家（`_audited` 欄為 NULL） | `financial_analysis.data.audited_status` |
+| `audited_mismatch_fields` | JSONB | 自填值和查核值差超過捨入的欄位名稱陣列（EPS 差 > 0.005 元；比率差 > max(0.02 個百分點, 查核值的 1%)） | `financial_analysis.data.audited_mismatch_fields` |
+| `eps_matches_audited` | BOOLEAN | 自填 EPS 是否等於查核的基本 EPS；任一邊缺值時 NULL | `financial_analysis.data.eps_matches_audited` |
+
+- **自填 vs 查核（verify_questions I041、I046，2026-12-07）**：t51sb02 是公司自行申報的財務分析表，MOPS 不驗算、沒有查核。114 年全市場比對：263／1,971 家至少一個比率和查核財報差 > 1%（填稀釋 EPS、面額換算、母公司口徑、單位差 100 倍、正負號相反）。所以自填欄原樣保留，另外並列查核欄與不一致清單。endpoint 下載查核財報失敗時回 502（不快取、重試），不會產生查核欄空白的列。
+- **rule 18**：這次就地附加欄位，不另開 `_v2`：既有列的 raw JSON 沒有查核值，本來就要全部重爬（2026-12-07 時 23 列）；並行一張舊表只會繼續提供未經查核的值。
 
 ---
 
 ## foreign_ownership_monthly_list
 
 - **上游 SQL**：[company_basic_info_list](#company_basic_info_list)
+- **已下市公司（I034 方案 A，2026-12-03）**：另以 `UNION ALL` 讀 [delisted_company_list](#delisted_company_list)，取樣日從 2017-05-05 起、到終止日前（`LEAST(上限, delisting_date - 1)`）。上游沒有上市日，所以一律從 2017-05-05 起；上市日晚於起點的公司，上市前的列會回 found=false。backend 在現行清單查不到時改查已下市名單（`app/delisted_source.py`）。
 - **HTTP API endpoint**：無（純 SQL `generate_series`）
 - 對應 [`/api/company/{stock_id}/foreign-ownership`](../../app/main.py) 上市 TWSE MI_QFIIS／上櫃 TPEx qfii（I006）。
 - 設計理念（rule 11, 15 退化特例）：交易日頻連續資料 + 有回溯 fallback，每月一次取樣即可。
@@ -436,6 +446,7 @@ ESTIMATE_OBSERVE_MINUTES=60 .venv/bin/python db/poc/scripts/estimate_seed_fill_a
 ## sbl_history_monthly_list
 
 - **上游 SQL**：[company_basic_info_list](#company_basic_info_list)
+- **已下市公司（I034 方案 A，2026-12-03）**：另以 `UNION ALL` 讀 [delisted_company_list](#delisted_company_list)，取樣日從 2017-05-05 起、到終止日前（`LEAST(上限, delisting_date - 1)`）。上游沒有上市日，所以一律從 2017-05-05 起；上市日晚於起點的公司，上市前的列會回 found=false。backend 在現行清單查不到時改查已下市名單（`app/delisted_source.py`）。
 - **HTTP API endpoint**：無（純 SQL `generate_series`）
 - 對應 [`/api/company/{stock_id}/sbl-history`](../../app/main.py) TWSE SBL t13sa870。
 - 設計理念（rule 11, 15 退化特例）：backend 以 31 日視窗（`[as_of − 30, as_of]`）回溯，每月取樣一次，不打過密日期。相鄰取樣只差 28–31 天，視窗會重疊 1–3 天；重疊日的紀錄由下游 [sbl_history](#sbl_history) 濾掉（verify_questions I017）。
@@ -489,6 +500,7 @@ ESTIMATE_OBSERVE_MINUTES=60 .venv/bin/python db/poc/scripts/estimate_seed_fill_a
 ## institutional_monthly_list
 
 - **上游 SQL**：[company_basic_info_list](#company_basic_info_list)
+- **已下市公司（I034 方案 A，2026-12-03）**：另以 `UNION ALL` 讀 [delisted_company_list](#delisted_company_list)，取樣日從 2017-05-05 起、到終止日前（`LEAST(上限, delisting_date - 1)`）。上游沒有上市日，所以一律從 2017-05-05 起；上市日晚於起點的公司，上市前的列會回 found=false。backend 在現行清單查不到時改查已下市名單（`app/delisted_source.py`）。
 - **HTTP API endpoint**：無（純 SQL `generate_series`）
 - 對應 [`/api/institutional-net-buy-sell`](../../app/main.py) TWSE T86 / TPEx dailyTrade。
 - 設計理念（rule 11）：交易日頻連續資料、無回溯 fallback，PoC 每月一次代表性取樣。
@@ -576,9 +588,30 @@ ESTIMATE_OBSERVE_MINUTES=60 .venv/bin/python db/poc/scripts/estimate_seed_fill_a
 
 ---
 
+## delisted_company_list
+
+- **上游 SQL**：無（DAG 根節點 seed，rule 2 例外，同 `listed_company_list`）
+- **HTTP API endpoint**：[`/api/companies/delisted`](../../app/main.py)（TWSE OpenAPI `suspendListingCsvAndHtml`＋TPEx `company/deListed`，`app/delisted_source.py`）
+- **用途**（verify_questions I034 方案 A，存活者偏差）：已下市、不在現行清單的公司。`company_valuation_monthly_list`、`ohlcv_monthly_list`、
+  `institutional_monthly_list`、`sbl_history_monthly_list`、`foreign_ownership_monthly_list` 以 `UNION ALL` 讀它，為已下市公司產生 2017-05 起到終止日前的取樣列。
+- **沒有接的 seed**：MOPS 系列（月營收彙總、季報、財務分析、產品營收、基本資料）上游已移除終止公開發行的公司（I034 實測），
+  FinMind 系（營收、股利）對下市股不完整，yfinance 沒有下市股——都不為已下市公司產生列。
+- **限制**：上游沒有上市日與產業別；代號會重複使用（現行公司優先）。endpoint 任一市場筆數低於下限（上市 200、上櫃 300）回 503。
+- **設計理念（rule 6 / 7）**：`stk_code` 唯一，與 `company_basic_info_list` 不重疊（endpoint 排除現行上市櫃）。
+
+| 欄位 | 型別 | 中文描述 | 來源 |
+| --- | --- | --- | --- |
+| `stk_code` | TEXT | 股票代號 | `companies[].stk_code` |
+| `company_name` | TEXT | 公司名稱（終止名單上的名稱） | `companies[].company_name` |
+| `market` | TEXT | 終止前最後的市場別（上市／上櫃） | `companies[].market` |
+| `delisting_date` | DATE | 終止上市／上櫃日 | `custom.parse_iso_date(companies[].delisting_date)` |
+
+---
+
 ## company_valuation_monthly_list
 
 - **上游 SQL**：[company_basic_info_list](#company_basic_info_list)
+- **已下市公司（I034 方案 A，2026-12-03）**：另以 `UNION ALL` 讀 [delisted_company_list](#delisted_company_list)，取樣日從 2017-05-05 起、到終止日前（`LEAST(上限, delisting_date - 1)`）。上游沒有上市日，所以一律從 2017-05-05 起；上市日晚於起點的公司，上市前的列會回 found=false。backend 在現行清單查不到時改查已下市名單（`app/delisted_source.py`）。
 - **HTTP API endpoint**：無（純 SQL `generate_series`）
 - 對應 [`/api/company-valuation`](../../app/main.py) 上市 TWSE BWIBBU_d／上櫃 TPEx peQryDate + dailyQuotes（單股展開；上櫃 2026-11-25 起支援，I005）。
 - **爬取效率**：取樣日格點與 [market_valuation_date_list](#market_valuation_date_list) **完全相同**（起點 2017-05-05、每月 5 日），
@@ -624,8 +657,20 @@ ESTIMATE_OBSERVE_MINUTES=60 .venv/bin/python db/poc/scripts/estimate_seed_fill_a
 | `calculation_method` | TEXT | 計算方法標記 | `company_valuation.calculation_method` |
 | `stock_name` | TEXT | 股票名稱 | `company_valuation.constituent.stock_name` |
 | `close_price` … `dps` | NUMERIC | `MarketValuationConstituent` 其餘反推數值欄位 | `company_valuation.constituent.*` |
+| `financial_report_period` | TEXT | BWIBBU「財報年/季」（民國，例 `115/2`）：PER／PBR 用的財報基準；上櫃（TPEx）為 NULL（I025） | `company_valuation.constituent.financial_report_period` |
+| `dividend_year` | TEXT | 「股利年度」：殖利率用的股利年度（I025） | `company_valuation.constituent.dividend_year` |
+
+- **`eps_ttm` 不一定等於公司公告的 EPS（verify_questions I020）**：`eps_ttm` = 收盤價 ÷ TWSE PER。TWSE 的 PER 分母是「近四季稅後淨利（未扣特別股股利）÷（普通股＋特別股股數，即實收資本額 ÷ 10）」，公告的基本 EPS 是「扣掉特別股股利 ÷ 普通股」。沒有特別股的公司兩者相同（2330、2886 比值 1.000），有特別股的金控偏低（2882 0.930–0.948、2881 0.926–0.936、2891 0.979–0.981）。比對 MOPS EPS 時，比值的下限是普通股 ÷（實收資本額 ÷ 10），見 Q010 C2。
 
 ---
+
+## finmind_news_daily_list
+
+- **上游 SQL**：[company_basic_info_list](#company_basic_info_list)
+- **角色**：seed — FinMind 新聞的逐日母體，每 `(stk_code, news_date)` 一列，GREATEST(上市日, 2019-01-01) 到昨天（verify_questions I018）。不含今天：當天的新聞還沒收完，insert 當下會凍結成半天。
+- **下游**：`raw_finmind_news_daily`（`/api/company/{id}/news/finmind?as_of=news_date`）→ `finmind_news_daily`（欄位同 `finmind_news`）。adapter 依 link 去重（同一 link 留最新的標題版本）。
+- **成本**：每列一次 FinMind（免費層 300 req/hr，與其他 FinMind seed 共用）；母體約 1,000 檔 × 2,800 天，只依題目指定股票與窗口補爬，不要整表排程。
+- 月取樣的 `finmind_news_monthly_list` 保留；兩張表在每月 5 日重疊、值相同，合併時以 `(stk_code, as_of, link)` 去重。
 
 ## finmind_news_monthly_list
 
@@ -744,10 +789,11 @@ ESTIMATE_OBSERVE_MINUTES=60 .venv/bin/python db/poc/scripts/estimate_seed_fill_a
 - **上游 SQL**：無外部（純 SQL `generate_series` + `VALUES` 產生時間邊界 × 市場）
 - **HTTP API endpoint**：無（是 `_list` seed table,不呼叫 HTTP,rule 2）
 - **設計理念（rule 15 支援）**：PoC 階段預設「近 5 年」的 MOPS 產品營收全公司掃描範圍。若未來要擴大到完整歷史,只需修改本檔的 `INTERVAL '5 years'`,此為**唯一時間邊界調整點**,下游 `raw_product_revenue_filers` / `product_revenue_filer_list` / `raw_product_revenue` / `product_revenue` 均自動跟隨擴大。
+- **終點（rule 13，I038）**：只到申報期限（次月 10 日，`custom.revenue_available_date`）已過的最近一個月：`date_trunc('month', CURRENT_DATE - 10) - 1 month`。MOPS 申報清單在期限前會隨申報進度變長、未來月份回空清單，而 `raw_product_revenue_filers` 每列只抓一次就凍結；上限若是當月，期限前抓到的部分清單會讓晚申報的公司永遠缺（2026-12-05：11511 上市 13 家、11510 143 家）。同 `ohlcv_current_day_list` 的 `CURRENT_DATE - 1`（I021）：過濾的是「還沒定案的時間」。
 
 | 欄位 | 型別 | 中文描述 | 來源 |
 | --- | --- | --- | --- |
-| `ym` | TEXT | 民國年月 5 碼字串（例 `'11312'` = 民國 113 年 12 月） | `generate_series(now - 5y, now, '1 month')` 民國化 |
+| `ym` | TEXT | 民國年月 5 碼字串（例 `'11312'` = 民國 113 年 12 月） | `generate_series(now - 5y, 期限已過的最近一個月, '1 month')` 民國化 |
 | `market` | TEXT | 市場別（`'sii'` = 上市 / `'otc'` = 上櫃） | `VALUES ('sii'), ('otc')` |
 
 ---
@@ -801,6 +847,8 @@ ESTIMATE_OBSERVE_MINUTES=60 .venv/bin/python db/poc/scripts/estimate_seed_fill_a
 ---
 
 ## product_revenue
+
+- **`available_date`（PIT，verify_questions I032）**：`custom.revenue_available_date(report_month)`＝營收月的次月 10 日。`report_month`（與 raw 呼叫 API 的 as_of）是**事件月**，不是可用日；查詢以 `available_date ≤ T` 篩選。
 
 - **上游 SQL**：[raw_product_revenue](#raw_product_revenue)
 - **HTTP API endpoint**：無（純 JSON 攤平）
@@ -918,16 +966,14 @@ ESTIMATE_OBSERVE_MINUTES=60 .venv/bin/python db/poc/scripts/estimate_seed_fill_a
 ## financial_year_yfinance_list
 
 - **上游 SQL**：[company_basic_info_list](#company_basic_info_list)
-- **HTTP API endpoint**：無（純 SQL `generate_series`）
-- **邊界（rule 13）**：只產生「今年 1/1」（`GREATEST(trunc_year(incorporation_date), trunc_year(CURRENT_DATE))`）。yfinance `quarterly_financials` 只保留最近幾季的滾動視窗，實測 pop 300 列中只有最新一年的列帶回季度、更早年度全是空陣列；每跨一年自然多一列，已爬過的舊列留在 pop。
-- **設計理念（rule 20）**：結構同 `financial_year_list`（只差上述下限）,拆成兩張目的在於「分流爬取」：`raw_yearly_financials`（FinMind）與 `raw_yearly_financials_yfinance` 對應到不同 `pop.<seed>` 空表，可各自以不同的 doubling limit 進度填充。yfinance 限流寬（每小時可數千次），可以先拉高 LIMIT 快速拉齊；FinMind 慢，保持保守進度，兩邊互不阻塞。
+- **HTTP API endpoint**：無（純 SQL）
+- **邊界（rule 13，verify_questions I016 方案 A）**：最近已過的年報期限（隔年 3/31），每家公司 1 列；那天要的 4 季就是上一個會計年度。舊版取「今年 1/1」，往前在 Yahoo 窗口內只有 1 季，769 列 TTM 全部 NULL。3/31 之後約 5 個月內爬才在 Yahoo 窗口內；之後爬會得到 `found=false`（`outside_yahoo_window`），不是假的空結果（方案 B）。
+- **設計理念（rule 20）**：結構同 `financial_year_list`，拆兩張是為了分流爬取（FinMind 與 yfinance 限流不同）。
 
 | 欄位 | 型別 | 中文描述 | 來源 |
 | --- | --- | --- | --- |
 | `stk_code` | TEXT | 股票代號 | `company_basic_info_list.stk_code` |
-| `year_start_date` | DATE | 今年 1 月 1 日（yfinance 只有近幾季，舊年度不產生） | `generate_series(GREATEST(trunc_year(incorporation_date), trunc_year(CURRENT_DATE)), CURRENT_DATE, '1 year')` |
-
----
+| `year_start_date` | DATE | **as_of 取樣日**＝最近已過的 3/31（欄位名沿用舊 seed，rule 18） | 單元素 `generate_series(GREATEST(期限, trunc_year(incorporation_date)), 期限)` |
 
 ## raw_yearly_financials_yfinance
 
@@ -1263,20 +1309,15 @@ ESTIMATE_OBSERVE_MINUTES=60 .venv/bin/python db/poc/scripts/estimate_seed_fill_a
 
 ## financial_quarter_yfinance_list
 
-- **上游 SQL**：[raw_yearly_financials_yfinance](#raw_yearly_financials_yfinance)
-- **HTTP API endpoint**：無（純 JSONB 展開）
-- 設計理念（規則 14, 15）：季度屬離散事件（每公司只有真正揭露的那幾季有資料）。事件母體由 `raw_yearly_financials_yfinance.financials.eps.ttm_quarters ∪ net_income.ttm_quarters` 告訴我們,而非規則性時間格點。與 `financial_quarter_list` (FinMind 版) 結構完全一致,只差資料源。
-- 設計理念（rule 13 例外）：只以 `WHERE value IS NOT NULL` 濾掉陣列內的 null 季度（取代舊版 `quarter <> '[null]'`，舊版擋不住 `[null, "2025-06-30"]` 這類混合陣列）。
-- 設計理念（rule 6）：eps 與 net_income 的季度清單在同一列 raw 內大量重疊（實測 16 列中 4 列重複），故在 `LATERAL` 子查詢內**逐列** `DISTINCT`；不在外層 DISTINCT，因為外層 DISTINCT 會讓 poc 的 `LIMIT 1` 無法提早結束。殘餘限制：同公司不同年度列帶回相同季度的跨列重複（目前資料未出現）無法在不阻斷串流下消除，由 seed insert 的 `EXCEPT` 去重。
+- **上游 SQL**：[company_basic_info_list](#company_basic_info_list)（2026-12-01 前是 `raw_yearly_financials_yfinance` 的 `ttm_quarters`）
+- **HTTP API endpoint**：無（純 SQL）
+- **設計（verify_questions I016 方案 A）**：Yahoo `quarterly_financials` 只保留最近約 5 季。舊版以季末日當 as_of：季末當天該季未公告、更早的季又滾出窗口，1,331 列 TTM 全部 NULL 並凍結成 found=true。改成「**最近已過的公告期限**」（Q1 5/15、Q2 8/31、Q3 11/14、Q4 隔年 3/31，與 `_yf_expected_quarter` 的 financial=True 安全界一致），期限 ≤ 今天且 > 今天 − 150 天，每家最多 2 列；那天要的 4 季都還在 Yahoo 窗口內，爬到的是 PIT 正確的快照。隨時間滾動，已爬的舊列留在 pop。
+- **注意**：期限過後要在 2 個期限內爬到，否則滾出母體。Yahoo 對多數台股沒有單獨的 Q4 EPS，EPS TTM 仍常是 NULL（API 回 `found=false`、`reason: eps_not_reported_on_yahoo`；淨利、營收 TTM 有值）。
 
-| 欄位 | 型別 | 中文描述 | 來源 JSON 路徑 |
+| 欄位 | 型別 | 中文描述 | 來源 |
 | --- | --- | --- | --- |
-| `stk_code` | TEXT | 股票代號 | `raw_yearly_financials_yfinance.stk_code` |
-| `quater` | DATE | 該季最後一日（如 `2024-12-31`、`2024-09-30`） | `financials.eps.ttm_quarters[] ∪ financials.net_income.ttm_quarters[]` |
-
-> 註：欄位名 `quater` 沿用 [financial_quarter_list](#financial_quarter_list) 現有拼字以維持下游 align。
-
----
+| `stk_code` | TEXT | 股票代號 | `company_basic_info_list.stk_code` |
+| `quater` | DATE | **as_of 取樣日**＝該季的公告期限（欄位名沿用舊 seed，rule 18） | 近 15 個月的季末日 → 期限（CASE），篩近 150 天 |
 
 ## raw_quarterly_financials_yfinance
 
@@ -1319,14 +1360,30 @@ ESTIMATE_OBSERVE_MINUTES=60 .venv/bin/python db/poc/scripts/estimate_seed_fill_a
 ## ohlcv_monthly_list
 
 - **上游 SQL**：[company_basic_info_list](#company_basic_info_list)
+- **已下市公司（I034 方案 A，2026-12-03）**：另以 `UNION ALL` 讀 [delisted_company_list](#delisted_company_list)，取樣日從 2017-05-01（月初；上限仍是上個月） 起、到終止日前（`LEAST(上限, delisting_date - 1)`）。上游沒有上市日，所以一律從 2017-05-01（月初；上限仍是上個月） 起；上市日晚於起點的公司，上市前的列會回 found=false。backend 在現行清單查不到時改查已下市名單（`app/delisted_source.py`）。已下市公司的 `listing_date` 填補爬起點 2017-05-01（不是真的上市日；`crawl_insert_filtered` 要求 seed 每欄非 NULL，下游沒有用它做邏輯）。
 - **HTTP API endpoint**：無（純 SQL `generate_series`）
 - **角色**：seed（`_list`）— 每 `(stk_code, month_start_date)` 一列，作為 `/api/ohlcv` 事件母體。上市 + 上櫃 **統一在同一張 seed**，不再分流（v3 曾經拆為 `ohlcv_daily_twse_list` / `ohlcv_daily_tpex_list` 兩張，v4 已合併）。
-- **設計理念（rule 15 · 母體大小）**：從 `GREATEST(listing_date 所屬月, 2010-02-01)` 起，月粒度 `generate_series` 到 `CURRENT_DATE`。~1900 檔（上市 + 上櫃）× 平均 12 年 × 12 月 ≈ 270k 列 seed 上限。
+- **設計理念（rule 15 · 母體大小）**：從 `GREATEST(listing_date 所屬月, 2010-02-01)` 起，月粒度 `generate_series` 到**上個月**（`CURRENT_DATE − 1 month`；verify_questions I021，2026-12-01）。~1900 檔（上市 + 上櫃）× 平均 12 年 × 12 月 ≈ 270k 列 seed 上限。
 - **設計理念（rule 20 · 資料源分流）**：seed 層**不做**分流。backend `/api/ohlcv` 統一 endpoint 內部依 `company_basic_info_list.market` 分發到 TWSE STOCK_DAY 或 TPEx tradingStock 上游，分流已下沉到 backend 層。單一 `batch_size.json` → `ohlcv_monthly_list` 條目控制 refresh 節奏。
 - **設計理念（rule 6 · rows 唯一）**：`(stk_code, month_start_date)` 天然唯一 — `generate_series` step `INTERVAL '1 month'` 且起點為月初。
 - **設計理念（rule 13）**：`listing_date IS NOT NULL` 為技術性 guard（`GREATEST` 會忽略 NULL），非業務過濾。
 - **起點 2010-02-01（commit 614005c）**：backend 對上市股 `from < 2010-01-04`（STOCK_DAY hard block）會改走 MI_INDEX 逐日全市場 payload（每月 ~20 次呼叫）；起點設在 2010-02-01 讓所有月份都走 STOCK_DAY 一月一次。代價是 2004-02 ~ 2010-01 不在母體內；要補齊時把下限改回 `2004-02-01`（backend 已支援）。
-- **每日新月觸發機制**：每月 1 日 `CURRENT_DATE` 推進到新月 → `generate_series` 上界改變 → 每檔股票多一列新的 `month_start_date` → pipeline `EXCEPT` anti-join 判定為新列並 INSERT → 觸發 raw 拉該股該月最新日 K。
+- **每月觸發機制（I021 後）**：每月 1 日上界推進到剛結束的月份 → 每檔多一列 → INSERT 時該月已結束，拉到的是完整的一個月。原本上界是 `CURRENT_DATE`，當月那一列 insert 當天就凍結、缺之後的交易日（I021：2026-11 的 15 列停在 11-25／11-27）。
+- **當月日 K**：由 [ohlcv_current_day_list](#ohlcv_current_day_list) → `raw_ohlcv_current_day` → `ohlcv_daily_current` 逐日補（rule 14 時間粒度、rule 20 更新節奏不同，各自一張 `_list`）。
+
+## ohlcv_current_day_list
+
+- **上游 SQL**：[company_basic_info_list](#company_basic_info_list)
+- **角色**：seed — 起點取「當月 1 號」與「7 天前」較早者，到昨天，週一到週五、掛牌日之後，每 `(stk_code, trade_date)` 一列（verify_questions I021）。每一列都是已收盤的日子，insert 後凍結不會缺資料。7 天回看讓月初也有列（只看當月時每月 1 號會是空的，live view 測試失敗）。與 `ohlcv_monthly_list` 重疊的日子：上市值相同；上櫃價格相同，但成交量／成交金額／筆數口徑不同（下方「查詢」，I044）。
+- **下游**：`raw_ohlcv_current_day` 打 `/api/ohlcv?from=D&to=D`（單日 → backend `per_day_market`，同一天的全市場 TWSE MI_INDEX／TPEx dailyQuotes 磁碟快取、所有股票共用：每個交易日每個市場約 1 次上游呼叫）→ `ohlcv_daily_current`（欄位同 `ohlcv_daily`）。
+- **查詢**：要「歷史＋當月」時以歷史表為準，當月表只補歷史表沒有的日子（anti-join），**不要用 `UNION` 去重**：
+  ```sql
+  SELECT * FROM pop.ohlcv_daily
+  UNION ALL
+  SELECT c.* FROM pop.ohlcv_daily_current c
+  WHERE NOT EXISTS (SELECT 1 FROM pop.ohlcv_daily d WHERE d.stk_code = c.stk_code AND d.trade_date = c.trade_date)
+  ```
+  上櫃兩條路徑的成交量口徑不同（I044）：當月表走 TPEx dailyQuotes，成交股數／金額／筆數**含鉅額交易**、單位股／元；歷史表走 TPEx tradingStock，**不含鉅額交易**、單位張／仟元（×1000 後捨入到千股、千元）。月份結束後同一天兩張表的上櫃成交量會不同（2026-11-30：3105 +3,008 股、5347 +23,593、6488 +11,131，差額 = 當天鉅額交易），`UNION` 會留下兩列。上市（MI_INDEX vs STOCK_DAY）兩條路徑口徑相同。同一檔的上櫃成交量序列在月份交界會換口徑（上月不含、當月含鉅額），量能指標要注意。不能做成 view：pg_ivm 不支援 UNION（rule 16）。國定假日的列回空 rows（0 筆），不是失敗。
 - **傳遞欄位**：SELECT 出 `listing_date`，向下游 `raw_ohlcv_monthly` 傳遞（未來若需以 listing_date 為條件過濾早於上市日的空月，可在下游使用）。
 
 | 欄位 | 型別 | 中文描述 | 來源 |

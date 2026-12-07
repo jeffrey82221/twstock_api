@@ -47,6 +47,13 @@
 
 **資料起始年**：民國 101 (2012) — IFRSs 導入首年。早於此回 400。
 
+**自填值與查核值並列（I041、I046）**：t51sb02 的 21 個比率是公司自行申報、未經查核的值，
+原樣回傳、不改值。其中 6 個（`AUDITED_FIELDS`）另用會計師查核過的年報彙總表
+（`mops_annual_statements`：t163sb04 綜合損益表、t163sb05 資產負債表）依證券發行人
+財務報告編製準則的公式重算，回傳在 `<field>_audited`；兩者差超過捨入時列在
+`audited_mismatch_fields`。決策請用 `_audited` 欄。查核財報下載失敗時整筆回
+`reason="upstream_error"`（502，不快取、之後重試），不會回一筆查核欄空白的資料。
+
 **Endpoint 官方頁面**：https://mops.twse.com.tw/mops/web/t05st22
 """
 from __future__ import annotations
@@ -61,6 +68,8 @@ from typing import Any, Optional
 import httpx
 from bs4 import BeautifulSoup
 
+from . import mops_annual_statements
+from .mops_tls import MOPS_SSL_CONTEXT
 from .sources import (
     SourceError,
     UpstreamBudgetExceeded,
@@ -247,6 +256,7 @@ async def _fetch_mops_t51sb02(market: str, year_tw: int) -> dict[str, dict]:
         try:
             async with httpx.AsyncClient(
                 timeout=30.0, follow_redirects=True, headers=headers,
+                verify=MOPS_SSL_CONTEXT,
             ) as client:
                 r = await client.post(MOPS_T51SB02_URL, data=form_data)
                 r.raise_for_status()
@@ -334,10 +344,15 @@ async def get_annual_financial_analysis(
     year_tw = year - 1911
     stk = str(stock_id).strip()
 
+    async def _lookup():
+        market, row, empty = await _find_in_markets(stk, year_tw)
+        audited = None
+        if row is not None:
+            audited = await mops_annual_statements.get_audited(stk, market, year_tw)
+        return market, row, empty, audited
+
     try:
-        matched_market, matched_row, all_empty = await run_within_budget(
-            _find_in_markets(stk, year_tw)
-        )
+        matched_market, matched_row, all_empty, audited = await run_within_budget(_lookup())
     except UpstreamBudgetExceeded:
         return {
             "found": False,
@@ -373,6 +388,16 @@ async def get_annual_financial_analysis(
             ),
         }
 
+    if audited["status"] == "upstream_error":
+        return {
+            "found": False,
+            "year": year,
+            "stock_id": stk,
+            "reason": "upstream_error",
+            "data": None,
+            "source": SOURCE,
+        }
+
     # 組回應（欄位順序固定，方便前端渲染）
     data: dict[str, Any] = {
         "stock_id": matched_row.get("stock_id", stk),
@@ -382,6 +407,7 @@ async def get_annual_financial_analysis(
     }
     for col in _NUMERIC_COLUMNS:
         data[col] = matched_row.get(col)
+    data.update(_audited_fields(matched_row, audited))
 
     return {
         "found": True,
@@ -389,7 +415,31 @@ async def get_annual_financial_analysis(
         "stock_id": stk,
         "reason": None,
         "data": data,
-        "source": (
-            "MOPS t51sb02 (https://mops.twse.com.tw/mops/web/t51sb02)"
-        ),
+        "source": SOURCE,
     }
+
+
+SOURCE = (
+    "MOPS t51sb02 財務分析（公司自填、未經查核） + "
+    "t163sb04／t163sb05 年報彙總（會計師查核）"
+)
+
+
+def _audited_fields(filed: dict, audited: dict) -> dict[str, Any]:
+    """`<field>_audited`、`audited_mismatch_fields`、`eps_matches_audited` 等欄（I041、I046）。"""
+    values = audited.get("values") or {}
+    out: dict[str, Any] = {}
+    for field in mops_annual_statements.AUDITED_FIELDS:
+        out[f"{field}_audited"] = values.get(field)
+    out["audited_status"] = audited["status"]
+    out["audited_mismatch_fields"] = [
+        f for f in mops_annual_statements.AUDITED_FIELDS
+        if mops_annual_statements.differs(f, filed.get(f), values.get(f))
+    ]
+    if filed.get("eps") is None or values.get("eps") is None:
+        out["eps_matches_audited"] = None
+    else:
+        out["eps_matches_audited"] = not mops_annual_statements.differs("eps", filed["eps"], values["eps"])
+    out["audited_inputs"] = audited.get("inputs")
+    out["audited_source"] = mops_annual_statements.SOURCE
+    return out

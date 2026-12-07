@@ -26,6 +26,7 @@ from .industry import industry_name
 from .sources import (
     ensure_source_errors_buffer,
     get_business_scope,
+    business_scope_registry_status,
     get_dividend,
     get_financial_statements,
     get_month_revenue,
@@ -125,37 +126,71 @@ def _build_quarter_map(rows: list[dict]) -> dict[str, dict[str, float]]:
     return out
 
 
-def _is_quarter_before(quarter_date: str, as_of: date) -> bool:
+def _is_quarter_before(quarter_date: str, as_of: date, holding: bool = False) -> bool:
     """True when the quarter ending `quarter_date` was public on `as_of`.
 
     Point-in-time (app/pit.py): the quarter's filing deadline, not its end date, must be
-    <= as_of. The company type is unknown here, so the longer financial-company Q2
-    deadline applies (never early, at worst 17 days late for Q2).
+    <= as_of. The longer financial-company Q2 deadline always applies (never early, at worst
+    17 days late for Q2). `holding=True` (上市金控, `pit.is_financial_holding`) also applies the
+    60-day Q1 / Q3 deadline (I045: 2882 as_of 11-14 saw Q3, due 11-29).
     """
     qd = _parse_date(quarter_date)
-    return qd is not None and pit.quarter_available_on(qd, as_of)
+    return qd is not None and pit.quarter_available_on(qd, as_of, holding=holding)
 
 
-def _ttm_value(quarter_map: dict[str, dict], as_of: date, field: str) -> tuple[Optional[float], list[str]]:
+def _quarters_consecutive(dates_desc: list[str]) -> bool:
+    """Quarter-end dates (newest first) step back exactly one quarter each (I027)."""
+    keys = []
+    for d in dates_desc:
+        qd = _parse_date(d)
+        if qd is None:
+            return False
+        keys.append(qd.year * 4 + (qd.month - 1) // 3)
+    return all(a - b == 1 for a, b in zip(keys, keys[1:]))
+
+
+def _months_consecutive(rows_desc: list[dict]) -> bool:
+    """Revenue rows (newest first) step back exactly one month each (I027／I023)."""
+    keys = [r["revenue_year"] * 12 + r["revenue_month"] for r in rows_desc]
+    return all(a - b == 1 for a, b in zip(keys, keys[1:]))
+
+
+# 單季 EPS 上游是 2 位小數；4 個 float 相加會帶出二進位雜訊（13.709999999999999），TTM 捨入回來源位數（I040）。
+# 淨利、營收、營業利益是整數元，不受影響；營業利潤率等比率是推導值，不捨入（API 文件寫明）。
+_TTM_DECIMALS = {"EPS": 2}
+
+
+def _sum_ttm(field: str, values) -> float:
+    total = sum(values)
+    decimals = _TTM_DECIMALS.get(field)
+    return round(total, decimals) if decimals is not None else total
+
+
+def _ttm_value(
+    quarter_map: dict[str, dict], as_of: date, field: str, holding: bool = False
+) -> tuple[Optional[float], list[str]]:
     eligible = [
         (d, vals[field])
         for d, vals in quarter_map.items()
-        if field in vals and _is_quarter_before(d, as_of)
+        if field in vals and _is_quarter_before(d, as_of, holding)
     ]
     eligible.sort(key=lambda x: x[0], reverse=True)
     eligible = eligible[:4]
     if len(eligible) < 4:
         return None, [d for d, _ in eligible]
-    return sum(v for _, v in eligible), [d for d, _ in eligible]
+    # 上游缺一季時不能往前多拿一季湊滿 4 季（I027：1103／2330 2001-01-01 跨 5 季）
+    if not _quarters_consecutive([d for d, _ in eligible]):
+        return None, [d for d, _ in eligible]
+    return _sum_ttm(field, (v for _, v in eligible)), [d for d, _ in eligible]
 
 
 def _latest_quarter_value(
-    quarter_map: dict[str, dict], as_of: date, field: str
+    quarter_map: dict[str, dict], as_of: date, field: str, holding: bool = False
 ) -> tuple[Optional[float], Optional[str]]:
     eligible = [
         (d, vals[field])
         for d, vals in quarter_map.items()
-        if field in vals and _is_quarter_before(d, as_of)
+        if field in vals and _is_quarter_before(d, as_of, holding)
     ]
     if not eligible:
         return None, None
@@ -230,7 +265,7 @@ async def query_business_items(stock_id: str) -> dict[str, Any]:
     items = await get_business_scope(tax_id) if tax_id else []
     narrative = [b for b in items if b["is_narrative"]]
     categories = [b for b in items if not b["is_narrative"]]
-    return {
+    out = {
         "found": True,
         "stock_id": stock_id,
         "tax_id": tax_id,
@@ -238,6 +273,11 @@ async def query_business_items(stock_id: str) -> dict[str, Any]:
         "categories": [{"code": b["code"], "desc": b["desc"]} for b in categories],
         "source": "經濟部商工登記公示資料 · 公司登記基本資料 (236EE382-...025E7C)",
     }
+    # 外國註冊公司（KY、開曼控股）不在經濟部公司登記，或有登記但沒有營業項目：空清單是合法的（I031）
+    status = business_scope_registry_status(tax_id) if (not items and tax_id) else None
+    if status:
+        out["registry_status"] = status
+    return out
 
 
 # =====================================================================
@@ -251,18 +291,19 @@ async def query_financials(stock_id: str, as_of_str: Optional[str] = None) -> di
 
     fs_rows = await get_financial_statements(stock_id, start, end)
     qmap = _build_quarter_map(fs_rows)
+    holding = pit.is_financial_holding(stock_id)   # 金控 Q1／Q3 期限 60 天（I019、I045）
 
-    eps_ttm, eps_quarters = _ttm_value(qmap, as_of, "EPS")
-    revenue_ttm_fs, _ = _ttm_value(qmap, as_of, "Revenue")
-    net_income_ttm, ni_quarters = _ttm_value(qmap, as_of, "IncomeAfterTaxes")
-    op_income_ttm, _ = _ttm_value(qmap, as_of, "OperatingIncome")
+    eps_ttm, eps_quarters = _ttm_value(qmap, as_of, "EPS", holding)
+    revenue_ttm_fs, _ = _ttm_value(qmap, as_of, "Revenue", holding)
+    net_income_ttm, ni_quarters = _ttm_value(qmap, as_of, "IncomeAfterTaxes", holding)
+    op_income_ttm, _ = _ttm_value(qmap, as_of, "OperatingIncome", holding)
 
     op_margin: Optional[float] = None
     if op_income_ttm is not None and revenue_ttm_fs and revenue_ttm_fs != 0:
         op_margin = op_income_ttm / revenue_ttm_fs * 100
 
-    latest_eps_q, latest_eps_q_date = _latest_quarter_value(qmap, as_of, "EPS")
-    latest_ni_q, latest_ni_q_date = _latest_quarter_value(qmap, as_of, "IncomeAfterTaxes")
+    latest_eps_q, latest_eps_q_date = _latest_quarter_value(qmap, as_of, "EPS", holding)
+    latest_ni_q, latest_ni_q_date = _latest_quarter_value(qmap, as_of, "IncomeAfterTaxes", holding)
 
     return {
         "found": True,
@@ -292,15 +333,17 @@ async def query_financials(stock_id: str, as_of_str: Optional[str] = None) -> di
 YF_MISS_NOT_COVERED = "not_covered_by_yahoo"          # Yahoo 沒有這家公司的季報（I014）
 YF_MISS_NOT_YET_ON_YAHOO = "expected_quarter_not_on_yahoo_yet"
 YF_MISS_OUTSIDE_WINDOW = "outside_yahoo_window"       # as_of 需要的季度已滾出 Yahoo 窗口
+YF_MISS_EPS_NOT_REPORTED = "eps_not_reported_on_yahoo"  # 4 季都在 Yahoo，但有一季沒有 EPS（台股多半沒有單獨的 Q4 EPS，I016）
 
 
-def _yf_expected_quarter(as_of: date) -> str:
+def _yf_expected_quarter(as_of: date, holding: bool = False) -> str:
     """as_of 當天應已公告的最新一季季末日（ISO）。
 
     與 `_is_quarter_before` 一致採金融業較長的 Q2 期限（financial=True），
     否則 08-15～08-30 期間預期 Q2、但 Q2 又不被視為已公告，TTM 永遠算不出來。
+    `holding=True`（上市金控）Q1／Q3 用 60 天期限（I045）。
     """
-    year, quarter = pit.latest_available_quarter(as_of, financial=True)
+    year, quarter = pit.latest_available_quarter(as_of, financial=True, holding=holding)
     return pit.quarter_end(year, quarter).isoformat()
 
 
@@ -315,7 +358,7 @@ def _yf_quarter_chain(expected: str, n: int = 4) -> list[str]:
 
 
 def _yf_anchored_ttm(
-    quarter_map: dict[str, dict], as_of: date, field: str, expected: str
+    quarter_map: dict[str, dict], as_of: date, field: str, expected: str, holding: bool = False
 ) -> tuple[Optional[float], list[str]]:
     """以 expected 為錨點的連續 4 季 TTM。
 
@@ -326,13 +369,13 @@ def _yf_anchored_ttm(
     values: list[float] = []
     for q in _yf_quarter_chain(expected):
         vals = quarter_map.get(q)
-        if not vals or field not in vals or not _is_quarter_before(q, as_of):
+        if not vals or field not in vals or not _is_quarter_before(q, as_of, holding):
             break
         quarters.append(q)
         values.append(vals[field])
     if len(values) < 4:
         return None, quarters
-    return sum(values), quarters
+    return _sum_ttm(field, values), quarters
 
 
 def _yf_financials_miss_reason(
@@ -345,6 +388,11 @@ def _yf_financials_miss_reason(
         return YF_MISS_NOT_COVERED
     if expected > max(quarter_map):
         return YF_MISS_NOT_YET_ON_YAHOO
+    chain = _yf_quarter_chain(expected)
+    if all(q in quarter_map for q in chain):
+        # 季度都在窗口內（淨利、營收 TTM 算得出來），只是 Yahoo 沒給其中一季的 EPS：多半是 Q4
+        # （台股公司通常只公告全年 EPS，Q4 單季 EPS 要以全年減前三季，Yahoo 不一定提供）。
+        return YF_MISS_EPS_NOT_REPORTED
     return YF_MISS_OUTSIDE_WINDOW
 
 
@@ -370,18 +418,19 @@ async def query_financials_yfinance(stock_id: str, as_of_str: Optional[str] = No
     # TTM「as of as_of」必須從 as_of 當天應已公告的最新一季起算、且 4 季連續（I016）。
     # Yahoo 只保留最近約 5 季：歷史 as_of 湊不滿、或 Yahoo 還沒更新最新一季時，TTM 一律回 null，
     # 不拿較舊或跳季的 4 季冒充。
-    expected = _yf_expected_quarter(as_of)
-    eps_ttm, eps_quarters = _yf_anchored_ttm(qmap, as_of, "EPS", expected)
-    revenue_ttm_fs, _ = _yf_anchored_ttm(qmap, as_of, "Revenue", expected)
-    net_income_ttm, ni_quarters = _yf_anchored_ttm(qmap, as_of, "IncomeAfterTaxes", expected)
-    op_income_ttm, _ = _yf_anchored_ttm(qmap, as_of, "OperatingIncome", expected)
+    holding = pit.is_financial_holding(stock_id)   # 金控 Q1／Q3 期限 60 天（I045）
+    expected = _yf_expected_quarter(as_of, holding)
+    eps_ttm, eps_quarters = _yf_anchored_ttm(qmap, as_of, "EPS", expected, holding)
+    revenue_ttm_fs, _ = _yf_anchored_ttm(qmap, as_of, "Revenue", expected, holding)
+    net_income_ttm, ni_quarters = _yf_anchored_ttm(qmap, as_of, "IncomeAfterTaxes", expected, holding)
+    op_income_ttm, _ = _yf_anchored_ttm(qmap, as_of, "OperatingIncome", expected, holding)
 
     op_margin: Optional[float] = None
     if op_income_ttm is not None and revenue_ttm_fs and revenue_ttm_fs != 0:
         op_margin = op_income_ttm / revenue_ttm_fs * 100
 
-    latest_eps_q, latest_eps_q_date = _latest_quarter_value(qmap, as_of, "EPS")
-    latest_ni_q, latest_ni_q_date = _latest_quarter_value(qmap, as_of, "IncomeAfterTaxes")
+    latest_eps_q, latest_eps_q_date = _latest_quarter_value(qmap, as_of, "EPS", holding)
+    latest_ni_q, latest_ni_q_date = _latest_quarter_value(qmap, as_of, "IncomeAfterTaxes", holding)
 
     reason = _yf_financials_miss_reason(qmap, expected, eps_ttm)
     return {
@@ -406,7 +455,7 @@ async def query_financials_yfinance(stock_id: str, as_of_str: Optional[str] = No
         },
         "operating_margin_pct": op_margin,
         "revenue_ttm_from_financial_statements": revenue_ttm_fs,
-        "source": "yfinance Ticker.quarterly_financials (.TW / .TWO)",
+        "source": "yfinance Ticker.quarterly_financials (.TW / .TWO); EPS 缺 Basic EPS 時取 Ticker.earnings_history.epsActual",
     }
 
 
@@ -440,6 +489,11 @@ async def query_revenue(stock_id: str, as_of_str: Optional[str] = None) -> dict[
 
     last12 = eligible_mr[:12]
     prev12 = eligible_mr[12:24]
+    # 缺月時不能往前多拿一個月湊滿 12 個月（I027）
+    if not _months_consecutive(last12):
+        last12 = []
+    if not _months_consecutive(eligible_mr[:24]):
+        prev12 = []
     revenue_ttm = sum(m.get("revenue", 0) for m in last12) if len(last12) == 12 else None
 
     latest = eligible_mr[0] if eligible_mr else None
@@ -653,6 +707,11 @@ async def query_revenue_twse(stock_id: str, as_of_str: Optional[str] = None) -> 
 
     last12 = eligible[:12]
     prev12 = eligible[12:24]
+    # 缺月時（例：MOPS 彙總頁被截斷，I023）不能往前多拿一個月湊滿 12 個月（I027）
+    if not _months_consecutive(last12):
+        last12 = []
+    if not _months_consecutive(eligible[:24]):
+        prev12 = []
     revenue_ttm: Optional[int] = (
         sum(m["revenue"] for m in last12)
         if len(last12) == 12 and all(m["revenue"] is not None for m in last12)
@@ -864,11 +923,16 @@ def _dividend_row_to_event(r: dict) -> Optional[dict]:
     ex_stock = r.get("StockExDividendTradingDate") or None
     if not ex_cash and not ex_stock:
         return None
+    cash = (r.get("CashEarningsDistribution", 0) or 0) + (r.get("CashStatutorySurplus", 0) or 0)
+    stock = (r.get("StockEarningsDistribution", 0) or 0) + (r.get("StockStatutorySurplus", 0) or 0)
+    # 現金與股票股利都是 0：FinMind 把現金增資／減資除權也列成一筆（year「不適用」），不是股利事件（I024）
+    if not cash and not stock:
+        return None
     return {
         "year": r.get("year"),
         "reference_date": ex_cash or ex_stock,
-        "cash_dividend": (r.get("CashEarningsDistribution", 0) or 0) + (r.get("CashStatutorySurplus", 0) or 0),
-        "stock_dividend": (r.get("StockEarningsDistribution", 0) or 0) + (r.get("StockStatutorySurplus", 0) or 0),
+        "cash_dividend": cash,
+        "stock_dividend": stock,
         "cash_ex_dividend_date": ex_cash,
         "cash_payment_date": r.get("CashDividendPaymentDate"),
         "stock_ex_dividend_date": ex_stock,

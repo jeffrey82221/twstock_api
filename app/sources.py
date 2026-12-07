@@ -18,6 +18,8 @@ from typing import Any, Optional
 import httpx
 from cachetools import TTLCache
 
+from .mops_tls import MOPS_SSL_CONTEXT
+
 # =====================================================================
 # Logging + 來源端錯誤訊號
 # =====================================================================
@@ -232,6 +234,8 @@ _basic_cache: TTLCache = TTLCache(maxsize=4, ttl=60 * 60 * 24)
 _finmind_cache: TTLCache = TTLCache(maxsize=2048, ttl=60 * 60)
 # 所營事業：每天刷新（資料每天更新一次）
 _business_cache: TTLCache = TTLCache(maxsize=4096, ttl=60 * 60 * 24)
+_business_not_registered: set[str] = set()   # 經濟部查無此統編的公司（I031）
+_business_no_items: set[str] = set()         # 有登記但 Cmp_Business 是空清單（多為外國公司認許，I031）
 # MOPS 產品營收：6 小時（月報性質，不需頻繁重取）
 _product_revenue_cache: TTLCache = TTLCache(maxsize=2048, ttl=60 * 60 * 6)
 # MOPS (YM, TYPEK) → (set of co_ids, form_fields, step2_url)，6 小時；同月清單跨使用者共用
@@ -250,6 +254,7 @@ _mops_revenue_history_cache: TTLCache = TTLCache(maxsize=200, ttl=60 * 60 * 24)
 _mops_revenue_history_locks: dict[tuple[str, int, int], asyncio.Lock] = {}
 
 _basic_lock = asyncio.Lock()
+_BASIC_MINIMUM_COUNTS = {"上市": 500, "上櫃": 300}
 
 
 async def _http_get(
@@ -259,6 +264,7 @@ async def _http_get(
     retries: int = 3,
     source_name: Optional[str] = None,
     verify: bool = True,
+    empty_ok: bool = False,
 ) -> Any:
     """通用 HTTP GET，內建重試 + 錯誤記錄。
 
@@ -276,6 +282,9 @@ async def _http_get(
             ) as client:
                 r = await client.get(url, params=params)
                 r.raise_for_status()
+                # empty_ok：HTTP 200 空 body 是合法的「查無資料」（GCIS 對外國註冊公司，I031），回 None 不記錯
+                if empty_ok and not r.content.strip():
+                    return None
                 return r.json()
         except Exception as e:
             last_exc = e
@@ -358,8 +367,23 @@ async def load_basic_table() -> dict[str, dict]:
                     "english_name": (row.get("Symbol") or "").strip(),
                 }
 
-        if merged:
-            _basic_cache["merged"] = merged
+        if isinstance(twse_data, Exception):
+            raise UpstreamFetchError(f"TWSE listed-company list failed: {twse_data}") from twse_data
+        if isinstance(tpex_data, Exception):
+            raise UpstreamFetchError(f"TPEx listed-company list failed: {tpex_data}") from tpex_data
+
+        counts = {
+            market: sum(row["market"] == market for row in merged.values())
+            for market in _BASIC_MINIMUM_COUNTS
+        }
+        incomplete = {
+            market: count for market, count in counts.items()
+            if count < _BASIC_MINIMUM_COUNTS[market]
+        }
+        if incomplete:
+            raise UpstreamFetchError(f"listed-company list is incomplete: {incomplete}")
+
+        _basic_cache["merged"] = merged
         return merged
 
 
@@ -564,6 +588,22 @@ def _parse_mops_revenue_html(html_text: str) -> dict[str, dict]:
     return out
 
 
+def _mops_revenue_page_complete(text: str) -> bool:
+    """MOPS t21sc03 彙總頁是否完整（I023）。
+
+    - 以 </html> 結尾（115/9 截斷頁斷在一列中間）。
+    - 每個「產業別」段落都以該段的「合計」列收尾，所以最後一個「合計」要在最後一個「產業別」之後。
+      2013 年後的頁面另有「全部國內上市／上櫃公司合計」，2010–2012 的頁面沒有，所以不能拿它當判準。
+    - 尚未公布的月份是 HTTP 200 的「查無資料」頁（沒有任何產業段），屬於正常的空頁。
+    """
+    if not text.rstrip().lower().endswith("</html>"):
+        return False
+    last_section = text.rfind("產業別")
+    if last_section < 0:
+        return "查無資料" in text
+    return text.rfind("合計") > last_section
+
+
 async def _fetch_mops_revenue_page(kind: str, roc_year: int, month: int) -> dict[str, dict]:
     """抓取單一 (kind, 民國年, 月份) 的 MOPS 月營收頁，回傳 {stock_id: row}。
 
@@ -596,6 +636,7 @@ async def _fetch_mops_revenue_page(kind: str, roc_year: int, month: int) -> dict
             try:
                 async with httpx.AsyncClient(
                     timeout=30.0, follow_redirects=True, headers=headers,
+                    verify=MOPS_SSL_CONTEXT,
                 ) as client:
                     r = await client.get(url)
                     if r.status_code == 404:
@@ -623,6 +664,17 @@ async def _fetch_mops_revenue_page(kind: str, roc_year: int, month: int) -> dict
         if not text:
             # 404 → 沒資料；仍寫進 cache 避免下一次 N 個 stock 再撈同月
             _mops_revenue_history_cache[cache_key] = {}
+            return {}
+
+        # HTTP 200 但頁面被截斷（I023：115/9 頁只有前 133 KB）：截斷點之後的公司會被當成
+        # 「該月沒資料」。完整頁以 </html> 結尾且有「全部國內上市／上櫃公司合計」列；
+        # 不完整就記 source error、不寫 cache，讓呼叫端回 source_errors、retry_failed 選得到。
+        if not _mops_revenue_page_complete(text):
+            _record_source_error(SourceError(
+                source=source_name, url=url, status_code=200,
+                message="truncated page (no closing </html> or grand-total row)",
+                is_rate_limited=False,
+            ))
             return {}
 
         try:
@@ -720,6 +772,24 @@ async def get_mops_revenue_history(
 
 
 # ---------- 商工：所營事業 ----------
+_BUSINESS_CODE_IN_DESC = re.compile(r"^([A-Z]{1,2}\d{5,6})\s+(\S.*)$")
+
+def business_scope_not_registered(tax_id: str) -> bool:
+    """True 表示經濟部公司登記查無此統編（get_business_scope 回空清單的原因，I031）。"""
+    return (tax_id or "").strip() in _business_not_registered
+
+
+def business_scope_registry_status(tax_id: str) -> Optional[str]:
+    """get_business_scope 回空清單的合法原因：`not_in_gcis`（查無登記）／`no_business_items`（有登記、沒有營業項目），
+    其他情況 None（I031）。"""
+    t = (tax_id or "").strip()
+    if t in _business_not_registered:
+        return "not_in_gcis"
+    if t in _business_no_items:
+        return "no_business_items"
+    return None
+
+
 async def get_business_scope(tax_id: str) -> list[dict]:
     """以營利事業統一編號查詢商工 API，回傳 Cmp_Business 列表。
 
@@ -748,21 +818,31 @@ async def get_business_scope(tax_id: str) -> list[dict]:
             retries=2,
             source_name="GCIS",
             verify=False,
+            empty_ok=True,
         )
     except Exception:
         return []
 
     if not isinstance(data, list) or not data:
+        # 200 空 body 或 []：經濟部公司登記查無此統編（外國註冊的 KY／開曼控股公司，I031），不是上游失敗
         _business_cache[tax_id] = []
+        _business_not_registered.add(tax_id)
         return []
 
     items = data[0].get("Cmp_Business") or []
+    if not items:
+        _business_no_items.add(tax_id)
     out: list[dict] = []
     for it in items:
         code = (it.get("Business_Item") or "").strip()
         desc = (it.get("Business_Item_Desc") or "").strip()
         if not desc:
             continue
+        # 商工有時把代碼寫在說明欄、代碼欄留空（例：6695「CC01080\t電子零組件製造業」，I029）
+        if not code:
+            m = _BUSINESS_CODE_IN_DESC.match(desc)
+            if m:
+                code, desc = m.group(1), m.group(2).strip()
         # 去除前綴序號標點，例如「１．」「2.」
         clean_desc = desc.lstrip("０１２３４５６７８９0123456789．. 、").strip()
         out.append({
@@ -923,7 +1003,9 @@ def _parse_mops_table(html: str) -> dict:
         # 「(1)」～「(10)」、「其他」為產品項目
         is_item = bool(re.match(r"^\(\d+\)$", c1)) or c1 == "其他"
         if is_item:
-            if c2 and c3_amount is not None and c3_amount > 0:
+            # 負數列是合法的（I022）：一般公司是「產品別調整」，金融業是損失科目；丟掉會讓合計 > 營收淨額。
+            # 空白與 0 仍跳過（未使用的名次欄位，例：5206 民國 111/03）。
+            if c2 and c3_amount is not None and c3_amount != 0:
                 result["items"].append({
                     "rank": c1,
                     "name": c2,
@@ -994,6 +1076,7 @@ async def get_product_revenue(stock_id: str) -> dict:
             timeout=30.0,
             follow_redirects=True,
             headers=_MOPS_HEADERS,
+            verify=MOPS_SSL_CONTEXT,
         ) as client:
             # Step 1: POST redirectToOld 取得加密 URL
             redirect_payload = {
@@ -1173,6 +1256,7 @@ async def get_product_revenue_filers(ym: str, market: str) -> list[str]:
             timeout=30.0,
             follow_redirects=True,
             headers=_MOPS_HEADERS,
+            verify=MOPS_SSL_CONTEXT,
         ) as client:
             co_ids, _form_fields, _url2 = await _fetch_filer_list(client, ym, market)
     except Exception as e:
@@ -1404,6 +1488,7 @@ async def get_product_revenue_at(stock_id: str, as_of_year: int, as_of_month: in
             timeout=30.0,
             follow_redirects=True,
             headers=_MOPS_HEADERS,
+            verify=MOPS_SSL_CONTEXT,
         ) as client:
             found_at: Optional[tuple[str, str, dict, str]] = None
             for y, m in _yyyy_mm_iter(start_y, start_m, max_steps):

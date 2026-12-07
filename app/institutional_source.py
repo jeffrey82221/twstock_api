@@ -42,6 +42,7 @@ from typing import Any, Optional
 
 import httpx
 
+from .delisted_source import delisted_on
 from .sources import (
     SourceError,
     _classify_http_exc,
@@ -351,7 +352,7 @@ async def get_institutional_net_buy_sell(stk_code: str, d: date) -> dict:
     * 上游失敗 → `found=True, row=None, reason="upstream_error"`（endpoint 回 502，不被 DB 快取）
     """
     basic = await load_basic_table()
-    info = basic.get(stk_code)
+    info = basic.get(stk_code) or await delisted_on(stk_code, d)  # 已下市公司（終止日前，I034）
     if not info:
         return {
             "found": False,

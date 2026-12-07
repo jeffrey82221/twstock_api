@@ -6,9 +6,15 @@ status: passing
 stocks: []
 window: {since: 2021-11-05, until: 2026-11-26}
 pop_tables: [market_valuation_summary, company_valuation, company_basic_info_list]
-crawl: []                    # 出題時（2026-11-26）資料已齊：market_valuation_date_list 2017-05 起 115 個月 pending 0；C4 用的 2330 估值 2021-12 起已在 pop
+crawl:                       # 2026-12-05 清空後自足（§10.7 第 6 條）；C4 只要求可比對 > 0，2330 估值不另補
+  - seed: market_valuation_date_list
+    filters: {}
+    order_by: ["valuation_date"]
+    since: 2017-05-05
+    until: yesterday         # 今天的取樣日不補（同 Q062：當天還沒定案，I037 同類）
+    budget: 110              # 每列打 TWSE 兩次（BWIBBU_d＋MI_QFIIS 股數）；第 99 輪一次 102 列被 TWSE 428 擋了 39 列，§8.3：一題 ≤ 60 列
 issues: []
-last_run: 2026-11-27
+last_run: 2026-12-05
 ---
 
 ## 決策情境
@@ -39,7 +45,7 @@ FROM l
 ### C1 completeness — 2017-05 起每月 5 日都有一筆大盤估值
 ```sql
 SELECT g::date AS missing_valuation_date
-FROM generate_series(DATE '2017-05-05', CURRENT_DATE, INTERVAL '1 month') AS g
+FROM generate_series(DATE '2017-05-05', CURRENT_DATE - 1, INTERVAL '1 month') AS g   -- 上限 −1：今天的取樣日不補（crawl until: yesterday）
 WHERE NOT EXISTS (SELECT 1 FROM pop.market_valuation_summary m WHERE m.valuation_date = g::date)
 ```
 
@@ -87,8 +93,21 @@ FROM pop.market_valuation_summary
 WHERE data_date > as_of OR data_date < as_of - 12 OR data_date IS NULL
 ```
 
+### C6 point-in-time — 全表：大盤估值用當天的股數：退回現行股數的家數、缺股數而被排除的家數都 < 1%（I033 復發報警）
+[I033](../issues/I033-market-valuation-uses-current-shares.md) 修好前用現行上市清單的實收資本額：之後下市的股票沒有股數而被排除（2017-05 54／896＝6.0%），其餘以今天的股數加權。修好後股數取自當天的 TWSE MI_QFIIS（含之後下市的股票）。
+2026-12-05（PR #85 自查）：只看 `excluded_no_shares` 抓不到「MI_QFIIS 有缺、改用現行股數」的部分復發（那些股票仍被納入、權重是今天的股數）；直接看 adapter 回報的 `shares_from_current_basic`（退回現行股數的家數），沒有這個欄位（I033 修好前的回應）也算違規。2026-12-05 抽 4 個取樣日（2019-08、2022-03、2024-07、2026-11）都是 0。
+```sql
+SELECT as_of, data_date, total_rows, constituent_count, excluded_no_shares, shares_from_date, shares_from_current_basic
+FROM pop.market_valuation_summary
+WHERE total_rows > 0
+  AND (excluded_no_shares > 0.01 * total_rows
+       OR shares_from_current_basic IS NULL
+       OR shares_from_current_basic > 0.01 * constituent_count)
+```
+
 ## 已知限制
-- 估流通股數 = `paid_in_capital / 10`，`paid_in_capital` 取自**今天**的公司基本資料（`app/main.py` 市場估值說明）。歷史月份的市值因此用今天的股本估算：股本有變動的公司（增資、減資、面額非 10 元的 KY 股）在早年月份的權重會失真。百分位只看大盤 PER 的相對位置，影響有限；C4 只用股本多年未變的 2330。
+- 大盤估值的股數取自當天的 TWSE MI_QFIIS（[I033](../issues/I033-market-valuation-uses-current-shares.md)，2026-12-02 修）；MI_QFIIS 的「發行股數」是普通股，有特別股的公司（金控）以 TWSE 隱含 EPS × 普通股估淨利，會略低（I020 的口徑）。
+- 大盤的股數是當天的 MI_QFIIS 發行股數；當天日檔缺某檔時才退回**今天**的 `paid_in_capital / 10`（`shares_from_current_basic` 家數，C6 監控）。C4 的 2330 權重分子仍用今天的實收資本額（`company_basic_info_list`）：2330 股本多年未變，比值仍可用來抓單位錯，換成其他股本有變動的股票前要改用當天股數。
 - 範圍只有上市（TWSE BWIBBU_d），不含上櫃。
 - C5 容忍 12 天：春節最長休市。
 - **沒有錯值防線**（README §5.2）：大盤 PER、PBR、殖利率都由 adapter 從同一份 BWIBBU 個股資料加總算出，資料庫裡沒有獨立來源可以互證。候選：TWSE 發行量加權股價指數（TAIEX）。本系統的歷史市值用固定股本估算，月與月之間的變化只反映股價，應該跟 TAIEX 的漲跌一致；但要先新增指數 endpoint 與 seed（程式改動，不在指令 7 範圍）。在那之前，run 的維度結論中準確性一律寫「未驗證」。
@@ -97,3 +116,6 @@ WHERE data_date > as_of OR data_date < as_of - 12 OR data_date IS NULL
 | 日期 | 結果 | run | 備註 |
 | --- | --- | --- | --- |
 | 2026-11-27 | PASS 5／5 | [run](../runs/2026-11-27_Q006.md) | 無需補爬；C2 改寫成 field（原本的互推必定成立）；準確性未驗證 |
+| 2026-12-02 | passing（6／6） | [run](../runs/2026-12-02_Q006.md) | 指令 5 修 I033：股數改用當天 MI_QFIIS，115 列重爬；新增 C6；PER 百分位 73.8 → 75.4、殖利率 9.8 → 11.5，結論不變 |
+| 2026-12-05 | INCONCLUSIVE（C2、C5） | [run](../runs/2026-12-05_Q006_r99.md) | 清空前重跑（第 99 輪）：crawl 補 since／until；補爬 102 列，2017-05 ～ 2020-07 的 39 列 MI_QFIIS 被 TWSE 428（Anti-DDoS）擋、raw 凍結 NULL → C2、C5 各 39 列記 INCONCLUSIVE；C1、C3、C4、C6 PASS；PER 百分位 75.4 不變。`last_run` 不更新，TWSE 恢復後 retry_failed 再重跑 |
+| 2026-12-05 | PASS 6／6 | [run](../runs/2026-12-05_Q006_r100.md) | 第 100 輪補完：TWSE 恢復後 retry_failed 39 列全部成功；C2、C5 PASS；PER 百分位 75.4 不變 |

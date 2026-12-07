@@ -10,7 +10,7 @@
 --   * 上櫃：一律走 TPEx tradingStock (per-stock-per-month)
 --
 -- 設計理念（rule 15 · 母體大小）：seed 從 max(listing_date 所屬月, 2010-02-01) 起
---   generate_series 到 CURRENT_DATE，月粒度。
+--   generate_series 到上個月（I021：不含尚未結束的當月），月粒度。
 --
 -- 資料可得性與起點選擇（rule 13）：
 --   * TWSE STOCK_DAY: hard block 「查詢日期小於 99 年 1 月 4 日 (2010-01-04)」
@@ -34,9 +34,33 @@ SELECT
             make_date(EXTRACT(YEAR FROM listing_date)::INT, EXTRACT(MONTH FROM listing_date)::INT, 1),
             DATE '2010-02-01'
         ),
-        CURRENT_DATE,
+        -- 只產生已結束的月份（I021）：當月那一列 insert 當天就凍結、缺之後的交易日。
+        -- 上限 CURRENT_DATE − 1 個月 → 最後一個月初就是上個月；當月改由 ohlcv_current_day_list 逐日處理。
+        (CURRENT_DATE - INTERVAL '1 month')::DATE,
         INTERVAL '1 month'
     )::DATE AS month_start_date,
     listing_date
 FROM {{ schema }}.company_basic_info_list
-WHERE listing_date IS NOT NULL;
+WHERE listing_date IS NOT NULL
+
+-- I034 方案 A：已下市公司（delisted_company_list），2017-05 起到終止日前；上市日不明（上游沒有），見該檔註解。
+UNION ALL
+SELECT
+    d.stk_code,
+    generate_series(
+        DATE '2017-05-01',
+        LEAST((CURRENT_DATE - INTERVAL '1 month')::DATE, d.delisting_date - 1),
+        INTERVAL '1 month'
+    )::DATE AS month_start_date,
+    -- 上游沒有已下市公司的上市日；crawl_insert_filtered 要求 seed 每欄非 NULL，填補爬起點（不是真的上市日，下游沒有用它做邏輯）
+    DATE '2017-05-01' AS listing_date
+FROM {{ schema }}.delisted_company_list d
+-- 技術性 guard（rule 6 / rule 13 例外）：company_basic_info_list 是凍結快照，資料庫建立後才下市的公司仍留在裡面，
+-- 上面分支已用真正的上市日展開它。這裡若再產生一次，listing_date 不同 → 整列 EXCEPT 與主鍵都擋不住，
+-- 同一 (stk_code, month_start_date) 會插兩次、下游日 K 重複。其他月取樣 seed 的兩個分支整列相同，不受影響。
+WHERE NOT EXISTS (
+    SELECT 1
+    FROM {{ schema }}.company_basic_info_list b
+    WHERE b.stk_code = d.stk_code
+      AND b.listing_date IS NOT NULL
+);

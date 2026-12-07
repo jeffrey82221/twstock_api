@@ -16,6 +16,7 @@ psycopg==3.3.6
 psycopg-binary==3.3.6
 Pygments==2.21.0
 pytest==9.1.1
+PyYAML==6.0.3
 sql_metadata==2.19.0
 sqlglot
 sqlparse==0.5.5

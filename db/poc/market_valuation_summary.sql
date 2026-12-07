@@ -28,5 +28,10 @@ SELECT
     (market_valuation_summary->'summary'->>'yield_included')::NUMERIC AS yield_included,
     (market_valuation_summary->'summary'->>'excluded_count')::NUMERIC AS excluded_count,
     (market_valuation_summary->'summary'->>'excluded_no_price')::NUMERIC AS excluded_no_price,
-    (market_valuation_summary->'summary'->>'excluded_no_shares')::NUMERIC AS excluded_no_shares
+    (market_valuation_summary->'summary'->>'excluded_no_shares')::NUMERIC AS excluded_no_shares,
+    -- 股數來源（I033）：當天 MI_QFIIS 的家數、退回現行實收資本額的家數；不在現行清單的家數（存活者偏差，K4）。
+    -- I033 修好前的回應沒有這些欄位 → NULL。
+    (market_valuation_summary->'summary'->>'shares_from_date')::NUMERIC AS shares_from_date,
+    (market_valuation_summary->'summary'->>'shares_from_current_basic')::NUMERIC AS shares_from_current_basic,
+    (market_valuation_summary->'summary'->>'not_in_current_list')::NUMERIC AS not_in_current_list
 FROM {{ schema }}.raw_market_valuation_summary

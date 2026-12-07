@@ -9,7 +9,7 @@
 | `tests/source/` | 資料源解析、轉換、查詢與 cache | `test-source` | parser、欄位映射、日期／單位轉換或 fallback/cache 邏輯錯誤 | 對照 fixture 與來源模組，修正解析或資料處理規則 |
 | `tests/endpoint/` | FastAPI route 與 HTTP response | `test-endpoint` | route、參數驗證、錯誤映射或 response schema 不符 | 檢查 `app/main.py` 的 route 和 schema，修正狀態碼或回應欄位 |
 | `tests/db_demo/` | db-demo 管理端點及輔助功能 | `test-db-demo` | 認證、OpenAPI 重試、資料庫統計或 job 執行邏輯錯誤 | 沿失敗功能檢查 `db_demo/` 對應模組與依賴邊界 |
-| `tests/pipeline/` | Pipeline 初始化行為 | `test-pipeline` | 初始化例外被吞掉，或略過初始化的選項失效 | 檢查 `Pipeline.__init__` 的 `setup_db` 分支與例外傳遞 |
+| `tests/pipeline/` | Pipeline 初始化行為、`pop_maintenance`、`verify_questions/` 的工具（snapshot、crawl_card、quality_summary、PIT 登記表） | `test-pipeline` | 初始化例外被吞掉、略過初始化的選項失效；verify_questions 工具的輸出或規則改變 | 檢查 `Pipeline.__init__` 的 `setup_db` 分支與例外傳遞；工具測試對照 `verify_questions/README.md` 的對應章節 |
 | `tests/pg_tool/` | PostgreSQL 欄位及 view dependency 工具 | `test-pg-tool` | catalog 查詢、schema 選擇、欄位順序或依賴遞迴錯誤 | 檢查 `pg_tool.py` 的 catalog SQL、schema 條件及遞迴計算 |
 | `tests/sql/` | POC view 建立與 SQL lineage 驗證 | `test-sql` | view SQL 語法／依賴錯誤，或靜態 lineage 與資料庫結果不一致 | 先修正 view 與上游依賴，再依 lineage 失敗欄位檢查 SQL 寫法 |
 | `tests/live_sql/` | POC view 真實資料端到端測試 | `test-live-sql` | SQL HTTP 呼叫鏈、API route 或 view 資料轉換錯誤 | 從失敗 view 追查 `custom.http_get_content`、`app/main.py` 與來源解析 |
@@ -79,231 +79,9 @@ RUN_POC_VIEW_SELECT_TESTS=1 pytest -m poc_view_select tests/live_sql/ -v
 - `tests/pg_tool/test_pg_tool_view_columns.py`：table/view 欄位順序、schema 參數及不存在物件。
 - `tests/pg_tool/test_pg_tool_view_dependencies.py`：view 相依關係、遞迴層級、materialized view 與無關物件隔離。
 
-# Data Pipeline 串接測試方式
+# Data Pipeline 建置與串接測試
 
-
-## (1) 安裝 python 環境
-
-```bash
-python3 -m pip install virtualenv
-python3 -m virtualenv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
-```
-## (2) 執行單元測試
-
-與 CI（`.github/workflows/test-all.yml`）相同的測試項目：
-
-```bash
-source .venv/bin/activate
-
-# 離線測試（不需網路）
-pytest tests/db_demo/ -q
-pytest tests/source/ -q
-pytest tests/endpoint/ -q
-pytest tests/pipeline/ -q
-pytest tests/pg_tool/ -q
-
-# SQL 測試：需要 host.docker.internal 指向本機（只需設定一次）
-grep -q "host.docker.internal" /etc/hosts || \
-  sudo sh -c 'echo "127.0.0.1 host.docker.internal" >> /etc/hosts'
-pytest tests/sql/ -q
-
-# Live 端對端測試：會自動在背景啟動 app/main.py (port 5002) 並實際呼叫外部資料來源，較慢
-RUN_POC_VIEW_SELECT_TESTS=1 pytest tests/live_sql/ -vv
-
-# 上游官方 API 回應格式契約測試（需網路）
-RUN_UPSTREAM_CONTRACT_TESTS=1 pytest tests/upstream/ -m upstream_contract -q
-```
-
-## (3) 啟動資料庫
-
-```bash
-cd db_start
-docker compose up
-```
-
-## (4) 建立 poc 資料流
-
-```python
-from pipeline import Pipeline
-p = Pipeline()
-p.create_views()
-```
-
-透過 create views 確認 SQL 語法皆正確且可運行。
-
-
-## (5) 啟動資料抓取 API
-
-```bash
-source .venv/bin/activate
-uvicorn app.main:app --host 0.0.0.0 --port 5002
-```
-
-## (6) 建立 Postgres MCP
-
-把 `server.py`（FastMCP，唯讀）註冊成 Claude Code 的 MCP server，讓 Claude 在開發 pipeline 時可以直接查 schema、view 欄位與資料內容。Claude Code 會用 stdio 自己啟動這個 server，不必另外開 port 或常駐 process。
-
-前置條件：已完成步驟 (1) 的 `.venv`，且步驟 (3) 的資料庫正在執行（`server.py` 透過 `pg_tool.py` 連 `postgresql://postgres:postgres@localhost:5432/app_db`）。
-
-**1. 註冊 MCP（在專案根目錄執行，只需做一次）**
-
-```bash
-claude mcp add --scope local twstock-db -e DB_MAX_ROWS=1000 -- \
-  "$(pwd)/.venv/bin/fastmcp" run "$(pwd)/server.py:mcp"
-```
-
-- `--scope local`：只對「你本機的這個專案目錄」生效，設定寫在 `~/.claude.json`，不會進 git。
-- `fastmcp run server.py:mcp` 預設使用 stdio transport；`python server.py` 效果相同。需要用 HTTP 提供服務時，改執行 `MCP_TRANSPORT=http PORT=8000 python server.py`。
-- `DB_MAX_ROWS` 是 `select` tool 的預設回傳筆數（單次上限 10000）。
-
-**2. 確認連線**
-
-```bash
-claude mcp get twstock-db   # 應顯示 Status: ✔ Connected
-```
-
-在這個專案目錄啟動 Claude Code（CLI 或 VSCode 開啟此 workspace）後，輸入 `/mcp` 也能看到 `twstock-db` 已連線。若顯示失敗，先檢查 `docker ps` 裡的 `postgres-db` 是否為 healthy。
-
-**3. 可用的 tools**
-
-| Tool | 用途 |
-| --- | --- |
-| `list_schemas` | 列出所有非系統 schema（如 `poc`、`pop`、`custom`、`cron`） |
-| `list_tables(schema)` | 列出 schema 內的 table / view |
-| `describe_table(table_name, schema)` | 欄位名稱、型別、nullable、default |
-| `select(sql, limit)` | 執行單一 `SELECT` / `WITH` 查詢；含 DML/DDL 關鍵字或 `;` 的查詢會被拒絕 |
-
-爬取控制（`pop` 的 seed table `*_list` 由 pg_cron 每 `period_seconds` 從 `hidden` 灌 `row_cnt` 筆，下游 IMMV 隨之呼叫 API；排程沿用 `Pipeline.schedule_seed_table_refresh`，與步驟 (9) 的 `setup_schedules` 是同一組 job）：
-
-| Tool | 用途 |
-| --- | --- |
-| `crawl_status(lookback_minutes)` | 每個 seed table 的排程、pop 筆數、時間窗內成功/失敗次數、新增筆數與每小時速率、最後錯誤 |
-| `crawl_runs(table, limit, only_failed)` | 某個 seed table 最近的 cron 執行紀錄 |
-| `crawl_pop_tables()` | `pop` 每張 seed table 與下游 IMMV 的實際筆數 |
-| `crawl_recommendations()` | 讀取 `throughput_config.json` / `batch_size.json` 的量測建議值 |
-| `crawl_backlog(table, row_cnt)` | 該 seed 還剩多少待爬，以及每次 cron tick 選列（hidden EXCEPT pop）的 DB 成本 |
-| `http_stats(minutes)` | 各 endpoint 實際請求數、重複請求（同 URL 打多次）、2xx/404/5xx、平均耗時與 cache 筆數 |
-| `pop_raw_quality()` | 各 `raw_*` 的可用率（NULL / found=false 比例與 source 分佈），找出白爬的資料 |
-| `crawl_set_schedule(table, period_seconds, row_cnt)` | **寫入**：建立或更新該表的爬取排程 |
-| `crawl_pause(table)` | **寫入**：停止該表的爬取排程（已灌的資料保留） |
-| `crawl_delete_rows(table, filters, dry_run)` | **寫入**（`dry_run=false` 時）：刪除符合條件的 seed 列以便重爬；先把已存的回應 pin 進 `http_cache`，並驗證下游 IMMV 沒留下孤兒列，否則 rollback。原理與實測見 [`verify_questions/README.md` §10.3](verify_questions/README.md#103-重爬工具與實測2026-11-25指令-0) |
-| `http_cache_evict(url_like, dry_run)` | **寫入**（`dry_run=false` 時）：清掉 URL 符合 LIKE 樣式的 `job_control.http_cache`（樣式須含 `/api/` 與股票代號或日期） |
-
-Schema 維護（改完 `db/poc/*.sql` 後使用；對應 `Pipeline.create_views` / `pop_definition_drift` / `update_mat_views`）：
-
-| Tool | 用途 |
-| --- | --- |
-| `poc_rebuild_views()` | **寫入**：整個重建 poc schema 的 view（poc 不存資料，可安全重建） |
-| `pop_check_definitions(names, only_drifted)` | 比對 pop 物件與目前 SQL：`ok` / `changed` / `missing` / `invalid_sql` |
-| `pop_update_mat_views(names, dry_run)` | 只更新有變動的 pop 物件；預設 `dry_run=true` 只列計畫。seed 只換 `hidden` view、資料保留；IMMV 以 DROP + `create_immv` 重建（會對既有 seed rows 重打 API） |
-
-**4. 使用範例（直接對 Claude 說）**
-
-- 「列出 poc schema 所有 view，並說明 `financial_quarterly_yfinance` 的欄位」
-- 「看一下目前爬取狀況，失敗率高的 list table 把 row_cnt 調小」
-- 「`company_list` 爬完了嗎？爬完就把它的排程停掉」
-- 「`pop` 裡每張 materialized view 各有幾筆資料？」
-
-注意：`poc.raw_*` 等 view 在 SELECT 時會透過 `custom.http_get_content` 呼叫步驟 (7) 的 API（port 5002）。API 沒啟動時查詢會拿到 NULL 或失敗；即使 API 有啟動，查詢也可能很慢。看資料內容時優先查 `pop` 的 materialized view，查 `poc` view 時務必帶小的 `limit`。
-
-**安全性說明**：`crawl_set_schedule` / `crawl_pause` 會修改 `cron.job`；`crawl_insert_filtered`、`crawl_delete_rows`、`http_cache_evict`、`pop_update_mat_views` 在 `dry_run=false` 時會寫入，`poc_rebuild_views` 會重建 poc schema；其餘 tool 唯讀。`select` 的唯讀保護只靠 `server.py` 的 SQL 白名單，連線本身用的是 `postgres` superuser，也沒有 statement timeout 或 connection pool。因此只適合本機開發使用，不要對外開放或指向正式資料庫。
-
-**移除**：`claude mcp remove twstock-db -s local`
-
-
-
-## (7) 欄位血緣分析
-
-```bash
-python tools/render_lineagex.py
-```
-
-使用血緣分析工具，觀察產出的column level lineage (`data/lineagex/output.json`) 是否有新增的 SQL 沒有上，或 column 沒有上游 column 的狀況，有的話請剖析原因並調整 SQL 寫法來避免。
-
-這能幫助資料庫內容的理解。
-
-
-## (8) 實測 pop 實體資料流 爬取速度 
-
-建立 incrementally 更新的 materialized view 並開始嘗試 insert 資料
-
-```python
-from pipeline import Pipeline
-p = Pipeline()
-p.create_mat_views()
-p.probe_all()
-```
-
-## (9) 建立資料爬取 Cronjobs
-
-```python
-from pipeline import Pipeline
-p = Pipeline()
-p.probe_all_throughput()
-p.setup_schedules()
-```
-
-## (10) 資料爬取狀況監測網頁
-
-```bash
-source .venv/bin/activate
-uvicorn db_demo.main:app --host 0.0.0.0 --port 5100
-```
-
-> **新增 seed 上線前的檢查**：新的 `_list.sql`（例如 v0.0.11 新增的 8 個）第一次要正式讓 cronjob
-> 大量拉資料前，務必先跑過 step (7) 的 `probe_all_throughput()`（或針對單一新 seed 呼叫
-> `p.probe_seed_insert_throughput(table=<seed_name>)`），讓 `throughput_config.json` 有實測出的
-> `(period_seconds, row_cnt)`；否則 `setup_schedules()` 只會退回使用 `batch_size.json` 裡的保守猜測值
-> 或呼叫端傳入的預設值，長期跑下可能過度保守（回填太慢）或過度激進（觸發上游 rate limit）。
->
-> 排程建立後可用 `p.prune_and_report_seed_cron_jobs()` 檢查各 seed 最近一段時間的實際 insert 量，
-> 找出「已回填完畢、cron 一直 insert 0 列」的 seed 並自動 unschedule，避免空轉浪費排程資源。
-
-## (11) MCP 資料分析測試
-
-
-**前置條件**
-
-- 步驟 (3) 的 Postgres 正在執行，步驟 (5) 的 API（port 5002）已啟動
-- 步驟 (6) 已註冊 MCP，`claude mcp get twstock-db` 顯示 `✔ Connected`
-- 步驟 (8) 已跑過 `create_mat_views()`，`pop` schema 已存在
-
-以下每一步都是在此專案目錄的 Claude Code 對話中輸入的 prompt。請依序執行：後面的步驟會用到前面步驟的狀態。
-
-
-**Test 1：Backlog 量測（唯讀，對應 `Pipeline._build_seed_insert_sql`）**
-
-> 用 `crawl_backlog` 量測 `company_valuation_monthly_list` 和 `finmind_news_monthly_list` 還剩多少待爬，以及每次 tick 選列要花多少 ms。
-
-- 預期呼叫：`crawl_backlog` 兩次
-- 通過條件：回傳 `pop_rows`、`pending`、`tick_select_ms`；`pending` 約等於 `hidden` 筆數減去 `pop` 筆數。可另外請 Claude 用 `select` 驗算：`SELECT count(*) FROM hidden.company_valuation_monthly_list`
-
-**Test 2：條件式優先爬取（dry run → 實際寫入）**
-
-> 我想分析台積電（2330）最近的新聞。先用 `crawl_insert_filtered` 對 `finmind_news_monthly_list` 以 `{"stk_code": "2330"}` 做 dry run，告訴我待爬筆數和預設的排序欄位；確認沒問題後用 `row_cnt=3`、`dry_run=false` 實際 insert，然後好了以後幫我找出2330最新新聞。
-
-
-**Test 3：端到端資料分析**
-
-> 我想比較 2330 和 2317 最近 12 個月的估值變化。請先確認 `pop.company_valuation` 有沒有這兩檔的資料；不夠的話用 `crawl_insert_filtered` 對 上游資料做補爬，爬完後用 `select` 查出兩檔每月的本益比（`per`）、殖利率（`dividend_yield_pct`）、股價淨值比（`pbr`），並整理成表格。最後用 `pop_raw_quality` 告訴我 `raw_company_valuation` 的可用率。
-
-
-- 這一步驗證 MCP 的主要使用情境：AI 分析時發現資料不足，只優先爬取與問題相關的列，不必等 cron 依序輪到
-- 取樣日（每月 5 日）遇到週末或休市日時，`/api/company-valuation` 會回溯到最近交易日，所以每個月都應該有值，並以 `data_date` 標示實際交易日（例如 2026-09-05 是週六，實際資料日為 2026-09-04）。`raw_company_valuation` 若仍有 NULL，表示上游失敗（HTTP 502），不是非交易日造成的。
-
-
-**Test 4：端到端資料分析**
-
-> 我想比較 2330 和 2317 最近 7 天的 K-line data。
-
-It must include columns ['open', 'high', 'low', 'close']. volume and amount are optional.
-
-先確認哪個 pop 裡面的表適合做此研究，然後觀察資料是否已入庫，
-沒有的話用 `crawl_insert_filtered` 來補資料。
-
-
+從零建立 Postgres 與 `poc`、`pop`、`hidden` schema，以及 API、MCP、排程、監測頁的步驟 (1)–(11)，見 [`SETUP.md`](SETUP.md)。
 
 # TWStock Query · 台灣上市櫃公司查詢平台
 
@@ -654,19 +432,52 @@ twstock_api/
 - 前端（純 HTML/CSS/JS）查詢介面。
 
 
-# DB Contruct Flow 
+# DB Construct Flow
 
-1. Create POC Views `Pipeline().create_view()`
-
-2. Create Materialized Views `Pipeline().create_mat_view()`
-
-3. Probe Limit Count `Pipeline().probe_all_throughput()`
-
-4. Setup 1 minute Schedules `Pipeline().setup_schedules()`
-
+見 [`SETUP.md`](SETUP.md)：(4) `create_views()` → (8) `create_mat_views()` → (9) `probe_all_throughput()` → `setup_schedules()`。
 
 # 持續精進：
 
-避免休眠：caffeinate -dimsu -t 36000
+執行 verify_questions/README.md 這裡的 AI 指令，可以的話同步思考流程文件哪裡可以寫得更好。每一輪完整的循環就要 git commit push 做一次 CI check (如指令 8 所示) ，讓我做 Review，如果 CI 有失敗的 Check 要進行修復。
 
-執行 verify_questions/README.md 這裡的 AI 指令，同步思考流程文件哪裡可以寫得更好。每一輪完整的循環就要 git commit push 做一次 CI check (如指令 8 所示) 
+持續此循環至少30次。
+
+使用此 mac 指令來避免休眠：`caffeinate -dimsu -t 86400`
+
+# Issues 修復：
+
+開始修復 verify_questions/LEDGER.md 提到的尚未closed 的 Issues。每修復完成一個就要 git commit push 做一次 CI check，如果 CI 有失敗的 Check 要進行修復。
+
+使用此 mac 指令來避免休眠：`caffeinate -dimsu -t 86400`
+
+# 檢核方式精進：
+
+執行一次 verify_questions/README.md 這裡的 AI 指令，可以的話同步思考流程文件 (verify_questions/README.md or verify_questions/DATA_QUALITY_DIMENSIONS.md) 哪裡可以寫得更好，讓前視偏誤的問題可以被系統性的解決。必要的話，拉出一個獨立的系統性流程來解決前視偏誤的問題。
+
+研發完成以後，請發 PR 到 enhance/data_quality 這個分支 (先不要合併，要等我 Review)
+
+以下是一些解決此問題的方法，請你深入研究並理解：
+
+投資資料庫設計上避免前視偏誤的核心，是採用 Point-in-Time（PIT，時間點）架構，確保在歷史任一時間點查詢時，只能取得「當下已經公開且生效」的資料版本，而非事後重編或未來才公布的資訊。 [1] (https://www.tejwin.com/insight/%E4%BB%80%E9%BA%BC%E6%98%AF%E5%89%8D%E8%A6%96%E5%81%8F%E8%AA%A4%EF%BC%9F/), [2] (https://finlab.finance/glossary/look-ahead-bias), [3] (https://today.line.me/tw/v3/article/Oplzrkm)
+
+1. 雙時間戳設計（As-Of Time 與 Valid/Event Time）
+
+• 事件時間（Event / Period Time）：資料所代表的歸屬期間或發生日，例如財報季別（如 2025Q3）、除權息基準日或交易日。
+• 生效／公告時間（Known / Publication Time）：市場實際取得該資訊的時間戳，例如財報申報日、重大訊息公告時間或盤後收盤時間。 [1] (https://algolabhk.com/zh-TW/blogs/look-ahead-bias-prevention-guide), [2] (https://today.line.me/tw/v3/article/Oplzrkm), [3] (https://finlab.finance/glossary/look-ahead-bias)
+• 查詢原則：回測決策時點 T，僅允許撈取 Known_Time <= T 的紀錄，嚴禁直接以 Period_End_Date 作為可用日期。 [1] (https://finlab.finance/glossary/look-ahead-bias), [2] (https://algolabhk.com/zh-TW/blogs/look-ahead-bias-prevention-guide)
+
+2. 保留歷史版本，不覆寫重編資料
+
+• 財報重編與修正：公司後續重編財報或修正數據時，資料庫應新增一筆具新 Known_Time 的版本紀錄，而非直接 UPDATE 覆蓋舊值。 [1] (https://medium.com/statementdog-engineering/the-common-mistakes-when-backtesting-your-investment-strategies-f7bf1a080d80), [2] (https://today.line.me/tw/v3/article/Oplzrkm)
+• 企業行動還原（Splits / Dividends / 減資）：股票分割、減資或配息會改變歷史價格序列。設計上應分開儲存「原始成交／參考價」與「還原權值序列」，並明確記錄還原基準與生效時點，避免用未發生時的除權息調整去影響早期訊號生成。 [1] (https://medium.com/statementdog-engineering/the-common-mistakes-when-backtesting-your-investment-strategies-f7bf1a080d80)
+
+3. 處理不同資料頻率與盤中／盤後邊界
+
+• 頻率對齊：日頻行情、月營收、季報、分析師預估更新頻率不同，需透過「公告日對齊」將低頻資料映射到高頻交易日曆，避免跨期提前引用。 [1] (https://today.line.me/tw/v3/article/Oplzrkm), [2] (https://finlab.finance/glossary/look-ahead-bias)
+• 時間精細度：若涉及盤中或收盤價交易，需區分「盤中可取得資訊」與「收盤後才確定的收盤價／法人籌碼」，防止用當日收盤價產生當日交易訊號。 [1] (https://www.tejwin.com/insight/%E4%BB%80%E9%BA%BC%E6%98%AF%E5%89%8D%E8%A6%96%E5%81%8F%E8%AA%A4%EF%BC%9F/), [2] (https://algolabhk.com/zh-TW/blogs/look-ahead-bias-prevention-guide)
+
+4. 避免實體與指數成分股的「事後視角」
+
+• 股票代碼與公司沿革：公司更名、改制或股號變更應以主鍵映射與有效區間管理，避免因代碼異動造成資料錯置或遺漏。 [1] (https://medium.com/statementdog-engineering/the-common-mistakes-when-backtesting-your-investment-strategies-f7bf1a080d80)
+• 指數成分股歷史：若回測以特定指數成分股為標的，應記錄成分股「納入日」與「剔除日」，查詢歷史時只取當下在成分股名單內的標的。
+實務上若不想自行維護 PIT 邏輯與財報重編版本，可參考具備 PIT 架構的資料服務（如 TEJ台灣經濟新報 或申報日對齊機制的量化資料平台），並搭配嚴謹的回測檢核（如 Mr.Market市場先生 整理的回測防雷要點）。 [1] (https://rich01.com/limitation-of-backtesting/), [2] (https://www.tejwin.com/insight/%E4%BB%80%E9%BA%BC%E6%98%AF%E5%89%8D%E8%A6%96%E5%81%8F%E8%AA%A4%EF%BC%9F/), [3] (https://finlab.finance/glossary/look-ahead-bias), [4] (https://today.line.me/tw/v3/article/Oplzrkm)

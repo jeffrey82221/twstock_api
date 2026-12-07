@@ -3,8 +3,8 @@ id: I020
 title: 2882 的估值隱含 EPS（收盤價 ÷ TWSE PER）比 MOPS 近四季 EPS 低 6–7%
 severity: S2                 # 決策用的是 TWSE 公布的 PER 本身；受影響的是被當成「EPS」用的 eps_ttm
 dimension: 一致性（獨立來源互證失敗）
-layer: 待確認 L0（TWSE 的 EPS 基準）或 L7（eps_ttm 的語意）
-status: diagnosed            # 根因假說待上游確認
+layer: L0（TWSE PER 的口徑）＋L7（Q010 C2 的期望值寫錯）
+status: closed
 pop_tables: [company_valuation, mops_quarterly_financials]
 seeds: [company_valuation_monthly_list, mops_quarterly_financials_quarter_list]
 found_by: [2026-11-26 README §12.1 補盤, Q010]
@@ -40,10 +40,37 @@ found_by: [2026-11-26 README §12.1 補盤, Q010]
 
 ## 同類掃描
 
-目前只有 2882 一檔金控同時有估值與 MOPS 季報。Q010 補爬 2891、2886 後可以看是否所有金控都偏低（支持假說 1）。
+目前只有 2882 一檔金控同時有估值與 MOPS 季報。[Q010](../questions/Q010-financial-holding-valuation.md) 補爬 2891、2886 後可以看是否所有金控都偏低（支持假說 1）。
 
 ## 修復方案
 
 1. 先確認：對照 TWSE BWIBBU 說明或證交所本益比計算方式，以及 2882 的普通股、特別股股數。
-2. 若是 L0：在 `db/poc/README.md` 的 `company_valuation` 段與 Q010 已知限制寫明「`eps_ttm` 是 TWSE PER 反推值，金控與公告 EPS 不同」，Q010 C2 對金控改用比值區間或排除。不改程式。
+2. 若是 L0：在 `db/poc/README.md` 的 `company_valuation` 段與 [Q010](../questions/Q010-financial-holding-valuation.md) 已知限制寫明「`eps_ttm` 是 TWSE PER 反推值，金控與公告 EPS 不同」，[Q010](../questions/Q010-financial-holding-valuation.md) C2 對金控改用比值區間或排除。不改程式。
 3. 若發現是我們取錯 PER 欄位：屬 L1，另行修正。
+
+## 確認（2026-12-01，指令 5）
+
+[I025](I025-valuation-drops-report-period.md) 修好後，`company_valuation.financial_report_period` 可以精準對齊 TWSE 用的四季。對照 5 家（TWSE OpenAPI `t187ap03_L` 的普通股與特別股股數，2026-12-01 取得）：
+
+| 代號 | 普通股（億股） | 特別股（億股） | 普通股比例 | 隱含 EPS ÷ MOPS 同四季 EPS |
+| --- | ---: | ---: | ---: | --- |
+| 2886 兆豐金 | 148.33 | 0 | 1.000 | 115/1 2.46／2.45 = 1.004；115/2 2.57／2.57 = 1.000 |
+| 2330 台積電 | 259.32 | 0 | 1.000 | 0.9995–1.0001（15 列） |
+| 2891 中信金 | 196.76 | 5.00 | 0.975 | 0.979、0.981 |
+| 2881 富邦金 | 140.07 | 16.00 | 0.897 | 0.936、0.926 |
+| 2882 國泰金 | 146.69 | 15.33 | 0.905 | 0.930–0.948（12 列） |
+
+- 沒有特別股的金控（2886）比值 = 1，所以不是「金控」口徑，是**特別股**。
+- 假說 1（分母含特別股）單獨解釋不了：2882 比值 0.93 高於普通股比例 0.905。加上「分子是未扣特別股股利的淨利」就吻合：(EPS × 普通股 ＋ 特別股股利) ÷ (普通股＋特別股)。反推 2882 的特別股股利每年約 36.3–36.9 億元（兩個財報期一致），2881 約 46–52 億。也就是 TWSE 的「每股盈餘」= 稅後淨利 ÷（實收資本額 ÷ 10）。
+- 結論：**L0**（上游定義），資料忠實反映 TWSE。L7：[Q010](../questions/Q010-financial-holding-valuation.md) C2 把「隱含 EPS = 公告 EPS」當期望值是錯的。
+
+## 修復紀錄
+
+- 不改程式。`db/poc/README.md` 的 `company_valuation` 段寫明 `eps_ttm` 的口徑（同時補上 I025 的兩個新欄位）。
+- [Q010](../questions/Q010-financial-holding-valuation.md) C2 改寫：比值落在「普通股比例 − 1%」到 1.02 之間；普通股比例 = `foreign_ownership.issued_shares` ÷（`paid_in_capital` ÷ 10）；四季用 `financial_report_period` 對齊（不再排除 3 月）。沒有特別股的公司下限 0.99，仍是嚴格比對（2330、2454、2317 實測 0.994–1.000，0 違規）。已知限制同步改寫。
+- 驗證：Q010 C2 0 違規、可比對 12 列（修前 17／17 違規）；C3–C5 PASS；C1 仍 FAIL 81 列是 2891、2886 的估值還沒補爬（draft，與本 issue 無關）。
+- 同類掃描：`company_valuation` 裡有特別股的公司都會有同樣的比值（目前有估值與季報的只有 2882）；Q001 的三檔都沒有特別股。0 次 API 呼叫（比對用的 4 次 MOPS／估值查詢走 API 快取）。
+
+## 提交與 CI
+
+- `0e5b6c0`（PR #82）：8／8 通過。
