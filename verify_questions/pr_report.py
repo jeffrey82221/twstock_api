@@ -174,7 +174,8 @@ def fmt(v):
 
 
 def chart(title, data, ymin, ymax, unit):
-    labels = ", ".join(l for l, _ in data)
+    # 類別一律加引號：GitHub 的 mermaid 不接受未加引號的非 ASCII（例如「起點」），整張圖會 Lexical error
+    labels = ", ".join(f'"{l}"' for l, _ in data)
     values = ", ".join(fmt(v) for _, v in data)
     return (
         "```mermaid\nxychart-beta\n"

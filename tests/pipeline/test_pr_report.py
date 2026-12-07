@@ -69,6 +69,14 @@ class SeriesTest(unittest.TestCase):
         self.assertIsNone(pr_report.round_of("robot: [fix] I046 — x"))
 
 
+class ChartTest(unittest.TestCase):
+    def test_x_axis_labels_are_quoted(self):
+        # GitHub 的 mermaid 對未加引號的「起點」回 Lexical error，整張圖顯示不出來（PR #82）
+        out = pr_report.chart("全部維度：斷言數", [("起點", 1), ("r34", 2.5)], 0, 10, "條")
+        self.assertIn('x-axis ["起點", "r34"]', out)
+        self.assertIn("line [1, 2.5]", out)
+
+
 class IssueSectionsTest(unittest.TestCase):
     def test_closed_in_pr_and_open_tables(self):
         text = pr_report.issue_sections(LEDGER_BASE, LEDGER_HEAD, "o/r", "feat")
