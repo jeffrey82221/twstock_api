@@ -99,6 +99,7 @@ verify_questions/
 ├── upstream_peek.py            # 繞過 adapter 直接看上游原始頁面（準確性抽查、§9.1 診斷）
 ├── eps_source_scan.py          # 全市場比對 MOPS 財務分析頁與損益表的 EPS／純益率（I041 方案 C，4 次 MOPS）
 ├── fa_ratio_scan.py            # 全市場用查核過的財報（t163sb04、t163sb05）重算財務分析頁的自填比率並比對（I046，8 次 MOPS）
+├── pr_report.py               # 產生 PR 描述的資料品質報告三節（圖、已修復的 issue、未結 issue），每輪 push 後 --update（指令 8 第 3 步）
 ├── retry_failed.py             # 重爬被凍結的上游失敗列（§10.5）
 ├── agent_lock.py               # 驗證 agent／修復 agent 共用 DB 與 API 的執行期鎖（§11.0）
 ├── fixes/                      # 修復 agent 的修復紀錄，一個 issue 一檔（§6.5），只有修復 agent 寫
@@ -882,6 +883,7 @@ python verify_questions/retry_failed.py raw_monthly_revenue_twse --apply --inclu
 | 只讀 | 所有程式碼 | `LEDGER*.md`、`issues/`、`questions/`、`runs/`、`DATA_QUALITY_DIMENSIONS.md`、`README.md` |
 | commit 訊息 | `robot: [verify] 第 N 輪指令 7 — …` | `robot: [fix] I### — …` |
 | 動 DB／API 前 | `agent_lock.py acquire verify` | `agent_lock.py acquire fix` |
+| 每次 push 之後 | `pr_report.py --pr <PR> --update`（指令 8 第 3 步）；標記外的章節選填 | 同左（在主目錄執行）；標記外的章節不改 |
 
 1. **檔案所有權不重疊**：表外的檔兩邊都不改。需要對方改的東西寫下來交給對方，不要自己動手：
    - 驗證 agent 發現的程式問題一律開 issue（含指令 9 的 K5 要在 `app/pit.py` 補登、`verify_questions/*.py` 以外的工具要改）。
@@ -990,11 +992,11 @@ python verify_questions/retry_failed.py raw_monthly_revenue_twse --apply --inclu
 DATA_QUALITY_DIMENSIONS.md、README.md 只讀。
 建立 verify_questions/fixes/<I###>.md（格式 §6.5，status: fixing）→ 開 fix/<I###>-<slug> 分支照 issue 已寫好的方案修改 →
 動到 db/poc SQL 時照 §10.1 對照 db/poc/README.md 的規則，檢查結果寫進 fixes 檔 → 補上能重現本 issue 的測試 →
-跑該層的必跑測試（用主目錄的 venv）→ commit（robot: [fix] <I###> — …，帶路徑）→ rebase 共用分支後在主目錄 merge --ff-only 併回 → push、等 CI 全過 →
+跑該層的必跑測試（用主目錄的 venv）→ commit（robot: [fix] <I###> — …，帶路徑）→ rebase 共用分支後在主目錄 merge --ff-only 併回 → push、用 pr_report.py 更新 PR 內容（指令 8 第 3 步）、等 CI 全過 →
 agent_lock.py acquire fix --wait 60 → 上線（重啟 API 或重建 view／IMMV，先 dry run）→ 依 §10.2 用 crawl_delete_rows 刪壞列（先 dry run）、
 必要時 http_cache_evict、crawl_insert_filtered 重爬 → 用 run_checks.py 唯讀重跑 found_by 所列問題的斷言（不寫 runs/、不改問題卡）→ agent_lock.py release fix。
 確認復發時有東西會報警：found_by 的斷言或 §7.5 剖析抓得到這個失效模式，沒有就把要補的斷言寫進 fixes 檔的「給驗證 agent」段。
-每一步的實際數字寫進 fixes 檔；斷言全部通過、CI 全過才把 fixes 檔改成 status: deployed，再 commit 一次（robot: [fix] <I###> — 上線與重爬紀錄）、併回、push、等 CI。
+每一步的實際數字寫進 fixes 檔；斷言全部通過、CI 全過才把 fixes 檔改成 status: deployed，再 commit 一次（robot: [fix] <I###> — 上線與重爬紀錄）、併回、push、更新 PR 內容、等 CI。每一輪結束時 worktree 不留未提交的檔（指令 8 第 6 步）。
 issue 的 closed 由驗證 agent 重跑後決定（§11.0 第 6 條）。卡住時 status: blocked 並寫原因，換下一個 issue。不要 merge PR。
 ```
 
@@ -1014,7 +1016,7 @@ issue 的 closed 由驗證 agent 重跑後決定（§11.0 第 6 條）。卡住�
 以驗證 agent 的身分（verify_questions/README.md §11.0）跑一輪：
 §2 前置條件 → 指令 1 → 指令 9（PIT 稽核）→ §11.0 第 6 條的修復同步（有 deployed 的 fixes 檔時，這輪就跑它的 found_by 題）→ 否則挑一題（優先順序：failing > 最久未跑的 draft > 最久未跑的 passing；跳過的題見下方）執行指令 3 →
 對新開的 issue 執行指令 4 → 可跑的 draft（扣掉下方「挑題時跳過」的）少於 3 題時執行指令 2，補到 3 題，但每輪最多 2 題（指令 7 不修 issue，被擋住的 draft 會越積越多，不設上限的話出題會吃掉整輪；優先填維度矩陣的空格）。補爬遵守 §8.3。
-不要執行指令 5、不改程式（那是修復 agent 的事）；把建議修復的 issue 依 §7.4 嚴重度排好（附維度）寫進「最新盤點發現」，修復 agent 從這裡挑。補爬與斷言前後拿放 verify 鎖。最後執行指令 8（commit 只帶 verify_questions/ 的路徑、訊息以 robot: [verify] 開頭，push、確認 PR check 全過）。
+不要執行指令 5、不改程式（那是修復 agent 的事）；把建議修復的 issue 依 §7.4 嚴重度排好（附維度）寫進「最新盤點發現」，修復 agent 從這裡挑。補爬與斷言前後拿放 verify 鎖。最後執行指令 8（commit 只帶 verify_questions/ 的路徑、訊息以 robot: [verify] 開頭，push、用 pr_report.py 更新 PR 內容、確認 PR check 全過；本輪結束時不留未提交的檔）。
 ```
 
 資料庫清空後（§10.7）：「最久未跑的 passing」改成先挑 `last_run` 早於清空日的題目，依 LEDGER 的 ID 由小到大，直到每題都重爬過一次；這段期間不跑指令 6。
@@ -1061,8 +1063,16 @@ K3 回填比例、K4 存活者偏差記一行到 LEDGER 品質趨勢；比上一
    **CI 和本機裝的套件不同**：本機 `.venv` 用 `requirements.txt`，CI 用 `requirements-py311.txt`。新程式或新測試 import 了新套件（含 `verify_questions/` 的工具被 `tests/pipeline/` 測到時），兩份都要加；本機全綠、CI 收集階段 `ModuleNotFoundError` 就是這個（第 53 輪 PyYAML，`1b2c2a9`）。
 2. git commit（訊息以 `robot: [verify]` 或 `robot: [fix]` 開頭，寫明輪次或 issue 編號、根因、修法、實測數字），然後 git push 共用分支（修復 agent 先依 §11.0 第 4 條快轉併回主目錄再 push）。
    使用者可能從別的地方往同一個 branch 推文件提交（第 31 輪 push 被拒：遠端多了 8 個提交）。push 被拒時 `git fetch` 看遠端多了什麼，再 `git rebase origin/<branch>`：使用者的工作目錄改動先 `git stash`，衝突的 LEDGER 以遠端為底重做本輪變更（不要整份蓋掉），遠端新增的規則（例：DATA_QUALITY_DIMENSIONS.md §4 的維護）當輪就照做。
-3. 找出這個 branch 對 main 的 PR（`gh pr list --head <branch> --base main`）。
-   沒有 PR 就開一個（base main），不要 merge。
+3. **更新 PR 內容**（使用者 2026-12-07：每一輪 commit、push 完成之後都要做；兩個 agent 都做）。找出這個 branch 對 main 的 PR（`gh pr list --head <branch> --base main`）：
+   - **還沒有 PR（第一次）**：開一個，base main，描述用 `pr_report.py --new-body` 產生，內容和 PR #82 一樣有「資料品質維度的變化（圖）」「已修復的 issue」「未結 issue」三節：
+     ```bash
+     .venv/bin/python verify_questions/pr_report.py --branch <branch> --new-body > /tmp/pr_body.md
+     gh pr create --base main --head <branch> --title "verify_questions：資料品質驗證與修復（<分支主題>）" --body-file /tmp/pr_body.md
+     ```
+   - **已經有 PR**：每次 push 之後重產三節並寫回：`.venv/bin/python verify_questions/pr_report.py --pr <PR> --update`。
+   - 三節由腳本從已 push 的分支（`origin/<branch>`）的 git 歷史重產（`DATA_QUALITY_DIMENSIONS.md` §4.1 的每個版本、LEDGER Issues 表），放在 `<!-- dq-report:start … -->`／`<!-- dq-report:end -->` 標記之間，**不要手改標記之間的內容**；兩個 agent 重產的結果相同，後跑的覆蓋先跑的不會掉資料。標記外的其他章節（結果摘要、程式變更、CI、Review 重點、怎麼下指令）是選填，要改時讀最新的描述再改（`gh pr view <PR> --json body`），不要用舊的副本蓋掉對方剛寫的內容。
+   - 修復 agent 在主目錄執行（`cd "$MAIN" && .venv/bin/python verify_questions/pr_report.py --pr <PR> --update`），跟上線、重爬同一個地方（§11.0 第 4 條）。
+   - 不要 merge PR。
 4. 等這次 push 觸發的 CI 跑完（`gh pr checks <PR> --watch`），確認所有 check 都通過。
 5. 有 check 失敗就補救：用 `gh run view <run-id> --log-failed` 找出原因。
    - 程式或測試造成的（包括測試裡寫死、已和新邏輯不一致的值）：修好 → 回到第 1 步，再 commit、push、等 CI。
@@ -1071,7 +1081,7 @@ K3 回填比例、K4 存活者偏差記一行到 LEDGER 品質趨勢；比上一
      重跑仍失敗、但兩次的錯誤都是上游環境類（而且不一樣，例：第 87 輪 `607d02d` 只改 `verify_questions/`，第一次 TPEx DNS 失敗，重跑變成 TWSE／MOPS 對 runner 回 307、TPEx 回 HTML 封鎖頁，本機同一 URL 200；之後第二次 rerun 通過）時，不是程式問題：先做下一輪，邊做邊再 rerun 一次（不要用 sleep 空等）；在 LEDGER「最新盤點發現」記 run id、兩次的錯誤與本機對照。只有錯誤指向本次改到的程式或測試時，才照「程式或測試造成的」處理。
    重複直到所有 check 都通過。
 6. 把 commit hash、PR 連結、CI 結果（含補救過程）寫下來：驗證 agent 寫進 LEDGER「最新盤點發現」，修復 agent 寫進 `fixes/I###.md` 的「CI」段。
-   一個 commit 記不了自己的 CI 結果：留在工作目錄，下一次自己的 commit 一起提交（驗證 agent 是下一輪，修復 agent 是同一 issue 的上線紀錄 commit 或下一個 issue），不要為了記錄 CI 再開一個 commit。
+   **每一輪結束時工作目錄不留未提交的檔**（使用者 2026-12-05：「每一輪做一次 git commit push」）：CI 結果寫進 LEDGER／fixes 檔之後，用帶路徑的 commit 提交（修復 agent 是 `robot: [fix] I### — CI 紀錄`，再 rebase、`merge --ff-only` 併回、push），然後再做一次第 3 步更新 PR。這最後一次 push 的 CI 不必再等、也不必再記。
 ```
 
 注意（修復 agent）：自己前一次 push 的 CI 還沒通過時，不要開始下一個 issue。每個 issue 都要在 check 全過的狀態下收尾，CI 失敗才找得到是哪一次改動造成的。
