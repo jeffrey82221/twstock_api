@@ -4,7 +4,7 @@ title: MOPS 財務分析頁（t51sb02）的比率是公司自填、未經查核�
 severity: S1                 # 準確性：有值但錯。Q003（ROE ≥ 15%、負債比 ≤ 50% 篩選）、Q052（ROE 趨勢）、Q057（隱含 ROE）直接拿這些欄位做決策；ROE 差 > 1% 占 9.0%
 dimension: 準確性
 layer: L0（上游 t51sb02 原頁就是公司填的值；adapter 照抄）＋ L1（`financial_analysis` 只有自填值，沒有可對照的查核值）
-status: diagnosed            # 2026-12-07 I041 原因調查延伸（使用者原則「資料盡量真實」）：fa_ratio_scan.py 全市場比對後開立；方案 A 建議
+status: diagnosed            # 2026-12-07 I041 原因調查延伸（使用者原則「資料盡量真實」）：fa_ratio_scan.py 全市場比對後開立；12-07 使用者決定方案 A，和 I041 一起修
 pop_tables: [financial_analysis]
 seeds: [financial_analysis_year_list]
 found_by: [fa_ratio_scan.py（2026-12-07，114 年全市場）, I041（EPS 與純益率的同類問題）]
@@ -68,11 +68,15 @@ L0：t51sb02 的 21 個比率由公司自填，MOPS 不驗算，沒有查核。L
 - 需要更細的科目，彙總頁沒有，**這次比不了**：`quick_ratio`（存貨、預付款）、`interest_coverage`（利息費用）、`roa`（利息費用 ×（1 − 稅率））、`ar_turnover`、`avg_collection_days`、`inventory_turnover`、`avg_sales_days`（平均應收、存貨、銷貨成本）、`fixed_asset_turnover`、`total_asset_turnover`、`lt_fund_to_ppe_ratio`、三個現金流量比率。這些也是自填，可信度應視同上表。
 - 其他年度沒比（只比 114 年）。
 
+## 使用者決定（2026-12-07）
+
+使用者（PM）：「Yes do option A for I041 and I046 together.」並把「資料要盡量真實」寫成常設規則（README §7.4）。照下方方案 A 修，和 I041 同一個修復。
+
 ## 修復方案（改哪些檔、要不要新增 _v2 SQL、影響多少既有列、預估重打 API 次數）
 
-依使用者原則「資料盡量真實」（2026-12-07，README §7.4）：
+依使用者原則「資料要盡量真實」（2026-12-07，README §7.4）：
 
-- **方案 A（建議）**：比率的主欄用查核過的財報重算，自填值原樣保留。
+- **方案 A（建議；2026-12-07 使用者選定）**：比率的主欄用查核過的財報重算，自填值原樣保留。
   1. 新增全市場資產負債表彙總 adapter（t163sb05，一個市場一年一頁，Q4；和 `mops_quarterly_financials` 的 t163sb04 一樣走全市場快取）。
   2. `financial_analysis` 新增重算欄：`debt_ratio_statement`、`current_ratio_statement`、`roe_statement`、`pretax_profit_to_capital_ratio_statement`（命名由修復 agent 依既有慣例定，和 I041 的 `eps_income_statement`、`net_profit_margin_income_statement` 一致）。公式照證券發行人財務報告編製準則（合併口徑）；ROE 的平均權益用本年與上年 Q4。比不了的科目（上面「這次比不了」那些）不做。
   3. 原有 21 欄不改值，欄位說明（API 文件、`db/poc/financial_analysis.sql` 註解）標明「公司自填、未經查核」，並說明重算欄的公式。

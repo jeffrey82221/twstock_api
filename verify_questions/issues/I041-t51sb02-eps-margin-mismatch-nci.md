@@ -4,7 +4,7 @@ title: MOPS 財務分析頁（t51sb02）的 EPS、純益率和同一家公司的
 severity: S3                 # 年度 EPS 偏差 1.9%，會改變以 EPS 為門檻的決策；目前只在 1／6 家看到
 dimension: 準確性
 layer: L0（上游 MOPS t51sb02 原頁就是這個值；adapter 照抄，2026-12-05 直接 POST 原頁確認）
-status: diagnosed            # 2026-12-05 第 77 輪指令 7 執行 Q084 時發現並診斷（指令 4）；2026-12-06 方案 C 全市場掃描、12-07 逐家查原因：t51sb02 的 EPS 是公司申報值，26 家不一致＝稀釋 EPS 6、捨入 10、面額換算 1、合併淨利 1、填錯 8；和非控制權益無關（5347 是稀釋 EPS）。建議方案 A，等使用者決定
+status: diagnosed            # 2026-12-05 第 77 輪指令 7 執行 Q084 時發現並診斷（指令 4）；2026-12-06 方案 C 全市場掃描、12-07 逐家查原因：t51sb02 的 EPS 是公司申報值，26 家不一致＝稀釋 EPS 6、捨入 10、面額換算 1、合併淨利 1、填錯 8；和非控制權益無關（5347 是稀釋 EPS）。12-07 使用者決定：方案 A，和 I046 一起修（README §7.4 原則「資料要盡量真實」）
 pop_tables: [financial_analysis]
 seeds: [financial_analysis_year_list]
 found_by: [Q084（第 77 輪執行，C1、C2）, Q087（第 80 輪範圍掃描：3／3 一致）]
@@ -121,9 +121,23 @@ WHERE f.year = 2025 AND (abs(f.eps - q.eps4) > 0.01 OR abs(f.net_profit_margin -
 
 **對 A／B 的影響**：方案 B（只揭露）只能寫「t51sb02 的 EPS 可能是稀釋、面額換算或填錯」，但無法告訴使用者哪幾列；方案 A 用 t163sb04 的基本 EPS（1,962 家與淨利全部同號，3711、5347 都 = 公司公布）當決策欄位，原 `eps` 保留為申報值，兩者的差可以寫成一致性斷言（差 > 0.01 的列即「申報值與損益表不同」，目前 16 家）。驗證 agent 仍建議 **方案 A**。
 
+## 使用者決定（2026-12-07）
+
+使用者（PM）：「Yes do option A for I041 and I046 together.」並把「資料要盡量真實」寫成常設規則（README §7.4）。方案 A 的內容（和 I046 同一個修復）：
+
+1. **查核過的財報當主欄**：`financial_analysis` 新增
+   - `eps_income_statement`：t163sb04 Q4 累計（全年）的**基本每股盈餘**。和 `mops_quarterly_financials` 的 `data_ytd.eps` 同一個來源（5347 2025 年 = 4.30、3711 = 9.37），可以用季報 adapter 的全市場快取，不另花 MOPS 預算。
+   - 淨利率重算欄：本期淨利（合併）÷ 營業收入 × 100，只對一般業樣板（金融業沒有營業收入，留 NULL）。
+2. **自填值原樣保留**：`eps`、`net_profit_margin` 不改值、不「更正」；欄位說明（API 文件、`db/poc/financial_analysis.sql` 註解）寫「公司在 MOPS 自填、未經查核；可能是稀釋 EPS、面額換算或填錯（I041）」。
+3. **不一致看得到**：旗標欄（例：`eps_matches_income_statement`，差 ≤ 0.005 元為真）。114 年全市場會有 16 家 EPS 差 > 0.01。
+4. **rule 18**：附加新欄；目前 23 列重爬。
+5. **部署後（驗證 agent）**：Q084 C1／C2 的 golden 改比 `eps_income_statement`；Q012、Q076、Q087 加「自填 vs 財報」斷言，差的列只列出、不算 FAIL。
+
+欄名與實作細節由修復 agent 依既有慣例定，和 I046 的重算欄一致。
+
 ## 修復方案
 
-- **方案 A（L1，建議）**：`financial_analysis` 新增 `eps_income_statement`（取年報損益表的基本 EPS，t163sb04 全年累計，季報 adapter 已在抓），決策與 golden 比對改用它；原 `eps` 保留上游原值。rule 18：新欄位用 `_v2` 或重建（目前 6 列）。
+- **方案 A（L1，建議；2026-12-07 使用者選定，和 I046 一起修，見上一段）**：`financial_analysis` 新增 `eps_income_statement`（取年報損益表的基本 EPS，t163sb04 全年累計，季報 adapter 已在抓），決策與 golden 比對改用它；原 `eps` 保留上游原值。rule 18：新欄位用 `_v2` 或重建（目前 6 列）。
 - **方案 B（只揭露）**：不改程式，在 API 文件與 Q012、Q076、Q084 的已知限制寫明「t51sb02 的 EPS 對非控制權益大的公司可能不是公告 EPS」；Q084 C1 的 5347 golden 保留 FAIL 作提醒（同 I026 方案 C 的處理）。
 - **方案 C（查證後決定）**：先對全市場跑同類掃描（季報補齊後），看不一致的家數與非控制權益的關係，再決定 A 或 B。
 
