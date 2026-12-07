@@ -98,6 +98,7 @@ verify_questions/
 ├── run_checks.py               # 執行問題卡的決策 SQL 與斷言
 ├── upstream_peek.py            # 繞過 adapter 直接看上游原始頁面（準確性抽查、§9.1 診斷）
 ├── eps_source_scan.py          # 全市場比對 MOPS 財務分析頁與損益表的 EPS／純益率（I041 方案 C，4 次 MOPS）
+├── fa_ratio_scan.py            # 全市場用查核過的財報（t163sb04、t163sb05）重算財務分析頁的自填比率並比對（I046，8 次 MOPS）
 ├── retry_failed.py             # 重爬被凍結的上游失敗列（§10.5）
 ├── agent_lock.py               # 驗證 agent／修復 agent 共用 DB 與 API 的執行期鎖（§11.0）
 ├── fixes/                      # 修復 agent 的修復紀錄，一個 issue 一檔（§6.5），只有修復 agent 寫
