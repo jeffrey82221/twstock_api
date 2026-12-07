@@ -32,7 +32,8 @@ def section(text, start, end):
     return text.split(start, 1)[1].split(end, 1)[0]
 
 
-def latest_results(card, card_tags):
+def latest_results(card, card_tags, root=None):
+    """root：verify_questions/ 的位置（pr_report.py 用來讀舊版本）；預設本目錄。"""
     if re.search(r"^status:\s*draft\b", card, re.M):
         return {}
     if "## 歷次結果" not in card:
@@ -50,7 +51,10 @@ def latest_results(card, card_tags):
             return dict.fromkeys(card_tags, "PASS")
         return {}
 
-    with open(os.path.join(HERE, "runs", run.group(1)), encoding="utf-8") as file:
+    path = os.path.join(root or HERE, "runs", run.group(1))
+    if not os.path.exists(path):
+        return {}
+    with open(path, encoding="utf-8") as file:
         text = file.read()
     results = {}
     for line in section(text, "## 斷言結果", "## ").splitlines():

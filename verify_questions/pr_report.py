@@ -1,7 +1,7 @@
 """產生 PR 描述裡的資料品質報告（README 指令 8 第 7 步）。
 
 三節，用標記包起來，每輪 push 後整段重產、不要手改：
-  ## 資料品質維度的變化（圖）  DATA_QUALITY_DIMENSIONS.md §4.1 在 PR 每個 commit 的值（斷言數、表覆蓋、通過率、未結負擔）
+  ## 資料品質維度的變化（圖）  r1 起每輪最後一個 commit，用 quality_summary.py 的算法重算（斷言數、表覆蓋、通過率、未結負擔）
   ## 已修復的 issue            LEDGER Issues 表：head 是 closed、base 不是（或還沒有）的
   ## 未結 issue                LEDGER Issues 表：head 不是 closed 的
 
@@ -13,24 +13,28 @@
   python verify_questions/pr_report.py --branch enhance/x --new-body > body.md   # 第一次開 PR 用的描述
 """
 import argparse
+import glob
+import io
 import json
 import os
 import re
 import subprocess
 import sys
+import tarfile
 import tempfile
+
+try:
+    from verify_questions import quality_summary as qs
+except ImportError:  # 直接執行 python verify_questions/pr_report.py
+    import quality_summary as qs
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
-DOC = "verify_questions/DATA_QUALITY_DIMENSIONS.md"
 LEDGER = "verify_questions/LEDGER.md"
 ORDER = ["完整性", "一致性", "準確性", "時點正確性", "唯一性", "有效性", "合理性", "可取得性", "及時性", "精確性"]
 MARK_START = "<!-- dq-report:start（verify_questions/pr_report.py 產生；每輪 push 後重產，不要手改這段） -->"
 MARK_END = "<!-- dq-report:end -->"
 LEGACY_HEADINGS = ("## 資料品質維度的變化", "## 已修復的 issue", "## 未結 issue")
-# 這些 commit 之前，§4.1 的欄位口徑不同（表覆蓋把 N/A 算進分母、最近結果含 draft 試跑），畫圖從這裡開始。
-DEFINITION_CHANGES = {"coverage": "9be0fca", "results": "9be0fca"}
-MAX_POINTS = 18
 SEVERITY_ORDER = {"S1": 1, "S2": 2, "S3": 3, "S4": 4}
 
 
@@ -45,117 +49,152 @@ def git_show(ref, path):
         return None
 
 
-def _num(cell):
-    return re.sub(r"[*\s]", "", cell)
-
-
-def parse_dimensions(text):
-    """§4.1 表 → {維度: {assertions, cov, cov_total, passed, failed, fixed, open, burden}}；找不到表回 {}。"""
-    if not text or "## 4." not in text:
-        return {}
-    lines = text.split("## 4.", 1)[1].splitlines()
-    header = None
-    for i, line in enumerate(lines):
-        if line.startswith("|") and "維度" in line and "斷言數" in line:
-            header = [c.strip() for c in line.strip().strip("|").split("|")]
-            start = i + 2
-            break
-    if header is None:
-        return {}
-
-    def col(prefix):
-        return next((j for j, c in enumerate(header) if c.startswith(prefix)), None)
-
-    i_assert, i_cov, i_res, i_issue, i_burden = col("斷言數"), col("表覆蓋"), col("最近結果"), col("Issue"), col("未結負擔")
-    dims = {}
-    for line in lines[start:]:
-        if not line.startswith("|"):
-            break
-        cells = [c.strip() for c in line.strip().strip("|").split("|")]
-        name = _num(cells[0])
-        if name not in ORDER:
-            continue
-        row = {}
-        if i_assert is not None and re.fullmatch(r"\d+", _num(cells[i_assert])):
-            row["assertions"] = int(_num(cells[i_assert]))
-        if i_cov is not None:
-            m = re.match(r"(\d+)[／/](\d+)", _num(cells[i_cov]))
-            if m:
-                row["cov"], row["cov_total"] = int(m.group(1)), int(m.group(2))
-        if i_res is not None:
-            m = re.match(r"(\d+)[／/](\d+)", _num(cells[i_res]))
-            if m:
-                row["passed"], row["failed"] = int(m.group(1)), int(m.group(2))
-        if i_issue is not None:
-            m = re.match(r"(\d+)(?:[（(](\d+)[／/](\d+)[）)])?", _num(cells[i_issue]))
-            if m:
-                row["issues"] = int(m.group(1))
-                row["fixed"] = int(m.group(2)) if m.group(2) else 0
-                row["open"] = int(m.group(3)) if m.group(3) else 0
-        if i_burden is not None and re.fullmatch(r"\d+", _num(cells[i_burden])):
-            row["burden"] = int(_num(cells[i_burden]))
-        dims[name] = row
-    return dims
-
-
 def round_of(subject):
     m = re.search(r"第\s*(\d+)\s*輪", subject)
     return int(m.group(1)) if m else None
 
 
-def collect_points(base, head):
-    """PR 範圍內改到 DOC 的 commit，每輪取最後一個 → [(label, sha, dims)]，最多 MAX_POINTS 點（保留頭尾）。"""
-    log = git("log", "--reverse", "--format=%H%x09%s", f"{base}..{head}", "--", DOC).splitlines()
-    points, current = [], None
-    base_dims = parse_dimensions(git_show(base, DOC))
-    if base_dims:
-        points.append(("base", git("rev-parse", base).strip(), base_dims))
-    for entry in log:
-        sha, subject = entry.split("\t", 1)
-        current = round_of(subject) or current
-        dims = parse_dimensions(git_show(sha, DOC))
-        if not dims:
+def rounds_from_log(entries):
+    """[(sha, subject)]（舊到新）→ {輪次: 該輪最後一個 commit}。
+
+    沒有「第 N 輪」的 commit（修復 agent、工具）算進當時的輪次；訊息裡提到較早的輪次（「補第 7 輪漏掉的」）不倒退。
+    """
+    rounds, current = {}, None
+    for sha, subject in entries:
+        r = round_of(subject)
+        if r is not None and (current is None or r >= current):
+            current = r
+        if current is not None:
+            rounds[current] = sha
+    return rounds
+
+
+def _section(text, title):
+    m = re.search(rf"^## {title}.*$", text or "", re.M)
+    return text[m.end():].split("\n## ", 1)[0] if m else ""
+
+
+def _cells(line):
+    return [c.strip() for c in line.split("|")]
+
+
+def reference(root):
+    """head 的分類，套用到每一輪，讓 r1 到最新同一口徑：
+
+    pit         時點正確 2026-12-03 才從及時性拆出；head 標 point-in-time 的斷言，舊版的 timeliness 也算時點正確
+    na          head 維度矩陣的 N/A 格（N/A 2026-11-28 才引入，之前寫 —），舊版同一格不算適用
+    issue_dims  issue 的維度用 head 的寫法（I002 等原本記在及時性）
+    """
+    pit = set()
+    for f in glob.glob(os.path.join(root, "questions", "Q*.md")):
+        q = os.path.basename(f)[:4]
+        for c, tag in re.findall(r"^### (C\d+) ([\w-]+)", open(f, encoding="utf-8").read(), re.M):
+            if tag == "point-in-time":
+                pit.add((q, c))
+    ledger = open(os.path.join(root, "LEDGER.md"), encoding="utf-8").read()
+    na, header = set(), None
+    for line in _section(ledger, "維度矩陣").splitlines():
+        if line.startswith("| pop 表"):
+            header = _cells(line)
+        elif header and line.startswith("| `"):
+            c = _cells(line)
+            na |= {(c[1], h) for i, h in enumerate(header) if h in qs.DIMS and i < len(c) and c[i] == "N/A"}
+    issue_dims = {}
+    for line in _section(ledger, "Issues").splitlines():
+        m = re.match(r"\| \[(I\d+)\]", line)
+        if m:
+            issue_dims[m.group(1)] = _cells(line)[3]
+    return {"pit": pit, "na": na, "issue_dims": issue_dims}
+
+
+def measure(root, ref):
+    """一個版本的 verify_questions/ → {維度: {assertions, passed, failed, fixed, open, burden[, cov, cov_total]}}。
+
+    算法同 quality_summary.py（DATA_QUALITY_DIMENSIONS.md §4.1），另外容許舊版格式：不認得的標籤略過、矩陣欄位依表頭對應。
+    """
+    dims = {qs.FULL[d]: dict.fromkeys(("assertions", "passed", "failed", "fixed", "open", "burden"), 0) for d in qs.DIMS}
+    for f in sorted(glob.glob(os.path.join(root, "questions", "Q*.md"))):
+        q = os.path.basename(f)[:4]
+        card = open(f, encoding="utf-8").read()
+        card_tags = {}
+        for c, tag in re.findall(r"^### (C\d+) ([\w-]+)", card, re.M):
+            card_tags[c] = "point-in-time" if tag in ("timeliness", "freshness") and (q, c) in ref["pit"] else tag
+        for tag in card_tags.values():
+            if tag in qs.TAG_TO_DIM:
+                dims[qs.FULL[qs.TAG_TO_DIM[tag]]]["assertions"] += 1
+        for c, result in qs.latest_results(card, card_tags, root).items():
+            if card_tags[c] in qs.TAG_TO_DIM:
+                dims[qs.FULL[qs.TAG_TO_DIM[card_tags[c]]]]["passed" if result == "PASS" else "failed"] += 1
+
+    path = os.path.join(root, "LEDGER.md")
+    ledger = open(path, encoding="utf-8").read() if os.path.exists(path) else ""
+    for line in _section(ledger, "Issues").splitlines():
+        m = re.match(r"\| \[(I\d+)\]", line)
+        if not m:
             continue
-        label = f"r{current}" if current is not None else "起點"
-        if points and points[-1][0] == label:
-            points[-1] = (label, sha, dims)
-        else:
-            points.append((label, sha, dims))
-    return downsample(points, MAX_POINTS)
+        c = _cells(line)
+        if len(c) < 7:
+            continue
+        closed = c[6].startswith("closed")
+        for d in qs.DIMS:
+            if d in ref["issue_dims"].get(m.group(1), c[3]):
+                row = dims[qs.FULL[d]]
+                row["fixed" if closed else "open"] += 1
+                if not closed:
+                    row["burden"] += qs.SEV_BURDEN.get(c[2][:2], 0)
+
+    header = None
+    for line in _section(ledger, "維度矩陣").splitlines():
+        if line.startswith("| pop 表"):
+            header = _cells(line)
+            for h in header:
+                if h in qs.DIMS:
+                    dims[qs.FULL[h]].update(cov=0, cov_total=0)
+        elif header and line.startswith("| `"):
+            c = _cells(line)
+            for i, h in enumerate(header):
+                if h not in qs.DIMS or i >= len(c) or c[i] == "N/A" or (c[1], h) in ref["na"]:
+                    continue
+                dims[qs.FULL[h]]["cov_total"] += 1
+                if re.search(r"Q\d+-C", c[i]):
+                    dims[qs.FULL[h]]["cov"] += 1
+    for row in dims.values():
+        if row.get("cov_total") == 0:
+            del row["cov"], row["cov_total"]
+    return dims
 
 
-def downsample(points, limit):
-    if len(points) <= limit:
-        return points
-    step = (len(points) - 1) / (limit - 1)
-    keep = sorted({round(i * step) for i in range(limit)})
-    return [points[i] for i in keep]
+def extract(sha, dest):
+    """把 sha 的 LEDGER、questions/、runs/ 解到 dest，回傳 dest 下的 verify_questions/。"""
+    names = git("ls-tree", "--name-only", sha, "verify_questions/").split()
+    want = [n for n in names if n.rsplit("/", 1)[-1] in ("LEDGER.md", "questions", "runs")]
+    data = subprocess.run(["git", "-C", REPO, "archive", sha, *want], capture_output=True, check=True).stdout
+    with tarfile.open(fileobj=io.BytesIO(data)) as tar:
+        tar.extractall(dest, filter="data")
+    return os.path.join(dest, "verify_questions")
 
 
-def since(points, key):
-    """口徑改變的 commit 在範圍內時，從它（或它之後的第一個點）開始。"""
-    marker = DEFINITION_CHANGES.get(key)
-    if not marker:
-        return points
-    try:
-        marker_sha = git("rev-parse", marker).strip()
-    except subprocess.CalledProcessError:
-        return points
-    shas = [sha for _, sha, _ in points]
-    for i, sha in enumerate(shas):
-        if sha == marker_sha or is_ancestor(marker_sha, sha):
-            return points[i:]
+def collect_points(head):
+    """r1 到最新一輪，每輪最後一個 commit 的維度數字 → [(輪次, sha, dims)]；缺的輪次沿用前一輪。"""
+    log = [e.split("\t", 1) for e in git("log", "--reverse", "--format=%H%x09%s", head, "--", "verify_questions/").splitlines()]
+    rounds = rounds_from_log(log)
+    if not rounds:
+        return []
+    with tempfile.TemporaryDirectory() as tmp:
+        ref = reference(extract(git("rev-parse", head).strip(), os.path.join(tmp, "head")))
+        cache, points, sha = {}, [], None
+        for n in range(min(rounds), max(rounds) + 1):
+            sha = rounds.get(n, sha)
+            if sha not in cache:
+                cache[sha] = measure(extract(sha, os.path.join(tmp, sha)), ref)
+            points.append((n, sha, cache[sha]))
     return points
 
 
-def is_ancestor(a, b):
-    return subprocess.run(["git", "-C", REPO, "merge-base", "--is-ancestor", a, b]).returncode == 0
-
-
 def series(points, fn):
-    """[(label, value)]，去掉開頭沒有值的點，中間缺值沿用前一個。"""
+    """[(輪次, value)]，去掉開頭沒有值的點，中間缺值沿用前一個。"""
     out, last = [], None
-    for label, _, dims in points:
+    for n, _, dims in points:
         try:
             value = fn(dims)
         except (KeyError, ZeroDivisionError, TypeError):
@@ -164,7 +203,7 @@ def series(points, fn):
             if last is None:
                 continue
             value = last
-        out.append((label, value))
+        out.append((n, value))
         last = value
     return out
 
@@ -173,19 +212,44 @@ def fmt(v):
     return f"{v:.1f}" if isinstance(v, float) else str(v)
 
 
-def chart(title, data, ymin, ymax, unit):
-    # 類別一律加引號：GitHub 的 mermaid 不接受未加引號的非 ASCII（例如「起點」），整張圖會 Lexical error
-    labels = ", ".join(f'"{l}"' for l, _ in data)
+BLUE, RED = "#1f6feb", "#cf222e"  # 淺色、深色模式都看得清楚（GitHub 的強調色）
+BIG = (680, 250)
+SMALL = (290, 180)
+
+
+def chart(title, data, ymin, ymax, unit, color=BLUE, size=BIG):
+    """x 軸是輪次（數值軸）：data 每一輪一個值、輪次連續，所以點會落在正確的輪次上。"""
+    width, height = size
+    init = {
+        # mermaid 的折線固定 2px，縮小後很細：用 themeCSS 加粗到 3.5px（只套到折線，不動座標軸）
+        "themeCSS": "[class^=line-plot] path{stroke-width:3.5px}",
+        "themeVariables": {"xyChart": {"plotColorPalette": color}},
+        "xyChart": {"width": width, "height": height, "titleFontSize": 14 if size == SMALL else 16,
+                    "xAxis": {"labelFontSize": 11}, "yAxis": {"labelFontSize": 11}},
+    }
     values = ", ".join(fmt(v) for _, v in data)
     return (
-        "```mermaid\nxychart-beta\n"
-        f'    title "{title}"\n    x-axis [{labels}]\n    y-axis "{unit}" {ymin} --> {ymax}\n'
+        f"```mermaid\n%%{{init: {json.dumps(init, ensure_ascii=False)}}}%%\nxychart-beta\n"
+        f'    title "{title}"\n    x-axis "輪" {data[0][0]} --> {data[-1][0]}\n    y-axis "{unit}" {ymin} --> {ymax}\n'
         f"    line [{values}]\n```\n"
     )
 
 
+def grid(charts, cols=2):
+    """小圖兩張一列（HTML 表格裡的 mermaid 區塊前後要空一行才會渲染）。"""
+    rows = []
+    for i in range(0, len(charts), cols):
+        cells = "".join(f"<td>\n\n{c}\n</td>" for c in charts[i:i + cols])
+        rows.append(f"<tr>{cells}</tr>")
+    return "<table>" + "".join(rows) + "</table>\n"
+
+
+def ceil_to(v, step):
+    return (int(v) // step + 1) * step
+
+
 def total(dims, key):
-    return sum(d[key] for d in dims.values())
+    return sum(d[key] for d in dims.values() if key in d)
 
 
 def pass_rate(d):
@@ -193,113 +257,107 @@ def pass_rate(d):
     return round(100 * d["passed"] / n, 1)
 
 
-def figures(points, base, head):
+def figures(points):
     if len(points) < 2:
-        return "## 資料品質維度的變化（圖）\n\n本 PR 還沒有改到 `DATA_QUALITY_DIMENSIONS.md` §4.1 的 commit，沒有可畫的變化。\n"
+        return "## 資料品質維度的變化（圖）\n\n還沒有兩輪以上的驗證，沒有可畫的變化。\n"
     first, last = points[0], points[-1]
+    r0, r1 = f"r{first[0]}", f"r{last[0]}"
     out = ["## 資料品質維度的變化（圖）", ""]
     out.append(
-        f"資料來源：本 PR 改到 `{DOC}` 的 commit（`{first[1][:7]}` {first[0]} → `{last[1][:7]}` {last[0]}），逐一讀 §4.1 的"
-        "「斷言數」「表覆蓋」「最近結果 ✓／✗」「未結負擔」欄。x 軸是驗證輪次（commit 訊息的「第 N 輪」），每輪取最後一個改到此檔的 commit"
-        f"；點數多於 {MAX_POINTS} 時等距取樣（保留頭尾）。由 `verify_questions/pr_report.py` 產生。\n"
+        f"x 軸是驗證輪次（{r0}–{r1}，每輪取該輪最後一個 commit，`{last[1][:7]}` 為最新）。每一輪的數字都用 `quality_summary.py`（§4.1）的算法"
+        "從當時的題卡、`runs/`、LEDGER 重算；維度分類與 N/A 格用最新版本的（時點正確性 12-03 才從及時性拆出），所以前後同一口徑。"
+        "由 `verify_questions/pr_report.py` 產生。\n"
     )
 
     # 圖 1
     tot = series(points, lambda d: total(d, "assertions"))
-    ymax = max(v for _, v in tot)
     out.append("### 圖 1：斷言數\n")
-    out.append(chart(f"全部維度：斷言數 {tot[0][1]} → {tot[-1][1]}", tot, 0, (ymax // 100 + 1) * 100, "條"))
-    per = {k: series(points, lambda d, k=k: d[k]["assertions"]) for k in ORDER}
+    out.append(chart(f"斷言數 {tot[0][1]} → {tot[-1][1]}", tot, 0, ceil_to(max(v for _, v in tot), 100), "條"))
+    per = {k: series(points, lambda d, k=k: d[k]["assertions"] or None) for k in ORDER}
     per = {k: s for k, s in per.items() if s}
-    cap = max(v for s in per.values() for _, v in s)
-    cap = (cap // 10 + 1) * 10
-    out.append(f"<details><summary>各維度斷言數（{len(per)} 張小圖，y 軸都是 0–{cap} 條）</summary>\n")
-    for k, s in per.items():
-        out.append(chart(f"{k}：斷言數 {s[0][1]} → {s[-1][1]}", s, 0, cap, "條"))
-    out.append("</details>\n")
+    cap = ceil_to(max(v for s in per.values() for _, v in s), 10)
     growth = sorted(per.items(), key=lambda kv: kv[1][-1][1] - kv[1][0][1], reverse=True)[:3]
-    ratio = tot[-1][1] / tot[0][1] if tot[0][1] else 0
     out.append(
-        f"> **圖 1 說明**：斷言數 {tot[0][1]} → {tot[-1][1]} 條（{ratio:.1f} 倍）。增加最多："
-        + "、".join(f"{k} {s[0][1]} → {s[-1][1]}" for k, s in growth)
-        + "。維度晚於起點才出現時，小圖從它出現的那一輪畫起。\n"
+        f"> 斷言數 {tot[0][1]} → {tot[-1][1]} 條（{tot[-1][1] / tot[0][1]:.1f} 倍）；增加最多："
+        + "、".join(f"{k} {s[0][1]} → {s[-1][1]}" for k, s in growth) + "。\n"
     )
+    out.append(f"<details><summary>各維度斷言數（{len(per)} 張，y 軸 0–{cap}；從該維度第一條斷言那輪畫起）</summary>\n")
+    out.append(grid([chart(f"{k} {s[0][1]} → {s[-1][1]}", s, 0, cap, "條", size=SMALL) for k, s in per.items()]))
+    out.append("</details>\n")
 
     # 圖 2
-    cov_points = since(points, "coverage")
-    out.append("### 圖 2：表覆蓋率（驗證 coverage）\n")
-    cov = {k: series(cov_points, lambda d, k=k: round(100 * d[k]["cov"] / d[k]["cov_total"])) for k in ORDER}
+    out.append("### 圖 2：表覆蓋率\n")
+    allcov = series(points, lambda d: round(100 * total(d, "cov") / total(d, "cov_total")))
+    out.append(chart(f"全部維度表覆蓋 {allcov[0][1]}% → {allcov[-1][1]}%", allcov, 0, 100, "%"))
+    cov = {k: series(points, lambda d, k=k: round(100 * d[k]["cov"] / d[k]["cov_total"])) for k in ORDER}
     cov = {k: s for k, s in cov.items() if s}
-    raw = {k: (cov_points[0][2].get(k, {}), cov_points[-1][2].get(k, {})) for k in cov}
-    out.append(f"<details open><summary>各維度表覆蓋率（{len(cov)} 張小圖，y 軸 0–100%）</summary>\n")
-    for k, s in cov.items():
-        a, b = raw[k]
-        label = f"{a.get('cov', '?')}/{a.get('cov_total', '?')} → {b.get('cov', '?')}/{b.get('cov_total', '?')}"
-        out.append(chart(f"{k}：表覆蓋 {label}", s, 0, 100, "%"))
-    out.append("</details>\n")
-    avg = lambda i: round(sum(s[i][1] for s in cov.values()) / len(cov))
     full = [k for k, s in cov.items() if s[-1][1] == 100]
     gains = sorted(cov.items(), key=lambda kv: kv[1][-1][1] - kv[1][0][1], reverse=True)[:3]
-    note = f"> **圖 2 說明**：各維度平均表覆蓋 {avg(0)}% → {avg(-1)}%（有斷言的表 ÷ 適用的表；`N/A` 格不算適用）。"
+    note = f"> 有斷言的表 ÷ 適用的表（`N/A` 格不算），全部維度合計 {allcov[0][1]}% → {allcov[-1][1]}%。"
+    note += "提高最多：" + "、".join(f"{k} {s[0][1]}% → {s[-1][1]}%" for k, s in gains) + "。"
     if full:
         note += "已滿格：" + "、".join(full) + "。"
-    note += "提高最多：" + "、".join(f"{k} {s[0][1]}% → {s[-1][1]}%" for k, s in gains) + "。"
-    if cov_points is not points:
-        note += f"圖 2、圖 3 從 `{cov_points[0][1][:7]}` 畫起：更早的版本口徑不同（表覆蓋把 N/A 算進分母、最近結果含 draft 試跑）。"
+    late = [(k, s[0][0]) for k, s in cov.items() if s[0][0] > first[0]]
+    if late:
+        note += "、".join(f"r{n} 起矩陣才有{k}欄" for k, n in late) + "，合計的分母從那輪變大（曲線往下一階）。"
     out.append(note + "\n")
 
+    def cov_title(k, s):
+        a = next(p[2][k] for p in points if p[0] == s[0][0])
+        b = last[2][k]
+        return f"{k} {a['cov']}/{a['cov_total']} → {b['cov']}/{b['cov_total']}"
+
+    out.append(f"<details><summary>各維度表覆蓋率（{len(cov)} 張，y 軸 0–100%）</summary>\n")
+    out.append(grid([chart(cov_title(k, s), s, 0, 100, "%", size=SMALL) for k, s in cov.items()]))
+    out.append("</details>\n")
+
     # 圖 3
-    res_points = since(points, "results")
     out.append("### 圖 3：斷言通過率\n")
-    rate = series(res_points, lambda d: round(100 * total(d, "passed") / (total(d, "passed") + total(d, "failed")), 1))
-    low = min(v for _, v in rate)
-    ymin = max(0, int(low // 10 * 10))
-    out.append(chart(f"全部維度：斷言通過率 {fmt(rate[0][1])}% → {fmt(rate[-1][1])}%（y 軸從 {ymin}% 起）", rate, ymin, 100, "%"))
-    failing = [k for k in ORDER if any(d.get(k, {}).get("failed") for _, _, d in res_points)]
-    if failing:
-        out.append(f"<details open><summary>出現過 FAIL 的維度（{len(failing)} 張小圖）</summary>\n")
-        for k in failing:
-            s = series(res_points, lambda d, k=k: pass_rate(d[k]))
-            a, b = res_points[0][2][k], res_points[-1][2][k]
-            title = f"{k}：通過率 {a['passed']}/{a['passed'] + a['failed']} → {b['passed']}/{b['passed'] + b['failed']}"
-            out.append(chart(title, s, max(0, int(min(v for _, v in s) // 10 * 10)), 100, "%"))
-        out.append("</details>\n")
-    end = res_points[-1][2]
-    always = [k for k in ORDER if k in end and not any(d.get(k, {}).get("failed") for _, _, d in res_points)]
+    rate = series(points, lambda d: round(100 * total(d, "passed") / (total(d, "passed") + total(d, "failed")), 1))
+    ymin = max(0, int(min(v for _, v in rate) // 10 * 10))
+    out.append(chart(f"通過率 {fmt(rate[0][1])}% → {fmt(rate[-1][1])}%（y 軸從 {ymin}% 起）", rate, ymin, 100, "%"))
+    failing = [k for k in ORDER if any(d.get(k, {}).get("failed") for _, _, d in points)]
+    end = last[2]
+    always = [k for k in ORDER if end[k]["assertions"] and k not in failing]
     out.append(
-        f"> **圖 3 說明**：最近結果 {total(end, 'passed')} PASS、{total(end, 'failed')} FAIL。"
-        "斷言 FAIL 後的流程是開 issue → 修 → 重跑（README §7.3），通過率會一直被拉回接近 100%，**只看這張不能證明品質提升**；看圖 4。"
-        + ("一直 100% 的維度：" + "、".join(always) + "（代表目前的斷言沒抓到問題，不代表沒有問題）。" if always else "")
-        + "\n"
+        f"> 最近結果 {total(end, 'passed')} PASS、{total(end, 'failed')} FAIL。斷言 FAIL 後會開 issue → 修 → 重跑（README §7.3），"
+        "通過率一直被拉回接近 100%，**只看這張不能證明品質提升**，要看圖 4。"
+        + ("一直 100%：" + "、".join(always) + "（目前的斷言沒抓到問題，不代表沒有問題）。" if always else "") + "\n"
     )
+    if failing:
+        small = []
+        for k in failing:
+            s = series(points, lambda d, k=k: pass_rate(d[k]))
+            lo = max(0, int(min(v for _, v in s) // 10 * 10))
+            b = end[k]
+            small.append(chart(f"{k} 最新 {b['passed']}/{b['passed'] + b['failed']}", s, lo, 100, "%", size=SMALL))
+        out.append(f"<details><summary>出現過 FAIL 的維度（{len(failing)} 張）</summary>\n")
+        out.append(grid(small))
+        out.append("</details>\n")
 
     # 圖 4
     out.append("### 圖 4：未結 issue 負擔（品質是否真的提升，主要看這張）\n")
-    out.append("未結負擔 = 未結 issue 的嚴重度加權和（S1=8、S2=4、S3=2、S4=1，PM 指定），取自 §4.1。斷言的作用是找出缺陷，找到的缺陷有沒有修掉才代表品質變好。\n")
     burden = series(points, lambda d: total(d, "burden"))
     opened = series(points, lambda d: total(d, "open"))
-    top = max(v for _, v in burden)
-    out.append(chart(f"全部維度：未結負擔 {burden[0][1]} → {burden[-1][1]}", burden, 0, max(10, (top // 10 + 1) * 10), "加權分"))
-    out.append(chart(f"全部維度：未結 issue 數 {opened[0][1]} → {opened[-1][1]}", opened, 0, max(5, max(v for _, v in opened) + 2), "個"))
-    a, b = points[0], points[-1]
-    out.append(f"| 維度 | {a[0]} 未結負擔 | {b[0]} 未結負擔 | {a[0]} issue（已修＋未結） | {b[0]} issue（已修＋未結） |")
-    out.append("| --- | ---: | ---: | --- | --- |")
+    out.append(grid([
+        chart(f"未結負擔 {burden[0][1]} → {burden[-1][1]}", burden, 0, max(10, ceil_to(max(v for _, v in burden), 10)), "加權分", RED, SMALL),
+        chart(f"未結 issue {opened[0][1]} → {opened[-1][1]} 個", opened, 0, max(5, max(v for _, v in opened) + 2), "個", RED, SMALL),
+    ]))
+    peak = max(burden, key=lambda nv: nv[1])
+    out.append(
+        f"> 未結負擔 = 未結 issue 的嚴重度加權和（S1=8、S2=4、S3=2、S4=1，PM 指定）。{burden[0][1]} → {burden[-1][1]}，最高 {peak[1]}（r{peak[0]}）；"
+        f"未結 issue {opened[0][1]} → {opened[-1][1]} 個。回升通常是新斷言找到既有缺陷，要看之後有沒有降回來。\n"
+    )
+    a, b = first[2], last[2]
+    out.append(f"| 維度 | 未結負擔 {r0} → {r1} | issue 已修＋未結 {r0} → {r1} |")
+    out.append("| --- | --- | --- |")
     for k in ORDER:
-        x, y = a[2].get(k), b[2].get(k)
-        if not y:
+        x, y = a.get(k, {}), b.get(k, {})
+        if not (y.get("fixed") or y.get("open") or x.get("fixed") or x.get("open")):
             continue
-        cell = lambda r, key: str(r[key]) if r and key in r else "—"
-        issue = lambda r: f"{r['fixed']}＋{r['open']}" if r and "fixed" in r else "—"
-        out.append(f"| {k} | {cell(x, 'burden')} | {cell(y, 'burden')} | {issue(x)} | {issue(y)} |")
-    peak = max(burden, key=lambda lv: lv[1])
+        out.append(f"| {k} | {x.get('burden', 0)} → {y.get('burden', 0)} | {x.get('fixed', 0)}＋{x.get('open', 0)} → {y.get('fixed', 0)}＋{y.get('open', 0)} |")
     out.append("")
-    out.append(
-        f"> **圖 4 說明**：未結負擔 {burden[0][1]} → {burden[-1][1]}，期間最高 {peak[1]}（{peak[0]}）；未結 issue {opened[0][1]} → {opened[-1][1]} 個。"
-        "負擔回升通常是新斷言找到既有缺陷，不是品質退步；要看的是之後有沒有降回來。\n"
-    )
-    out.append(
-        "> **怎麼合起來看**：圖 1、圖 2 是「檢查得更多、更廣」，圖 3 是「已知的檢查幾乎都過」，圖 4 是「找到的缺陷修掉了」。四張合起來才能說資料品質有提升。\n"
-    )
+    out.append("> **合起來看**：圖 1、2 是檢查得更多、更廣，圖 3 是已知的檢查幾乎都過，圖 4 是找到的缺陷修掉了；四張合起來才能說品質有提升。\n")
     return "\n".join(out)
 
 
@@ -383,8 +441,8 @@ def issue_sections(base_ledger, head_ledger, repo, branch):
 
 
 def report(base, head, repo, branch):
-    points = collect_points(base, head)
-    body = figures(points, base, head) + "\n" + issue_sections(git_show(base, LEDGER), git_show(head, LEDGER), repo, branch)
+    points = collect_points(head)
+    body = figures(points) + "\n" + issue_sections(git_show(base, LEDGER), git_show(head, LEDGER), repo, branch)
     return f"{MARK_START}\n\n{body}\n{MARK_END}"
 
 

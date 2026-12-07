@@ -1070,7 +1070,7 @@ K3 回填比例、K4 存活者偏差記一行到 LEDGER 品質趨勢；比上一
      gh pr create --base main --head <branch> --title "verify_questions：資料品質驗證與修復（<分支主題>）" --body-file /tmp/pr_body.md
      ```
    - **已經有 PR**：每次 push 之後重產三節並寫回：`.venv/bin/python verify_questions/pr_report.py --pr <PR> --update`。
-   - 三節由腳本從已 push 的分支（`origin/<branch>`）的 git 歷史重產（`DATA_QUALITY_DIMENSIONS.md` §4.1 的每個版本、LEDGER Issues 表），放在 `<!-- dq-report:start … -->`／`<!-- dq-report:end -->` 標記之間，**不要手改標記之間的內容**；兩個 agent 重產的結果相同，後跑的覆蓋先跑的不會掉資料。標記外的其他章節（結果摘要、程式變更、CI、Review 重點、怎麼下指令）是選填，要改時讀最新的描述再改（`gh pr view <PR> --json body`），不要用舊的副本蓋掉對方剛寫的內容。
+   - 三節由腳本從已 push 的分支（`origin/<branch>`）的 git 歷史重產（圖：r1 起每一輪最後一個 commit 的題卡、`runs/`、LEDGER，用 `quality_summary.py` 的算法重算，維度分類與 N/A 格套用最新版本，前後同一口徑；issue 兩節：LEDGER Issues 表），放在 `<!-- dq-report:start … -->`／`<!-- dq-report:end -->` 標記之間，**不要手改標記之間的內容**；兩個 agent 重產的結果相同，後跑的覆蓋先跑的不會掉資料。標記外的其他章節（結果摘要、程式變更、CI、Review 重點、怎麼下指令）是選填，要改時讀最新的描述再改（`gh pr view <PR> --json body`），不要用舊的副本蓋掉對方剛寫的內容。
    - 修復 agent 在主目錄執行（`cd "$MAIN" && .venv/bin/python verify_questions/pr_report.py --pr <PR> --update`），跟上線、重爬同一個地方（§11.0 第 4 條）。
    - 不要 merge PR。
 4. 等這次 push 觸發的 CI 跑完（`gh pr checks <PR> --watch`），確認所有 check 都通過。

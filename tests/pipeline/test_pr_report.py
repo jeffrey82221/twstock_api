@@ -1,22 +1,9 @@
+import os
+import shutil
+import tempfile
 import unittest
 
 from verify_questions import pr_report
-
-DOC = """# x
-
-## 4. 總結
-
-### 4.1 各維度現況一覽
-
-| 維度 | 斷言數 | 表覆蓋 | 覆蓋缺口 | 最近結果 ✓／✗ | Issue（已修／未結） | 未結負擔 | 缺陷產出率 | 後果係數 | 出題分數 | 先修？ |
-| --- | ---: | ---: | ---: | --- | --- | ---: | ---: | ---: | ---: | --- |
-| 準確性 | 68 | 16／17 | 6% | 63／2 | 5（3／2） | 10 | 7% | 4 | **0.41** | 是 |
-| 唯一性 | 43 | 20／20 | 0% | 43／0 | 3 | 0 | 7% | 3 | **0.00** |  |
-| 不是維度 | 1 | 1／1 | 0% | 1／0 | 0 | 0 | 0% | 1 | 0 |  |
-
-### 4.2 其他
-| 維度 | 斷言數 |
-"""
 
 LEDGER_BASE = """## Issues
 
@@ -36,45 +23,108 @@ LEDGER_HEAD = LEDGER_BASE.replace(
 )
 
 
-class ParseDimensionsTest(unittest.TestCase):
-    def test_reads_section_4_1_columns(self):
-        dims = pr_report.parse_dimensions(DOC)
-        self.assertEqual(set(dims), {"準確性", "唯一性"})
-        self.assertEqual(
-            dims["準確性"],
-            {"assertions": 68, "cov": 16, "cov_total": 17, "passed": 63, "failed": 2, "issues": 5, "fixed": 3, "open": 2, "burden": 10},
-        )
-        self.assertEqual(dims["唯一性"]["issues"], 3)
-        self.assertEqual(dims["唯一性"]["open"], 0)
-
-    def test_missing_table_returns_empty(self):
-        self.assertEqual(pr_report.parse_dimensions(None), {})
-        self.assertEqual(pr_report.parse_dimensions("## 4. 沒有表\n"), {})
+def write(root, rel, text):
+    path = os.path.join(root, rel)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(text)
 
 
-class SeriesTest(unittest.TestCase):
-    def test_skips_leading_missing_and_carries_forward_gaps(self):
-        points = [("r1", "a", {}), ("r2", "b", {"x": 1}), ("r3", "c", {}), ("r4", "d", {"x": 3})]
-        self.assertEqual(pr_report.series(points, lambda d: d["x"]), [("r2", 1), ("r3", 1), ("r4", 3)])
+OLD_LEDGER = """## Issues
 
-    def test_downsample_keeps_first_and_last(self):
-        points = [(f"r{i}", str(i), {}) for i in range(40)]
-        kept = pr_report.downsample(points, 18)
-        self.assertEqual(len(kept), 18)
-        self.assertEqual(kept[0][0], "r0")
-        self.assertEqual(kept[-1][0], "r39")
+| ID | 嚴重度 | 維度 | 層級 | 標題 | 狀態 | 發現於 | 修復 commit |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| [I001](issues/I001-a.md) | S1 | 及時性 | L1 | 前視 | diagnosed | Q001 | — |
+| [I002](issues/I002-b.md) | S3 | 完整性 | L1 | 缺列 | closed | Q001 | `abc` |
 
+## 維度矩陣（pop 表 × DAMA 維度）
+
+| pop 表 | 策略 | 完整 | 唯一 | 及時 | 有效 | 準確 | 一致 | 精確 | 可取得 | 合理 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `t1` | x | Q001-C1 ✓ | 剖析 | Q001-C2 ✓ | — | — | — | — | — | — |
+| `t2` | x | — | — | — | — | — | — | — | — | — |
+
+## 剖析基線
+"""
+
+OLD_CARD = """status: passing
+### C1 completeness — a
+### C2 timeliness — 其實是時點正確
+### C3 timeliness — 真的及時
+### C4 mystery-tag — 不認得
+## 歷次結果
+| 日期 | 結果 | run | 備註 |
+| --- | --- | --- | --- |
+| 2026-01-01 | FAIL | [run](../runs/r.md) | |
+"""
+
+OLD_RUN = """## 斷言結果
+| C1 completeness | PASS | 0 |
+| C2 timeliness | FAIL | 3 |
+| C3 timeliness | PASS | 0 |
+## 其他
+"""
+
+
+class MeasureTest(unittest.TestCase):
+    """舊版格式用 head 的分類重算（與 quality_summary.py 同口徑）。"""
+
+    def setUp(self):
+        self.root = tempfile.mkdtemp()
+        write(self.root, "LEDGER.md", OLD_LEDGER)
+        write(self.root, "questions/Q001-x.md", OLD_CARD)
+        write(self.root, "runs/r.md", OLD_RUN)
+        self.ref = {"pit": {("Q001", "C2")}, "na": {("`t2`", "合理")}, "issue_dims": {"I001": "時點正確性"}}
+
+    def tearDown(self):
+        shutil.rmtree(self.root)
+
+    def test_counts_with_head_classification(self):
+        dims = pr_report.measure(self.root, self.ref)
+        self.assertEqual(dims["完整性"]["assertions"], 1)
+        self.assertEqual(dims["時點正確性"]["assertions"], 1)  # C2 timeliness → head 是 point-in-time
+        self.assertEqual(dims["及時性"]["assertions"], 1)
+        self.assertEqual((dims["時點正確性"]["passed"], dims["時點正確性"]["failed"]), (0, 1))
+        self.assertEqual(sum(d["assertions"] for d in dims.values()), 3)  # 不認得的標籤略過
+        # I001 用 head 的維度（時點正確性）、舊版的狀態與嚴重度
+        self.assertEqual((dims["時點正確性"]["open"], dims["時點正確性"]["burden"]), (1, 8))
+        self.assertEqual((dims["及時性"]["open"], dims["完整性"]["fixed"]), (0, 1))
+
+    def test_matrix_by_header_with_head_na_mask(self):
+        dims = pr_report.measure(self.root, self.ref)
+        self.assertEqual((dims["完整性"]["cov"], dims["完整性"]["cov_total"]), (1, 2))
+        self.assertEqual((dims["合理性"]["cov"], dims["合理性"]["cov_total"]), (0, 1))  # t2 合理 在 head 是 N/A
+        self.assertNotIn("cov", dims["時點正確性"])  # 舊矩陣沒有這欄
+
+
+class RoundsTest(unittest.TestCase):
     def test_round_of(self):
         self.assertEqual(pr_report.round_of("robot: [verify] 第 106 輪 — x"), 106)
+        self.assertEqual(pr_report.round_of("robot: 指令7 第8輪 — 補第 7 輪漏掉的"), 8)
         self.assertIsNone(pr_report.round_of("robot: [fix] I046 — x"))
+
+    def test_last_commit_per_round_and_no_going_back(self):
+        log = [("a", "指令 7 — 第 1 輪之前"), ("b", "指令7 第1輪"), ("c", "[fix] I001"), ("d", "指令7 第2輪"),
+               ("e", "[fix] 第 1 輪開的 I001"), ("f", "第 3 輪")]
+        self.assertEqual(pr_report.rounds_from_log(log), {1: "c", 2: "e", 3: "f"})
+
+    def test_series_skips_leading_missing_and_carries_forward_gaps(self):
+        points = [(1, "a", {}), (2, "b", {"x": 1}), (3, "c", {}), (4, "d", {"x": 3})]
+        self.assertEqual(pr_report.series(points, lambda d: d["x"]), [(2, 1), (3, 1), (4, 3)])
 
 
 class ChartTest(unittest.TestCase):
-    def test_x_axis_labels_are_quoted(self):
-        # GitHub 的 mermaid 對未加引號的「起點」回 Lexical error，整張圖顯示不出來（PR #82）
-        out = pr_report.chart("全部維度：斷言數", [("起點", 1), ("r34", 2.5)], 0, 10, "條")
-        self.assertIn('x-axis ["起點", "r34"]', out)
-        self.assertIn("line [1, 2.5]", out)
+    def test_numeric_round_axis_and_strong_line(self):
+        out = pr_report.chart("斷言數", [(3, 1), (4, 2.5), (5, 4)], 0, 10, "條")
+        self.assertIn('x-axis "輪" 3 --> 5', out)  # 數值軸：每輪一個值，點落在正確輪次
+        self.assertIn("line [1, 2.5, 4]", out)
+        self.assertIn('"plotColorPalette": "#1f6feb"', out)
+        self.assertIn("stroke-width:3.5px", out)
+
+    def test_grid_puts_two_charts_per_row_with_blank_lines(self):
+        html = pr_report.grid(["A", "B", "C"])
+        self.assertEqual(html.count("<tr>"), 2)
+        self.assertIn("<td>\n\nA\n</td>", html)
 
 
 class IssueSectionsTest(unittest.TestCase):
