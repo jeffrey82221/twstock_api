@@ -382,7 +382,14 @@ ESTIMATE_OBSERVE_MINUTES=60 .venv/bin/python db/poc/scripts/estimate_seed_fill_a
 | `reason` | TEXT | `found=false` 原因 | `financial_analysis.reason` |
 | `company_name` | TEXT | 公司名稱 | `financial_analysis.data.company_name` |
 | `market` | TEXT | `sii` / `otc` | `financial_analysis.data.market` |
-| `debt_ratio` … `cash_reinvestment_ratio` | NUMERIC | t51sb02 其餘 19 個財務比率欄位 | `financial_analysis.data.*` |
+| `debt_ratio` … `cash_reinvestment_ratio` | NUMERIC | t51sb02 其餘 19 個財務比率欄位（**公司自填、未經查核**，原樣保留） | `financial_analysis.data.*` |
+| `debt_ratio_audited`、`current_ratio_audited`、`roe_audited`、`pretax_profit_to_capital_ratio_audited`、`net_profit_margin_audited`、`eps_audited` | NUMERIC | 用會計師查核過的年報彙總表（t163sb04 綜合損益表、t163sb05 資產負債表，Q4）依證券發行人財務報告編製準則重算（合併口徑；ROE 用本年與上年年底權益平均；EPS 是損益表的基本每股盈餘）。不適用時 NULL（金融業沒有流動比率、營業收入）。**決策請用這幾欄** | `financial_analysis.data.<欄位>_audited` |
+| `audited_status` | TEXT | `ok`＝查核財報有這家；`not_filed`＝MOPS 有回應但查核財報沒有這家（`_audited` 欄為 NULL） | `financial_analysis.data.audited_status` |
+| `audited_mismatch_fields` | JSONB | 自填值和查核值差超過捨入的欄位名稱陣列（EPS 差 > 0.005 元；比率差 > max(0.02 個百分點, 查核值的 1%)） | `financial_analysis.data.audited_mismatch_fields` |
+| `eps_matches_audited` | BOOLEAN | 自填 EPS 是否等於查核的基本 EPS；任一邊缺值時 NULL | `financial_analysis.data.eps_matches_audited` |
+
+- **自填 vs 查核（verify_questions I041、I046，2026-12-07）**：t51sb02 是公司自行申報的財務分析表，MOPS 不驗算、沒有查核。114 年全市場比對：263／1,971 家至少一個比率和查核財報差 > 1%（填稀釋 EPS、面額換算、母公司口徑、單位差 100 倍、正負號相反）。所以自填欄原樣保留，另外並列查核欄與不一致清單。endpoint 下載查核財報失敗時回 502（不快取、重試），不會產生查核欄空白的列。
+- **rule 18**：這次就地附加欄位，不另開 `_v2`：既有列的 raw JSON 沒有查核值，本來就要全部重爬（2026-12-07 時 23 列）；並行一張舊表只會繼續提供未經查核的值。
 
 ---
 

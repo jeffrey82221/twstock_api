@@ -1002,6 +1002,9 @@ class FinancialAnalysisData(BaseModel):
     回傳 HTML `<table class="hasBorder">`，本模型逐欄對應該 table 由左至右
     21 個欄位（stock_id / company_name 為字串，其餘為數值，可能為 None）。
 
+    **t51sb02 的比率是公司自行申報、未經查核的值**，原樣回傳。其中 6 個可由會計師
+    查核過的年報彙總表重算，放在 `<欄位>_audited`；決策請用 `_audited` 欄（I041、I046）。
+
     金融 / 保險 / 金控業：流動比率 / 速動比率 / 存貨週轉率 / 平均售貨日數
     等指標不適用，對應欄位為 None。
     """
@@ -1033,19 +1036,32 @@ class FinancialAnalysisData(BaseModel):
     total_asset_turnover: Optional[float] = Field(None, description="總資產週轉率（次；`t51sb02` 欄位 12）。")
 
     # 獲利能力
-    roa: Optional[float] = Field(None, description="總資產報酬率 ROA %（`t51sb02` 欄位 13；官方申報值，非季報公式計算）。")
-    roe: Optional[float] = Field(None, description="權益報酬率 ROE %（`t51sb02` 欄位 14；官方申報值，非季報公式計算）。")
+    roa: Optional[float] = Field(None, description="總資產報酬率 ROA %（`t51sb02` 欄位 13；公司自填、未經查核）。")
+    roe: Optional[float] = Field(None, description="權益報酬率 ROE %（`t51sb02` 欄位 14；公司自填、未經查核，可能用母公司口徑；查核值見 `roe_audited`）。")
     pretax_profit_to_capital_ratio: Optional[float] = Field(
         None,
         description="稅前純益佔實收資本比率 %（`t51sb02` 欄位 15）。",
     )
-    net_profit_margin: Optional[float] = Field(None, description="純益率（稅後）%（`t51sb02` 欄位 16）。")
-    eps: Optional[float] = Field(None, description="每股盈餘（元；`t51sb02` 欄位 17；官方申報年度累計 EPS）。")
+    net_profit_margin: Optional[float] = Field(None, description="純益率（稅後）%（`t51sb02` 欄位 16；公司自填、未經查核；查核值見 `net_profit_margin_audited`）。")
+    eps: Optional[float] = Field(None, description="每股盈餘（元；`t51sb02` 欄位 17；公司自填、未經查核，可能是稀釋 EPS、面額換算或填錯；查核的基本 EPS 見 `eps_audited`）。")
 
     # 現金流量
     cash_flow_ratio: Optional[float] = Field(None, description="現金流量比率 %（`t51sb02` 欄位 18）。")
     cash_flow_adequacy_ratio: Optional[float] = Field(None, description="現金流量允當比率 %（`t51sb02` 欄位 19）。")
     cash_reinvestment_ratio: Optional[float] = Field(None, description="現金再投資比率 %（`t51sb02` 欄位 20）。")
+
+    # 會計師查核過的年報彙總表重算（I041、I046；公式：證券發行人財務報告編製準則，合併口徑）
+    debt_ratio_audited: Optional[float] = Field(None, description="負債佔資產比率 %＝負債總額 ÷ 資產總額（t163sb05 年底）。")
+    current_ratio_audited: Optional[float] = Field(None, description="流動比率 %＝流動資產 ÷ 流動負債（t163sb05；未分流動／非流動的金融業為 None）。")
+    roe_audited: Optional[float] = Field(None, description="權益報酬率 %＝本期淨利 ÷ 平均權益總額（t163sb04；權益取本年與上年年底 t163sb05 平均）。")
+    pretax_profit_to_capital_ratio_audited: Optional[float] = Field(None, description="稅前純益佔實收資本比率 %＝稅前淨利 ÷ 股本。")
+    net_profit_margin_audited: Optional[float] = Field(None, description="純益率 %＝本期淨利 ÷ 營業收入（只限一般業樣板；金融業為 None）。")
+    eps_audited: Optional[float] = Field(None, description="基本每股盈餘（元；t163sb04 綜合損益表 Q4 累計＝全年）。")
+    audited_status: Optional[str] = Field(None, description="`ok`＝查核財報有這家公司；`not_filed`＝MOPS 有回應但查核財報沒有這家（尚未申報或樣板不支援），`_audited` 欄為 None。")
+    audited_mismatch_fields: list[str] = Field(default_factory=list, description="自填值和查核值差超過捨入的欄位（EPS 差 > 0.005 元；比率差 > max(0.02 個百分點, 查核值的 1%)）。")
+    eps_matches_audited: Optional[bool] = Field(None, description="自填 EPS 是否等於查核的基本 EPS；任一邊缺值時為 None。")
+    audited_inputs: Optional[dict] = Field(None, description="重算用的查核財報金額（仟元）與基本 EPS，方便追溯。")
+    audited_source: Optional[str] = Field(None, description="查核值的來源頁。")
 
 
 class FinancialAnalysisResponse(BaseModel):

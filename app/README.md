@@ -26,7 +26,8 @@ uvicorn app.main:app --host 0.0.0.0 --port 5002
 | `twse_sbl_source.py` | TWSE 借券還券完成情形（SBL t13sa870）資料源。 |
 | `valuation_source.py` | 全市場本益比 / 殖利率 / 股價淨值比彙總資料源（TWSE BWIBBU_d）。 |
 | `mops_quarterly_financials.py` | MOPS 季報營益分析與綜合損益表資料源（IFRS quarterly）。 |
-| `mops_financial_analysis.py` | MOPS 財務分析彙整表資料源（`t51sb02`）。 |
+| `mops_financial_analysis.py` | MOPS 財務分析彙整表資料源（`t51sb02`，公司自填、未經查核）；並列 `mops_annual_statements` 的查核值（`<欄位>_audited`）。 |
+| `mops_annual_statements.py` | MOPS 年報彙總表（`t163sb04` 綜合損益表、`t163sb05` 資產負債表，Q4，會計師查核），重算財務分析比率（I041、I046）。 |
 | `yfinance_source.py` | yfinance 來源，取得台股季財報（EPS / 淨利 / 營業利潤率等衍生用）。 |
 | `finmind_news_source.py` | FinMind TaiwanStockNews 個股新聞資料源。 |
 
