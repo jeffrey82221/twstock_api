@@ -2,6 +2,17 @@
 
 > LEDGER.md 只保留最近兩輪的盤點發現；更早的依時間由新到舊附在這裡（README §6.4）。
 
+## 前次盤點發現（2026-12-05 第 104 輪指令 7，`snapshots/2026-12-05_2003.json`）
+
+- **第 103 輪的提交**：`0dd3685` CI success；第 102 輪 `778c73f` CI success。
+- **盤點（指令 1）**：沒有新的全空欄位、實體重複不變；raw 平均 usable 92.2%。
+- **PIT 稽核（指令 9）**：exit 1，仍是 `financial_quarterly_yfinance` K1 1（[I045](issues/I045-yfinance-holding-q3-deadline-45-days.md)，diagnosed）。
+- **修復同步（I043）**：fixes 變成 `deployed`（`fd0c9ff`、`59107e9`，CI 全過）。修復 agent：MI_INDEX 方向欄非 `+`／`-`／空白 → NULL；MI_INDEX 磁碟快取存解析後結果，刪 11-30～12-04 五個日檔重抓（新舊只差 `change`，45 個股票日都是方向 `X`）；`ohlcv_daily_current` 已入庫的列沒受影響，0 列刪除；用 Q099 的 crawl 段補 15 列。驗證 agent 重跑 [Q099](questions/Q099-current-month-ex-day-change.md) **4／4 PASS**（C1 三個除權息日漲跌 NULL），draft → passing，**I043 關閉**（補修復紀錄、重爬與驗證）。README §10.2 第 3 步補「API 磁碟快取存解析後結果，改解析要刪快取」（修復 agent 建議）；契約寫成「方向 X（不比價）→ NULL」（12-04 的 8 列 `X` 有 3 列不是除權息）。
+- **出題（指令 2）**：可跑的 draft 0 題，先 grep（6165／8467／2414／2543 沒有題目；Q068 已驗 2330／2412／2886 的事件新鮮度）後出 [Q101](questions/Q101-recent-ex-events-stock-dividend-reference.md)（股利，11 月除權息：一個月內的事件 FinMind 有沒有收、現金股利對 TWT49U、**股利表現金＋股票股利重算參考價 = TWT49U（含 2414 除權；全表目前 0 列有股票股利，單位沒驗過）**、公告早於除權息日）。試跑：C1、C2 INCONCLUSIVE（C2 第一版沒有可比對列數，0 列 join 會空 PASS，已補）、C3 FAIL 4、C4 全表 19 列 0 違規；dry-run FinMind 4＋4。
+- **修復佇列（給修復 agent，§7.4）**：**I044**（diagnosed，建議方案 A，涉及查詢契約）、**I045**（diagnosed，方案 A）；I041 傾向方案 B，等使用者決定。
+- **挑題時跳過**：Q005（C1 保留 FAIL）、Q069（C7 保留 FAIL）、Q084（依賴 I041）。
+- **下一輪**：第 105 輪是 3 的倍數 → 清空前重跑 Q008；可跑的 draft 1 題（Q101），第 106 輪跑 Q101 並出題。
+
 ## 前次盤點發現（2026-12-05 第 103 輪指令 7，`snapshots/2026-12-05_1957.json`）
 
 - **第 102 輪的提交**：`778c73f`（CI 見下一輪）；第 101 輪 `12fedbd` CI success。

@@ -26,22 +26,23 @@ last_run: 2026-11-27
 決策用的 EPS 必須通過 C1（和公司公布的數字一致），否則結論不可信。
 
 ## 決策 SQL
+決策用查核財報重算的 `_audited` 欄（I041、I046 方案 A，2026-12-07 第 106 輪修復同步改；README §7.4「資料要盡量真實」）；自填值只作對照。
 ```sql
 SELECT stk_code,
-       max(eps) FILTER (WHERE year = 2022) AS eps_2022,
-       max(eps) FILTER (WHERE year = 2023) AS eps_2023,
-       max(eps) FILTER (WHERE year = 2024) AS eps_2024,
-       max(eps) FILTER (WHERE year = 2025) AS eps_2025,
-       bool_and(eps > prev_eps) FILTER (WHERE year BETWEEN 2023 AND 2025) AS grew_3y,
+       max(eps_audited) FILTER (WHERE year = 2022) AS eps_2022,
+       max(eps_audited) FILTER (WHERE year = 2023) AS eps_2023,
+       max(eps_audited) FILTER (WHERE year = 2024) AS eps_2024,
+       max(eps_audited) FILTER (WHERE year = 2025) AS eps_2025,
+       bool_and(eps_audited > prev_eps) FILTER (WHERE year BETWEEN 2023 AND 2025) AS grew_3y,
        count(*) FILTER (WHERE year BETWEEN 2022 AND 2025) AS n_years
-FROM (SELECT stk_code, year, eps, lag(eps) OVER (PARTITION BY stk_code ORDER BY year) AS prev_eps
+FROM (SELECT stk_code, year, eps_audited, lag(eps_audited) OVER (PARTITION BY stk_code ORDER BY year) AS prev_eps
       FROM pop.financial_analysis WHERE stk_code IN ('2330','2317','2454') AND year BETWEEN 2022 AND 2025) x
 GROUP BY stk_code ORDER BY stk_code
 ```
 
 ## 斷言（每句回傳違規列，0 列 = PASS）
 
-### C1 accuracy — 年度 EPS（MOPS t51sb02）= 公司公布的全年 EPS（誤差 0.005 元）
+### C1 accuracy — 年度查核 EPS（`eps_audited`，MOPS t163sb04 年報；第 106 輪以前比 t51sb02 自填 `eps`）= 公司公布的全年 EPS（誤差 0.005 元）
 ```sql
 WITH golden(stk_code, year, eps) AS (VALUES
   ('2330', 2022, 39.20),   -- 出處：台積電 2023 年報第 6 章財務概況（investor.tsmc.com/static/annualReports/2023/english/pdf/2023_tsmc_ar_e_ch6.pdf），取得於 2026-11-27
@@ -54,16 +55,16 @@ WITH golden(stk_code, year, eps) AS (VALUES
   ('2454', 2023, 48.51),   -- 出處：聯發科 2024Q4 法說會（科技新報 finance.technews.tw/2025/02/07/mediateks-eps-in-2024-will-reach-66-92-yuan/），取得於 2026-11-27
   ('2454', 2024, 66.92)    -- 出處：同上
 )
-SELECT g.stk_code, g.year, g.eps AS golden_eps, f.eps AS db_eps
+SELECT g.stk_code, g.year, g.eps AS golden_eps, f.eps_audited AS db_eps
 FROM golden g LEFT JOIN pop.financial_analysis f ON f.stk_code = g.stk_code AND f.year = g.year
-WHERE f.eps IS NULL OR abs(f.eps - g.eps) > 0.005
+WHERE f.eps_audited IS NULL OR abs(f.eps_audited - g.eps) > 0.005
 ```
 可比對列數（必須 > 0，否則 INCONCLUSIVE；預期 9）：
 ```sql
 WITH golden(stk_code, year) AS (VALUES ('2330', 2022), ('2330', 2023), ('2330', 2024), ('2317', 2022), ('2317', 2023),
                                        ('2317', 2024), ('2317', 2025), ('2454', 2023), ('2454', 2024))
 SELECT count(*) FROM golden g JOIN pop.financial_analysis f ON f.stk_code = g.stk_code AND f.year = g.year
-WHERE f.eps IS NOT NULL
+WHERE f.eps_audited IS NOT NULL
 ```
 
 ### C2 accuracy — 季報（MOPS t163sb06／04）四季 EPS 合計 = 公司公布的全年 EPS（誤差 0.03 元：四季各自四捨五入到 0.01，合計最多差 0.02，再留 0.01）

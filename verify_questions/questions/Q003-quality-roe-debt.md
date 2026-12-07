@@ -33,13 +33,14 @@ last_run: 2026-12-05
 只看 ROE，這是邊界案例。1101 尚未進母體，驗證依賴鏈補爬。
 
 ## 決策 SQL
+決策用查核財報重算的 `_audited` 欄（I041、I046 方案 A，2026-12-07 第 106 輪修復同步改；README §7.4「資料要盡量真實」）；自填值只作對照。
 ```sql
 SELECT stk_code,
-       count(*) FILTER (WHERE year BETWEEN 2023 AND 2025 AND roe IS NOT NULL) AS n_years,
-       min(roe) FILTER (WHERE year BETWEEN 2023 AND 2025) AS min_roe_3y,
-       max(debt_ratio) FILTER (WHERE year BETWEEN 2023 AND 2025) AS max_debt_ratio_3y,
-       bool_and(roe > 15) FILTER (WHERE year BETWEEN 2023 AND 2025) AS roe_gt15_3y,
-       bool_and(debt_ratio < 50) FILTER (WHERE year BETWEEN 2023 AND 2025) AS debt_lt50_3y
+       count(*) FILTER (WHERE year BETWEEN 2023 AND 2025 AND roe_audited IS NOT NULL) AS n_years,
+       min(roe_audited) FILTER (WHERE year BETWEEN 2023 AND 2025) AS min_roe_3y,
+       max(debt_ratio_audited) FILTER (WHERE year BETWEEN 2023 AND 2025) AS max_debt_ratio_3y,
+       bool_and(roe_audited > 15) FILTER (WHERE year BETWEEN 2023 AND 2025) AS roe_gt15_3y,
+       bool_and(debt_ratio_audited < 50) FILTER (WHERE year BETWEEN 2023 AND 2025) AS debt_lt50_3y
 FROM pop.financial_analysis
 WHERE stk_code IN ('2330','2882','1101')
 GROUP BY stk_code
@@ -75,15 +76,16 @@ WHERE stk_code IN ('2330','2882','1101')
        OR net_profit_margin < -1000 OR net_profit_margin > 100 OR current_ratio < 0)
 ```
 
-### C4 cross-source — 年度 EPS（t51sb02）= 同年 MOPS 四季 EPS 加總（誤差 2%）
+### C4 cross-source — 年度查核 EPS（`eps_audited`）= 同年 MOPS 四季 EPS 加總（誤差 2%）
+第 106 輪（I041、I046 修復同步）起比 `eps_audited`，自填 `eps` 只並列（README §7.4）。
 ```sql
 WITH q AS (
   SELECT stk_code, fiscal_year::int AS y, sum(eps) AS eps_4q, count(*) AS n_q
   FROM pop.mops_quarterly_financials WHERE stk_code IN ('2330','2882','1101') GROUP BY 1, 2
 )
-SELECT f.stk_code, f.year, f.eps AS annual_eps, q.eps_4q
+SELECT f.stk_code, f.year, f.eps_audited AS annual_eps, f.eps AS filed_eps, q.eps_4q
 FROM pop.financial_analysis f JOIN q ON q.stk_code = f.stk_code AND q.y = f.year
-WHERE q.n_q = 4 AND abs(f.eps - q.eps_4q) > 0.02 * abs(f.eps)
+WHERE q.n_q = 4 AND abs(f.eps_audited - q.eps_4q) > 0.02 * abs(f.eps_audited)
 ```
 可比對列數（必須 > 0，否則 INCONCLUSIVE）：
 ```sql
@@ -105,3 +107,4 @@ JOIN (SELECT stk_code, fiscal_year::int AS y FROM pop.mops_quarterly_financials
 | 2026-11-25 | PASS | — | 指令 6 回歸（不補爬）：4／4 PASS |
 | 2026-11-26 | PASS | — | 資料庫重建後回歸：4／4 PASS |
 | 2026-12-05 | PASS（4／4） | [run](../runs/2026-12-05_Q003_r93.md) | 第 93 輪清空前重跑（§10.7 第 8 條）：crawl 補 since／until（原本會從 2012 年的舊年度吃 budget），補爬財務分析 14、季報 26 列（MOPS 40 次）；C4 可比對 15；只有 2330 三年 ROE > 15% 且負債比 < 50%（1101 三年最低 ROE −3.95%） |
+| 2026-12-07 | PASS（4／4，唯讀） | — | 第 106 輪 I041＋I046 修復同步：決策 SQL 與 C4 改用查核欄（`roe_audited`、`debt_ratio_audited`、`eps_audited`），唯讀重跑（沒補爬）4／4；C4 可比對 15；結論不變（只有 2330 三年 ROE > 15% 且負債比 < 50%） |

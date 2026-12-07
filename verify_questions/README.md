@@ -1157,6 +1157,7 @@ PIT 正確 = `known ≤ as_of`（看得到）且 `record ≈ known`（看到的�
 5. **不覆寫、不更新**。pop 只 insert；上游更正以新的 as_of 進來。重爬（§10.2）會換掉舊版本，只在「舊版本本身是錯的」時才做，並記進 issue。
 6. **企業行動**：日 K（`ohlcv_daily`）是原始成交價；yfinance 股利是還原值（I003）。要還原報酬時用除權息事件（`dividend`）自己算，不用外部的還原價；還原只能用 T 以前已發生的事件。
 7. **母體與屬性用當時的版本**。現行上市清單沒有已下市公司（存活者偏差），產業別、名稱、股數都是現在的值（[I033](issues/I033-market-valuation-uses-current-shares.md)、[I034](issues/I034-population-survivorship-and-current-attributes.md)）。歷史橫斷面的題目要在已知限制寫出偏差大小（§13.4 K4）。
+8. **財務分析比率用查核欄**（I041、I046，README §7.4「資料要盡量真實」）。`financial_analysis` 的 `roe`、`debt_ratio`、`eps` 等 21 欄是公司在 MOPS 自填、未經查核的值（2025 年 263／1,971 家至少一欄和財報差 > 1%：填稀釋 EPS、母公司口徑、單位差 100 倍、正負號相反）。決策 SQL 與 golden 比對用 `<欄位>_audited`（負債比、流動比、ROE、稅前純益占股本、純益率、EPS，由查核過的年報彙總表重算）；自填值只並列。兩者不一致是上游現實（L0），看 `audited_mismatch_fields`，不寫成 FAIL。速動比率、ROA、週轉率、現金流量比率重算不了，仍只有自填值：用到時在題卡已知限制寫明。全市場自填錯誤率每年年報公布後（4 月）用 `fa_ratio_scan.py` 跑一次，記一行到 LEDGER 品質趨勢。
 
 ### 13.4 登記表與稽核：`pit_audit.py`
 

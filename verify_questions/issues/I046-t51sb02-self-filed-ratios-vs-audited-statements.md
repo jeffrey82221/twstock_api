@@ -4,7 +4,7 @@ title: MOPS 財務分析頁（t51sb02）的比率是公司自填、未經查核�
 severity: S1                 # 準確性：有值但錯。Q003（ROE ≥ 15%、負債比 ≤ 50% 篩選）、Q052（ROE 趨勢）、Q057（隱含 ROE）直接拿這些欄位做決策；ROE 差 > 1% 占 9.0%
 dimension: 準確性
 layer: L0（上游 t51sb02 原頁就是公司填的值；adapter 照抄）＋ L1（`financial_analysis` 只有自填值，沒有可對照的查核值）
-status: diagnosed            # 2026-12-07 I041 原因調查延伸（使用者原則「資料盡量真實」）：fa_ratio_scan.py 全市場比對後開立；12-07 使用者決定方案 A，和 I041 一起修
+status: closed               # 2026-12-07 開（fa_ratio_scan.py，I041 延伸）；同日使用者決定方案 A、修復 agent 3b501de 上線；第 106 輪修復同步 Q084 6／6（含 C5、C6 復發防線）後關閉
 pop_tables: [financial_analysis]
 seeds: [financial_analysis_year_list]
 found_by: [fa_ratio_scan.py（2026-12-07，114 年全市場）, I041（EPS 與純益率的同類問題）]
@@ -91,8 +91,15 @@ L0：t51sb02 的 21 個比率由公司自填，MOPS 不驗算，沒有查核。L
 
 ## 修復紀錄
 
-（未修）
+修復 agent `3b501de`（程式）、`d1c4ad7`（上線紀錄），I041 與 I046 同一個修復，細節見 [fixes/I046.md](../fixes/I046.md)（[fixes/I041.md](../fixes/I041.md) 指向它）：
+- 新增 `app/mops_annual_statements.py`：MOPS 年報彙總表 t163sb04（綜合損益表）、t163sb05（資產負債表），Q4，全市場一頁、磁碟快取；依證券發行人財務報告編製準則（合併口徑）重算負債比、流動比、ROE（平均權益）、稅前純益占股本、純益率（一般業）、基本 EPS，四捨五入到 2 位。
+- `/api/v1/fundamentals/financial-analysis`：t51sb02 自填值原樣回傳；並列 `<欄位>_audited`、`audited_status`、`audited_mismatch_fields`（EPS 差 > 0.005 元、比率差 > max(0.02 點, 1%)）、`eps_matches_audited`、`audited_inputs`（可追溯的金額）。查核財報下載失敗回 502（不快取、重試），不產生查核欄空白的列。
+- `db/poc/financial_analysis.sql` 附加 9 欄（rule 18 就地附加，理由：既有列本來就要全部重算；另開 `_v2` 會讓舊表只提供未經查核的值）。
+- 測試：source／endpoint／pipeline 450 passed、sql 230 passed；重現測試用真實 114 年 MOPS 列（3711 稀釋 EPS、6870 比率小 100 倍、2882 金融業樣板）。全市場驗算：新模組的不一致家數和 `fa_ratio_scan.py` 一致。CI run 47833717885 success。
 
 ## 重爬與驗證
 
-（未修）
+- 上線（修復 agent，持 fix 鎖）：重啟 API；暖快取 23 次 endpoint（MOPS 14 頁，0 次 502）；`pop_update_mat_views` 重建 `financial_analysis`；`raw_financial_analysis` 照同一組步驟重建（舊 raw JSON 沒有查核欄，不重建的話之後 `crawl_delete_rows` 會 rollback），0 次 MOPS。23 列全部 `audited_status = ok`、5 列標出不一致（5347 2025 EPS 4.22 → 4.30、ROE 12.36 → 10.21；1402、3105 ROE；2002 純益率；1101 2021 純益率與稅前純益占股本）。
+- 第 106 輪修復同步（驗證 agent）：[Q084](../questions/Q084-otc-annual-ratios-eps-margin.md) 改用查核欄並加 C5、C6 復發防線 → **6／6 PASS**（[run](../runs/2026-12-07_Q084_r106.md)，failing → passing；C1 5347 `eps_audited` 4.30 = 公布值）；[Q087](../questions/Q087-nci-companies-t51sb02-consistency.md) **4／4 PASS**（[run](../runs/2026-12-07_Q087_r106.md)）。Q003、Q076 決策與斷言改查核欄後唯讀 4／4；Q012、Q019、Q052、Q057 的決策或斷言改查核欄（Q052 C2 原本的 5347 違規消失），其他 FAIL 是清空後未補爬，留給清空前重跑。
+- 復發防線：Q084 C5（查核 EPS = 季報路徑 Q4 年初至今 EPS，全表）、C6（全表 `audited_status = 'ok'`）。
+- 已知限制（寫進 README §13.3 與題卡）：速動比率、ROA、週轉率、現金流量比率等彙總表重算不了，仍只有自填值。

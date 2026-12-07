@@ -15,9 +15,10 @@ last_run: 2026-12-02
 2025 年 ROE > 15% 且比 2024 年高 → 「體質強化」，長期持有清單加分；ROE ≤ 15% 或下滑 → 不加分。2882 是金控（負債比 93%，ROE 與一般產業不可比），1101 2025 年虧損（ROE −3.95%），都是邊界案例。
 
 ## 決策 SQL
+決策用查核財報重算的 `_audited` 欄（I041、I046 方案 A，2026-12-07 第 106 輪修復同步改；README §7.4「資料要盡量真實」）；自填值只作對照。
 ```sql
-SELECT c.stk_code, p.roe AS roe_2024, c.roe AS roe_2025, round(c.roe - p.roe, 2) AS change_pt,
-       CASE WHEN c.roe > 15 AND c.roe > p.roe THEN '體質強化' ELSE '不加分' END AS signal
+SELECT c.stk_code, p.roe_audited AS roe_2024, c.roe_audited AS roe_2025, round(c.roe_audited - p.roe_audited, 2) AS change_pt,
+       CASE WHEN c.roe_audited > 15 AND c.roe_audited > p.roe_audited THEN '體質強化' ELSE '不加分' END AS signal
 FROM pop.financial_analysis c
 JOIN pop.financial_analysis p ON p.stk_code = c.stk_code AND p.year = 2024
 WHERE c.stk_code IN ('2330','2317','2454','2882','1101') AND c.year = 2025
@@ -35,17 +36,17 @@ FROM pop.financial_analysis
 GROUP BY stk_code, year HAVING count(*) > 1
 ```
 
-### C2 cross-source — 年度 EPS（財務分析 t51sb02）= 四季單季 EPS 加總（綜合損益表 t163sb04）（全表，誤差 0.03 元：四季各自四捨五入）
-兩個不同的 MOPS 報表、不同 adapter（`app/mops_financial_analysis.py` vs `app/mops_quarterly_financials.py`）。範圍比 [Q003](Q003-quality-roe-debt.md) C4 大（全表 25 檔）。出題時 84 組可比對、最大差 0.01。
+### C2 cross-source — 年度查核 EPS（`eps_audited`，年報損益表 Q4 累計）= 四季單季 EPS 加總（綜合損益表 t163sb04）（全表，誤差 0.03 元：四季各自四捨五入）
+第 106 輪（I041、I046 修復同步）起比 `eps_audited`：自填 `eps` 和財報不同是上游現實（5347 填稀釋 EPS），列在 `audited_mismatch_fields`，不算 FAIL（README §7.4）。現在兩邊都來自 t163sb04，本斷言驗的是季報路徑把年初至今換算成單季（I001）有沒有出錯；不同 adapter（`app/mops_annual_statements.py` vs `app/mops_quarterly_financials.py`）。範圍比 [Q003](Q003-quality-roe-debt.md) C4 大（全表 25 檔）。出題時 84 組可比對、最大差 0.01。
 ```sql
 WITH q AS (
   SELECT DISTINCT stk_code, fiscal_year, quarter, eps FROM pop.mops_quarterly_financials WHERE eps IS NOT NULL
 ), s AS (
   SELECT stk_code, fiscal_year, sum(eps) AS eps_4q FROM q GROUP BY 1, 2 HAVING count(*) = 4
 )
-SELECT f.stk_code, f.year, f.eps AS annual_eps, s.eps_4q
+SELECT f.stk_code, f.year, f.eps_audited AS annual_eps, f.eps AS filed_eps, s.eps_4q
 FROM pop.financial_analysis f JOIN s ON s.stk_code = f.stk_code AND s.fiscal_year = f.year
-WHERE f.eps IS NOT NULL AND abs(f.eps - s.eps_4q) > 0.03
+WHERE f.eps_audited IS NOT NULL AND abs(f.eps_audited - s.eps_4q) > 0.03
 ```
 可比對列數（必須 > 0，否則 INCONCLUSIVE）：
 ```sql
@@ -54,7 +55,7 @@ WITH q AS (
 ), s AS (
   SELECT stk_code, fiscal_year FROM q GROUP BY 1, 2 HAVING count(*) = 4
 )
-SELECT count(*) FROM pop.financial_analysis f JOIN s ON s.stk_code = f.stk_code AND s.fiscal_year = f.year WHERE f.eps IS NOT NULL
+SELECT count(*) FROM pop.financial_analysis f JOIN s ON s.stk_code = f.stk_code AND s.fiscal_year = f.year WHERE f.eps_audited IS NOT NULL
 ```
 
 ### C3 validity — 比率在定義範圍內（全表）：負債比 0–100%、速動比率不大於流動比率、週轉率不為負、ROE ±200%、ROA ±100%

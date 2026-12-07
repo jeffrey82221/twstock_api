@@ -39,7 +39,7 @@ WHERE per > 0 AND pbr > 0 AND (100 * pbr / per > 100 OR 100 * pbr / per < 0)
 ```
 
 ### C2 cross-source — 5–6 月取樣的隱含 ROE 與前一年度財報 ROE 相差不超過 25%（相對）或 3 個百分點（絕對）（5 檔，2022 年起）
-兩個不同來源：TWSE BWIBBU（PER、PBR）vs MOPS 財務分析 t51sb02（ROE）。5–6 月時 TWSE 的 EPS 基準已換成前一年度年報。門檻理由：隱含 ROE 用期末淨值、財報 ROE 用平均淨值，成長快的公司會差 10–15%（2330 2023：33.8% vs 39.76%）；ROE 很低時相對差會放大（1101 2025：3.8% vs 5.56%，相對 −32%、絕對 1.8 個百分點），所以另給 3 個百分點的絕對容許。出題時 14 組可比對、0 違規。
+兩個不同來源：TWSE BWIBBU（PER、PBR）vs MOPS 年報查核財報重算的 ROE（`roe_audited`，I046 方案 A 起；第 106 輪以前比 t51sb02 自填 `roe`）。5–6 月時 TWSE 的 EPS 基準已換成前一年度年報。門檻理由：隱含 ROE 用期末淨值、財報 ROE 用平均淨值，成長快的公司會差 10–15%（2330 2023：33.8% vs 39.76%）；ROE 很低時相對差會放大（1101 2025：3.8% vs 5.56%，相對 −32%、絕對 1.8 個百分點），所以另給 3 個百分點的絕對容許。出題時 14 組可比對、0 違規。
 ```sql
 WITH v AS (
   SELECT stk_code, extract(year FROM as_of)::int AS y, avg(100 * pbr / per) AS implied_roe
@@ -48,9 +48,9 @@ WITH v AS (
     AND extract(month FROM as_of) IN (5, 6) AND as_of >= DATE '2022-05-01'
   GROUP BY 1, 2
 )
-SELECT v.stk_code, v.y, round(v.implied_roe, 2) AS implied_roe, f.roe AS report_roe_prev_year
+SELECT v.stk_code, v.y, round(v.implied_roe, 2) AS implied_roe, f.roe_audited AS report_roe_prev_year
 FROM v JOIN pop.financial_analysis f ON f.stk_code = v.stk_code AND f.year = v.y - 1
-WHERE f.roe > 0 AND abs(v.implied_roe / f.roe - 1) > 0.25 AND abs(v.implied_roe - f.roe) > 3
+WHERE f.roe_audited > 0 AND abs(v.implied_roe / f.roe_audited - 1) > 0.25 AND abs(v.implied_roe - f.roe_audited) > 3
 ```
 可比對列數（必須 > 0，否則 INCONCLUSIVE）：
 ```sql
@@ -60,7 +60,7 @@ WITH v AS (
     AND extract(month FROM as_of) IN (5, 6) AND as_of >= DATE '2022-05-01'
   GROUP BY 1, 2
 )
-SELECT count(*) FROM v JOIN pop.financial_analysis f ON f.stk_code = v.stk_code AND f.year = v.y - 1 WHERE f.roe > 0
+SELECT count(*) FROM v JOIN pop.financial_analysis f ON f.stk_code = v.stk_code AND f.year = v.y - 1 WHERE f.roe_audited > 0
 ```
 
 ### C3 completeness — 5 檔在 2026-11-05 都有估值列，且 PBR 有值（PER 虧損時可為 NULL）

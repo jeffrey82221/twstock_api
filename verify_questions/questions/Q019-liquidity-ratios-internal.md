@@ -21,9 +21,10 @@ last_run: 2026-11-27
 2882（金控）只當邊界案例驗資料，不做決策：金融業的流動比率、負債比與一般公司不可比。
 
 ## 決策 SQL
+決策用查核財報重算的 `_audited` 欄（I041、I046 方案 A，2026-12-07 第 106 輪修復同步改；README §7.4「資料要盡量真實」）；速動比率彙總表重算不了，仍是自填值（I046）。
 ```sql
-SELECT stk_code, year, current_ratio, quick_ratio, debt_ratio,
-       current_ratio > 150 AND debt_ratio < 50 AS sound
+SELECT stk_code, year, current_ratio_audited, quick_ratio, debt_ratio_audited,
+       current_ratio_audited > 150 AND debt_ratio_audited < 50 AS sound
 FROM pop.financial_analysis
 WHERE stk_code IN ('2330','2317','2454','1101','6488') AND year = 2025
 ORDER BY stk_code
