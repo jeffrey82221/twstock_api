@@ -4,7 +4,7 @@ title: FinMind 股利歷史（/dividend/history）漏掉「除息日已過、基
 severity: S2                 # 完整性：真缺值。Q105 決策裡殖利率最高（3040 15.3%）的事件變成「資料不足」
 dimension: 完整性
 layer: L1（adapter：query_dividend_history 的取數窗口，I012 的同一個失效模式）
-status: diagnosed
+status: closed
 pop_tables: [raw_dividend_history, dividend_event_list, raw_dividend, dividend]
 seeds: [company_finmind_list, dividend_event_list]
 found_by: [Q105]
@@ -60,6 +60,12 @@ L1：adapter 把「今天」直接當 FinMind 的 end_date，但上游過濾欄�
 
 ## 修復紀錄
 
+修復 agent [fixes/I047.md](../fixes/I047.md)：`ae3e083` 把 `query_dividend_history` 向 FinMind 查的結束日延後 `FINMIND_DIVIDEND_RECORD_LAG_DAYS`（31 天，基準日約在除息後 5 個交易日），再以除息日 ≤ 今天過濾，不收未來事件；新增 `test_history_keeps_event_past_ex_date_before_record_date`、`test_history_drops_announced_future_event`。CI run 50522626641 8／8；2026-12-20 02:26 ～ 02:27 持 fix 鎖重啟 API（pid 43228），上線紀錄 `07777d7`。
+
 ## 重爬與驗證
+
+- 刪除重爬：`company_finmind_list {3040, 8070}` 刪 2、pinned 2 → 重爬 2；`dividend_event_list {3040, 8070, 2026-12-17}` 補 2（FinMind 共 4 次，見 LEDGER 重爬紀錄）。
+- found_by：[Q105 r115](../runs/2026-12-20_Q105_r115.md)（第 115 輪修復同步，在基準日 12-23 之前）**5／5 PASS**；C1 2 → 0、C2 2 → 0、C3 可比對 3 → 5；3040 殖利率 15.28% → 高息事件。
+- 復發防線：Q105 C1、C2（上市）；[Q108](../questions/Q108-otc-recent-ex-events-exdailyq.md)（上櫃，draft）C1、C2。已知限制（`raw_dividend_history` 一家只抓一次、重抓排程未設定）寫進 Q105 卡片。
 
 ## 修復驗證失敗

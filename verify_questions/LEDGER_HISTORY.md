@@ -2,6 +2,20 @@
 
 > LEDGER.md 只保留最近兩輪的盤點發現；更早的依時間由新到舊附在這裡（README §6.4）。
 
+## 前次盤點發現（2026-12-20 第 113 輪指令 7，`snapshots/2026-12-20_0211.json`）
+
+- **第 112 輪的提交**：`e1be9fd` CI run 50521891562 **8／8 通過**。
+- **盤點（指令 1）**：沒有新的全空欄位；raw 平均 usable 96.7%；實體重複無變化；24 小時 5xx 2 次（同第 109 輪，MOPS 502）。剖析報「`dividend.cash_ex_dividend_date`、`cash_payment_date` 非空率 100% → 70%」：第 112 輪 Q104 補進 3 個只有股票股利的事件（2528 07-28、2548 07-22、2885 08-18），現金欄本來就是 NULL，合法（L7），剖析基線記下。
+- **PIT 稽核（指令 9）**：exit 0；K1、K2、K3b 0，K5 無。
+- **挑題**：最舊的 draft [Q105](questions/Q105-recent-ex-events-history-record-date-lag.md)（第 109 輪出題，要在 12-23 前跑），**FAIL**（C1 2、C2 2；C3 可比對 3、C4、C5 PASS），draft → failing。3040、8070 的 12-17 除息不在股利歷史，事件母體沒有產生，決策裡殖利率最高的 3040（15.3%）變成「資料不足」。
+- **開 issue、診斷（指令 4）**：
+  - [I047](issues/I047-dividend-history-drops-events-before-record-date.md)（S2、完整性、L1，diagnosed）：`query_dividend_history` 向 FinMind 要到「今天」，FinMind 以除權息基準日過濾，除息日已過、基準日未到的事件不回；I012 只修了單筆端點。同類掃描庫裡 14 家：真的漏的只有 3040、8070。方案 A：end 改成今天 + 31 天、只留除息日 ≤ 今天；重爬 2 列，約 4 次 FinMind。沒有取捨，交給修復 agent。
+  - [I048](issues/I048-dividend-as-of-returns-rights-issue.md)（S2、有效性、L1，diagnosed）：同類掃描發現 `/dividend?as_of=2026-12-20` 對 2414、2890 回現金增資除權（year「不適用」、0 元）當成最近一次股利；I024 的排除沒有套到 `_pick_dividend`。`pop.dividend` 0 列受影響（`raw_dividend` 只用真事件日查詢），影響直接呼叫 API 的人。方案 A：`_pick_dividend` 套同一個排除條件；不必重爬。
+- **出題（指令 2）**：可跑的 draft 2 題（Q106、Q107）→ 補 1 題：[Q108](questions/Q108-otc-recent-ex-events-exdailyq.md)（股利，上櫃）用櫃買中心 `exDailyQ` 驗同一個失效模式在上櫃（出題時 8299 12-15、6021 與 6548 12-17、5278 12-18 都不在歷史），並當 I047 修後的復發防線；加 I024／I048 的負對照（全表沒有 0 元股利事件；7715、6596 12-10 現金增資除權不進母體）。8299 群聯殖利率 4.045% 剛好過門檻。試跑沒有 WARN。
+- **修復佇列（給修復 agent，§7.4）**：I047（S2，決策欄位：Q105 決策 SQL 用 `pop.dividend`）→ I048（S2）。
+- **挑題時跳過**：Q005、Q029、Q069（使用者保留的 FAIL）。
+- **下一輪**：第 114 輪（3 的倍數）重跑 Q003；I047 若已 deployed，修復同步優先跑 Q105（§11.0 第 6 條）。Q106 要在 12-21 收盤前跑。
+
 ## 前次盤點發現（2026-12-20 第 112 輪指令 7，`snapshots/2026-12-20_0208.json`）
 
 - **第 110、111 輪的提交**：`ad0bd39`（run 50521168895）、`994c547`（run 50521469122）CI 都 **8／8 通過**。

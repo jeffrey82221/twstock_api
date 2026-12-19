@@ -4,7 +4,7 @@ title: /dividend?as_of= 把現金增資除權（year「不適用」、現金與�
 severity: S2                 # 定義上是有效性的錯值（S1），但 pop 0 列受影響（raw_dividend 只用真事件日查詢），依後果調為 S2：直接呼叫 API（MCP、外部使用者）拿到 0 元「股利」
 dimension: 有效性
 layer: L1（adapter：_pick_dividend 沒有套用 I024 的排除規則）
-status: diagnosed
+status: closed
 pop_tables: [raw_dividend, dividend]
 seeds: [dividend_event_list]
 found_by: [I047 同類掃描（2026-12-20）]
@@ -56,6 +56,12 @@ L1：I024 只修了歷史端點與事件母體，單筆端點共用的 `_pick_di
 
 ## 修復紀錄
 
+修復 agent [fixes/I048.md](../fixes/I048.md)：`2f8f187` 新增 `_is_non_dividend_row`（現金＋股票 = 0），`_dividend_row_to_event`（I024）與 `_pick_dividend` 共用，`/dividend?as_of=` 跳過現金增資除權列，回前一次真股利；新增 `test_as_of_after_rights_issue_returns_previous_real_dividend`。CI run 50522727287 第一次 7／8（`test-live-sql` 的 `poc.raw_ohlcv_current_day` 45 秒逾時，上游），rerun 8／8；與 I047 一起上線（`07777d7`）。
+
 ## 重爬與驗證
+
+- 不需重爬：`pop.dividend` 0 元事件修前修後都是 0 列（I024 已擋事件母體）。
+- 驗證：修復 agent 直接呼叫 `/api/company/2414/dividend?as_of=2026-12-20` → 2026-07-23、現金 3.0；2890 → 2026-07-23、現金 1.1、股票 0.2（修前都是 11-06／10-07 的「不適用」0 元）。第 115 輪驗證 agent 全表 0 元事件 0 列。
+- 復發防線：單筆端點由 `tests/source/test_finmind_dividend.py` 擋；事件母體由 [Q108](../questions/Q108-otc-recent-ex-events-exdailyq.md) C4（draft，7715、6596 負對照）擋。沒有問題卡直接打任意 `as_of` 的單筆端點（pop 不這樣查），不另出題。
 
 ## 修復驗證失敗
