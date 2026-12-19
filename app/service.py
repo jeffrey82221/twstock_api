@@ -831,9 +831,19 @@ async def query_dividend_yfinance(stock_id: str, as_of_str: Optional[str] = None
     }
 
 
+def _is_non_dividend_row(r: dict) -> bool:
+    """現金與股票股利都是 0 的 FinMind 列：現金增資／減資除權（year「不適用」），不是股利事件（I024、I048）。"""
+    cash = (r.get("CashEarningsDistribution", 0) or 0) + (r.get("CashStatutorySurplus", 0) or 0)
+    stock = (r.get("StockEarningsDistribution", 0) or 0) + (r.get("StockStatutorySurplus", 0) or 0)
+    return not cash and not stock
+
+
 def _pick_dividend(rows: list[dict], as_of: date) -> Optional[dict]:
     candidates = []
     for r in rows:
+        # I048：現金增資／減資除權（year「不適用」、金額全 0）不是股利，和事件母體（I024）同一條規則
+        if _is_non_dividend_row(r):
+            continue
         ex_cash = _parse_date(r.get("CashExDividendTradingDate") or "")
         ex_stock = _parse_date(r.get("StockExDividendTradingDate") or "")
         ann = _parse_date(r.get("date") or "")
@@ -930,7 +940,7 @@ def _dividend_row_to_event(r: dict) -> Optional[dict]:
     cash = (r.get("CashEarningsDistribution", 0) or 0) + (r.get("CashStatutorySurplus", 0) or 0)
     stock = (r.get("StockEarningsDistribution", 0) or 0) + (r.get("StockStatutorySurplus", 0) or 0)
     # 現金與股票股利都是 0：FinMind 把現金增資／減資除權也列成一筆（year「不適用」），不是股利事件（I024）
-    if not cash and not stock:
+    if _is_non_dividend_row(r):
         return None
     return {
         "year": r.get("year"),

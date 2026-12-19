@@ -91,3 +91,25 @@ def test_history_drops_announced_future_event(monkeypatch):
     out = asyncio.run(service.query_dividend_history("3040", today=date(2026, 12, 20)))
     refs = [e["reference_date"] for e in out["events"]]
     assert refs == ["2026-12-17", "2025-06-27"]
+
+
+def test_as_of_after_rights_issue_returns_previous_real_dividend(monkeypatch):
+    """I048: /dividend?as_of= must skip a capital-increase row (year 「不適用」, all amounts 0) and return
+    the last real dividend (2414: rights issue 2026-11-06, last dividend 2026-07-23)."""
+    rows = [
+        {"date": "2026-07-29", "year": "114年", "CashExDividendTradingDate": "2026-07-23",
+         "CashEarningsDistribution": 1.2, "CashStatutorySurplus": 0, "StockEarningsDistribution": 0,
+         "StockStatutorySurplus": 0, "AnnouncementDate": "2026-07-08"},
+        {"date": "2026-11-12", "year": "不適用", "StockExDividendTradingDate": "2026-11-06",
+         "CashEarningsDistribution": 0, "CashStatutorySurplus": 0, "StockEarningsDistribution": 0,
+         "StockStatutorySurplus": 0, "AnnouncementDate": "2026-10-30"},
+    ]
+
+    async def fake(stock_id, start, end):
+        return [r for r in rows if start <= r["date"] <= end]
+
+    monkeypatch.setattr(service, "get_dividend", fake)
+    out = asyncio.run(service.query_dividend("2414", "2026-12-20"))
+    assert out["dividend"]["reference_date"] == "2026-07-23"
+    assert out["dividend"]["cash_dividend"] == 1.2
+    assert service._pick_dividend(rows[1:], date(2026, 12, 20)) is None
