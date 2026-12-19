@@ -2,7 +2,7 @@
 id: Q103
 title: 日月光（2311）股東在 2018-04-30 以 1 股換 0.5 股日月光投控（3711）、矽品（2325）股東拿現金 51.2 元，兩邊相對最後交易日（04-17）的報酬各是多少？舊代號停在最後交易日、3711 從上市日開始、3711 首日價格落在「2311 最後收盤 ÷ 0.5」的漲跌停內、價量對得上證交所 MI_INDEX 嗎？
 strategy: event              # §5.1 事件（合併下市、非 1 比 1 換股）
-status: draft
+status: passing
 stocks: ["2311", "2325", "3711"]
 window: {since: 2018-01-05, until: 2018-04-30}
 pop_tables: [ohlcv_daily, company_valuation, delisted_company_list, company_basic_info_list]
@@ -20,7 +20,7 @@ crawl:                       # 2311、2325 的母體來自 delisted_company_list
     until: 2018-05-05
     budget: 8                # 2018-01-05 ～ 04-05 × 2 檔（BWIBBU_d 日檔跨股共用，上游 4 次）
 issues: []
-last_run: null
+last_run: 2026-12-20
 ---
 
 ## 決策情境
@@ -129,3 +129,4 @@ WHERE (stk_code = '3711' AND (as_of < DATE '2018-04-30' OR data_date < DATE '201
 | 日期 | 結果 | run | 備註 |
 | --- | --- | --- | --- |
 | 2026-12-20 | 試跑（d） | — | 出題（第 107 輪）：SQL 都可執行、沒有 WARN §5.2；還沒爬：C1 可比對 0（INCONCLUSIVE）、C2 FAIL 11、C3 可比對 0、C4 0 違規；dry-run `ohlcv_monthly_list` 2（3711 要等母體）、`company_valuation_monthly_list` 8；golden STOCK_DAY／MI_INDEX／ISIN 2026-12-20 下載 |
+| 2026-12-20 | 4／4 PASS | [r110](../runs/2026-12-20_Q103_r110.md) | 第一次執行（第 110 輪）：補爬 11 列；C1 可比對 3、C3 可比對 1；2311 換股報酬 −9.78%（換股事件負面）、2325 現金 +0.39% |

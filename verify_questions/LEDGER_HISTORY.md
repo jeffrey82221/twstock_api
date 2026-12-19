@@ -2,6 +2,19 @@
 
 > LEDGER.md 只保留最近兩輪的盤點發現；更早的依時間由新到舊附在這裡（README §6.4）。
 
+## 前次盤點發現（2026-12-20 第 108 輪指令 7，`snapshots/2026-12-20_0136.json`）
+
+- **第 107 輪的提交**：`6cc9c0a` 開 [PR #86](https://github.com/jeffrey82221/twstock_api/pull/86)（base main）。CI run 50518085307 第一次 7／8：`test-live-sql` 的 `delisted_company_list` 回 0 列，log 是 TPEx `company/deListed` 對 runner 回 **525**（`/api/companies/delisted` 503），本機同一 URL 200；本輪只改 `verify_questions/` → 上游環境（指令 8 第 5 步），`gh run rerun --failed` 後 **8／8 通過**。
+- **環境**：本機 git 只追蹤 `main`（`remote.origin.fetch` 只有 main），`pr_report.py` 讀 `origin/enhance/dq-20261220` 會失敗；每次 push 後先 `git fetch origin enhance/dq-20261220:refs/remotes/origin/enhance/dq-20261220` 再跑（沒改 git 設定）。
+- **母體回補（§10.7 第 3 步）**：`company_list` 完成，2,394 列、22.9 分鐘、11 次經濟部 15 秒逾時（等 30 秒重試都成功）；`company_basic_info_list` 背景回補中。
+- **盤點（指令 1）**：沒有新的全空欄位；raw 平均 usable 94.4%（6 個有列的 json 欄位）；`raw_company_info` 83.3%（1,949／2,340，興櫃、下市代號，同基線）。`company_business_items` 實體重複 369 組、多 394 列（`company_list` 回補後，基線 261 組、多 263 列是清空前 1,057 家的數字；母體變成 2,394 家，比例相近，仍是上游清單重複，合法，剖析基線等回補完再更新）。24 小時 5xx 0。
+- **PIT 稽核（指令 9）**：exit 0；K1、K2、K3b 0，K5 無。
+- **挑題**：第 108 輪是 3 的倍數 → 重建前的 passing 裡 ID 最小的 [Q001](questions/Q001-valuation-per-percentile.md)（§10.7 第 8、9 條）。從空資料庫補爬 458 列，**6／6 PASS**；第一次 C1 FAIL 4（2023-11-05 三檔、2330 2023-12-05）是卡片 budget 不夠：今天的窗口是 38 個取樣日 × 3 檔 = 114，卡片寫 110，`order_by` 由新到舊，最舊的 4 列沒補到。budget 改成 114，日 K 107 → 111、MOPS 41 → 57 也一起改成自足（README §10.7 第 6 條）。C4 可比對 111、C6 69／36，**和第 88 輪（舊資料庫）完全相同**。三檔都不動作（2317 百分位 23.7，接近門檻 20）。
+- **出題（指令 2）**：可跑的 draft 2 題（Q102、Q103）→ 補 1 題。grep `TWT49UDetail`、`stock_dividend`、`配股` 沒有重複：[Q104](questions/Q104-stock-dividend-units-twt49u-detail.md)（股利）用證交所除權息明細 `TWT49UDetail` 的「每千股無償配股」驗股利表的 `stock_dividend`（每股元），5 個 2026 年除權事件（含 2890、2880 同日除權息），補第 107 輪 Q101 留下的缺口（股票股利單位從沒驗過）；覆蓋 `dividend` 的準確、一致、完整、時點、有效。試跑時 C2 寫「可比對列數同 C1」沒有自己的查詢、空 PASS，已補（Q101 第 104 輪同一個坑）。
+- **修復佇列（給修復 agent，§7.4）**：沒有未結 issue。
+- **挑題時跳過**：Q005、Q029、Q069（使用者保留的 FAIL）。
+- **下一輪**：第 109 輪跑最舊的 draft Q102（季報對 t187ap14_L）；第 111 輪重建前重跑 Q002。
+
 ## 前次盤點發現（2026-12-20 第 107 輪指令 7，**資料庫重建後的基準點**，`snapshots/2026-12-20_0127.json`）
 
 - **為什麼重建**：PR #82（第 1–106 輪）在另一台機器上跑，合併後這台 Mac 只有 2026-09 的舊資料庫。使用者決定在這台重建一個新的（舊的另存為 container `postgres-db-sep2026`，不動、不刪），依 README §10.7（清空、沒有備份）從空資料庫開始。新的里程碑分支 `enhance/dq-20261220` 從 `origin/main`（`4427225`，PR #82 合併）切出，輪號接續第 106 輪。
