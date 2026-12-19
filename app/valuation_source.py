@@ -58,6 +58,7 @@ from typing import Any, Iterator, Optional
 
 import httpx
 
+from .delisted_source import delisted_on
 from .sources import (
     SourceError,
     _classify_http_exc,
@@ -92,6 +93,15 @@ MAX_LOOKBACK_DAYS = 14
 _CALCULATION_METHOD = (
     "estimated_market_cap_weighted "
     "(shares = paid_in_capital / 10; par-value convention)"
+)
+_MARKET_CALCULATION_METHOD = (
+    "estimated_market_cap_weighted "
+    "(shares = TWSE MI_QFIIS issued shares on data_date; fallback paid_in_capital / 10)"
+)
+# 已下市公司（I034）的單股估值：沒有現行實收資本額，股數取 data_date 當天的發行股數
+_DELISTED_CALCULATION_METHOD = (
+    "estimated_market_cap_weighted "
+    "(shares = issued shares on data_date: TWSE MI_QFIIS / TPEx qfii; delisted company)"
 )
 _SOURCE = "TWSE BWIBBU_d (per-day)"
 _SOURCE_TPEX = "TPEx peQryDate + dailyQuotes (per-day)"
@@ -414,6 +424,9 @@ def build_constituent_row(
             "included_in_per": eps is not None,
             "included_in_pbr": bvps is not None,
             "included_in_yield": dps is not None,
+            # I025：TWSE 換季（PER／PBR 跳動）的基準；TPEx peQryDate 沒有財報年/季，為 None
+            "financial_report_period": row.get("financial_report_period"),
+            "dividend_year": row.get("dividend_year"),
         },
         None,
     )
@@ -427,10 +440,13 @@ def aggregate_market_summary(
     payload: dict[str, dict],
     basic: dict[str, dict],
     sample_size: int = 5,
+    shares_on_date: Optional[dict[str, float]] = None,
 ) -> dict:
     """把 (per-day per-stock payload, company_basic_info) 加總成全市場指標。
 
-    * 股數 = paid_in_capital / 10（面額慣例；標示為 estimated）
+    * 股數：`shares_on_date`（當天 TWSE MI_QFIIS 的發行股數，I033）優先；沒有才退回現行
+      `paid_in_capital / 10`（面額慣例），並計入 `shares_from_current_basic`
+    * `not_in_current_list`：當天有交易、但不在現行上市清單的家數（之後下市，存活者偏差的量測，pit_audit K4）
     * 三個指標分別維護各自的納入集合，缺哪個排除哪個
 
     回傳結構見 module docstring；由 endpoint 補上 date / market_scope / source 等 meta。
@@ -453,8 +469,23 @@ def aggregate_market_summary(
 
     constituents: list[dict] = []
 
+    shares_from_date = 0
+    shares_from_current_basic = 0
+    not_in_current_list = 0
     for code, row in payload.items():
-        c, reason = build_constituent_row(code, row, basic.get(code))
+        b = basic.get(code)
+        if b is None:
+            not_in_current_list += 1
+        hist = (shares_on_date or {}).get(code)
+        if hist:
+            # 用當天的股數（I033）：現行實收資本額會把之後的增資／減資套到歷史，下市股則根本沒有
+            b = {**(b or {}), "paid_in_capital": hist * PAR_VALUE}
+        c, reason = build_constituent_row(code, row, b)
+        if c is not None:
+            if hist:
+                shares_from_date += 1
+            else:
+                shares_from_current_basic += 1
         if c is None:
             if reason == "no_price":
                 excluded_no_price += 1
@@ -521,6 +552,9 @@ def aggregate_market_summary(
         "excluded_count": excluded_count,
         "excluded_no_price": excluded_no_price,
         "excluded_no_shares": excluded_no_shares,
+        "shares_from_date": shares_from_date,
+        "shares_from_current_basic": shares_from_current_basic,
+        "not_in_current_list": not_in_current_list,
         "sample_constituents": constituents,
     }
 
@@ -528,6 +562,17 @@ def aggregate_market_summary(
 # =============================================================================
 # 對外主函式
 # =============================================================================
+
+async def _basic_with_shares_on(code: str, row: dict, d: date, market: str) -> dict:
+    """已下市公司沒有現行實收資本額：用 d 當天的發行股數（上市 MI_QFIIS、上櫃 TPEx qfii）換算（I034）。
+
+    成功取得日檔但沒有該股股數時回原列；上游失敗（含交易日日檔整份為空）直接傳遞，讓 endpoint 回 502。
+    """
+    from .foreign_ownership_source import fetch_issued_shares_day
+    day = await fetch_issued_shares_day(d, market)
+    shares = (day.get(code) or {}).get("issued_shares")
+    return {**row, "paid_in_capital": shares * PAR_VALUE} if shares else row
+
 
 async def get_market_valuation_summary(d: date, sample_size: int = 5) -> dict:
     """取得 d 當日（或之前最近交易日）全市場 PER / 殖利率 / 股價淨值比彙總。
@@ -541,7 +586,7 @@ async def get_market_valuation_summary(d: date, sample_size: int = 5) -> dict:
         "date": d.isoformat(),
         "data_date": data_date.isoformat() if data_date else None,
         "market_scope": "TWSE (上市)",
-        "calculation_method": _CALCULATION_METHOD,
+        "calculation_method": _MARKET_CALCULATION_METHOD,
         "source": _SOURCE,
     }
     if not payload:
@@ -553,7 +598,17 @@ async def get_market_valuation_summary(d: date, sample_size: int = 5) -> dict:
         }
 
     basic = await load_basic_table()
-    agg = aggregate_market_summary(payload, basic, sample_size=sample_size)
+    # I033：歷史市值權重要用「當天」的發行股數。MI_QFIIS 每個交易日列出全部上市股（含之後下市的）。
+    # 上游失敗時回 upstream_error（不退回現行股數，否則錯的權重會被凍結），讓 retry_failed 重試。
+    # data_date 是 BWIBBU 的交易日：MI_QFIIS 整份為空也算上游失敗（否則全部成分股改用現行股數，重現 I033）；
+    # 只有日檔有資料、個別股票缺股數時才走現行股數 fallback。
+    from .foreign_ownership_source import fetch_issued_shares_day
+    try:
+        qfiis = await fetch_issued_shares_day(data_date)
+    except Exception:
+        return {"found": False, **base, "reason": "upstream_error", "summary": None}
+    shares_on_date = {code: r.get("issued_shares") for code, r in qfiis.items() if r.get("issued_shares")}
+    agg = aggregate_market_summary(payload, basic, sample_size=sample_size, shares_on_date=shares_on_date)
     return {"found": True, **base, "reason": None, "summary": agg}
 
 
@@ -579,7 +634,9 @@ async def get_company_valuation(stock_id: str, d: date) -> dict:
     """
     code = (stock_id or "").strip()
     basic = await load_basic_table()
-    market = (basic.get(code) or {}).get("market") or "上市"
+    # 已下市公司（I034）：現行清單沒有 → 已下市名單（終止日前）；股數改用當天的發行股數（同 I033）
+    delisted = None if (not code or code in basic) else await delisted_on(code, d)
+    market = ((basic.get(code) or delisted) or {}).get("market") or "上市"
 
     def _result(found: bool, reason: Optional[str], data_date: Optional[date] = None,
                 constituent: Optional[dict] = None) -> dict:
@@ -589,7 +646,7 @@ async def get_company_valuation(stock_id: str, d: date) -> dict:
             "data_date": data_date.isoformat() if data_date else None,
             "stock_id": code,
             "reason": reason,
-            "calculation_method": _CALCULATION_METHOD,
+            "calculation_method": _DELISTED_CALCULATION_METHOD if delisted is not None else _CALCULATION_METHOD,
             "source": _SOURCE_TPEX if market == "上櫃" else _SOURCE,
             "constituent": constituent,
         }
@@ -607,7 +664,10 @@ async def get_company_valuation(stock_id: str, d: date) -> dict:
     if row is None:
         return _result(False, "stock_id_not_listed", data_date)
 
-    c, reason = build_constituent_row(code, row, basic.get(code))
+    shares_basic = basic.get(code)
+    if delisted is not None and data_date is not None:
+        shares_basic = await _basic_with_shares_on(code, delisted, data_date, market)
+    c, reason = build_constituent_row(code, row, shares_basic)
     # 當天沒有整股成交（只有零股）→ 收盤價「---」：在同一個回溯窗口內往前找這檔最近一個有收盤價的
     # 交易日，與「非交易日回溯」同語意（例：1264 德麥 2025-09-05 只有零股成交）。
     # 舊版 BWIBBU_d（2017-04 前）整張表都沒有收盤價欄，往前找也不會有 → 只在「別檔有收盤價」時回溯。
@@ -622,7 +682,9 @@ async def get_company_valuation(stock_id: str, d: date) -> dict:
         if not prev_payload or code not in prev_payload:
             break
         data_date = prev_date
-        c, reason = build_constituent_row(code, prev_payload[code], basic.get(code))
+        if delisted is not None:
+            shares_basic = await _basic_with_shares_on(code, delisted, data_date, market)
+        c, reason = build_constituent_row(code, prev_payload[code], shares_basic)
     if c is None:
         return _result(False, reason, data_date)
     return _result(True, None, data_date, c)

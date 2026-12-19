@@ -94,3 +94,22 @@ def test_query_financials_yfinance_not_covered(monkeypatch):
     monkeypatch.setattr(svc, "get_financial_statements_yf", fake_fs)
     r = asyncio.run(svc.query_financials_yfinance("9999", "2026-11-27"))
     assert r["found"] is False and r["reason"] == svc.YF_MISS_NOT_COVERED
+
+
+def test_q4_eps_missing_inside_window_is_eps_not_reported():
+    """I016: 1101 at 2026-11-14 -- the 4 quarters are all on Yahoo (net income TTM works) but Yahoo has no
+    2025Q4 EPS (Taiwanese companies usually publish only the full-year EPS). That is not 'outside window'."""
+    from datetime import date
+    qmap = {
+        "2026-09-30": {"EPS": 0.24, "IncomeAfterTaxes": 1.8e9},
+        "2026-06-30": {"EPS": 0.3, "IncomeAfterTaxes": 2.0e9},
+        "2026-03-31": {"EPS": 0.1, "IncomeAfterTaxes": 0.7e9},
+        "2025-12-31": {"IncomeAfterTaxes": -1.8e9},          # no EPS for Q4
+        "2025-09-30": {"EPS": 0.2, "IncomeAfterTaxes": 1.4e9},
+    }
+    as_of = date(2026, 11, 14)
+    exp = svc._yf_expected_quarter(as_of)
+    ttm, _ = svc._yf_anchored_ttm(qmap, as_of, "EPS", exp)
+    ni_ttm, _ = svc._yf_anchored_ttm(qmap, as_of, "IncomeAfterTaxes", exp)
+    assert ttm is None and ni_ttm is not None
+    assert svc._yf_financials_miss_reason(qmap, exp, ttm) == svc.YF_MISS_EPS_NOT_REPORTED

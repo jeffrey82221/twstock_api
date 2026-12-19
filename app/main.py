@@ -16,7 +16,7 @@ from fastapi import FastAPI, HTTPException, Query
 
 logger = logging.getLogger("twstock_api.main")
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pathlib import Path
 
@@ -106,6 +106,12 @@ app = FastAPI(
     ],
 )
 
+
+@app.exception_handler(UpstreamFetchError)
+async def upstream_fetch_error_handler(request, exc: UpstreamFetchError):
+    return JSONResponse(status_code=503, content={"detail": f"upstream unavailable: {exc}"})
+
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -159,6 +165,80 @@ async def health():
 )
 async def api_list_chains():
     return {"chains": icchain.list_chains(), "status": icchain.status()}
+
+
+def _is_depositary_receipt(b: dict) -> bool:
+    """臺灣存託憑證（TDR，簡稱以「-DR」結尾，多數統編為 00000000）不是本國公司，排除在 company_list 母體外。"""
+    return (b.get("short_name") or "").strip().endswith("-DR") or (b.get("tax_id") or "").strip("0 ") == ""
+
+
+# 兩個市場的公司數下限：低於此數代表上游只回了一部分（或其中一個市場失敗），不可當成完整母體。
+_LISTED_MIN_COUNT = {"上市": 500, "上櫃": 300}
+
+
+@app.get(
+    "/api/companies/listed",
+    tags=["Company"],
+    summary="全部上市、上櫃公司代號（company_list 的官方母體）",
+    description=(
+        "**資料源**：TWSE OpenAPI `t187ap03_L`（上市公司基本資料）＋ TPEx OpenAPI `mopsfin_t187ap03_O`"
+        "（上櫃公司基本資料），與 `/api/company/{stock_id}/basic` 共用 `load_basic_table()`。\n\n"
+        "**用途**：`db/poc/listed_company_list.sql`（DAG 根節點 seed）讀它，讓 `company_list` 不再只有"
+        "產業價值鏈平台收錄的公司（verify_questions I028：上市 100、上櫃 31 家原本進不了管線）。\n\n"
+        "排除臺灣存託憑證（簡稱 `-DR`、統編 00000000），它們不是本國公司。\n\n"
+        "**錯誤**：任一市場的公司數低於下限（上市 500、上櫃 300）時回 503，不回部分清單。"
+    ),
+)
+async def api_list_listed_companies():
+    from .sources import load_basic_table
+
+    basic = await load_basic_table()
+    rows = sorted(
+        ({"stk_code": code, "company_name": (b.get("short_name") or b.get("company_name") or "").strip(),
+          "market": b.get("market")} for code, b in basic.items() if not _is_depositary_receipt(b)),
+        key=lambda r: r["stk_code"],
+    )
+    counts = {m: sum(1 for r in rows if r["market"] == m) for m in _LISTED_MIN_COUNT}
+    short = {m: n for m, n in counts.items() if n < _LISTED_MIN_COUNT[m]}
+    if short:
+        raise HTTPException(status_code=503, detail=f"上市櫃公司清單不完整：{short}")
+    return {"count": len(rows), "counts": counts, "companies": rows}
+
+
+@app.get(
+    "/api/companies/delisted",
+    tags=["Company"],
+    summary="已下市（終止上市／終止上櫃）且不在現行清單的公司（I034 存活者偏差）",
+    description=(
+        "**資料源**：TWSE OpenAPI `suspendListingCsvAndHtml`（終止上市，2001 起）＋ TPEx "
+        "`POST /www/zh-tw/company/deListed`（終止上櫃，1992 起；`date=ALL` 並帶 `paging-size`）。\n\n"
+        "**合併**：只列不在現行上市櫃清單（`/api/companies/listed`）的代號；先上櫃、轉上市、再終止上市的公司，"
+        "`market_history` 依終止日列出每段市場別，`market`／`delisting_date` 是最後一段。排除臺灣存託憑證（`-DR`）。\n\n"
+        "**用途**：`db/poc/delisted_company_list.sql`（DAG 根節點 seed）讀它；各月取樣 seed 以 "
+        "「取樣日 < 終止日」產生已下市公司的列，個股 adapter 在現行清單查不到時也查這份名單。\n\n"
+        "**限制**：上游沒有上市日與產業別（`listing_date` 為空）。\n\n"
+        "**錯誤**：任一市場筆數低於下限（上市 200、上櫃 300）時回 503，不回部分清單。"
+    ),
+)
+async def api_list_delisted_companies():
+    # 筆數下限（delisted_source.MIN_COUNTS）在載入層檢查，不完整的名單不會被快取；這裡再擋一次是防線。
+    from .delisted_source import SOURCE, load_delisted_table, market_counts, short_markets
+
+    try:
+        table = await load_delisted_table()
+    except UpstreamFetchError as exc:
+        raise HTTPException(status_code=503, detail=f"delisted-company list unavailable: {exc}")
+    rows = sorted(
+        ({"stk_code": code, "company_name": r["company_name"], "market": r["market"],
+          "delisting_date": r["delisting_date"], "reason": r["reason"], "market_history": r["market_history"]}
+         for code, r in table.items() if not r["company_name"].endswith("-DR")),
+        key=lambda r: r["stk_code"],
+    )
+    counts = market_counts(table)
+    short = short_markets(table)
+    if short:
+        raise HTTPException(status_code=503, detail=f"已下市公司清單不完整：{short}")
+    return {"count": len(rows), "counts": counts, "companies": rows, "source": SOURCE}
 
 
 @app.get(
@@ -472,7 +552,10 @@ async def api_company_finmind_news(
         "- `ticker.quarterly_financials` 取得 income statement DataFrame（columns=財報日、"
         "index=欄位名）。\n"
         "- 欄位對應：`Basic EPS` → EPS、`Net Income` → 稅後淨利、"
-        "`Operating Income` → 營業淨利、`Total Revenue` → 營收。\n\n"
+        "`Operating Income` → 營業淨利、`Total Revenue` → 營收。\n"
+        "- EPS 第二來源（I039）：Yahoo 2026-12 起對台股拿掉 `Basic EPS` 列；某季沒有 Basic EPS 時改取 "
+        "`ticker.earnings_history` 的 `epsActual`（最近 4 季，含 Q4）。**epsActual 不一定等於公司公布的 EPS**"
+        "（2026-12-05 對 MOPS 42 季：21 季相同、12 季差 0.01、3 季差 30% 以上），需要公告值請用 MOPS／FinMind。\n\n"
         "**處理邏輯**（與原 endpoint 輸出欄位 100% 一致）：\n"
         "1. yfinance 台股 `quarterly_financials` 回傳的已是「單季值」（sandbox 驗證與 FinMind 單季誤差 < 1%），不需差分還原。\n"
         "2. 送 NaN / 缺值跳過後，轉為與 FinMind 同結構的 `{date, type, value}` rows。\n"
@@ -776,7 +859,11 @@ async def api_company_product_revenue(
         "* 上市 per-month：<https://www.twse.com.tw/exchangeReport/STOCK_DAY> `?response=json&date=YYYYMMDD&stockNo=XXXX`\n"
         "* 上櫃 per-day：<https://www.tpex.org.tw/www/zh-tw/afterTrading/dailyQuotes> `?date=YYYY/MM/DD&type=EW&response=json`\n"
         "* 上櫃 per-month：<https://www.tpex.org.tw/www/zh-tw/afterTrading/tradingStock> `?code=XXXX&date=YYYY/MM/DD&response=json`\n\n"
-        "**單位正規化**：TPEx 上游回「張 / 仟元」，backend 自動 ×1000 對齊到「股 / 元」。\n"
+        "**單位正規化**：TPEx tradingStock（per-month）回「張 / 仟元」，backend 自動 ×1000 對齊到「股 / 元」；"
+        "TPEx dailyQuotes（per-day）本來就是「股 / 元」。\n"
+        "**上櫃成交量口徑（I044）**：per-day（dailyQuotes）的成交股數、金額、筆數**含鉅額交易**；"
+        "per-month（tradingStock）**不含鉅額交易**、且捨入到千股／千元。同一上櫃股同一天兩條路徑的成交量會不同"
+        "（差額 = 當天鉅額交易），價格欄位相同。上市兩條路徑（MI_INDEX、STOCK_DAY）口徑相同。\n"
         "**範圍限制**：1 天 ≤ `to_date - from_date` ≤ 366 天，超過回 400。\n"
         "**上游失敗**：per-stock-month 上游失敗（封鎖頁、限流、非預期回應）回 HTTP 502，不回空陣列。"
     ),
@@ -870,7 +957,10 @@ async def institutional_net_buy_sell(
         )
     if d > date.today():
         raise HTTPException(status_code=400, detail="`date` must be <= today")
-    result = await institutional_source.get_institutional_net_buy_sell(stk_code.strip(), d)
+    try:
+        result = await institutional_source.get_institutional_net_buy_sell(stk_code.strip(), d)
+    except UpstreamFetchError as exc:
+        raise HTTPException(status_code=502, detail=f"institutional upstream error: {exc}")
     if result.get("reason") in _UPSTREAM_REASON_STATUS:
         # 502：不被 DB http_cache 快取，下次重試；不可回 200 + row=null 被當成「當日無資料」凍結（I010）。
         raise HTTPException(
@@ -970,14 +1060,14 @@ async def company_foreign_ownership(
         raise HTTPException(status_code=400, detail=f"`as_of` must be >= {foreign_ownership_source.MIN_DATE.isoformat()}")
     if query_date > date.today():
         raise HTTPException(status_code=400, detail="`as_of` must be <= today")
-    market = await foreign_ownership_source.market_of(stock_id.strip())
-    source = foreign_ownership_source.source_name(market)
     try:
+        market = await foreign_ownership_source.market_of(stock_id.strip(), query_date)
+        source = foreign_ownership_source.source_name(market)
         row = await foreign_ownership_source.get_foreign_ownership(
             stock_id.strip(), query_date, max_lookback_days, market=market)
     except UpstreamFetchError as exc:
         # 502：不被 DB http_cache 快取，下次重試（見 _UPSTREAM_REASON_STATUS 說明）。
-        raise HTTPException(status_code=502, detail=f"{source} upstream error: {exc}")
+        raise HTTPException(status_code=502, detail=f"foreign-ownership upstream error: {exc}")
     return {
         "found": row is not None,
         "stock_id": stock_id.strip(),
@@ -1114,7 +1204,10 @@ async def company_valuation(
         )
     if d > date.today():
         raise HTTPException(status_code=400, detail="`date` must be <= today")
-    result = await valuation_source.get_company_valuation(stock_id, d)
+    try:
+        result = await valuation_source.get_company_valuation(stock_id, d)
+    except UpstreamFetchError as exc:
+        raise HTTPException(status_code=502, detail=f"valuation upstream error: {exc}")
     if not result.get("found"):
         reason = result.get("reason") or "not_found"
         raise HTTPException(
@@ -1150,8 +1243,14 @@ async def company_valuation(
         "* `year < 2012` → HTTP 400（IFRSs 導入首年）\n"
         "* `year > 當年度` → HTTP 400\n"
         "* 整批 payload 為空（上游未更新 / 網路失敗）→ HTTP 404，`reason=\"no_market_data\"`\n"
-        "* sii + otc 都找不到該代號 → HTTP 404，`reason=\"stock_id_not_listed\"`\n\n"
-        "**與其他 endpoint 差異**：本 endpoint 的 EPS / ROA / ROE 為 MOPS 官方申報年度值，"
+        "* sii + otc 都找不到該代號 → HTTP 404，`reason=\"stock_id_not_listed\"`\n"
+        "* 查核財報（t163sb04／t163sb05）下載失敗 → HTTP 502，`reason=\"upstream_error\"`\n\n"
+        "**自填值與查核值（I041、I046）**：t51sb02 的比率是公司自行申報、未經查核的值，原樣回傳。"
+        "debt_ratio / current_ratio / roe / pretax_profit_to_capital_ratio / net_profit_margin / eps"
+        " 另用會計師查核過的年報彙總表（`ajax_t163sb04` 綜合損益表、`ajax_t163sb05` 資產負債表，Q4）"
+        "依證券發行人財務報告編製準則重算，回傳在 `<欄位>_audited`；兩者差超過捨入時列在"
+        " `audited_mismatch_fields`。**決策請用 `_audited` 欄**。查核財報下載失敗時回 502（之後重試）。\n\n"
+        "**與其他 endpoint 差異**：本 endpoint 的 EPS / ROA / ROE 為年度值，"
         "不是 `/api/company-valuation` 的即時反推值（那個是從收盤價 / PER / PBR 反推）。\n\n"
         "**資料更新頻率**：年報申報後（約隔年 4 月）更新一次。\n\n"
         "**限制**：t51sb02 僅提供年報彙整；季報 EPS / ROE / ROA 需另外從"

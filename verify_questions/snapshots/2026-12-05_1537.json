@@ -1,0 +1,2281 @@
+{
+ "taken_at": "2026-12-05T15:37:22+08:00",
+ "crawl_pop_tables": [
+  {
+   "table_name": "chain_info_list",
+   "kind": "seed",
+   "rows": 6944
+  },
+  {
+   "table_name": "chain_list",
+   "kind": "seed",
+   "rows": 47
+  },
+  {
+   "table_name": "company_basic_info_list",
+   "kind": "seed",
+   "rows": 1988
+  },
+  {
+   "table_name": "company_finmind_list",
+   "kind": "seed",
+   "rows": 4
+  },
+  {
+   "table_name": "company_list",
+   "kind": "seed",
+   "rows": 2392
+  },
+  {
+   "table_name": "company_valuation_monthly_list",
+   "kind": "seed",
+   "rows": 171
+  },
+  {
+   "table_name": "delisted_company_list",
+   "kind": "seed",
+   "rows": 653
+  },
+  {
+   "table_name": "dividend_event_list",
+   "kind": "seed",
+   "rows": 12
+  },
+  {
+   "table_name": "dividend_event_yfinance_list",
+   "kind": "seed",
+   "rows": 12
+  },
+  {
+   "table_name": "financial_analysis_year_list",
+   "kind": "seed",
+   "rows": 9
+  },
+  {
+   "table_name": "financial_month_list",
+   "kind": "seed",
+   "rows": 0
+  },
+  {
+   "table_name": "financial_month_twse_list",
+   "kind": "seed",
+   "rows": 47
+  },
+  {
+   "table_name": "financial_quarter_yfinance_list",
+   "kind": "seed",
+   "rows": 10
+  },
+  {
+   "table_name": "financial_year_list",
+   "kind": "seed",
+   "rows": 6
+  },
+  {
+   "table_name": "financial_year_yfinance_list",
+   "kind": "seed",
+   "rows": 3
+  },
+  {
+   "table_name": "finmind_news_daily_list",
+   "kind": "seed",
+   "rows": 0
+  },
+  {
+   "table_name": "finmind_news_monthly_list",
+   "kind": "seed",
+   "rows": 12
+  },
+  {
+   "table_name": "foreign_ownership_monthly_list",
+   "kind": "seed",
+   "rows": 192
+  },
+  {
+   "table_name": "institutional_monthly_list",
+   "kind": "seed",
+   "rows": 50
+  },
+  {
+   "table_name": "listed_company_list",
+   "kind": "seed",
+   "rows": 1988
+  },
+  {
+   "table_name": "market_valuation_date_list",
+   "kind": "seed",
+   "rows": 13
+  },
+  {
+   "table_name": "mops_quarterly_financials_quarter_list",
+   "kind": "seed",
+   "rows": 125
+  },
+  {
+   "table_name": "ohlcv_current_day_list",
+   "kind": "seed",
+   "rows": 17
+  },
+  {
+   "table_name": "ohlcv_monthly_list",
+   "kind": "seed",
+   "rows": 36
+  },
+  {
+   "table_name": "product_revenue_filer_list",
+   "kind": "seed",
+   "rows": 16
+  },
+  {
+   "table_name": "product_revenue_filer_scope_list",
+   "kind": "seed",
+   "rows": 10
+  },
+  {
+   "table_name": "sbl_history_monthly_list",
+   "kind": "seed",
+   "rows": 18
+  },
+  {
+   "table_name": "company_business_items",
+   "kind": "immv",
+   "rows": 40303
+  },
+  {
+   "table_name": "company_valuation",
+   "kind": "immv",
+   "rows": 171
+  },
+  {
+   "table_name": "dividend",
+   "kind": "immv",
+   "rows": 12
+  },
+  {
+   "table_name": "dividend_yfinance",
+   "kind": "immv",
+   "rows": 12
+  },
+  {
+   "table_name": "financial_analysis",
+   "kind": "immv",
+   "rows": 9
+  },
+  {
+   "table_name": "financial_quarterly_yfinance",
+   "kind": "immv",
+   "rows": 10
+  },
+  {
+   "table_name": "financial_yearly_yfinance",
+   "kind": "immv",
+   "rows": 3
+  },
+  {
+   "table_name": "finmind_news",
+   "kind": "immv",
+   "rows": 366
+  },
+  {
+   "table_name": "finmind_news_daily",
+   "kind": "immv",
+   "rows": 0
+  },
+  {
+   "table_name": "foreign_ownership",
+   "kind": "immv",
+   "rows": 192
+  },
+  {
+   "table_name": "institutional_net_buy_sell",
+   "kind": "immv",
+   "rows": 50
+  },
+  {
+   "table_name": "market_valuation_summary",
+   "kind": "immv",
+   "rows": 13
+  },
+  {
+   "table_name": "monthly_revenue",
+   "kind": "immv",
+   "rows": 0
+  },
+  {
+   "table_name": "monthly_revenue_twse",
+   "kind": "immv",
+   "rows": 47
+  },
+  {
+   "table_name": "mops_quarterly_financials",
+   "kind": "immv",
+   "rows": 125
+  },
+  {
+   "table_name": "ohlcv_daily",
+   "kind": "immv",
+   "rows": 680
+  },
+  {
+   "table_name": "ohlcv_daily_current",
+   "kind": "immv",
+   "rows": 17
+  },
+  {
+   "table_name": "product_revenue",
+   "kind": "immv",
+   "rows": 58
+  },
+  {
+   "table_name": "raw_chain_info",
+   "kind": "immv",
+   "rows": 47
+  },
+  {
+   "table_name": "raw_company_info",
+   "kind": "immv",
+   "rows": 2392
+  },
+  {
+   "table_name": "raw_company_valuation",
+   "kind": "immv",
+   "rows": 171
+  },
+  {
+   "table_name": "raw_dividend",
+   "kind": "immv",
+   "rows": 12
+  },
+  {
+   "table_name": "raw_dividend_history",
+   "kind": "immv",
+   "rows": 4
+  },
+  {
+   "table_name": "raw_dividend_history_yfinance",
+   "kind": "immv",
+   "rows": 1988
+  },
+  {
+   "table_name": "raw_dividend_yfinance",
+   "kind": "immv",
+   "rows": 12
+  },
+  {
+   "table_name": "raw_financial_analysis",
+   "kind": "immv",
+   "rows": 9
+  },
+  {
+   "table_name": "raw_finmind_news",
+   "kind": "immv",
+   "rows": 12
+  },
+  {
+   "table_name": "raw_finmind_news_daily",
+   "kind": "immv",
+   "rows": 0
+  },
+  {
+   "table_name": "raw_foreign_ownership",
+   "kind": "immv",
+   "rows": 192
+  },
+  {
+   "table_name": "raw_institutional_net_buy_sell",
+   "kind": "immv",
+   "rows": 50
+  },
+  {
+   "table_name": "raw_market_valuation_summary",
+   "kind": "immv",
+   "rows": 13
+  },
+  {
+   "table_name": "raw_monthly_revenue",
+   "kind": "immv",
+   "rows": 0
+  },
+  {
+   "table_name": "raw_monthly_revenue_twse",
+   "kind": "immv",
+   "rows": 47
+  },
+  {
+   "table_name": "raw_mops_quarterly_financials",
+   "kind": "immv",
+   "rows": 125
+  },
+  {
+   "table_name": "raw_ohlcv_current_day",
+   "kind": "immv",
+   "rows": 17
+  },
+  {
+   "table_name": "raw_ohlcv_monthly",
+   "kind": "immv",
+   "rows": 36
+  },
+  {
+   "table_name": "raw_product_revenue",
+   "kind": "immv",
+   "rows": 16
+  },
+  {
+   "table_name": "raw_product_revenue_filers",
+   "kind": "immv",
+   "rows": 10
+  },
+  {
+   "table_name": "raw_quarterly_financials_yfinance",
+   "kind": "immv",
+   "rows": 10
+  },
+  {
+   "table_name": "raw_sbl_history",
+   "kind": "immv",
+   "rows": 18
+  },
+  {
+   "table_name": "raw_yearly_financials",
+   "kind": "immv",
+   "rows": 6
+  },
+  {
+   "table_name": "raw_yearly_financials_yfinance",
+   "kind": "immv",
+   "rows": 3
+  },
+  {
+   "table_name": "sbl_history",
+   "kind": "immv",
+   "rows": 2951
+  }
+ ],
+ "pop_raw_quality": [
+  {
+   "raw_view": "raw_chain_info",
+   "json_column": "segments",
+   "total_rows": 47,
+   "null_rows": 0,
+   "found_false_rows": 0,
+   "usable_rows": 47,
+   "sources": {
+    "(none)": 47
+   },
+   "usable_pct": 100.0
+  },
+  {
+   "raw_view": "raw_company_info",
+   "json_column": "basic",
+   "total_rows": 2392,
+   "null_rows": 0,
+   "found_false_rows": 404,
+   "usable_rows": 1988,
+   "sources": {
+    "(none)": 404,
+    "TWSE OpenAPI t187ap03_L / TPEx OpenAPI mopsfin_t187ap03_O": 1988
+   },
+   "usable_pct": 83.1
+  },
+  {
+   "raw_view": "raw_company_info",
+   "json_column": "business_items",
+   "total_rows": 2392,
+   "null_rows": 0,
+   "found_false_rows": 404,
+   "usable_rows": 1988,
+   "sources": {
+    "經濟部商工登記公示資料 · 公司登記基本資料 (236EE382-...025E7C)": 1988,
+    "(none)": 404
+   },
+   "usable_pct": 83.1
+  },
+  {
+   "raw_view": "raw_company_valuation",
+   "json_column": "company_valuation",
+   "total_rows": 171,
+   "null_rows": 1,
+   "found_false_rows": 0,
+   "usable_rows": 170,
+   "sources": {
+    "(none)": 1,
+    "TPEx peQryDate + dailyQuotes (per-day)": 8,
+    "TWSE BWIBBU_d (per-day)": 162
+   },
+   "usable_pct": 99.4
+  },
+  {
+   "raw_view": "raw_dividend",
+   "json_column": "dividend",
+   "total_rows": 12,
+   "null_rows": 0,
+   "found_false_rows": 0,
+   "usable_rows": 12,
+   "sources": {
+    "FinMind v4 TaiwanStockDividend": 12
+   },
+   "usable_pct": 100.0
+  },
+  {
+   "raw_view": "raw_dividend_history",
+   "json_column": "dividend_history",
+   "total_rows": 4,
+   "null_rows": 0,
+   "found_false_rows": 0,
+   "usable_rows": 4,
+   "sources": {
+    "FinMind v4 TaiwanStockDividend": 4
+   },
+   "usable_pct": 100.0
+  },
+  {
+   "raw_view": "raw_dividend_history_yfinance",
+   "json_column": "dividend_history",
+   "total_rows": 1988,
+   "null_rows": 0,
+   "found_false_rows": 0,
+   "usable_rows": 1988,
+   "sources": {
+    "yfinance Ticker.dividends": 1988
+   },
+   "usable_pct": 100.0
+  },
+  {
+   "raw_view": "raw_dividend_yfinance",
+   "json_column": "dividend",
+   "total_rows": 12,
+   "null_rows": 0,
+   "found_false_rows": 0,
+   "usable_rows": 12,
+   "sources": {
+    "yfinance Ticker.dividends": 12
+   },
+   "usable_pct": 100.0
+  },
+  {
+   "raw_view": "raw_financial_analysis",
+   "json_column": "financial_analysis",
+   "total_rows": 9,
+   "null_rows": 0,
+   "found_false_rows": 0,
+   "usable_rows": 9,
+   "sources": {
+    "MOPS t51sb02 (https://mops.twse.com.tw/mops/web/t51sb02)": 9
+   },
+   "usable_pct": 100.0
+  },
+  {
+   "raw_view": "raw_finmind_news",
+   "json_column": "finmind_news",
+   "total_rows": 12,
+   "null_rows": 0,
+   "found_false_rows": 0,
+   "usable_rows": 12,
+   "sources": {
+    "FinMind TaiwanStockNews": 12
+   },
+   "usable_pct": 100.0
+  },
+  {
+   "raw_view": "raw_finmind_news_daily",
+   "json_column": "finmind_news",
+   "total_rows": 0,
+   "null_rows": 0,
+   "found_false_rows": 0,
+   "usable_rows": 0,
+   "sources": null,
+   "usable_pct": null
+  },
+  {
+   "raw_view": "raw_foreign_ownership",
+   "json_column": "foreign_ownership",
+   "total_rows": 192,
+   "null_rows": 3,
+   "found_false_rows": 0,
+   "usable_rows": 189,
+   "sources": {
+    "(none)": 3,
+    "TWSE MI_QFIIS": 189
+   },
+   "usable_pct": 98.4
+  },
+  {
+   "raw_view": "raw_institutional_net_buy_sell",
+   "json_column": "institutional_net_buy_sell",
+   "total_rows": 50,
+   "null_rows": 0,
+   "found_false_rows": 0,
+   "usable_rows": 50,
+   "sources": {
+    "TPEx dailyTrade (per-day)": 12,
+    "TWSE T86 (per-day)": 38
+   },
+   "usable_pct": 100.0
+  },
+  {
+   "raw_view": "raw_market_valuation_summary",
+   "json_column": "market_valuation_summary",
+   "total_rows": 13,
+   "null_rows": 0,
+   "found_false_rows": 0,
+   "usable_rows": 13,
+   "sources": {
+    "TWSE BWIBBU_d (per-day)": 13
+   },
+   "usable_pct": 100.0
+  },
+  {
+   "raw_view": "raw_monthly_revenue",
+   "json_column": "revenue",
+   "total_rows": 0,
+   "null_rows": 0,
+   "found_false_rows": 0,
+   "usable_rows": 0,
+   "sources": null,
+   "usable_pct": null
+  },
+  {
+   "raw_view": "raw_monthly_revenue_twse",
+   "json_column": "revenue",
+   "total_rows": 47,
+   "null_rows": 0,
+   "found_false_rows": 0,
+   "usable_rows": 47,
+   "sources": {
+    "TWSE OpenAPI t187ap05_L + MOPS t21sc03 (history)": 5,
+    "MOPS t21sc03 (history)": 40,
+    "TPEx OpenAPI t187ap05_O + MOPS t21sc03 (history)": 2
+   },
+   "usable_pct": 100.0
+  },
+  {
+   "raw_view": "raw_mops_quarterly_financials",
+   "json_column": "quarterly_financials",
+   "total_rows": 125,
+   "null_rows": 0,
+   "found_false_rows": 0,
+   "usable_rows": 125,
+   "sources": {
+    "MOPS t163sb06 + t163sb04": 125
+   },
+   "usable_pct": 100.0
+  },
+  {
+   "raw_view": "raw_ohlcv_current_day",
+   "json_column": "ohlcv",
+   "total_rows": 17,
+   "null_rows": 0,
+   "found_false_rows": 0,
+   "usable_rows": 17,
+   "sources": {
+    "TWSE MI_INDEX (per-day)": 17
+   },
+   "usable_pct": 100.0
+  },
+  {
+   "raw_view": "raw_ohlcv_monthly",
+   "json_column": "ohlcv",
+   "total_rows": 36,
+   "null_rows": 0,
+   "found_false_rows": 0,
+   "usable_rows": 36,
+   "sources": {
+    "TPEx tradingStock (per-stock-per-month)": 2,
+    "TWSE STOCK_DAY (per-stock-per-month)": 34
+   },
+   "usable_pct": 100.0
+  },
+  {
+   "raw_view": "raw_product_revenue",
+   "json_column": "product_revenue",
+   "total_rows": 16,
+   "null_rows": 0,
+   "found_false_rows": 0,
+   "usable_rows": 16,
+   "sources": {
+    "公開資訊觀測站 (MOPS) - 各項產品業務營收統計表 (t05st08)": 16
+   },
+   "usable_pct": 100.0
+  },
+  {
+   "raw_view": "raw_product_revenue_filers",
+   "json_column": "filers",
+   "total_rows": 10,
+   "null_rows": 0,
+   "found_false_rows": 0,
+   "usable_rows": 10,
+   "sources": {
+    "MOPS ajax_t05st08_all": 10
+   },
+   "usable_pct": 100.0
+  },
+  {
+   "raw_view": "raw_quarterly_financials_yfinance",
+   "json_column": "financials",
+   "total_rows": 10,
+   "null_rows": 0,
+   "found_false_rows": 10,
+   "usable_rows": 0,
+   "sources": {
+    "yfinance Ticker.quarterly_financials (.TW / .TWO)": 10
+   },
+   "usable_pct": 0.0
+  },
+  {
+   "raw_view": "raw_sbl_history",
+   "json_column": "sbl_history",
+   "total_rows": 18,
+   "null_rows": 0,
+   "found_false_rows": 0,
+   "usable_rows": 18,
+   "sources": {
+    "TWSE SBL t13sa870": 18
+   },
+   "usable_pct": 100.0
+  },
+  {
+   "raw_view": "raw_yearly_financials",
+   "json_column": "financials",
+   "total_rows": 6,
+   "null_rows": 0,
+   "found_false_rows": 0,
+   "usable_rows": 6,
+   "sources": {
+    "FinMind v4 TaiwanStockFinancialStatements": 6
+   },
+   "usable_pct": 100.0
+  },
+  {
+   "raw_view": "raw_yearly_financials_yfinance",
+   "json_column": "financials",
+   "total_rows": 3,
+   "null_rows": 0,
+   "found_false_rows": 3,
+   "usable_rows": 0,
+   "sources": {
+    "yfinance Ticker.quarterly_financials (.TW / .TWO)": 3
+   },
+   "usable_pct": 0.0
+  }
+ ],
+ "crawl_status": [
+  {
+   "seed_table": "chain_info_list",
+   "schedule": null,
+   "row_cnt": null,
+   "active": null,
+   "scheduled": false,
+   "runs_ok": 0,
+   "runs_failed": 0,
+   "runs_in_progress": 0,
+   "rows_inserted": 0,
+   "avg_run_seconds": null,
+   "last_run_at": null,
+   "last_status": null,
+   "last_message": null,
+   "last_error_at": null,
+   "last_error": null,
+   "pop_rows": 6944,
+   "rows_per_hour": 0.0
+  },
+  {
+   "seed_table": "chain_list",
+   "schedule": null,
+   "row_cnt": null,
+   "active": null,
+   "scheduled": false,
+   "runs_ok": 0,
+   "runs_failed": 0,
+   "runs_in_progress": 0,
+   "rows_inserted": 0,
+   "avg_run_seconds": null,
+   "last_run_at": null,
+   "last_status": null,
+   "last_message": null,
+   "last_error_at": null,
+   "last_error": null,
+   "pop_rows": 47,
+   "rows_per_hour": 0.0
+  },
+  {
+   "seed_table": "company_basic_info_list",
+   "schedule": null,
+   "row_cnt": null,
+   "active": null,
+   "scheduled": false,
+   "runs_ok": 0,
+   "runs_failed": 0,
+   "runs_in_progress": 0,
+   "rows_inserted": 0,
+   "avg_run_seconds": null,
+   "last_run_at": null,
+   "last_status": null,
+   "last_message": null,
+   "last_error_at": null,
+   "last_error": null,
+   "pop_rows": 1988,
+   "rows_per_hour": 0.0
+  },
+  {
+   "seed_table": "company_finmind_list",
+   "schedule": null,
+   "row_cnt": null,
+   "active": null,
+   "scheduled": false,
+   "runs_ok": 0,
+   "runs_failed": 0,
+   "runs_in_progress": 0,
+   "rows_inserted": 0,
+   "avg_run_seconds": null,
+   "last_run_at": null,
+   "last_status": null,
+   "last_message": null,
+   "last_error_at": null,
+   "last_error": null,
+   "pop_rows": 4,
+   "rows_per_hour": 0.0
+  },
+  {
+   "seed_table": "company_list",
+   "schedule": null,
+   "row_cnt": null,
+   "active": null,
+   "scheduled": false,
+   "runs_ok": 0,
+   "runs_failed": 0,
+   "runs_in_progress": 0,
+   "rows_inserted": 0,
+   "avg_run_seconds": null,
+   "last_run_at": null,
+   "last_status": null,
+   "last_message": null,
+   "last_error_at": null,
+   "last_error": null,
+   "pop_rows": 2392,
+   "rows_per_hour": 0.0
+  },
+  {
+   "seed_table": "company_valuation_monthly_list",
+   "schedule": null,
+   "row_cnt": null,
+   "active": null,
+   "scheduled": false,
+   "runs_ok": 0,
+   "runs_failed": 0,
+   "runs_in_progress": 0,
+   "rows_inserted": 0,
+   "avg_run_seconds": null,
+   "last_run_at": null,
+   "last_status": null,
+   "last_message": null,
+   "last_error_at": null,
+   "last_error": null,
+   "pop_rows": 171,
+   "rows_per_hour": 0.0
+  },
+  {
+   "seed_table": "delisted_company_list",
+   "schedule": null,
+   "row_cnt": null,
+   "active": null,
+   "scheduled": false,
+   "runs_ok": 0,
+   "runs_failed": 0,
+   "runs_in_progress": 0,
+   "rows_inserted": 0,
+   "avg_run_seconds": null,
+   "last_run_at": null,
+   "last_status": null,
+   "last_message": null,
+   "last_error_at": null,
+   "last_error": null,
+   "pop_rows": 653,
+   "rows_per_hour": 0.0
+  },
+  {
+   "seed_table": "dividend_event_list",
+   "schedule": null,
+   "row_cnt": null,
+   "active": null,
+   "scheduled": false,
+   "runs_ok": 0,
+   "runs_failed": 0,
+   "runs_in_progress": 0,
+   "rows_inserted": 0,
+   "avg_run_seconds": null,
+   "last_run_at": null,
+   "last_status": null,
+   "last_message": null,
+   "last_error_at": null,
+   "last_error": null,
+   "pop_rows": 12,
+   "rows_per_hour": 0.0
+  },
+  {
+   "seed_table": "dividend_event_yfinance_list",
+   "schedule": null,
+   "row_cnt": null,
+   "active": null,
+   "scheduled": false,
+   "runs_ok": 0,
+   "runs_failed": 0,
+   "runs_in_progress": 0,
+   "rows_inserted": 0,
+   "avg_run_seconds": null,
+   "last_run_at": null,
+   "last_status": null,
+   "last_message": null,
+   "last_error_at": null,
+   "last_error": null,
+   "pop_rows": 12,
+   "rows_per_hour": 0.0
+  },
+  {
+   "seed_table": "financial_analysis_year_list",
+   "schedule": null,
+   "row_cnt": null,
+   "active": null,
+   "scheduled": false,
+   "runs_ok": 0,
+   "runs_failed": 0,
+   "runs_in_progress": 0,
+   "rows_inserted": 0,
+   "avg_run_seconds": null,
+   "last_run_at": null,
+   "last_status": null,
+   "last_message": null,
+   "last_error_at": null,
+   "last_error": null,
+   "pop_rows": 9,
+   "rows_per_hour": 0.0
+  },
+  {
+   "seed_table": "financial_month_list",
+   "schedule": null,
+   "row_cnt": null,
+   "active": null,
+   "scheduled": false,
+   "runs_ok": 0,
+   "runs_failed": 0,
+   "runs_in_progress": 0,
+   "rows_inserted": 0,
+   "avg_run_seconds": null,
+   "last_run_at": null,
+   "last_status": null,
+   "last_message": null,
+   "last_error_at": null,
+   "last_error": null,
+   "pop_rows": 0,
+   "rows_per_hour": 0.0
+  },
+  {
+   "seed_table": "financial_month_twse_list",
+   "schedule": null,
+   "row_cnt": null,
+   "active": null,
+   "scheduled": false,
+   "runs_ok": 0,
+   "runs_failed": 0,
+   "runs_in_progress": 0,
+   "rows_inserted": 0,
+   "avg_run_seconds": null,
+   "last_run_at": null,
+   "last_status": null,
+   "last_message": null,
+   "last_error_at": null,
+   "last_error": null,
+   "pop_rows": 47,
+   "rows_per_hour": 0.0
+  },
+  {
+   "seed_table": "financial_quarter_yfinance_list",
+   "schedule": null,
+   "row_cnt": null,
+   "active": null,
+   "scheduled": false,
+   "runs_ok": 0,
+   "runs_failed": 0,
+   "runs_in_progress": 0,
+   "rows_inserted": 0,
+   "avg_run_seconds": null,
+   "last_run_at": null,
+   "last_status": null,
+   "last_message": null,
+   "last_error_at": null,
+   "last_error": null,
+   "pop_rows": 10,
+   "rows_per_hour": 0.0
+  },
+  {
+   "seed_table": "financial_year_list",
+   "schedule": null,
+   "row_cnt": null,
+   "active": null,
+   "scheduled": false,
+   "runs_ok": 0,
+   "runs_failed": 0,
+   "runs_in_progress": 0,
+   "rows_inserted": 0,
+   "avg_run_seconds": null,
+   "last_run_at": null,
+   "last_status": null,
+   "last_message": null,
+   "last_error_at": null,
+   "last_error": null,
+   "pop_rows": 6,
+   "rows_per_hour": 0.0
+  },
+  {
+   "seed_table": "financial_year_yfinance_list",
+   "schedule": null,
+   "row_cnt": null,
+   "active": null,
+   "scheduled": false,
+   "runs_ok": 0,
+   "runs_failed": 0,
+   "runs_in_progress": 0,
+   "rows_inserted": 0,
+   "avg_run_seconds": null,
+   "last_run_at": null,
+   "last_status": null,
+   "last_message": null,
+   "last_error_at": null,
+   "last_error": null,
+   "pop_rows": 3,
+   "rows_per_hour": 0.0
+  },
+  {
+   "seed_table": "finmind_news_daily_list",
+   "schedule": null,
+   "row_cnt": null,
+   "active": null,
+   "scheduled": false,
+   "runs_ok": 0,
+   "runs_failed": 0,
+   "runs_in_progress": 0,
+   "rows_inserted": 0,
+   "avg_run_seconds": null,
+   "last_run_at": null,
+   "last_status": null,
+   "last_message": null,
+   "last_error_at": null,
+   "last_error": null,
+   "pop_rows": 0,
+   "rows_per_hour": 0.0
+  },
+  {
+   "seed_table": "finmind_news_monthly_list",
+   "schedule": null,
+   "row_cnt": null,
+   "active": null,
+   "scheduled": false,
+   "runs_ok": 0,
+   "runs_failed": 0,
+   "runs_in_progress": 0,
+   "rows_inserted": 0,
+   "avg_run_seconds": null,
+   "last_run_at": null,
+   "last_status": null,
+   "last_message": null,
+   "last_error_at": null,
+   "last_error": null,
+   "pop_rows": 12,
+   "rows_per_hour": 0.0
+  },
+  {
+   "seed_table": "foreign_ownership_monthly_list",
+   "schedule": null,
+   "row_cnt": null,
+   "active": null,
+   "scheduled": false,
+   "runs_ok": 0,
+   "runs_failed": 0,
+   "runs_in_progress": 0,
+   "rows_inserted": 0,
+   "avg_run_seconds": null,
+   "last_run_at": null,
+   "last_status": null,
+   "last_message": null,
+   "last_error_at": null,
+   "last_error": null,
+   "pop_rows": 192,
+   "rows_per_hour": 0.0
+  },
+  {
+   "seed_table": "institutional_monthly_list",
+   "schedule": null,
+   "row_cnt": null,
+   "active": null,
+   "scheduled": false,
+   "runs_ok": 0,
+   "runs_failed": 0,
+   "runs_in_progress": 0,
+   "rows_inserted": 0,
+   "avg_run_seconds": null,
+   "last_run_at": null,
+   "last_status": null,
+   "last_message": null,
+   "last_error_at": null,
+   "last_error": null,
+   "pop_rows": 50,
+   "rows_per_hour": 0.0
+  },
+  {
+   "seed_table": "listed_company_list",
+   "schedule": null,
+   "row_cnt": null,
+   "active": null,
+   "scheduled": false,
+   "runs_ok": 0,
+   "runs_failed": 0,
+   "runs_in_progress": 0,
+   "rows_inserted": 0,
+   "avg_run_seconds": null,
+   "last_run_at": null,
+   "last_status": null,
+   "last_message": null,
+   "last_error_at": null,
+   "last_error": null,
+   "pop_rows": 1988,
+   "rows_per_hour": 0.0
+  },
+  {
+   "seed_table": "market_valuation_date_list",
+   "schedule": null,
+   "row_cnt": null,
+   "active": null,
+   "scheduled": false,
+   "runs_ok": 0,
+   "runs_failed": 0,
+   "runs_in_progress": 0,
+   "rows_inserted": 0,
+   "avg_run_seconds": null,
+   "last_run_at": null,
+   "last_status": null,
+   "last_message": null,
+   "last_error_at": null,
+   "last_error": null,
+   "pop_rows": 13,
+   "rows_per_hour": 0.0
+  },
+  {
+   "seed_table": "mops_quarterly_financials_quarter_list",
+   "schedule": null,
+   "row_cnt": null,
+   "active": null,
+   "scheduled": false,
+   "runs_ok": 0,
+   "runs_failed": 0,
+   "runs_in_progress": 0,
+   "rows_inserted": 0,
+   "avg_run_seconds": null,
+   "last_run_at": null,
+   "last_status": null,
+   "last_message": null,
+   "last_error_at": null,
+   "last_error": null,
+   "pop_rows": 125,
+   "rows_per_hour": 0.0
+  },
+  {
+   "seed_table": "ohlcv_current_day_list",
+   "schedule": null,
+   "row_cnt": null,
+   "active": null,
+   "scheduled": false,
+   "runs_ok": 0,
+   "runs_failed": 0,
+   "runs_in_progress": 0,
+   "rows_inserted": 0,
+   "avg_run_seconds": null,
+   "last_run_at": null,
+   "last_status": null,
+   "last_message": null,
+   "last_error_at": null,
+   "last_error": null,
+   "pop_rows": 17,
+   "rows_per_hour": 0.0
+  },
+  {
+   "seed_table": "ohlcv_monthly_list",
+   "schedule": null,
+   "row_cnt": null,
+   "active": null,
+   "scheduled": false,
+   "runs_ok": 0,
+   "runs_failed": 0,
+   "runs_in_progress": 0,
+   "rows_inserted": 0,
+   "avg_run_seconds": null,
+   "last_run_at": null,
+   "last_status": null,
+   "last_message": null,
+   "last_error_at": null,
+   "last_error": null,
+   "pop_rows": 36,
+   "rows_per_hour": 0.0
+  },
+  {
+   "seed_table": "product_revenue_filer_list",
+   "schedule": null,
+   "row_cnt": null,
+   "active": null,
+   "scheduled": false,
+   "runs_ok": 0,
+   "runs_failed": 0,
+   "runs_in_progress": 0,
+   "rows_inserted": 0,
+   "avg_run_seconds": null,
+   "last_run_at": null,
+   "last_status": null,
+   "last_message": null,
+   "last_error_at": null,
+   "last_error": null,
+   "pop_rows": 16,
+   "rows_per_hour": 0.0
+  },
+  {
+   "seed_table": "product_revenue_filer_scope_list",
+   "schedule": null,
+   "row_cnt": null,
+   "active": null,
+   "scheduled": false,
+   "runs_ok": 0,
+   "runs_failed": 0,
+   "runs_in_progress": 0,
+   "rows_inserted": 0,
+   "avg_run_seconds": null,
+   "last_run_at": null,
+   "last_status": null,
+   "last_message": null,
+   "last_error_at": null,
+   "last_error": null,
+   "pop_rows": 10,
+   "rows_per_hour": 0.0
+  },
+  {
+   "seed_table": "sbl_history_monthly_list",
+   "schedule": null,
+   "row_cnt": null,
+   "active": null,
+   "scheduled": false,
+   "runs_ok": 0,
+   "runs_failed": 0,
+   "runs_in_progress": 0,
+   "rows_inserted": 0,
+   "avg_run_seconds": null,
+   "last_run_at": null,
+   "last_status": null,
+   "last_message": null,
+   "last_error_at": null,
+   "last_error": null,
+   "pop_rows": 18,
+   "rows_per_hour": 0.0
+  }
+ ],
+ "http_stats": {
+  "minutes": 1440,
+  "endpoints": [
+   {
+    "endpoint": "/api/company/{id}/basic",
+    "requests": 2392,
+    "distinct_urls": 2392,
+    "repeated_requests": 0,
+    "ok_2xx": 2392,
+    "not_found_404": 0,
+    "server_5xx": 0,
+    "avg_seconds": 0.01,
+    "max_seconds": 7.2
+   },
+   {
+    "endpoint": "/api/company/{id}/business-items",
+    "requests": 2392,
+    "distinct_urls": 2392,
+    "repeated_requests": 0,
+    "ok_2xx": 2392,
+    "not_found_404": 0,
+    "server_5xx": 0,
+    "avg_seconds": 0.29,
+    "max_seconds": 9.4
+   },
+   {
+    "endpoint": "/api/company/{id}/dividend/history/yfinance",
+    "requests": 1988,
+    "distinct_urls": 1988,
+    "repeated_requests": 0,
+    "ok_2xx": 1988,
+    "not_found_404": 0,
+    "server_5xx": 0,
+    "avg_seconds": 0.45,
+    "max_seconds": 2.7
+   },
+   {
+    "endpoint": "/api/company/{id}/foreign-ownership",
+    "requests": 195,
+    "distinct_urls": 192,
+    "repeated_requests": 3,
+    "ok_2xx": 189,
+    "not_found_404": 0,
+    "server_5xx": 6,
+    "avg_seconds": 0.92,
+    "max_seconds": 26.8
+   },
+   {
+    "endpoint": "/api/company-valuation",
+    "requests": 171,
+    "distinct_urls": 171,
+    "repeated_requests": 0,
+    "ok_2xx": 170,
+    "not_found_404": 1,
+    "server_5xx": 0,
+    "avg_seconds": 0.26,
+    "max_seconds": 4.3
+   },
+   {
+    "endpoint": "/api/company/{id}/quarterly-financials",
+    "requests": 128,
+    "distinct_urls": 125,
+    "repeated_requests": 3,
+    "ok_2xx": 125,
+    "not_found_404": 0,
+    "server_5xx": 3,
+    "avg_seconds": 0.65,
+    "max_seconds": 13.3
+   },
+   {
+    "endpoint": "/api/ohlcv",
+    "requests": 54,
+    "distinct_urls": 53,
+    "repeated_requests": 1,
+    "ok_2xx": 54,
+    "not_found_404": 0,
+    "server_5xx": 0,
+    "avg_seconds": 0.24,
+    "max_seconds": 1.6
+   },
+   {
+    "endpoint": "/api/institutional-net-buy-sell",
+    "requests": 50,
+    "distinct_urls": 50,
+    "repeated_requests": 0,
+    "ok_2xx": 50,
+    "not_found_404": 0,
+    "server_5xx": 0,
+    "avg_seconds": 0.94,
+    "max_seconds": 4.0
+   },
+   {
+    "endpoint": "/api/company/{id}/revenue/twse",
+    "requests": 47,
+    "distinct_urls": 47,
+    "repeated_requests": 0,
+    "ok_2xx": 47,
+    "not_found_404": 0,
+    "server_5xx": 0,
+    "avg_seconds": 0.56,
+    "max_seconds": 9.7
+   },
+   {
+    "endpoint": "/api/company/{id}/sbl-history",
+    "requests": 18,
+    "distinct_urls": 18,
+    "repeated_requests": 0,
+    "ok_2xx": 18,
+    "not_found_404": 0,
+    "server_5xx": 0,
+    "avg_seconds": 0.41,
+    "max_seconds": 0.5
+   },
+   {
+    "endpoint": "/api/company/{id}/product-revenue",
+    "requests": 16,
+    "distinct_urls": 16,
+    "repeated_requests": 0,
+    "ok_2xx": 16,
+    "not_found_404": 0,
+    "server_5xx": 0,
+    "avg_seconds": 0.06,
+    "max_seconds": 0.2
+   },
+   {
+    "endpoint": "/api/chain/{id}",
+    "requests": 13,
+    "distinct_urls": 13,
+    "repeated_requests": 0,
+    "ok_2xx": 13,
+    "not_found_404": 0,
+    "server_5xx": 0,
+    "avg_seconds": 0.0,
+    "max_seconds": 0.0
+   },
+   {
+    "endpoint": "/api/company/{id}/financials/yfinance",
+    "requests": 13,
+    "distinct_urls": 13,
+    "repeated_requests": 0,
+    "ok_2xx": 13,
+    "not_found_404": 0,
+    "server_5xx": 0,
+    "avg_seconds": 0.04,
+    "max_seconds": 0.5
+   },
+   {
+    "endpoint": "/api/market-valuation-summary",
+    "requests": 13,
+    "distinct_urls": 13,
+    "repeated_requests": 0,
+    "ok_2xx": 13,
+    "not_found_404": 0,
+    "server_5xx": 0,
+    "avg_seconds": 0.01,
+    "max_seconds": 0.0
+   },
+   {
+    "endpoint": "/api/company/{id}/news/finmind",
+    "requests": 12,
+    "distinct_urls": 12,
+    "repeated_requests": 0,
+    "ok_2xx": 12,
+    "not_found_404": 0,
+    "server_5xx": 0,
+    "avg_seconds": 0.28,
+    "max_seconds": 0.4
+   },
+   {
+    "endpoint": "/api/company/{id}/dividend",
+    "requests": 12,
+    "distinct_urls": 12,
+    "repeated_requests": 0,
+    "ok_2xx": 12,
+    "not_found_404": 0,
+    "server_5xx": 0,
+    "avg_seconds": 0.6,
+    "max_seconds": 3.5
+   },
+   {
+    "endpoint": "/api/company/{id}/dividend/yfinance",
+    "requests": 12,
+    "distinct_urls": 12,
+    "repeated_requests": 0,
+    "ok_2xx": 12,
+    "not_found_404": 0,
+    "server_5xx": 0,
+    "avg_seconds": 0.31,
+    "max_seconds": 1.7
+   },
+   {
+    "endpoint": "/api/product-revenue/filers",
+    "requests": 10,
+    "distinct_urls": 10,
+    "repeated_requests": 0,
+    "ok_2xx": 10,
+    "not_found_404": 0,
+    "server_5xx": 0,
+    "avg_seconds": 0.1,
+    "max_seconds": 0.5
+   },
+   {
+    "endpoint": "/api/v1/fundamentals/financial-analysis",
+    "requests": 9,
+    "distinct_urls": 9,
+    "repeated_requests": 0,
+    "ok_2xx": 9,
+    "not_found_404": 0,
+    "server_5xx": 0,
+    "avg_seconds": 0.47,
+    "max_seconds": 2.2
+   },
+   {
+    "endpoint": "/api/company/{id}/financials",
+    "requests": 6,
+    "distinct_urls": 6,
+    "repeated_requests": 0,
+    "ok_2xx": 6,
+    "not_found_404": 0,
+    "server_5xx": 0,
+    "avg_seconds": 0.26,
+    "max_seconds": 0.4
+   },
+   {
+    "endpoint": "/api/company/{id}/dividend/history",
+    "requests": 4,
+    "distinct_urls": 4,
+    "repeated_requests": 0,
+    "ok_2xx": 4,
+    "not_found_404": 0,
+    "server_5xx": 0,
+    "avg_seconds": 0.27,
+    "max_seconds": 0.7
+   },
+   {
+    "endpoint": "/api/chain/N000",
+    "requests": 1,
+    "distinct_urls": 1,
+    "repeated_requests": 0,
+    "ok_2xx": 1,
+    "not_found_404": 0,
+    "server_5xx": 0,
+    "avg_seconds": 0.0,
+    "max_seconds": 0.0
+   },
+   {
+    "endpoint": "/api/chain/O000",
+    "requests": 1,
+    "distinct_urls": 1,
+    "repeated_requests": 0,
+    "ok_2xx": 1,
+    "not_found_404": 0,
+    "server_5xx": 0,
+    "avg_seconds": 0.0,
+    "max_seconds": 0.0
+   },
+   {
+    "endpoint": "/api/chain/P000",
+    "requests": 1,
+    "distinct_urls": 1,
+    "repeated_requests": 0,
+    "ok_2xx": 1,
+    "not_found_404": 0,
+    "server_5xx": 0,
+    "avg_seconds": 0.0,
+    "max_seconds": 0.0
+   },
+   {
+    "endpoint": "/api/chain/Q000",
+    "requests": 1,
+    "distinct_urls": 1,
+    "repeated_requests": 0,
+    "ok_2xx": 1,
+    "not_found_404": 0,
+    "server_5xx": 0,
+    "avg_seconds": 0.01,
+    "max_seconds": 0.0
+   },
+   {
+    "endpoint": "/api/chain/R000",
+    "requests": 1,
+    "distinct_urls": 1,
+    "repeated_requests": 0,
+    "ok_2xx": 1,
+    "not_found_404": 0,
+    "server_5xx": 0,
+    "avg_seconds": 0.01,
+    "max_seconds": 0.0
+   },
+   {
+    "endpoint": "/api/chain/R300",
+    "requests": 1,
+    "distinct_urls": 1,
+    "repeated_requests": 0,
+    "ok_2xx": 1,
+    "not_found_404": 0,
+    "server_5xx": 0,
+    "avg_seconds": 0.0,
+    "max_seconds": 0.0
+   },
+   {
+    "endpoint": "/api/chains",
+    "requests": 1,
+    "distinct_urls": 1,
+    "repeated_requests": 0,
+    "ok_2xx": 1,
+    "not_found_404": 0,
+    "server_5xx": 0,
+    "avg_seconds": 0.01,
+    "max_seconds": 0.0
+   },
+   {
+    "endpoint": "/api/chain/S000",
+    "requests": 1,
+    "distinct_urls": 1,
+    "repeated_requests": 0,
+    "ok_2xx": 1,
+    "not_found_404": 0,
+    "server_5xx": 0,
+    "avg_seconds": 0.0,
+    "max_seconds": 0.0
+   },
+   {
+    "endpoint": "/api/chain/T000",
+    "requests": 1,
+    "distinct_urls": 1,
+    "repeated_requests": 0,
+    "ok_2xx": 1,
+    "not_found_404": 0,
+    "server_5xx": 0,
+    "avg_seconds": 0.0,
+    "max_seconds": 0.0
+   },
+   {
+    "endpoint": "/api/chain/U000",
+    "requests": 1,
+    "distinct_urls": 1,
+    "repeated_requests": 0,
+    "ok_2xx": 1,
+    "not_found_404": 0,
+    "server_5xx": 0,
+    "avg_seconds": 0.0,
+    "max_seconds": 0.0
+   },
+   {
+    "endpoint": "/api/chain/V000",
+    "requests": 1,
+    "distinct_urls": 1,
+    "repeated_requests": 0,
+    "ok_2xx": 1,
+    "not_found_404": 0,
+    "server_5xx": 0,
+    "avg_seconds": 0.0,
+    "max_seconds": 0.0
+   },
+   {
+    "endpoint": "/api/chain/W000",
+    "requests": 1,
+    "distinct_urls": 1,
+    "repeated_requests": 0,
+    "ok_2xx": 1,
+    "not_found_404": 0,
+    "server_5xx": 0,
+    "avg_seconds": 0.0,
+    "max_seconds": 0.0
+   },
+   {
+    "endpoint": "/api/chain/X000",
+    "requests": 1,
+    "distinct_urls": 1,
+    "repeated_requests": 0,
+    "ok_2xx": 1,
+    "not_found_404": 0,
+    "server_5xx": 0,
+    "avg_seconds": 0.0,
+    "max_seconds": 0.0
+   },
+   {
+    "endpoint": "/api/chain/Y000",
+    "requests": 1,
+    "distinct_urls": 1,
+    "repeated_requests": 0,
+    "ok_2xx": 1,
+    "not_found_404": 0,
+    "server_5xx": 0,
+    "avg_seconds": 0.02,
+    "max_seconds": 0.0
+   },
+   {
+    "endpoint": "/api/chain/A100",
+    "requests": 1,
+    "distinct_urls": 1,
+    "repeated_requests": 0,
+    "ok_2xx": 1,
+    "not_found_404": 0,
+    "server_5xx": 0,
+    "avg_seconds": 0.0,
+    "max_seconds": 0.0
+   },
+   {
+    "endpoint": "/api/companies/listed",
+    "requests": 1,
+    "distinct_urls": 1,
+    "repeated_requests": 0,
+    "ok_2xx": 1,
+    "not_found_404": 0,
+    "server_5xx": 0,
+    "avg_seconds": 0.02,
+    "max_seconds": 0.0
+   },
+   {
+    "endpoint": "/api/companies/delisted",
+    "requests": 1,
+    "distinct_urls": 1,
+    "repeated_requests": 0,
+    "ok_2xx": 1,
+    "not_found_404": 0,
+    "server_5xx": 0,
+    "avg_seconds": 11.97,
+    "max_seconds": 12.0
+   },
+   {
+    "endpoint": "/api/chain/A200",
+    "requests": 1,
+    "distinct_urls": 1,
+    "repeated_requests": 0,
+    "ok_2xx": 1,
+    "not_found_404": 0,
+    "server_5xx": 0,
+    "avg_seconds": 0.0,
+    "max_seconds": 0.0
+   },
+   {
+    "endpoint": "/api/chain/A300",
+    "requests": 1,
+    "distinct_urls": 1,
+    "repeated_requests": 0,
+    "ok_2xx": 1,
+    "not_found_404": 0,
+    "server_5xx": 0,
+    "avg_seconds": 0.0,
+    "max_seconds": 0.0
+   },
+   {
+    "endpoint": "/api/chain/AB10",
+    "requests": 1,
+    "distinct_urls": 1,
+    "repeated_requests": 0,
+    "ok_2xx": 1,
+    "not_found_404": 0,
+    "server_5xx": 0,
+    "avg_seconds": 0.0,
+    "max_seconds": 0.0
+   },
+   {
+    "endpoint": "/api/chain/AB20",
+    "requests": 1,
+    "distinct_urls": 1,
+    "repeated_requests": 0,
+    "ok_2xx": 1,
+    "not_found_404": 0,
+    "server_5xx": 0,
+    "avg_seconds": 0.0,
+    "max_seconds": 0.0
+   },
+   {
+    "endpoint": "/api/chain/AD10",
+    "requests": 1,
+    "distinct_urls": 1,
+    "repeated_requests": 0,
+    "ok_2xx": 1,
+    "not_found_404": 0,
+    "server_5xx": 0,
+    "avg_seconds": 0.0,
+    "max_seconds": 0.0
+   },
+   {
+    "endpoint": "/api/chain/B000",
+    "requests": 1,
+    "distinct_urls": 1,
+    "repeated_requests": 0,
+    "ok_2xx": 1,
+    "not_found_404": 0,
+    "server_5xx": 0,
+    "avg_seconds": 0.0,
+    "max_seconds": 0.0
+   },
+   {
+    "endpoint": "/api/chain/C100",
+    "requests": 1,
+    "distinct_urls": 1,
+    "repeated_requests": 0,
+    "ok_2xx": 1,
+    "not_found_404": 0,
+    "server_5xx": 0,
+    "avg_seconds": 0.0,
+    "max_seconds": 0.0
+   },
+   {
+    "endpoint": "/api/chain/C200",
+    "requests": 1,
+    "distinct_urls": 1,
+    "repeated_requests": 0,
+    "ok_2xx": 1,
+    "not_found_404": 0,
+    "server_5xx": 0,
+    "avg_seconds": 0.0,
+    "max_seconds": 0.0
+   },
+   {
+    "endpoint": "/api/chain/C300",
+    "requests": 1,
+    "distinct_urls": 1,
+    "repeated_requests": 0,
+    "ok_2xx": 1,
+    "not_found_404": 0,
+    "server_5xx": 0,
+    "avg_seconds": 0.01,
+    "max_seconds": 0.0
+   },
+   {
+    "endpoint": "/api/chain/C400",
+    "requests": 1,
+    "distinct_urls": 1,
+    "repeated_requests": 0,
+    "ok_2xx": 1,
+    "not_found_404": 0,
+    "server_5xx": 0,
+    "avg_seconds": 0.0,
+    "max_seconds": 0.0
+   },
+   {
+    "endpoint": "/api/chain/D000",
+    "requests": 1,
+    "distinct_urls": 1,
+    "repeated_requests": 0,
+    "ok_2xx": 1,
+    "not_found_404": 0,
+    "server_5xx": 0,
+    "avg_seconds": 0.0,
+    "max_seconds": 0.0
+   },
+   {
+    "endpoint": "/api/chain/E000",
+    "requests": 1,
+    "distinct_urls": 1,
+    "repeated_requests": 0,
+    "ok_2xx": 1,
+    "not_found_404": 0,
+    "server_5xx": 0,
+    "avg_seconds": 0.0,
+    "max_seconds": 0.0
+   },
+   {
+    "endpoint": "/api/chain/F000",
+    "requests": 1,
+    "distinct_urls": 1,
+    "repeated_requests": 0,
+    "ok_2xx": 1,
+    "not_found_404": 0,
+    "server_5xx": 0,
+    "avg_seconds": 0.0,
+    "max_seconds": 0.0
+   },
+   {
+    "endpoint": "/api/chain/G000",
+    "requests": 1,
+    "distinct_urls": 1,
+    "repeated_requests": 0,
+    "ok_2xx": 1,
+    "not_found_404": 0,
+    "server_5xx": 0,
+    "avg_seconds": 0.0,
+    "max_seconds": 0.0
+   },
+   {
+    "endpoint": "/api/chain/H000",
+    "requests": 1,
+    "distinct_urls": 1,
+    "repeated_requests": 0,
+    "ok_2xx": 1,
+    "not_found_404": 0,
+    "server_5xx": 0,
+    "avg_seconds": 0.0,
+    "max_seconds": 0.0
+   },
+   {
+    "endpoint": "/api/chain/I000",
+    "requests": 1,
+    "distinct_urls": 1,
+    "repeated_requests": 0,
+    "ok_2xx": 1,
+    "not_found_404": 0,
+    "server_5xx": 0,
+    "avg_seconds": 0.0,
+    "max_seconds": 0.0
+   },
+   {
+    "endpoint": "/api/chain/J000",
+    "requests": 1,
+    "distinct_urls": 1,
+    "repeated_requests": 0,
+    "ok_2xx": 1,
+    "not_found_404": 0,
+    "server_5xx": 0,
+    "avg_seconds": 0.0,
+    "max_seconds": 0.0
+   },
+   {
+    "endpoint": "/api/chain/K000",
+    "requests": 1,
+    "distinct_urls": 1,
+    "repeated_requests": 0,
+    "ok_2xx": 1,
+    "not_found_404": 0,
+    "server_5xx": 0,
+    "avg_seconds": 0.01,
+    "max_seconds": 0.0
+   },
+   {
+    "endpoint": "/api/chain/L000",
+    "requests": 1,
+    "distinct_urls": 1,
+    "repeated_requests": 0,
+    "ok_2xx": 1,
+    "not_found_404": 0,
+    "server_5xx": 0,
+    "avg_seconds": 0.0,
+    "max_seconds": 0.0
+   },
+   {
+    "endpoint": "/api/chain/M000",
+    "requests": 1,
+    "distinct_urls": 1,
+    "repeated_requests": 0,
+    "ok_2xx": 1,
+    "not_found_404": 0,
+    "server_5xx": 0,
+    "avg_seconds": 0.0,
+    "max_seconds": 0.0
+   }
+  ],
+  "cache": {
+   "entries": 7582,
+   "ok_entries": 7581
+  }
+ },
+ "profile": {
+  "fields": {
+   "company_business_items": {
+    "rows": 40303,
+    "non_null": {
+     "stock_id": 40303,
+     "code": 40303,
+     "desc": 40303
+    }
+   },
+   "company_valuation": {
+    "rows": 171,
+    "non_null": {
+     "stk_code": 171,
+     "as_of": 171,
+     "data_date": 170,
+     "stock_id": 170,
+     "reason": 0,
+     "calculation_method": 170,
+     "stock_name": 170,
+     "close_price": 170,
+     "per": 157,
+     "pbr": 170,
+     "dividend_yield_pct": 170,
+     "estimated_shares": 170,
+     "market_cap": 170,
+     "eps_ttm": 157,
+     "bvps": 170,
+     "dps": 170,
+     "financial_report_period": 162,
+     "dividend_year": 170
+    }
+   },
+   "dividend": {
+    "rows": 12,
+    "non_null": {
+     "stk_code": 12,
+     "as_of": 12,
+     "stock_id": 12,
+     "dividend_year": 12,
+     "reference_date": 12,
+     "cash_dividend": 12,
+     "stock_dividend": 12,
+     "cash_ex_dividend_date": 12,
+     "cash_payment_date": 12,
+     "stock_ex_dividend_date": 0,
+     "announcement_date": 12
+    }
+   },
+   "dividend_yfinance": {
+    "rows": 12,
+    "non_null": {
+     "stk_code": 12,
+     "as_of": 12,
+     "stock_id": 12,
+     "dividend_year": 12,
+     "reference_date": 12,
+     "cash_dividend": 12,
+     "stock_dividend": 12,
+     "cash_ex_dividend_date": 12,
+     "cash_payment_date": 0,
+     "stock_ex_dividend_date": 0,
+     "announcement_date": 0
+    }
+   },
+   "financial_analysis": {
+    "rows": 9,
+    "non_null": {
+     "stk_code": 9,
+     "year": 9,
+     "stock_id": 9,
+     "reason": 0,
+     "company_name": 9,
+     "market": 9,
+     "debt_ratio": 9,
+     "lt_fund_to_ppe_ratio": 9,
+     "current_ratio": 9,
+     "quick_ratio": 9,
+     "interest_coverage": 9,
+     "ar_turnover": 9,
+     "avg_collection_days": 9,
+     "inventory_turnover": 8,
+     "avg_sales_days": 8,
+     "fixed_asset_turnover": 9,
+     "total_asset_turnover": 9,
+     "roa": 9,
+     "roe": 9,
+     "pretax_profit_to_capital_ratio": 9,
+     "net_profit_margin": 9,
+     "eps": 9,
+     "cash_flow_ratio": 9,
+     "cash_flow_adequacy_ratio": 9,
+     "cash_reinvestment_ratio": 9,
+     "available_date": 9
+    }
+   },
+   "financial_quarterly_yfinance": {
+    "rows": 10,
+    "non_null": {
+     "stk_code": 10,
+     "as_of": 10,
+     "stock_id": 10,
+     "eps_ttm": 0,
+     "latest_quarter_date": 0,
+     "latest_quarter_eps": 0,
+     "net_income_ttm": 9,
+     "latest_quarter_net_income": 10,
+     "operating_margin_pct": 9,
+     "revenue_ttm": 9
+    }
+   },
+   "financial_yearly_yfinance": {
+    "rows": 3,
+    "non_null": {
+     "stk_code": 3,
+     "as_of": 3,
+     "stock_id": 3,
+     "eps_ttm": 0,
+     "latest_quarter_date": 0,
+     "latest_quarter_eps": 0,
+     "net_income_ttm": 0,
+     "latest_quarter_net_income": 3,
+     "operating_margin_pct": 0,
+     "revenue_ttm": 0
+    }
+   },
+   "finmind_news": {
+    "rows": 366,
+    "non_null": {
+     "stk_code": 366,
+     "as_of": 366,
+     "stock_id": 366,
+     "data_date": 366,
+     "news_date": 366,
+     "title": 366,
+     "source": 366,
+     "link": 366
+    }
+   },
+   "finmind_news_daily": {
+    "rows": 0,
+    "non_null": {
+     "stk_code": 0,
+     "as_of": 0,
+     "stock_id": 0,
+     "data_date": 0,
+     "news_date": 0,
+     "title": 0,
+     "source": 0,
+     "link": 0
+    }
+   },
+   "foreign_ownership": {
+    "rows": 192,
+    "non_null": {
+     "stk_code": 192,
+     "as_of": 192,
+     "stock_id": 189,
+     "data_date": 189,
+     "stock_name": 189,
+     "issued_shares": 189,
+     "foreign_investment_available_shares": 189,
+     "foreign_investment_shares": 189,
+     "foreign_investment_available_ratio_pct": 189,
+     "foreign_investment_ratio_pct": 189,
+     "foreign_investment_limit_ratio_pct": 189,
+     "china_investment_limit_ratio_pct": 189,
+     "change_reason": 189,
+     "last_change_date": 189
+    }
+   },
+   "institutional_net_buy_sell": {
+    "rows": 50,
+    "non_null": {
+     "stk_code": 50,
+     "as_of": 50,
+     "market": 50,
+     "trade_date": 47,
+     "stock_name": 47,
+     "foreign_investors_net_buy_sell": 47,
+     "foreign_dealers_net_buy_sell": 47,
+     "investment_trust_net_buy_sell": 47,
+     "dealers_net_buy_sell": 47,
+     "dealers_proprietary_net_buy_sell": 47,
+     "dealers_hedge_net_buy_sell": 47,
+     "total_institutional_net_buy_sell": 47
+    }
+   },
+   "market_valuation_summary": {
+    "rows": 13,
+    "non_null": {
+     "valuation_date": 13,
+     "as_of": 13,
+     "data_date": 13,
+     "market_scope": 13,
+     "calculation_method": 13,
+     "total_market_cap": 13,
+     "total_market_cap_per_basis": 13,
+     "total_market_cap_pbr_basis": 13,
+     "total_market_cap_yield_basis": 13,
+     "total_net_income": 13,
+     "total_book_value": 13,
+     "total_cash_dividend": 13,
+     "market_per": 13,
+     "market_pbr": 13,
+     "market_dividend_yield_pct": 13,
+     "total_rows": 13,
+     "constituent_count": 13,
+     "per_included": 13,
+     "pbr_included": 13,
+     "yield_included": 13,
+     "excluded_count": 13,
+     "excluded_no_price": 13,
+     "excluded_no_shares": 13,
+     "shares_from_date": 13,
+     "shares_from_current_basic": 13,
+     "not_in_current_list": 13
+    }
+   },
+   "monthly_revenue": {
+    "rows": 0,
+    "non_null": {
+     "stk_code": 0,
+     "as_of": 0,
+     "stock_id": 0,
+     "latest_month_label": 0,
+     "latest_month_value": 0,
+     "latest_month_yoy_pct": 0,
+     "ttm_value": 0,
+     "ttm_yoy_pct": 0
+    }
+   },
+   "monthly_revenue_twse": {
+    "rows": 47,
+    "non_null": {
+     "stk_code": 47,
+     "as_of": 47,
+     "stock_id": 47,
+     "latest_month_label": 47,
+     "data_date": 47,
+     "available_date": 47,
+     "latest_month_value": 47,
+     "latest_month_yoy_pct": 47,
+     "ttm_value": 47,
+     "ttm_yoy_pct": 47
+    }
+   },
+   "mops_quarterly_financials": {
+    "rows": 125,
+    "non_null": {
+     "stk_code": 125,
+     "as_of": 125,
+     "stock_id": 125,
+     "company_name": 125,
+     "market": 125,
+     "data_date": 125,
+     "available_date": 125,
+     "fiscal_year": 125,
+     "quarter": 125,
+     "revenue_millions": 68,
+     "gross_margin_pct": 68,
+     "operating_margin_pct": 68,
+     "pretax_margin_pct": 68,
+     "net_margin_pct": 68,
+     "eps": 125
+    }
+   },
+   "ohlcv_daily": {
+    "rows": 680,
+    "non_null": {
+     "trade_date": 680,
+     "stk_code": 680,
+     "open": 676,
+     "high": 676,
+     "low": 676,
+     "close": 676,
+     "volume": 680,
+     "trade_value": 680,
+     "transaction_count": 680,
+     "change": 674
+    }
+   },
+   "ohlcv_daily_current": {
+    "rows": 17,
+    "non_null": {
+     "trade_date": 17,
+     "stk_code": 17,
+     "open": 17,
+     "high": 17,
+     "low": 17,
+     "close": 17,
+     "volume": 17,
+     "trade_value": 17,
+     "transaction_count": 17,
+     "change": 17
+    }
+   },
+   "product_revenue": {
+    "rows": 58,
+    "non_null": {
+     "stk_code": 58,
+     "ym": 58,
+     "report_month": 58,
+     "stock_id": 58,
+     "company_name": 58,
+     "sales_return": 58,
+     "total_revenue": 58,
+     "rank": 58,
+     "name": 58,
+     "amount": 58,
+     "percentage": 58,
+     "available_date": 58
+    }
+   },
+   "sbl_history": {
+    "rows": 2951,
+    "non_null": {
+     "stk_code": 2951,
+     "as_of": 2951,
+     "stock_id": 2951,
+     "data_date": 2951,
+     "transaction_date": 2951,
+     "stock_name": 2951,
+     "transaction_type": 2951,
+     "quantity_lots": 2951,
+     "fee_rate_pct": 2951,
+     "completion_close_price": 2951,
+     "completion_date": 2951,
+     "lending_days": 2951
+    }
+   }
+  },
+  "entity_dups": {
+   "ohlcv_daily": {
+    "key": "stk_code, trade_date",
+    "across_as_of": false,
+    "keys": 0,
+    "extra_rows": 0
+   },
+   "ohlcv_daily_current": {
+    "key": "stk_code, trade_date",
+    "across_as_of": false,
+    "keys": 0,
+    "extra_rows": 0
+   },
+   "company_valuation": {
+    "key": "stk_code, data_date",
+    "across_as_of": false,
+    "keys": 0,
+    "extra_rows": 0
+   },
+   "market_valuation_summary": {
+    "key": "data_date",
+    "across_as_of": false,
+    "keys": 0,
+    "extra_rows": 0
+   },
+   "institutional_net_buy_sell": {
+    "key": "stk_code, trade_date",
+    "across_as_of": false,
+    "keys": 0,
+    "extra_rows": 0
+   },
+   "foreign_ownership": {
+    "key": "stk_code, data_date",
+    "across_as_of": false,
+    "keys": 0,
+    "extra_rows": 0
+   },
+   "monthly_revenue_twse": {
+    "key": "stk_code, latest_month_label",
+    "across_as_of": false,
+    "keys": 0,
+    "extra_rows": 0
+   },
+   "monthly_revenue": {
+    "key": "stk_code, latest_month_label",
+    "across_as_of": false,
+    "keys": 0,
+    "extra_rows": 0
+   },
+   "mops_quarterly_financials": {
+    "key": "stk_code, fiscal_year, quarter",
+    "across_as_of": false,
+    "keys": 0,
+    "extra_rows": 0
+   },
+   "financial_quarterly_yfinance": {
+    "key": "stk_code, latest_quarter_date",
+    "across_as_of": false,
+    "keys": 0,
+    "extra_rows": 0
+   },
+   "dividend": {
+    "key": "stk_code, reference_date",
+    "across_as_of": false,
+    "keys": 0,
+    "extra_rows": 0
+   },
+   "dividend_yfinance": {
+    "key": "stk_code, reference_date",
+    "across_as_of": false,
+    "keys": 0,
+    "extra_rows": 0
+   },
+   "finmind_news": {
+    "key": "stk_code, link",
+    "across_as_of": false,
+    "keys": 1,
+    "extra_rows": 2
+   },
+   "finmind_news_daily": {
+    "key": "stk_code, link",
+    "across_as_of": false,
+    "keys": 0,
+    "extra_rows": 0
+   },
+   "product_revenue": {
+    "key": "stk_code, ym, rank",
+    "across_as_of": false,
+    "keys": 0,
+    "extra_rows": 0
+   },
+   "company_business_items": {
+    "key": "stock_id, code",
+    "across_as_of": false,
+    "keys": 369,
+    "extra_rows": 394
+   },
+   "sbl_history": {
+    "key": "stk_code, transaction_date, transaction_type, quantity_lots, fee_rate_pct, completion_date, lending_days",
+    "across_as_of": true,
+    "keys": 0,
+    "extra_rows": 0
+   }
+  },
+  "latest": {
+   "ohlcv_daily": "2026-11-30",
+   "company_valuation": "2026-12-04",
+   "market_valuation_summary": "2026-11-05",
+   "institutional_net_buy_sell": "2026-11-05",
+   "foreign_ownership": "2026-11-05",
+   "sbl_history": "2026-11-05",
+   "monthly_revenue_twse": "2026-11-10",
+   "monthly_revenue": null,
+   "mops_quarterly_financials": "2026-11-29",
+   "financial_analysis": "2025",
+   "financial_quarterly_yfinance": null,
+   "financial_yearly_yfinance": null,
+   "dividend": "2026-09-16",
+   "dividend_yfinance": "2026-09-16",
+   "finmind_news": "2026-11-05",
+   "finmind_news_daily": null,
+   "ohlcv_daily_current": "2026-12-04",
+   "product_revenue": "2026-10-01"
+  }
+ }
+}

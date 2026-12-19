@@ -11,6 +11,9 @@
 -- Point-in-time（I002，app/pit.py）：下游 as_of 打 `as_of_date` = 該季財報的法定公告期限
 --   （Q1 5/15、Q2 8/31（金融業期限；一般公司 8/14 已公告）、Q3 11/14、Q4 隔年 3/31），
 --   endpoint 只回 as_of 當天已到期限的季度，所以每列恰好對應 quarter_end 那一季。
+--   上市金控的 Q1／Q3 期限是季末後 60 天（5/30、11/29；證交所期限公告，I019），代號清單與
+--   app/pit.py FINANCIAL_HOLDING_CODES 相同（tests/sql/test_pit_holding_codes_in_sync.py 檢查）。
+--   用 45 天取樣時金控的 Q3 還沒到期，endpoint 只能回 Q2，凍結成重複季度。
 --   未到期限的季度不產生（as_of_date <= CURRENT_DATE，屬 rule 13 的資料邊界對齊）。
 -- 設計理念（rule 13）：季末邊界直接寫進 generate_series（起點對齊到季末月、步長 3 個月），
 --   不再「逐月展開再用 WHERE 留季末月」：輸出相同，但每次 cron tick 計算 hidden 時少算
@@ -24,14 +27,17 @@ FROM (
         stk_code,
         quarter_end,
         CASE EXTRACT(MONTH FROM quarter_end)::INT
-            WHEN 3 THEN quarter_end + 45                                         -- 05-15
+            WHEN 3 THEN quarter_end + holding_q1_q3_days                         -- 05-15（金控 05-30）
             WHEN 6 THEN quarter_end + 62                                         -- 08-31
-            WHEN 9 THEN quarter_end + 45                                         -- 11-14
+            WHEN 9 THEN quarter_end + holding_q1_q3_days                         -- 11-14（金控 11-29）
             ELSE make_date(EXTRACT(YEAR FROM quarter_end)::INT + 1, 3, 31)       -- 隔年 03-31
         END AS as_of_date
     FROM (
         SELECT
             stk_code,
+            CASE WHEN stk_code IN ('2880', '2881', '2882', '2883', '2884', '2885', '2886', '2887', '2888',
+                                   '2889', '2890', '2891', '2892', '5880')
+                 THEN 60 ELSE 45 END AS holding_q1_q3_days,
             (
                 generate_series(
                     make_date(

@@ -206,6 +206,75 @@ def test_holiday_csv_with_header_only_is_cached_empty(monkeypatch, tmp_path):
     assert fos._cache_read(date(2024, 4, 4)) == {}
 
 
+# --- I037: TWSE answers an empty body for *today* when today has no page yet ---
+
+QFIIS_1204 = (
+    '"115年12月04日 外資及陸資投資持股統計"\r\n'
+    '"證券代號","證券名稱","國際證券編碼","發行股數","外資及陸資尚可投資股數","全體外資及陸資持有股數",'
+    '"外資及陸資尚可投資比率","全體外資及陸資持股比率","外資及陸資法令投資上限比率","陸資法令投資上限比率",'
+    '"與前日異動原因(註2)","最近一次上櫃公司申報外資持股異動日期"\r\n'
+    '"2882","國泰金","TW0002882008","14,668,000,000","12,000,000,000","2,668,000,000",'
+    '"81.80","18.19","100.00","1.00","",""\r\n'
+).encode("big5")
+
+
+def _fake_qfiis_by_date(monkeypatch, tmp_path, pages):
+    import httpx
+
+    monkeypatch.setattr(fos, "CACHE_ROOT", tmp_path)
+    requested: list[str] = []
+
+    async def fake_get(self, url, **kwargs):
+        ymd = url.split("date=")[1][:8]
+        requested.append(ymd)
+        return httpx.Response(200, request=httpx.Request("GET", url), content=pages[ymd])
+
+    async def no_sleep(_seconds):
+        return None
+
+    monkeypatch.setattr(httpx.AsyncClient, "get", fake_get)
+    monkeypatch.setattr(fos.asyncio, "sleep", no_sleep)
+    return requested
+
+
+def test_today_empty_body_falls_back_to_previous_trading_day(monkeypatch, tmp_path):
+    """2026-12-05 (Sat, today): MI_QFIIS returned b'\\r\\n' -> 502 -> 2882/2891/2886 frozen NULL."""
+    monkeypatch.setattr(fos, "_taipei_today", lambda: date(2026, 12, 5))
+    requested = _fake_qfiis_by_date(monkeypatch, tmp_path, {"20261205": b"\r\n", "20261204": QFIIS_1204})
+    row = asyncio.run(fos.get_foreign_ownership("2882", date(2026, 12, 5)))
+    assert row is not None and row["trade_date"] == "2026-12-04"
+    assert row["foreign_investment_ratio_pct"] == 18.19
+    assert requested == ["20261205", "20261204"]
+    assert fos._cache_read(date(2026, 12, 5)) is None      # today's empty answer is not cached
+    assert fos._cache_read(date(2026, 12, 4)) is not None
+
+
+def test_past_date_empty_body_still_raises(monkeypatch, tmp_path):
+    """I010 guard stays for past dates: an empty body is not a holiday page."""
+    import pytest
+
+    from app.sources import UpstreamFetchError
+
+    monkeypatch.setattr(fos, "_taipei_today", lambda: date(2026, 12, 6))
+    requested = _fake_qfiis_by_date(monkeypatch, tmp_path, {"20261205": b"\r\n", "20261204": QFIIS_1204})
+    with pytest.raises(UpstreamFetchError):
+        asyncio.run(fos.get_foreign_ownership("2882", date(2026, 12, 5)))
+    assert requested == ["20261205"]
+    assert not list(tmp_path.rglob("*.json.gz"))
+
+
+def test_today_block_page_still_raises(monkeypatch, tmp_path):
+    """Only an empty body is excused for today; an HTML block page today is still an error."""
+    import pytest
+
+    from app.sources import UpstreamFetchError
+
+    monkeypatch.setattr(fos, "_taipei_today", lambda: date(2026, 12, 5))
+    _fake_qfiis_by_date(monkeypatch, tmp_path, {"20261205": b"<html>var contactPhone</html>"})
+    with pytest.raises(UpstreamFetchError):
+        asyncio.run(fos._fetch_day(date(2026, 12, 5)))
+
+
 # --- I006: OTC stocks use TPEx qfii ---
 
 TPEX_QFII = {
@@ -277,3 +346,21 @@ def test_parses_pre_2009_layout_by_header_name():
     assert row["china_investment_limit_ratio_pct"] is None
     assert row["change_reason"] == "1"
     assert row["last_change_date"] == "2003-08-18"
+
+
+def test_issued_shares_day_rejects_empty_trading_day_and_drops_cache(monkeypatch, tmp_path):
+    """A cached empty MI_QFIIS file for a known trading day must not be served forever: the helper
+    raises and removes it so the retry fetches again. A non-empty day passes through."""
+    import pytest
+
+    from app.sources import UpstreamFetchError
+
+    monkeypatch.setattr(fos, "CACHE_ROOT", tmp_path)
+    d = date(2017, 5, 5)
+    fos._cache_write(d, {})
+    with pytest.raises(UpstreamFetchError, match="no rows for trading day"):
+        asyncio.run(fos.fetch_issued_shares_day(d))
+    assert fos._cache_read(d) is None
+
+    fos._cache_write(d, {"2330": {"issued_shares": 10.0}})
+    assert asyncio.run(fos.fetch_issued_shares_day(d)) == {"2330": {"issued_shares": 10.0}}

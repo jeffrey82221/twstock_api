@@ -200,7 +200,7 @@ class EpsSection(BaseModel):
             "TTM (trailing twelve months) EPS。\n"
             + _FINMIND_DESC + "\n"
             "→ dataset=`TaiwanStockFinancialStatements`，篩選 `type='EPS'`，"
-            "取 `date ≤ as_of` 的最近 4 季 `value` 加總。不足 4 季回 null。"
+            "取 `date ≤ as_of` 的最近 4 季 `value` 加總，捨入到 2 位小數（單季 EPS 的來源位數）。不足 4 季回 null。"
         ),
     )
     ttm_quarters: list[str] = Field(
@@ -362,7 +362,7 @@ class CompanyResponse(BaseModel):
     operating_margin_pct: Optional[float] = Field(
         None,
         description=(
-            "營業利潤率（%）。公式 `OperatingIncome(TTM) / Revenue(TTM) × 100`，"
+            "營業利潤率（%，推導值、未捨入）。公式 `OperatingIncome(TTM) / Revenue(TTM) × 100`，"
             "兩個 TTM 皆從 FinMind `TaiwanStockFinancialStatements` 取近 4 季加總。"
         ),
     )
@@ -507,7 +507,7 @@ class FinancialsResponse(BaseModel):
     net_income: NetIncomeSection = Field(..., description="稅後淨利區塊（`type='IncomeAfterTaxes'`）。")
     operating_margin_pct: Optional[float] = Field(
         None,
-        description="營業利潤率 %。`OperatingIncome(TTM) / Revenue(TTM) × 100`，兩端都來自 FinMind `TaiwanStockFinancialStatements`。",
+        description="營業利潤率 %（推導值、未捨入）。`OperatingIncome(TTM) / Revenue(TTM) × 100`，兩端都來自 FinMind `TaiwanStockFinancialStatements`。",
     )
     revenue_ttm_from_financial_statements: Optional[float] = Field(
         None,
@@ -687,13 +687,19 @@ class OhlcvBar(BaseModel):
     close: Optional[float] = Field(None, description="收盤價。")
     volume: Optional[float] = Field(
         None,
-        description="成交股數（單位：股）。TPEx 上游為「張」已 ×1000 對齊 TWSE。",
+        description=(
+            "成交股數（單位：股）。TPEx tradingStock 為「張」已 ×1000 對齊 TWSE。"
+            "上櫃 per-day（dailyQuotes）含鉅額交易，per-month（tradingStock）不含（I044）。"
+        ),
     )
     trade_value: Optional[float] = Field(
         None,
-        description="成交金額（單位：新台幣元）。TPEx 上游為「仟元」已 ×1000 對齊 TWSE。",
+        description=(
+            "成交金額（單位：新台幣元）。TPEx tradingStock 為「仟元」已 ×1000 對齊 TWSE。"
+            "上櫃 per-day 含鉅額交易、per-month 不含（I044）。"
+        ),
     )
-    transaction_count: Optional[float] = Field(None, description="成交筆數。")
+    transaction_count: Optional[float] = Field(None, description="成交筆數。上櫃 per-day 含鉅額交易筆數、per-month 不含（I044）。")
     change: Optional[float] = Field(
         None,
         description="漲跌價差（相對前一交易日收盤，signed；上漲為正、下跌為負）。",
@@ -725,7 +731,7 @@ class OhlcvResponse(BaseModel):
     to_date: str = Field(..., description="查詢結束日（`YYYY-MM-DD`，含）。")
     strategy: str = Field(
         ...,
-        description="採用的取樣策略：`per_day_market`（≤7 天）或 `per_stock_month`（>7 天）；查無市場時為空字串。",
+        description="採用的取樣策略：`per_day_market`（≤7 天）、`per_stock_month`（>7 天），或已下市公司跨市場時的 `per_market_segments`；查無市場時為空字串。",
     )
     rows: list[OhlcvBar] = Field(
         default_factory=list,
@@ -877,6 +883,8 @@ class MarketValuationConstituent(BaseModel):
     included_in_per: bool = Field(..., description="此股是否有納入市場 PER 加總。")
     included_in_pbr: bool = Field(..., description="此股是否有納入市場 PBR 加總。")
     included_in_yield: bool = Field(..., description="此股是否有納入市場殖利率加總。")
+    financial_report_period: Optional[str] = Field(None, description="TWSE BWIBBU_d「財報年/季」（民國，例 `115/2`）：PER、PBR 用的財報基準；TPEx 與 2017-04 前的舊版面沒有此欄，為 null（I025）。")
+    dividend_year: Optional[str] = Field(None, description="BWIBBU_d／peQryDate「股利年度」（民國）：殖利率用的股利年度（I025）。")
 
 
 class MarketValuationSummary(BaseModel):
@@ -902,7 +910,10 @@ class MarketValuationSummary(BaseModel):
     yield_included: int = Field(..., description="納入殖利率加總的股票數。")
     excluded_count: int = Field(..., description="被排除的股票數 = total_rows - constituent_count。原因為缺收盤價或缺 paid_in_capital。")
     excluded_no_price: int = Field(..., description="因缺收盤價被排除的股票數。")
-    excluded_no_shares: int = Field(..., description="因缺 paid_in_capital 被排除的股票數。")
+    excluded_no_shares: int = Field(..., description="因缺股數（當天 MI_QFIIS 沒有、現行 paid_in_capital 也沒有）被排除的股票數。")
+    shares_from_date: Optional[int] = Field(None, description="股數取自當天 TWSE MI_QFIIS 發行股數的成分股數（I033）。")
+    shares_from_current_basic: Optional[int] = Field(None, description="當天 MI_QFIIS 沒有該股、退回現行 `paid_in_capital / 10` 的成分股數；正常應為 0（事後視角，Q006 C6 監控）。")
+    not_in_current_list: Optional[int] = Field(None, description="當天有交易、但不在現行上市清單的股票數（之後下市；存活者偏差的量測，pit_audit K4）。")
     sample_constituents: list[MarketValuationConstituent] = Field(
         default_factory=list,
         description="少量成分股明細（預設 5 筆，前綴 payload 順序），供交叉驗證計算。",
@@ -918,8 +929,9 @@ class MarketValuationSummaryResponse(BaseModel):
     * 每日收盤後更新；非交易日 / 當日尚未收盤 → 回溯最近交易日（最多 14 天），以 `data_date` 標示。
       回溯範圍內都無資料 → 404 (`reason="no_market_data"`)；上游失敗 → 502 (`reason="upstream_error"`)。
     * 磁碟 cache：`/tmp/valuation_cache/twse/{YYYYMMDD}.json.gz`。
-    * 全市場指標為 **市值加權**：市值 = 收盤價 × (paid_in_capital / 10)。這是**估算**，
-      因台股面額慣例為 10 元、未扣除庫藏股，量級對得上實際值但存在誤差。
+    * 全市場指標為 **市值加權**：市值 = 收盤價 × 當天 TWSE MI_QFIIS 發行股數（I033）；當天日檔缺該股時
+      退回 `paid_in_capital / 10`（`shares_from_current_basic` 計數）。MI_QFIIS 失敗或交易日日檔整份為空 → 502。
+      仍是**估算**（未扣除庫藏股、只有普通股），量級對得上實際值但存在誤差。
 
     **反推公式**（TWSE payload 只提供比率 + 收盤價）：
       * `每股淨值 BVPS = close / PBR`（PBR > 0 才成立）
@@ -938,7 +950,7 @@ class MarketValuationSummaryResponse(BaseModel):
     data_date: Optional[str] = Field(None, description="實際資料交易日（`YYYY-MM-DD`）；查詢日為非交易日時早於 `date`，無資料時為 null。")
     reason: Optional[str] = Field(None, description="`found=false` 時的原因：`no_market_data` / `upstream_error`。")
     market_scope: str = Field(..., description="市場範圍描述（本 endpoint 僅上市；上櫃須另接資料源）。")
-    calculation_method: str = Field(..., description="計算方法標記。目前固定為 `estimated_market_cap_weighted`。")
+    calculation_method: str = Field(..., description="計算方法與股數來源：`estimated_market_cap_weighted (shares = TWSE MI_QFIIS issued shares on data_date; fallback paid_in_capital / 10)`。")
     source: str = Field(..., description="資料來源註記。")
     summary: Optional[MarketValuationSummary] = Field(None, description="全市場彙總結果；查無資料時為 null（配合 HTTP 404）。")
 
@@ -990,6 +1002,9 @@ class FinancialAnalysisData(BaseModel):
     回傳 HTML `<table class="hasBorder">`，本模型逐欄對應該 table 由左至右
     21 個欄位（stock_id / company_name 為字串，其餘為數值，可能為 None）。
 
+    **t51sb02 的比率是公司自行申報、未經查核的值**，原樣回傳。其中 6 個可由會計師
+    查核過的年報彙總表重算，放在 `<欄位>_audited`；決策請用 `_audited` 欄（I041、I046）。
+
     金融 / 保險 / 金控業：流動比率 / 速動比率 / 存貨週轉率 / 平均售貨日數
     等指標不適用，對應欄位為 None。
     """
@@ -1021,19 +1036,32 @@ class FinancialAnalysisData(BaseModel):
     total_asset_turnover: Optional[float] = Field(None, description="總資產週轉率（次；`t51sb02` 欄位 12）。")
 
     # 獲利能力
-    roa: Optional[float] = Field(None, description="總資產報酬率 ROA %（`t51sb02` 欄位 13；官方申報值，非季報公式計算）。")
-    roe: Optional[float] = Field(None, description="權益報酬率 ROE %（`t51sb02` 欄位 14；官方申報值，非季報公式計算）。")
+    roa: Optional[float] = Field(None, description="總資產報酬率 ROA %（`t51sb02` 欄位 13；公司自填、未經查核）。")
+    roe: Optional[float] = Field(None, description="權益報酬率 ROE %（`t51sb02` 欄位 14；公司自填、未經查核，可能用母公司口徑；查核值見 `roe_audited`）。")
     pretax_profit_to_capital_ratio: Optional[float] = Field(
         None,
         description="稅前純益佔實收資本比率 %（`t51sb02` 欄位 15）。",
     )
-    net_profit_margin: Optional[float] = Field(None, description="純益率（稅後）%（`t51sb02` 欄位 16）。")
-    eps: Optional[float] = Field(None, description="每股盈餘（元；`t51sb02` 欄位 17；官方申報年度累計 EPS）。")
+    net_profit_margin: Optional[float] = Field(None, description="純益率（稅後）%（`t51sb02` 欄位 16；公司自填、未經查核；查核值見 `net_profit_margin_audited`）。")
+    eps: Optional[float] = Field(None, description="每股盈餘（元；`t51sb02` 欄位 17；公司自填、未經查核，可能是稀釋 EPS、面額換算或填錯；查核的基本 EPS 見 `eps_audited`）。")
 
     # 現金流量
     cash_flow_ratio: Optional[float] = Field(None, description="現金流量比率 %（`t51sb02` 欄位 18）。")
     cash_flow_adequacy_ratio: Optional[float] = Field(None, description="現金流量允當比率 %（`t51sb02` 欄位 19）。")
     cash_reinvestment_ratio: Optional[float] = Field(None, description="現金再投資比率 %（`t51sb02` 欄位 20）。")
+
+    # 會計師查核過的年報彙總表重算（I041、I046；公式：證券發行人財務報告編製準則，合併口徑）
+    debt_ratio_audited: Optional[float] = Field(None, description="負債佔資產比率 %＝負債總額 ÷ 資產總額（t163sb05 年底）。")
+    current_ratio_audited: Optional[float] = Field(None, description="流動比率 %＝流動資產 ÷ 流動負債（t163sb05；未分流動／非流動的金融業為 None）。")
+    roe_audited: Optional[float] = Field(None, description="權益報酬率 %＝本期淨利 ÷ 平均權益總額（t163sb04；權益取本年與上年年底 t163sb05 平均）。")
+    pretax_profit_to_capital_ratio_audited: Optional[float] = Field(None, description="稅前純益佔實收資本比率 %＝稅前淨利 ÷ 股本。")
+    net_profit_margin_audited: Optional[float] = Field(None, description="純益率 %＝本期淨利 ÷ 營業收入（只限一般業樣板；金融業為 None）。")
+    eps_audited: Optional[float] = Field(None, description="基本每股盈餘（元；t163sb04 綜合損益表 Q4 累計＝全年）。")
+    audited_status: Optional[str] = Field(None, description="`ok`＝查核財報有這家公司；`not_filed`＝MOPS 有回應但查核財報沒有這家（尚未申報或樣板不支援），`_audited` 欄為 None。")
+    audited_mismatch_fields: list[str] = Field(default_factory=list, description="自填值和查核值差超過捨入的欄位（EPS 差 > 0.005 元；比率差 > max(0.02 個百分點, 查核值的 1%)）。")
+    eps_matches_audited: Optional[bool] = Field(None, description="自填 EPS 是否等於查核的基本 EPS；任一邊缺值時為 None。")
+    audited_inputs: Optional[dict] = Field(None, description="重算用的查核財報金額（仟元）與基本 EPS，方便追溯。")
+    audited_source: Optional[str] = Field(None, description="查核值的來源頁。")
 
 
 class FinancialAnalysisResponse(BaseModel):

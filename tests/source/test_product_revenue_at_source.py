@@ -109,3 +109,28 @@ def test_foreign_issuer_note_reaches_as_of_lookup(monkeypatch):
     out = asyncio.run(src.get_product_revenue_at("2637", 2026, 10))
     assert out["found"] is False and out["error"] is None
     assert out["notes"] == "外國發行人免申報各項產品業務營收。"
+
+
+# ---- I022: negative product rows are legitimate (MOPS 1519 民國 112/06, 2026-11-27 upstream_peek) ----
+
+_NEGATIVE_ITEMS_HTML = """
+<span style='color:blue;'>(上市公司) 華城</span>
+<TABLE><TR><TD>民國</TD> <TD>112</TD> <TD>年</TD> <TD>06</TD> <TD>月</TD></TR></TABLE>
+<TABLE class='hasBorder'>
+<TR class='odd'><TD>(1)</TD><TD>&nbsp;變壓器</TD><TD>&nbsp;1,200,000</TD></TR>
+<TR class='even'><TD>(2)</TD><TD>&nbsp;工程</TD><TD>&nbsp;291,747</TD></TR>
+<TR class='odd'><TD>(3)</TD><TD>&nbsp;</TD><TD>&nbsp;</TD></TR>
+<TR class='even'><TD>(9)</TD><TD>&nbsp;配電盤</TD><TD>&nbsp;-29,043</TD></TR>
+<TR class='odd'><TD>(10)</TD><TD>&nbsp;配電器材</TD><TD>&nbsp;-59,269</TD></TR>
+<TR class='even'><TD>減</TD><TD>銷貨退回及折讓</TD><TD>&nbsp;0</TD></TR>
+<TR class='odd'><TD>合計</TD><TD>業務營收淨額</TD><TD>&nbsp;1,403,435</TD></TR>
+</TABLE>
+<center>負數為產品別調整</center>"""
+
+
+def test_negative_product_rows_are_kept_and_items_sum_to_net_revenue():
+    out = src._parse_mops_table(_NEGATIVE_ITEMS_HTML)
+    assert out["found"] is True
+    assert [it["rank"] for it in out["items"]] == ["(1)", "(2)", "(9)", "(10)"]   # blank (3) still skipped
+    assert out["items"][2]["amount"] == -29_043_000 and out["items"][2]["percentage"] < 0
+    assert sum(it["amount"] for it in out["items"]) - (out["sales_return"] or 0) == out["total_revenue"]

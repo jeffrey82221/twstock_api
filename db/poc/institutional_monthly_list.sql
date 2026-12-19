@@ -23,3 +23,10 @@ SELECT
     )::DATE AS month_start_date
 FROM {{ schema }}.company_basic_info_list
 WHERE listing_date IS NOT NULL
+
+-- I034 方案 A：已下市公司（delisted_company_list），2017-05 起到終止日前；上市日不明（上游沒有），見該檔註解。
+UNION ALL
+SELECT
+    stk_code,
+    generate_series(DATE '2017-05-05', LEAST(CURRENT_DATE, delisting_date - 1), INTERVAL '1 month')::DATE AS month_start_date
+FROM {{ schema }}.delisted_company_list

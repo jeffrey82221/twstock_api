@@ -138,7 +138,7 @@ def test_market_data_endpoint_family(client, monkeypatch):
 
     monkeypatch.setattr(main.ohlcv_source, "get_ohlcv", fake_ohlcv)
     monkeypatch.setattr(main.institutional_source, "get_institutional_net_buy_sell", fake_institutional)
-    async def fake_market_of(stock_id):
+    async def fake_market_of(stock_id, on=None):
         return "上市"
 
     monkeypatch.setattr(main.foreign_ownership_source, "get_foreign_ownership", fake_foreign)
@@ -247,7 +247,7 @@ def test_institutional_upstream_failure_is_502_not_cached_200(client, monkeypatc
 def test_foreign_ownership_otc_reports_tpex_source(client, monkeypatch):
     seen = {}
 
-    async def fake_market_of(stock_id):
+    async def fake_market_of(stock_id, on=None):
         return "上櫃"
 
     async def fake_foreign(stock_id, as_of, max_lookback_days, market=None):
@@ -259,3 +259,157 @@ def test_foreign_ownership_otc_reports_tpex_source(client, monkeypatch):
     body = client.get("/api/company/6488/foreign-ownership", params={"as_of": "2024-04-03"}).json()
     assert seen["market"] == "上櫃"
     assert body["source"] == "TPEx qfii" and body["found"] is True
+
+
+# --- I028: /api/companies/listed is the official listed/OTC population for company_list ---
+
+def _basic(n_listed, n_otc):
+    out = {f"1{i:03d}": {"market": "上市", "short_name": f"L{i}", "company_name": f"L{i} 股份有限公司"} for i in range(n_listed)}
+    out.update({f"6{i:03d}": {"market": "上櫃", "short_name": f"O{i}", "company_name": f"O{i}"} for i in range(n_otc)})
+    for b in out.values():
+        b["tax_id"] = "12345678"
+    out["910322"] = {"market": "上市", "short_name": "康師傅-DR", "tax_id": "00000000"}   # TDR: excluded
+    out["911608"] = {"market": "上市", "short_name": "明輝-DR", "tax_id": "26264842"}     # TDR with a tax id
+    return out
+
+
+def test_listed_companies_endpoint_returns_both_markets(client, monkeypatch):
+    import app.sources as sources
+
+    async def full():
+        return _basic(600, 350)
+
+    monkeypatch.setattr(sources, "load_basic_table", full)
+    response = client.get("/api/companies/listed")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["counts"] == {"上市": 600, "上櫃": 350} and body["count"] == 950
+    assert body["companies"][0] == {"stk_code": "1000", "company_name": "L0", "market": "上市"}
+    assert not any(c["company_name"].endswith("-DR") for c in body["companies"])
+
+
+def test_listed_companies_endpoint_rejects_partial_population(client, monkeypatch):
+    import app.sources as sources
+
+    async def otc_failed():
+        return _basic(600, 0)                      # TPEx down: only the 上市 half came back
+
+    monkeypatch.setattr(sources, "load_basic_table", otc_failed)
+    assert client.get("/api/companies/listed").status_code == 503
+
+
+def test_basic_table_not_cached_when_one_market_fails(monkeypatch):
+    import asyncio
+    import app.sources as sources
+
+    async def fake_get(url, **kwargs):
+        if url == sources.TPEX_BASIC_URL:
+            raise RuntimeError("TPEx down")
+        return [{"公司代號": "2330", "公司簡稱": "台積電"}]
+
+    monkeypatch.setattr(sources, "_http_get", fake_get)
+    sources._basic_cache.clear()
+    with pytest.raises(sources.UpstreamFetchError, match="TPEx listed-company list failed"):
+        asyncio.run(sources.load_basic_table())
+    assert "merged" not in sources._basic_cache
+
+
+def test_basic_table_rejects_short_market_list_before_caching(monkeypatch):
+    import asyncio
+    import app.sources as sources
+
+    async def fake_get(url, **kwargs):
+        if url == sources.TWSE_BASIC_URL:
+            return [{"公司代號": "2330", "公司簡稱": "台積電"}]
+        return [
+            {"SecuritiesCompanyCode": str(6000 + i), "CompanyName": f"TPEx {i}"}
+            for i in range(300)
+        ]
+
+    monkeypatch.setattr(sources, "_http_get", fake_get)
+    sources._basic_cache.clear()
+    with pytest.raises(sources.UpstreamFetchError, match="上市.*1"):
+        asyncio.run(sources.load_basic_table())
+    assert "merged" not in sources._basic_cache
+
+
+def test_basic_table_upstream_error_is_retryable(client, monkeypatch):
+    import app.sources as sources
+
+    async def unavailable():
+        raise sources.UpstreamFetchError("listed-company list is incomplete")
+
+    monkeypatch.setattr(sources, "load_basic_table", unavailable)
+    response = client.get("/api/companies/listed")
+    assert response.status_code == 503
+    assert "listed-company list is incomplete" in response.json()["detail"]
+
+
+# --- I034: /api/companies/delisted is the delisted population for delisted_company_list ---
+
+def _delisted(n_listed, n_otc):
+    out = {}
+    for i in range(n_listed):
+        out[f"2{i:03d}"] = {"company_name": f"D{i}", "market": "上市", "delisting_date": "2018-04-30", "reason": None,
+                            "market_history": [{"market": "上市", "until": "2018-04-30"}]}
+    for i in range(n_otc):
+        out[f"5{i:03d}"] = {"company_name": f"P{i}", "market": "上櫃", "delisting_date": "2022-11-11", "reason": "r",
+                            "market_history": [{"market": "上櫃", "until": "2022-11-11"}]}
+    out["9103"] = {"company_name": "美德醫療-DR", "market": "上市", "delisting_date": "2025-01-01", "reason": None,
+                   "market_history": [{"market": "上市", "until": "2025-01-01"}]}   # TDR: excluded
+    return out
+
+
+def test_delisted_companies_endpoint(client, monkeypatch):
+    import app.delisted_source as ds
+
+    async def full():
+        return _delisted(250, 350)
+
+    monkeypatch.setattr(ds, "load_delisted_table", full)
+    response = client.get("/api/companies/delisted")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["counts"] == {"上市": 250, "上櫃": 350} and body["count"] == 600
+    assert body["companies"][0] == {"stk_code": "2000", "company_name": "D0", "market": "上市", "delisting_date": "2018-04-30",
+                                    "reason": None, "market_history": [{"market": "上市", "until": "2018-04-30"}]}
+    assert not any(c["company_name"].endswith("-DR") for c in body["companies"])
+
+
+def test_delisted_companies_endpoint_rejects_partial_list(client, monkeypatch):
+    import app.delisted_source as ds
+
+    async def otc_failed():
+        return _delisted(250, 0)
+
+    monkeypatch.setattr(ds, "load_delisted_table", otc_failed)
+    assert client.get("/api/companies/delisted").status_code == 503
+
+
+def test_delisted_source_failures_remain_retryable(client, monkeypatch):
+    from app.sources import UpstreamFetchError
+    import app.delisted_source as ds
+
+    async def failed(*args, **kwargs):
+        raise UpstreamFetchError("temporary source failure")
+
+    monkeypatch.setattr(ds, "load_delisted_table", failed)
+    assert client.get("/api/companies/delisted").status_code == 503
+
+    monkeypatch.setattr(main.foreign_ownership_source, "market_of", failed)
+    foreign = client.get(
+        "/api/company/2325/foreign-ownership", params={"as_of": "2018-04-27"},
+    )
+    assert foreign.status_code == 502
+
+    monkeypatch.setattr(main.institutional_source, "get_institutional_net_buy_sell", failed)
+    institutional = client.get(
+        "/api/institutional-net-buy-sell", params={"stk_code": "2325", "date": "2018-04-27"},
+    )
+    assert institutional.status_code == 502
+
+    monkeypatch.setattr(main.valuation_source, "get_company_valuation", failed)
+    valuation = client.get(
+        "/api/company-valuation", params={"stock_id": "2325", "date": "2018-04-27"},
+    )
+    assert valuation.status_code == 502

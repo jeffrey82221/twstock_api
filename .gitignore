@@ -4,3 +4,6 @@ __pycache__
 data/
 */__pycache__
 .DS_Store
+
+# verify_questions/agent_lock.py 的鎖檔（驗證／修復 agent 執行期鎖，README §11.0）
+verify_questions/locks/

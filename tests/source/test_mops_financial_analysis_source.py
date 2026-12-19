@@ -17,6 +17,7 @@ from typing import Any
 
 import pytest
 
+import app.mops_annual_statements as mas
 import app.mops_financial_analysis as mfa
 from app.mops_financial_analysis import (
     _parse_float,
@@ -213,8 +214,8 @@ def _make_row(stock_id: str, name: str, **overrides: Any) -> dict:
     return row
 
 
-class TestGetAnnualFinancialAnalysis:
-    """monkeypatch `_fetch_mops_t51sb02` 測所有 branch。"""
+class _PatchedFetchers:
+    """monkeypatch `_fetch_mops_t51sb02`、基本資料表與查核財報下載。"""
 
     @pytest.fixture(autouse=True)
     def _patch_fetcher(self, monkeypatch, tmp_path):
@@ -239,6 +240,17 @@ class TestGetAnnualFinancialAnalysis:
             return self._basic
 
         monkeypatch.setattr(mfa, "load_basic_table", _fake_basic)
+
+        # 查核財報（I041、I046）：預設 MOPS 有回應但沒有這家公司 → audited_status="not_filed"
+        self._statements: dict[tuple[str, str, int], Any] = {}
+
+        async def _fake_summary(kind: str, market: str, year_tw: int):
+            return self._statements.get((kind, market, year_tw), {})
+
+        monkeypatch.setattr(mas, "fetch_summary", _fake_summary)
+
+class TestGetAnnualFinancialAnalysis(_PatchedFetchers):
+    """monkeypatch `_fetch_mops_t51sb02` 測所有 branch。"""
 
     @pytest.mark.asyncio
     async def test_found_on_sii(self):
@@ -423,3 +435,84 @@ class TestCacheRoundTrip:
         p.write_bytes(b"not a gzip file")
         assert mfa._cache_read("sii", 111) is None
         assert not p.exists()
+
+
+# =============================================================================
+# 自填值與查核值並列（I041、I046）
+# =============================================================================
+
+class TestAuditedColumns(_PatchedFetchers):
+    """t51sb02 自填值原樣回傳；查核財報重算值放 `_audited`，不一致列在 audited_mismatch_fields。"""
+
+    def _statements_for(self, stk: str, market: str, year_tw: int, income: dict, balance: dict, balance_prev: dict):
+        self._statements[("income", market, year_tw)] = {stk: income}
+        self._statements[("balance", market, year_tw)] = {stk: balance}
+        self._statements[("balance", market, year_tw - 1)] = {stk: balance_prev}
+
+    @pytest.mark.asyncio
+    async def test_3711_filed_diluted_eps_is_kept_and_flagged(self):
+        """I041：3711 2025 年 t51sb02 EPS 8.89 是稀釋 EPS；損益表基本 EPS 9.37（公司公布值）。"""
+        self._sii_payloads[114] = {"3711": _make_row(
+            "3711", "日月光投控", debt_ratio=58.02, current_ratio=128.42, roe=11.64,
+            pretax_profit_to_capital_ratio=115.34, net_profit_margin=6.48, eps=8.89)}
+        self._statements_for(
+            "3711", "sii", 114,
+            {"revenue": 645_387_710, "pretax_income": 51_300_829, "net_income": 41_840_536,
+             "parent_net_income": 40_658_196, "eps_basic": 9.37},
+            {"total_assets": 889_333_354, "total_liabilities": 515_965_721, "current_assets": 313_795_092,
+             "current_liabilities": 244_348_583, "share_capital": 44_479_768, "total_equity": 373_367_633},
+            {"total_equity": 345_786_595},
+        )
+        result = await mfa.get_annual_financial_analysis("3711", 2025)
+        data = result["data"]
+        assert result["found"] is True
+        assert data["eps"] == 8.89  # 自填值不改
+        assert data["eps_audited"] == 9.37
+        assert data["eps_matches_audited"] is False
+        assert data["audited_mismatch_fields"] == ["eps"]
+        assert data["roe_audited"] == 11.64 and data["debt_ratio_audited"] == 58.02
+        assert data["audited_status"] == "ok"
+        assert data["audited_inputs"]["net_income"] == 41_840_536
+        assert "未經查核" in result["source"]
+
+    @pytest.mark.asyncio
+    async def test_6870_ratios_100x_too_small_are_flagged(self):
+        """I046：6870 2025 年自填的比率全部小 100 倍（負債比 0.47，財報 47.39）。"""
+        self._otc_payloads[114] = {"6870": _make_row(
+            "6870", "騰雲", debt_ratio=0.47, current_ratio=3.02, roe=0.15,
+            pretax_profit_to_capital_ratio=0.84, net_profit_margin=0.21, eps=7.08)}
+        self._basic["6870"] = {"market": "上櫃"}
+        self._statements_for(
+            "6870", "otc", 114,
+            {"revenue": 804_345, "pretax_income": 196_576, "net_income": 169_975, "eps_basic": 7.08},
+            {"total_assets": 2_291_377, "total_liabilities": 1_085_908, "current_assets": 1_079_354,
+             "current_liabilities": 356_857, "share_capital": 233_755, "total_equity": 1_205_469},
+            {"total_equity": 1_000_000},
+        )
+        data = (await mfa.get_annual_financial_analysis("6870", 2025))["data"]
+        assert data["debt_ratio"] == 0.47
+        assert data["debt_ratio_audited"] == 47.39
+        assert data["current_ratio_audited"] == 302.46
+        assert data["audited_mismatch_fields"] == [
+            "debt_ratio", "current_ratio", "roe", "pretax_profit_to_capital_ratio", "net_profit_margin"]
+        assert data["eps_matches_audited"] is True
+
+    @pytest.mark.asyncio
+    async def test_statement_download_failure_is_upstream_error_not_blank_audited(self):
+        """查核財報下載失敗時整筆回 upstream_error（502，會重試），不回一筆 _audited 空白的資料。"""
+        self._sii_payloads[114] = {"2330": _make_row("2330", "台積電")}
+        self._statements[("income", "sii", 114)] = None
+        result = await mfa.get_annual_financial_analysis("2330", 2025)
+        assert result["found"] is False
+        assert result["reason"] == "upstream_error"
+        assert result["data"] is None
+
+    @pytest.mark.asyncio
+    async def test_company_missing_from_statements_is_not_filed(self):
+        self._sii_payloads[114] = {"2330": _make_row("2330", "台積電", eps=10.0)}
+        data = (await mfa.get_annual_financial_analysis("2330", 2025))["data"]
+        assert data["audited_status"] == "not_filed"
+        assert data["eps_audited"] is None
+        assert data["eps_matches_audited"] is None
+        assert data["audited_mismatch_fields"] == []
+        assert data["eps"] == 10.0
