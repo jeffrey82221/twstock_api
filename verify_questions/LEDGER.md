@@ -6,7 +6,7 @@
 
 | ID | 策略 | 標題 | 狀態 | 最後執行 | 未結 issue |
 | --- | --- | --- | --- | --- | --- |
-| [Q001](questions/Q001-valuation-per-percentile.md) | 估值 | 2330、2317、6488 本益比在近 3 年第幾百分位；TWSE 隱含 EPS vs MOPS | passing | 2026-12-05 | —（清空前重跑，第 88 輪） |
+| [Q001](questions/Q001-valuation-per-percentile.md) | 估值 | 2330、2317、6488 本益比在近 3 年第幾百分位；TWSE 隱含 EPS vs MOPS | passing | 2026-12-20 | —（重建後重跑，第 108 輪；第 88 輪也是清空前重跑） |
 | [Q002](questions/Q002-growth-revenue-momentum.md) | 成長 | 2330、2454、6488 月營收 YoY 連 3 月 > 20%，季營收對得起來 | passing | 2026-12-05 | —（清空前重跑，第 90 輪） |
 | [Q003](questions/Q003-quality-roe-debt.md) | 體質 | 2330、2882、1101 連 3 年 ROE > 15% 且負債比 < 50% | passing | 2026-12-05 | —（清空前重跑，第 93 輪） |
 | [Q004](questions/Q004-flow-foreign-institutional.md) | 籌碼 | 2330、2317、6488 外資持股、法人買賣超、借券趨勢 | passing | 2026-12-05 | —（清空前重跑，第 96 輪） |
@@ -109,6 +109,7 @@
 | [Q101](questions/Q101-recent-ex-events-stock-dividend-reference.md) | 股利 | 6165、8467、2543 11 月除息殖利率 ≥ 4%；一個月內的事件 FinMind 有沒有收、現金股利對 TWT49U、股利表重算參考價 = TWT49U、2414 現金增資除權不算股利事件（I024 防線）、公告早於除權息日（全表） | passing | 2026-12-20 | —（第 107 輪第一次執行：C3 的 2414「權」是現金增資，L7 卡片更正） |
 | [Q102](questions/Q102-quarterly-ytd-vs-twse-openapi.md) | 成長 | 1301、2002、2303、1216、2308 2026Q3 單季 EPS 加速或轉弱；三季加總的 EPS 與營收對證交所 OpenAPI t187ap14_L 前三季累計（5 家）、三季完整、可用日 = 法定期限、全表每季一列、全表 EPS 與純益率同號 | draft | — | — |
 | [Q103](questions/Q103-ase-spil-merger-ratio-half.md) | 事件 | 日月光 2311（1 股換 0.5 股 3711）、矽品 2325（現金 51.2 元）2018-04 合併下市的報酬；價量對 MI_INDEX、舊碼停在最後交易日、3711 首日落在比例推得的漲跌停內、下市前估值完整、上市前沒有列 | draft | — | — |
+| [Q104](questions/Q104-stock-dividend-units-twt49u-detail.md) | 股利 | 2548、2885、2890、2880、2528 2026 年配股率 ≥ 5%；股票股利（每股元）對證交所除權息明細 TWT49UDetail 每千股配股（5 個事件）、重算除權參考價 = TWT49U（含同日除權息）、五個事件完整、公告早於除權日、全表股票股利與除權日一致 | draft | — | — |
 
 ## Issues
 
@@ -176,7 +177,7 @@
 | `financial_yearly_yfinance` | 體質 | 剖析 | Q069-C3 ✓（全表） | 剖析 | — | Q069-C4 ✓（全表） | — | — | — | Q007-C2 ✓（年表目前 0 列可比對） | — |
 | `financial_analysis` | 體質 | Q003-C1 ✓；Q012-C3 ✓；Q052-C4 ✓；Q076-C4 ✓；Q084-C4 ✓（上櫃，含查核欄）；Q084-C6 ✓（全表 `audited_status`，I046）；Q087-C3 ✓ | 剖析；Q052-C1 ✓（全表） | Q019-C5 ✓ | Q052-C5 ✓（全表，I032）；Q076-C3 ✓；Q084-C3 ✓；Q087-C4 ✓ | Q003-C3 ✓；Q019-C4 ✓；Q052-C3 ✓（全表） | Q012-C1 ✓（9 列）；Q076-C1 ✓（公司公布 EPS 2412、2603）；Q084-C1 ✓（`eps_audited`，5347 4.30；I041 修後） | Q003-C4 ✓；Q019-C3 ✓；Q052-C2 ✓（全表 84 組）；Q057-C2 ✓；Q076-C2 ✓（純益率對季報加權 3 檔）；Q084-C2 ✓（`net_profit_margin_audited`，5347 15.99；I041 修後）；Q084-C5 ✓（全表查核 EPS = 季報 Q4 年初至今，I046）；Q087-C1、C2 ✓（非控制權益大的三家都一致，I041 縮小成 5347 個案） | Q012-C5 ✓ | Q003-C2 ✓ | Q019-C2 ✓ |
 | `raw_yearly_financials`（FinMind，無正規化表） | 體質 | Q035-C1 ✓；Q044-C2 ✓；Q055-C5 ✓；Q073-C4 ✓ | Q044-C3 ✓（全表） | Q073-C1 ✓ | Q035-C3 ✓；Q073-C3 ✓ | Q044-C4 ✓（全表） | Q044-C1 ✓（6 列）；Q073-C2 ✓（公司公布 EPS 3 個） | Q035-C2、C5、C6 ✓（C6 全表）；Q055-C3 ✓（24 組） | Q055-C1 ✓（全表，單季）；Q073-C5 ✓（全表 TTM，[I040](issues/I040-ttm-float-sum-noise.md) 修後） | Q035-C4 ✓ | Q055-C2 ✓（全表） |
-| `dividend` | 股利 | Q005-C2 ✓；Q077-C5 ✓（兩條路徑事件一一對上）；Q020-C1 ✓；Q014-C3、C6 ✓；Q031-C2 ✓；Q051-C3 ✓；Q101-C3 ✓（11 月 3 個除息事件，含 11-30） | Q020-C5 ✓；Q014-C4 ✓；Q031-C3 ✓；Q077-C4 ✓ | Q068-C1 ✓ | Q020-C3 ✓；Q031-C4 ✓；Q068-C4 ✓（10 個事件）；Q077-C3 ✓；Q090-C4 ✓（股利年度內公告日 ≤ T）；Q091-C4 ✓；Q092-C5 ✓（股利公告早於除息日）；Q101-C4 ✓（全表） | Q014-C5 ✓（[I024](issues/I024-dividend-rights-issue-as-event.md) 修後）；Q051-C4 ✓（全表）；Q101-C5 ✓（現金增資除權不在股利表，I024 防線） | Q014-C1 ✓（27 列）；Q031-C1 ✓；Q077-C1 ✓（公司公告金額＋發放日 4 個事件）；Q090-C2 ✓（TWT49U 7 個除息，息值捨去到 6 位）；Q091-C2 ✓（TPEx exDailyQ 7 個除息）；Q101-C1 ✓（TWT49U 11 月 3 個除息） | Q005-C1 ✗（使用者決定保留，[I003](issues/I003-yfinance-dividend-adjusted.md)）；Q051-C1 ✓（59 個事件）；Q101-C2 ✓（重算參考價 = TWT49U，3 個除息；股票股利單位仍未驗） | Q068-C3 ✓（全表） | Q005-C4 ✓ | Q051-C2 ✓（全表） |
+| `dividend` | 股利 | Q005-C2 ✓；Q077-C5 ✓（兩條路徑事件一一對上）；Q020-C1 ✓；Q014-C3、C6 ✓；Q031-C2 ✓；Q051-C3 ✓；Q101-C3 ✓（11 月 3 個除息事件，含 11-30）；Q104-C3(d，未爬) | Q020-C5 ✓；Q014-C4 ✓；Q031-C3 ✓；Q077-C4 ✓ | Q068-C1 ✓ | Q020-C3 ✓；Q031-C4 ✓；Q068-C4 ✓（10 個事件）；Q077-C3 ✓；Q090-C4 ✓（股利年度內公告日 ≤ T）；Q091-C4 ✓；Q092-C5 ✓（股利公告早於除息日）；Q101-C4 ✓（全表）；Q104-C4(d) | Q014-C5 ✓（[I024](issues/I024-dividend-rights-issue-as-event.md) 修後）；Q051-C4 ✓（全表）；Q101-C5 ✓（現金增資除權不在股利表，I024 防線）；Q104-C5(d，全表股票股利與除權日一致、0–10 元) | Q014-C1 ✓（27 列）；Q031-C1 ✓；Q077-C1 ✓（公司公告金額＋發放日 4 個事件）；Q090-C2 ✓（TWT49U 7 個除息，息值捨去到 6 位）；Q091-C2 ✓（TPEx exDailyQ 7 個除息）；Q101-C1 ✓（TWT49U 11 月 3 個除息）；Q104-C1(d，未爬；股票股利對 TWT49UDetail 每千股配股 5 個事件) | Q005-C1 ✗（使用者決定保留，[I003](issues/I003-yfinance-dividend-adjusted.md)）；Q051-C1 ✓（59 個事件）；Q101-C2 ✓（重算參考價 = TWT49U，3 個除息；股票股利單位仍未驗）；Q104-C2(d，未爬；含同日除權息的參考價) | Q068-C3 ✓（全表） | Q005-C4 ✓ | Q051-C2 ✓（全表） |
 | `dividend_yfinance` | 股利 | Q014-C3 ✓；Q077-C5 ✓；Q029-C1 ✗（[I026](issues/I026-yfinance-otc-dividend-wrong-and-missing.md)，缺 1 筆）；Q054-C6 ✓；Q058-C2 ✓（18 個事件） | Q014-C4 ✓；Q029-C5 ✓；Q058-C4 ✓（全表）；Q077-C4 ✓ | Q068-C2 ✓ | Q054-C5 ✓（全表） | Q054-C2 ✓（全表） | Q014-C2 ✓（上市 27 列）；Q058-C1 ✓（上市 18 個事件）；Q077-C2 ✓（公司公告 4 個事件） | Q005-C1 ✗（[I003](issues/I003-yfinance-dividend-adjusted.md) 殘留）；Q029-C2 ✗（[I026](issues/I026-yfinance-otc-dividend-wrong-and-missing.md)）；Q054-C3 ✓（60 個事件） | Q058-C3 ✓（全表）；Q068-C3 ✓（全表） | Q054-C1 ✓（全表） | Q054-C4 ✓（全表） |
 | `institutional_net_buy_sell` | 籌碼 | Q004-C1 ✓；Q015-C1 ✓；Q040-C2 ✓；Q079-C2 ✓（已下市股每月都有，扣停牌日）；Q080-C3 ✓（上櫃）；Q093-C4 ✓（09-05 週六回溯到 09-04） | 剖析；Q015-C4 ✓；Q040-C3 ✓ | Q015-C5 ✓ | Q040-C4 ✓；Q079-C3 ✓；Q093-C3 ✓（全表） | Q018-C4 ✓ | Q040-C1 ✓（15 列）；Q079-C1 ✓（已下市股 TWT38U／TWT44U 3 列）；Q080-C1 ✓（上櫃 TPEx 舊版介面 8 列）；Q093-C1 ✓（TWT43U 自營商自行／避險／合計 8 列） | Q004-C2 ✓；Q049-C3 ✓（全表）；Q080-C2 ✓（上櫃合計＝各法人加總 12 列）；Q082-C4 ✓（停牌日 NULL 不是 0）；Q093-C2 ✓（全表上市 47 列：自營商＝自行＋避險、三大法人＝各法人加總） | Q015-C6 ✓ | Q049-C2 ✓ | Q018-C2 ✓ |
 | `foreign_ownership` | 籌碼 | Q004-C3 ✓；Q045-C2 ✓；Q098-C4 ✓（12-05 回溯到 12-04） | 剖析；Q015-C4 ✓ | Q015-C5 ✓；Q045-C4 ✓；Q010-C7 ✓（全表，資料日落後 ≤ 12 天） | Q070-C2 ✓ | Q004-C4 ✓ | Q070-C1 ✓（TWSE 前二十名 12 列）；Q098-C1 ✓（上櫃 OpenAPI 排行表 4 列 × 6 欄） | Q015-C2、C3 ✓；Q045-C5 ✓；Q070-C3 ✓；Q098-C2、C3 ✓（全表 375 列；禁止投資分支負對照有作用） | Q015-C6 ✓ | Q045-C1 ✓；Q010-C6 ✓（全表 raw 沒有 NULL，[I037](issues/I037-mi-qfiis-today-empty-body-frozen.md) 修後） | Q045-C3 ✓；Q070-C4 ✓（全表） |
@@ -338,8 +339,22 @@
 | 2026-12-06（第 105 輪指令 7，重建中） | 92.2（24 個有列；另 1 個 0 列） | `raw_yearly_financials_yfinance` 0.0（窗口外）、`raw_quarterly_financials_yfinance` 50.0 | 0 | 不變（基線） | 修復同步 [I045](issues/I045-yfinance-holding-q3-deadline-45-days.md)（[Q007](questions/Q007-quarterly-eps-yfinance-vs-mops.md) 5／5）與 [I044](issues/I044-otc-volume-definition-differs-between-paths.md)（[Q097](questions/Q097-otc-current-month-ohlcv-vs-trading-stock.md) failing → passing 4／4、[Q096](questions/Q096-current-month-ohlcv-vs-stock-day.md) 4／4），兩個都關閉；[I034](issues/I034-population-survivorship-and-current-attributes.md) 檔頭 status 補成 closed；PIT K1 0、K2 0、K3b 0 |
 | 2026-12-07（第 106 輪指令 7，修復同步 I041＋I046） | 92.2（24 個有列；另 1 個 0 列） | `raw_yearly_financials_yfinance` 0.0（窗口外）、`raw_quarterly_financials_yfinance` 50.0 | 0 | 不變（基線） | 修復同步 [I041](issues/I041-t51sb02-eps-margin-mismatch-nci.md)＋[I046](issues/I046-t51sb02-self-filed-ratios-vs-audited-statements.md)（[Q084](questions/Q084-otc-annual-ratios-eps-margin.md) 6／6，failing → passing；[Q087](questions/Q087-nci-companies-t51sb02-consistency.md) 4／4）；PIT K1 0、exit 0；`financial_analysis` 23 列全部有查核值、5 列自填 ≠ 查核；全市場自填錯誤率（`fa_ratio_scan.py`，114 年）：263／1,971 家至少一個比率差 > 1% |
 | 2026-12-20（第 107 輪指令 7，**資料庫重建後的基準點**，pg_ivm 1.17） | 88.7（3 個有列的 json 欄位；另 22 個 0 列）：重建基準，不是品質變化 | `raw_company_info` basic／business_items 83.0（興櫃、下市代號，同清空前基線） | 0 | `company_business_items` 274 組、多 276 列（合法，回補中） | 執行 [Q101](questions/Q101-recent-ex-events-stock-dividend-reference.md)（draft → passing 5／5，C3 卡片更正、新增 C5）；出 [Q102](questions/Q102-quarterly-ytd-vs-twse-openapi.md)、[Q103](questions/Q103-ase-spil-merger-ratio-half.md)；PIT K1 0、K2 0、K3b 0、K5 0；沒有新 issue |
+| 2026-12-20（第 108 輪指令 7，重建中） | 94.4（6 個有列；另 19 個 0 列） | `raw_company_info` basic／business_items 83.3（興櫃、下市代號） | 0 | `company_business_items` 369 組、多 394 列（`company_list` 回補後，合法） | 重建後重跑 [Q001](questions/Q001-valuation-per-percentile.md) 6／6（budget 改成自足，C4、C6 可比對與第 88 輪相同）；出 [Q104](questions/Q104-stock-dividend-units-twt49u-detail.md)；PIT K1 0、K2 0、K3b 0；沒有新 issue |
 
-## 最新盤點發現（2026-12-20 第 107 輪指令 7，**資料庫重建後的基準點**，`snapshots/2026-12-20_0127.json`）
+## 最新盤點發現（2026-12-20 第 108 輪指令 7，`snapshots/2026-12-20_0136.json`）
+
+- **第 107 輪的提交**：`6cc9c0a` 開 [PR #86](https://github.com/jeffrey82221/twstock_api/pull/86)（base main）。CI run 50518085307 第一次 7／8：`test-live-sql` 的 `delisted_company_list` 回 0 列，log 是 TPEx `company/deListed` 對 runner 回 **525**（`/api/companies/delisted` 503），本機同一 URL 200；本輪只改 `verify_questions/` → 上游環境（指令 8 第 5 步），`gh run rerun --failed` 後 **8／8 通過**。
+- **環境**：本機 git 只追蹤 `main`（`remote.origin.fetch` 只有 main），`pr_report.py` 讀 `origin/enhance/dq-20261220` 會失敗；每次 push 後先 `git fetch origin enhance/dq-20261220:refs/remotes/origin/enhance/dq-20261220` 再跑（沒改 git 設定）。
+- **母體回補（§10.7 第 3 步）**：`company_list` 完成，2,394 列、22.9 分鐘、11 次經濟部 15 秒逾時（等 30 秒重試都成功）；`company_basic_info_list` 背景回補中。
+- **盤點（指令 1）**：沒有新的全空欄位；raw 平均 usable 94.4%（6 個有列的 json 欄位）；`raw_company_info` 83.3%（1,949／2,340，興櫃、下市代號，同基線）。`company_business_items` 實體重複 369 組、多 394 列（`company_list` 回補後，基線 261 組、多 263 列是清空前 1,057 家的數字；母體變成 2,394 家，比例相近，仍是上游清單重複，合法，剖析基線等回補完再更新）。24 小時 5xx 0。
+- **PIT 稽核（指令 9）**：exit 0；K1、K2、K3b 0，K5 無。
+- **挑題**：第 108 輪是 3 的倍數 → 重建前的 passing 裡 ID 最小的 [Q001](questions/Q001-valuation-per-percentile.md)（§10.7 第 8、9 條）。從空資料庫補爬 458 列，**6／6 PASS**；第一次 C1 FAIL 4（2023-11-05 三檔、2330 2023-12-05）是卡片 budget 不夠：今天的窗口是 38 個取樣日 × 3 檔 = 114，卡片寫 110，`order_by` 由新到舊，最舊的 4 列沒補到。budget 改成 114，日 K 107 → 111、MOPS 41 → 57 也一起改成自足（README §10.7 第 6 條）。C4 可比對 111、C6 69／36，**和第 88 輪（舊資料庫）完全相同**。三檔都不動作（2317 百分位 23.7，接近門檻 20）。
+- **出題（指令 2）**：可跑的 draft 2 題（Q102、Q103）→ 補 1 題。grep `TWT49UDetail`、`stock_dividend`、`配股` 沒有重複：[Q104](questions/Q104-stock-dividend-units-twt49u-detail.md)（股利）用證交所除權息明細 `TWT49UDetail` 的「每千股無償配股」驗股利表的 `stock_dividend`（每股元），5 個 2026 年除權事件（含 2890、2880 同日除權息），補第 107 輪 Q101 留下的缺口（股票股利單位從沒驗過）；覆蓋 `dividend` 的準確、一致、完整、時點、有效。試跑時 C2 寫「可比對列數同 C1」沒有自己的查詢、空 PASS，已補（Q101 第 104 輪同一個坑）。
+- **修復佇列（給修復 agent，§7.4）**：沒有未結 issue。
+- **挑題時跳過**：Q005、Q029、Q069（使用者保留的 FAIL）。
+- **下一輪**：第 109 輪跑最舊的 draft Q102（季報對 t187ap14_L）；第 111 輪重建前重跑 Q002。
+
+## 前次盤點發現（2026-12-20 第 107 輪指令 7，**資料庫重建後的基準點**，`snapshots/2026-12-20_0127.json`）
 
 - **為什麼重建**：PR #82（第 1–106 輪）在另一台機器上跑，合併後這台 Mac 只有 2026-09 的舊資料庫。使用者決定在這台重建一個新的（舊的另存為 container `postgres-db-sep2026`，不動、不刪），依 README §10.7（清空、沒有備份）從空資料庫開始。新的里程碑分支 `enhance/dq-20261220` 從 `origin/main`（`4427225`，PR #82 合併）切出，輪號接續第 106 輪。
 - **環境（SETUP (3)(4)(5)(6)(8)）**：`db/setting.sql` 後 extension **http 1.7、pg_cron 1.6、pg_ivm 1.17**（`shared_preload_libraries = pg_cron`、`cron.database_name = app_db`）；poc 70、pop 70（seed 27＋IMMV 43）、hidden 27，`pop_definition_drift` 70／70 `ok`；API 在主目錄以 `caffeinate -s uvicorn` 背景執行，health 200；MCP `twstock-db` 註冊並 Connected。**pg_cron 排程沒有建立**（SETUP (9) 沒做，§8.3 第 7 條：不動排程，要不要開 cron 由使用者決定），所以資料只來自按需補爬。
@@ -357,20 +372,6 @@
 - **挑題時跳過**：Q005（C1 保留 FAIL）、Q069（C7 保留 FAIL）、Q029（C1、C2 保留 FAIL）。
 - **重跑清空前的 passing（§10.7 第 8 條，重新起算）**：這次重建後 **98 題 passing 的 `last_run` 都早於清空日 2026-12-20**，全部視同沒有資料。照使用者 2026-12-05 的決定，輪號是 3 的倍數時插一題清空前的 passing（ID 由小到大）：第 108 輪 Q001、第 111 輪 Q002、第 114 輪 Q003。這段期間不跑指令 6 回歸。
 - **下一輪**：第 108 輪是 3 的倍數 → 清空前重跑 Q001；母體回補完成後補記數字。
-
-## 前次盤點發現（2026-12-07 第 106 輪指令 7，`snapshots/2026-12-07_2155.json`）
-
-- **第 105 輪之後的提交**：驗證 agent `9917960`（I041 原因調查）、`a4846d2`（開 I046）的 `test-upstream` 失敗（TPEx ReadTimeout、job 初始化，上游／環境）；`26e0615`（使用者決定 I041＋I046 方案 A、README §7.4 常設規則）CI success；修復 agent `3b501de`（I046＋I041 程式）CI success（run 47833717885）、`d1c4ad7`（上線紀錄）。
-- **前置條件**：Docker、API 在跑（修復 agent 上線後重啟的版本），兩個鎖都空閒；未追蹤的 `snapshots/2026-12-07_2007.json` 不是本輪產生，沒動。
-- **盤點（指令 1）**：沒有新的全空欄位、實體重複不變；raw 平均 usable 92.2%；24 小時 5xx 0 次。
-- **PIT 稽核（指令 9）**：**exit 0**，全部表 K1、K2、K3b 都是 0。K3 的 `financial-analysis` 23 個 URL 都記成「上游改版」：是本 endpoint 回應多了查核欄（I046 上線），不是 MOPS 改版。
-- **修復同步（I041＋I046）**：fixes 都是 `deployed`。[Q084](questions/Q084-otc-annual-ratios-eps-margin.md) 決策與 C1、C2、C4 改用查核欄（`eps_audited` 等），新增 C5（查核 EPS = 季報 Q4 年初至今，全表 23 列）、C6（全表 `audited_status = 'ok'`）→ **6／6 PASS**（failing → passing；5347 查核 EPS 4.30 = 公布值）；[Q087](questions/Q087-nci-companies-t51sb02-consistency.md) **4／4**（刻意比自填值，不改）。**I041、I046 關閉。**
-- **其他用到財務分析的題卡（依 fixes/I046「給驗證 agent」）**：Q003、Q076 決策與斷言改查核欄，唯讀 4／4；Q012、Q019、Q052、Q057 的決策或斷言改查核欄（Q052 C2 原本 1 違規 = 5347 自填稀釋 EPS，改後 0 違規）。這四題其他 FAIL 是清空資料庫後還沒補爬（完整性、及時性），留給清空前重跑。
-- **流程文件**：README §13.3 新增第 8 條「財務分析比率用查核欄」（自填 ≠ 查核是上游現實，看 `audited_mismatch_fields`，不寫成 FAIL；重算不了的比率在題卡已知限制寫明；每年 4 月跑 `fa_ratio_scan.py` 記到品質趨勢）。
-- **出題（指令 2）**：本輪用在修復同步，沒有出題；可跑的 draft 1 題（Q101）。
-- **修復佇列（給修復 agent，§7.4）**：沒有未結 issue。
-- **挑題時跳過**：Q005（C1 保留 FAIL）、Q069（C7 保留 FAIL）。
-- **下一輪**：清空前重跑 Q008（第 105、106 輪都被修復同步用掉，順延）；之後跑 Q101 並出題。
 
 ## 重爬紀錄（crawl_delete_rows → crawl_insert_filtered）
 

@@ -2,6 +2,20 @@
 
 > LEDGER.md 只保留最近兩輪的盤點發現；更早的依時間由新到舊附在這裡（README §6.4）。
 
+## 前次盤點發現（2026-12-07 第 106 輪指令 7，`snapshots/2026-12-07_2155.json`）
+
+- **第 105 輪之後的提交**：驗證 agent `9917960`（I041 原因調查）、`a4846d2`（開 I046）的 `test-upstream` 失敗（TPEx ReadTimeout、job 初始化，上游／環境）；`26e0615`（使用者決定 I041＋I046 方案 A、README §7.4 常設規則）CI success；修復 agent `3b501de`（I046＋I041 程式）CI success（run 47833717885）、`d1c4ad7`（上線紀錄）。
+- **前置條件**：Docker、API 在跑（修復 agent 上線後重啟的版本），兩個鎖都空閒；未追蹤的 `snapshots/2026-12-07_2007.json` 不是本輪產生，沒動。
+- **盤點（指令 1）**：沒有新的全空欄位、實體重複不變；raw 平均 usable 92.2%；24 小時 5xx 0 次。
+- **PIT 稽核（指令 9）**：**exit 0**，全部表 K1、K2、K3b 都是 0。K3 的 `financial-analysis` 23 個 URL 都記成「上游改版」：是本 endpoint 回應多了查核欄（I046 上線），不是 MOPS 改版。
+- **修復同步（I041＋I046）**：fixes 都是 `deployed`。[Q084](questions/Q084-otc-annual-ratios-eps-margin.md) 決策與 C1、C2、C4 改用查核欄（`eps_audited` 等），新增 C5（查核 EPS = 季報 Q4 年初至今，全表 23 列）、C6（全表 `audited_status = 'ok'`）→ **6／6 PASS**（failing → passing；5347 查核 EPS 4.30 = 公布值）；[Q087](questions/Q087-nci-companies-t51sb02-consistency.md) **4／4**（刻意比自填值，不改）。**I041、I046 關閉。**
+- **其他用到財務分析的題卡（依 fixes/I046「給驗證 agent」）**：Q003、Q076 決策與斷言改查核欄，唯讀 4／4；Q012、Q019、Q052、Q057 的決策或斷言改查核欄（Q052 C2 原本 1 違規 = 5347 自填稀釋 EPS，改後 0 違規）。這四題其他 FAIL 是清空資料庫後還沒補爬（完整性、及時性），留給清空前重跑。
+- **流程文件**：README §13.3 新增第 8 條「財務分析比率用查核欄」（自填 ≠ 查核是上游現實，看 `audited_mismatch_fields`，不寫成 FAIL；重算不了的比率在題卡已知限制寫明；每年 4 月跑 `fa_ratio_scan.py` 記到品質趨勢）。
+- **出題（指令 2）**：本輪用在修復同步，沒有出題；可跑的 draft 1 題（Q101）。
+- **修復佇列（給修復 agent，§7.4）**：沒有未結 issue。
+- **挑題時跳過**：Q005（C1 保留 FAIL）、Q069（C7 保留 FAIL）。
+- **下一輪**：清空前重跑 Q008（第 105、106 輪都被修復同步用掉，順延）；之後跑 Q101 並出題。
+
 ## 前次盤點發現（2026-12-06 第 105 輪指令 7，`snapshots/2026-12-06_1818.json`）
 
 - **第 104 輪的提交**：`469b14a` CI success；之後修復 agent 的 I045（`f6a6937`、`3501b29`、`5fc7c7e`）CI 全過，使用者的 `aa76659`（Q096、Q097 斷言改寫）CI 8／8 通過（run 47633002412）。

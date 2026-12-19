@@ -11,12 +11,12 @@ crawl:                       # 2026-12-05 第 88 輪起寫成「從空資料庫�
     filters: {stk_code: ["2330", "2317", "6488"]}
     order_by: ["valuation_date"]
     since: 2023-11-01        # 沒寫 since 時 pending 145 列全是窗口外的舊月份（2026-11-29）
-    budget: 110              # 從空資料庫：2023-11 ～ 2026-12 約 37 個取樣日 × 3 檔（2026-12-05 dry run 110）；BWIBBU／TPEx 是全市場日檔，同日期 Q010 已抓過，多數命中快取
+    budget: 114              # 從空資料庫：2023-11 ～ 2026-12 共 38 個取樣日 × 3 檔（2026-12-20 第 108 輪 dry run 114；原本 110 少 4 列，最舊的 2023-11-05 沒補到）；BWIBBU／TPEx 是全市場日檔，同日期 Q010 已抓過，多數命中快取
   - seed: ohlcv_monthly_list
     filters: {stk_code: ["2330", "2317", "6488"]}
     order_by: ["month_start_date"]
     since: 2023-11-01
-    budget: 107              # 從空資料庫：約 36 個月 × 3 檔（2026-12-05 dry run 107）；TWSE STOCK_DAY 個股月檔 2330、2317 約 71 次（已結束月份有磁碟快取）、TPEx 6488 約 36 次
+    budget: 111              # 從空資料庫：37 個月 × 3 檔（2026-12-20 第 108 輪 dry run 111；原本 107）；TWSE STOCK_DAY 個股月檔 2330、2317 約 71 次（已結束月份有磁碟快取）、TPEx 6488 約 36 次
   - seed: foreign_ownership_monthly_list
     filters: {stk_code: ["2330", "2317", "6488"]}
     order_by: ["month_start_date"]
@@ -26,9 +26,9 @@ crawl:                       # 2026-12-05 第 88 輪起寫成「從空資料庫�
     filters: {stk_code: ["2330", "2317", "6488"]}
     order_by: ["quarter_end"]
     since: 2022-01-01
-    budget: 41               # 2026-12-05 dry run 41（2330 已有部分季度）
+    budget: 57               # 從空資料庫：2022Q1 ～ 2026Q3 共 19 季 × 3 檔（2026-12-20 第 108 輪 dry run 57；原本 41 是 2330 已有部分季度時的差額）
 issues: []
-last_run: 2026-12-05
+last_run: 2026-12-20
 ---
 
 ## 決策情境
@@ -204,3 +204,4 @@ FROM c
 | 2026-12-02 | failing（C6 FAIL，其餘 PASS） | [run](../runs/2026-12-02_Q001.md) | 第 52 輪回歸：Q007 補爬 6488 舊季度後 C6 多出 3 列，6488 增資 → 隱含 EPS 用期末股數（[I036](../issues/I036-implied-eps-vs-share-count-change.md)） |
 | 2026-12-02 | passing（6／6） | [run](../runs/2026-12-02_Q001b.md) | 指令 5 修 I036：C6 改成股數變動區間（補爬 `foreign_ownership` 113 列）；舊規則 6 列違規（全是 6488 增資期間）→ 0，可比對 92 列 |
 | 2026-12-05 | passing（6／6） | [run](../runs/2026-12-05_Q001_r88.md) | 第 88 輪清空前重跑（§10.7 第 8 條）：從空資料庫補爬 438 列（估值 110、日 K 107、外資持股 180、MOPS 41），卡片 crawl 補上 MOPS seed、budget 改成自足；C4 可比對 111；C6 新規則第一次跑 69／36；三檔都不在買進或不追價區間 |
+| 2026-12-20 | passing（6／6） | [run](../runs/2026-12-20_Q001_r108.md) | 第 108 輪重建後重跑（§10.7 第 9 條）：從空資料庫補爬 458 列；第一次 C1 FAIL 4 是 budget 不夠（110 → 114），日 K、MOPS budget 也改成自足（111、57）；C4 可比對 111、C6 69／36，與第 88 輪相同；2317 百分位 23.7、三檔都不動作 |
