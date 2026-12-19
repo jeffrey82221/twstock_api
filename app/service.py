@@ -871,15 +871,19 @@ def _pick_dividend(rows: list[dict], as_of: date) -> Optional[dict]:
 #     的每一項），一次回一個 array `events`。events 順序：cash_ex_dividend_date DESC。
 #   - 空 array 表示該公司歷史無配息（或上游失敗，另外用 source_errors 表達）。
 @with_source_error_tracking
-async def query_dividend_history(stock_id: str) -> dict[str, Any]:
+async def query_dividend_history(stock_id: str, today: Optional[date] = None) -> dict[str, Any]:
     stock_id = stock_id.strip()
     # 用「往前 20 年到今天」當窗，覆蓋 FinMind 可回溯範圍
-    end = date.today()
-    start = (end - timedelta(days=365 * 20)).isoformat()
-    end_str = end.isoformat()
+    today = today or date.today()
+    start = (today - timedelta(days=365 * 20)).isoformat()
+    # I047：FinMind 以 `date`（除權息基準日，約在除息日後 5 個營業日）過濾 end_date。
+    # end=today 會漏掉除息日已過、基準日還沒到的事件，而 raw_dividend_history 一家只抓一次，
+    # 這些事件就永遠不會進 dividend_event_list。和 query_dividend（I012）一樣往後多抓，
+    # 再只留除息日 <= today：預告（除息日在未來）的事件不收，下游用 reference_date 當 as_of。
+    end_str = (today + timedelta(days=FINMIND_DIVIDEND_RECORD_LAG_DAYS)).isoformat()
     dv_rows = await get_dividend(stock_id, start, end_str)
     events = [_dividend_row_to_event(r) for r in dv_rows]
-    events = [e for e in events if e is not None]
+    events = [e for e in events if e is not None and (e.get("reference_date") or "") <= today.isoformat()]
     events.sort(key=lambda e: e.get("cash_ex_dividend_date") or "", reverse=True)
     return {
         "found": True,
