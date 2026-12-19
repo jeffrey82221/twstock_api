@@ -2,7 +2,7 @@
 id: Q102
 title: 台塑、中鋼、聯電、統一、台達電 2026Q3 單季 EPS 比 Q2 加速還是轉弱？季報三季加總的 EPS 與營收等於證交所 OpenAPI「上市公司每季財報摘要」（t187ap14_L）的前三季累計嗎？三季都在、可用日 = 法定期限、每季一列、EPS 與純益率同號嗎？
 strategy: growth             # §5.1 成長
-status: draft
+status: passing
 stocks: ["1301", "2002", "2303", "1216", "2308"]
 window: {since: 2026-01-01, until: 2026-09-30}
 pop_tables: [mops_quarterly_financials]
@@ -13,7 +13,7 @@ crawl:                       # 母體由 crawl_card.py 自動補（§8.1）
     since: 2026-01-01
     budget: 15               # 3 季 × 5 檔（MOPS t163sb06／04 全市場頁有磁碟快取，實際上游約 6 次；上限 60）
 issues: []
-last_run: null
+last_run: 2026-12-20
 ---
 
 ## 決策情境
@@ -121,3 +121,4 @@ WHERE eps IS NOT NULL AND net_margin_pct IS NOT NULL AND eps <> 0 AND net_margin
 | 日期 | 結果 | run | 備註 |
 | --- | --- | --- | --- |
 | 2026-12-20 | 試跑（d） | — | 出題（第 107 輪）：SQL 都可執行、沒有 WARN §5.2；季報還沒爬：C1 可比對 0（INCONCLUSIVE）、C2 FAIL 15、C3–C5 0 違規（全表目前 0 列，條件成立的列數 0，執行時要再數）；dry-run 母體 4＋1，季報 seed 要等母體補完才算得出；golden t187ap14_L 出表 1151219，2026-12-20 下載 |
+| 2026-12-20 | 5／5 PASS | [r109](../runs/2026-12-20_Q102_r109.md) | 第一次執行（第 109 輪）：補爬 18 列；C1 可比對 5；C4、C5 全表 72 列；1301、2002、2303 獲利轉弱，抽查 2303 Q2 3.39 元與法說會報導相同（業外投資收益 300.5 億） |

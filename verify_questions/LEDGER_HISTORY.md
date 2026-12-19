@@ -2,6 +2,25 @@
 
 > LEDGER.md 只保留最近兩輪的盤點發現；更早的依時間由新到舊附在這裡（README §6.4）。
 
+## 前次盤點發現（2026-12-20 第 107 輪指令 7，**資料庫重建後的基準點**，`snapshots/2026-12-20_0127.json`）
+
+- **為什麼重建**：PR #82（第 1–106 輪）在另一台機器上跑，合併後這台 Mac 只有 2026-09 的舊資料庫。使用者決定在這台重建一個新的（舊的另存為 container `postgres-db-sep2026`，不動、不刪），依 README §10.7（清空、沒有備份）從空資料庫開始。新的里程碑分支 `enhance/dq-20261220` 從 `origin/main`（`4427225`，PR #82 合併）切出，輪號接續第 106 輪。
+- **環境（SETUP (3)(4)(5)(6)(8)）**：`db/setting.sql` 後 extension **http 1.7、pg_cron 1.6、pg_ivm 1.17**（`shared_preload_libraries = pg_cron`、`cron.database_name = app_db`）；poc 70、pop 70（seed 27＋IMMV 43）、hidden 27，`pop_definition_drift` 70／70 `ok`；API 在主目錄以 `caffeinate -s uvicorn` 背景執行，health 200；MCP `twstock-db` 註冊並 Connected。**pg_cron 排程沒有建立**（SETUP (9) 沒做，§8.3 第 7 條：不動排程，要不要開 cron 由使用者決定），所以資料只來自按需補爬。
+- **image 來源（要記住）**：本機 `postgres_http_db` image（2026-08-31 build）只有 pg_ivm 1.15，低於 SETUP 寫的 1.17。Docker Desktop 的內建 proxy（`http.docker.internal:3128`）拉不到 `postgres:16`（`docker compose build --no-cache` 兩次 `DeadlineExceeded`，主機直接連 registry 正常），所以**沒有用 `db_start/Dockerfile` 重 build**：pg_ivm v1.17 是在既有 image 的 container 內編譯後 commit 成 `postgres_http_db:latest`，舊 image 保留為 `postgres_http_db:pgivm1.15-20260831`。`db_start/` 沒改；下次 Docker Hub 拉得到時，照 Dockerfile 重 build 一次讓 image 與 repo 一致。
+- **根節點 seed（§10.7 第 2 步）**：`listed_company_list` 1,995、`delisted_company_list` 653、`chain_list` 47（`raw_chain_info` 47 列）、`chain_info_list` 6,951，全部 insert、`filters: {}`。母體（第 3 步）在背景回補：`company_list` → `company_basic_info_list`，row_cnt 20、每批間隔 2 秒，零星經濟部 15 秒逾時、等 30 秒重試；回補完成後的數字記在第 108 輪。
+- **盤點（指令 1）**：重建基準，列數變化、usable% 都不是品質變化（§10.7 第 4 條）。snapshot 時 `company_list` 只回補到約 1,500 列，所以 `snapshot.py` 沒有標「清空」（沒有低於上一份的 10%）。raw 平均 usable 88.7%（3 個有列的 json 欄位）：`raw_company_info` basic／business_items 83.0%，和清空前基線的 82.3%（興櫃、下市代號）同一個原因。新的全空欄位 0；實體重複只有 `company_business_items` 274 組、多 276 列（基線「上游如此、合法」，清空前 261 組，回補還在進行，第 108 輪再比）。24 小時 API 請求 2,730 次、5xx 0。
+- **PIT 稽核（指令 9）**：**exit 0**；所有表 K1、K2 0（表都是空的）、K3b 0、K5 無未登記。K3、K4 沒有列：`fetch_record` 與市場資料都從今天重新累計（§10.7 第 7 條）。
+- **挑題**：沒有 deployed 的 fixes；failing 的 Q005、Q029、Q069 都是使用者保留的 FAIL（跳過）；第 107 輪不是 3 的倍數 → 最舊的 draft [Q101](questions/Q101-recent-ex-events-stock-dividend-reference.md)（第一次執行）。**5／5 PASS（draft → passing）**：第一次執行 C3 FAIL 1（2414 精技 11-06「權」不在股利表），查 FinMind 原始回應是**現金增資除權**（現增 20,000,000 股、認購價 46 元、現金與股票股利都是 0），依 [I024](issues/I024-dividend-rights-issue-as-event.md) 規則不是股利事件 → L7（出題前提錯），依 §7.3 第 2 條把 C3 改成三個除息事件、新增 C5（validity：增資除權不在股利表，I024 防線），不開 issue。6165 浪凡除息殖利率 10.44% → 列入觀察。股票股利的單位仍沒有驗過（股利表 0 列有股票股利），寫進已知限制。
+- **出題（指令 2）**：可跑的 draft 0 → 本輪出 2 題（每輪上限）。先 grep（`t187ap14`、`日月光`、`3711`、`0.5` 換股）沒有重複：
+  - [Q102](questions/Q102-quarterly-ytd-vs-twse-openapi.md)（成長）：季報三季加總的 EPS 與營收對**證交所 OpenAPI t187ap14_L** 的前三季累計（交易所的另一個介面，一次 5 家，不必找新聞轉載），加三季完整、可用日 = 法定期限、全表唯一、全表 EPS 與純益率同號；覆蓋 `mops_quarterly_financials` 的準確、完整、時點、唯一、合理。
+  - [Q103](questions/Q103-ase-spil-merger-ratio-half.md)（事件）：2018-04 日月光（1 股換 0.5 股 3711）、矽品（現金 51.2 元）合併下市，補 Q085 已知限制的「換股比例不是 1 比 1」；3711 首日漲跌是 `X0.00`，改用比例推參考價（44.50 ÷ 0.5 = 89.00，首日最低 80.10 剛好跌停）。覆蓋 `ohlcv_daily` 的準確、完整、合理、時點，`company_valuation` 的完整、時點。
+  - 維度矩陣的空格只剩 `financial_yearly_yfinance`（Yahoo 窗口外，2027 才有值），本批填不到；改補出題分數前三名（時點正確、準確、一致）中的準確與時點。
+- **本機測試基準**：`pytest -q` 714 passed、91 skipped、1 failed：`tests/source/test_ttm_rounding.py::test_raw_newest_first_sum_has_float_noise`。原因是本機 `.venv` 是 Python 3.14，`sum()` 改用補償加總，`sum([3.33, 3.7, 3.45, 3.23])` 直接得到 6.21（測試寫死 3.11 的 `6.209999999999999`）；CI 用 3.11（`requirements-py311.txt`），不受影響。不是程式錯誤，不修（要改就由修復 agent 把測試改成不依賴 `sum()` 的行為）。
+- **修復佇列（給修復 agent，§7.4）**：沒有未結 issue。
+- **挑題時跳過**：Q005（C1 保留 FAIL）、Q069（C7 保留 FAIL）、Q029（C1、C2 保留 FAIL）。
+- **重跑清空前的 passing（§10.7 第 8 條，重新起算）**：這次重建後 **98 題 passing 的 `last_run` 都早於清空日 2026-12-20**，全部視同沒有資料。照使用者 2026-12-05 的決定，輪號是 3 的倍數時插一題清空前的 passing（ID 由小到大）：第 108 輪 Q001、第 111 輪 Q002、第 114 輪 Q003。這段期間不跑指令 6 回歸。
+- **下一輪**：第 108 輪是 3 的倍數 → 清空前重跑 Q001；母體回補完成後補記數字。
+
 ## 前次盤點發現（2026-12-07 第 106 輪指令 7，`snapshots/2026-12-07_2155.json`）
 
 - **第 105 輪之後的提交**：驗證 agent `9917960`（I041 原因調查）、`a4846d2`（開 I046）的 `test-upstream` 失敗（TPEx ReadTimeout、job 初始化，上游／環境）；`26e0615`（使用者決定 I041＋I046 方案 A、README §7.4 常設規則）CI success；修復 agent `3b501de`（I046＋I041 程式）CI success（run 47833717885）、`d1c4ad7`（上線紀錄）。
