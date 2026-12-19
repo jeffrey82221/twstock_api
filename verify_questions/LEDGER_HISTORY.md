@@ -2,6 +2,18 @@
 
 > LEDGER.md 只保留最近兩輪的盤點發現；更早的依時間由新到舊附在這裡（README §6.4）。
 
+## 前次盤點發現（2026-12-20 第 114 輪指令 7，`snapshots/2026-12-20_0219.json`）
+
+- **第 113 輪的提交**：`f3e49d5`，CI run 50522475682 第一次 7／8：`test-live-sql` 的 `poc.raw_institutional_net_buy_sell` 回「Operation timed out after 45001 milliseconds with 0 bytes received」（runner 打 TWSE 逾時，上游；指令 8 第 5 步），`gh run rerun --failed`。修復 agent：I047 `ae3e083`（CI run 50522626641 **8／8 通過**）、I048 `2f8f187`（CI run 50522727287 第一次 7／8：`test-live-sql` 的 `poc.raw_ohlcv_current_day` 同樣 45 秒逾時、與股利修改無關，rerun 後見 fixes 檔）；兩個都快轉併回共用分支，上線與重爬見 `fixes/I047.md`、`fixes/I048.md`。
+- **盤點（指令 1）**：沒有新的全空欄位；raw 平均 usable 96.7%；實體重複無變化；24 小時 5xx 2 次（同第 109 輪，MOPS 502）。剖析報「`dividend.stock_ex_dividend_date` 非空率 50.0% → 38.5%」：第 113 輪 Q105 補進 3 個只有現金股利的事件，股票除權日本來就是 NULL，合法（L7）。
+- **PIT 稽核（指令 9）**：exit 0；K1、K2、K3b 0，K5 無。
+- **修復同步（§11.0 第 6 條）**：本輪開始時 fixes 還是 `fixing`，沒有 deployed。Q003 跑完後修復 agent 上線（02:26 ～ 02:27 持有 fix 鎖，uvicorn 重啟、3040、8070 股利歷史刪除重爬，FinMind 4 次），唯讀重跑 Q105 5／5，`fixes/I047.md`、`fixes/I048.md` 改成 deployed（`07777d7`）→ 第 115 輪修復同步。
+- **挑題**：第 114 輪是 3 的倍數 → 重建前的 passing 裡 ID 最小、還沒重跑的 [Q003](questions/Q003-quality-roe-debt.md)，**4／4 PASS**。從空資料庫補爬 59 列（MOPS 上限 60 內）；C4 可比對 15 與第 106 輪相同。2330 維持品質股；抽查 2025 ROE 35.4% 與 2026-01-15 法說會相同，EPS 法說會 66.25 元、DB 自填與查核年報都是 66.26 元（未查核結算數與查核年報差 0.01，四季加總 66.24），不影響決策，不開 issue。
+- **出題（指令 2）**：可跑的 draft 3 題（Q106、Q107、Q108），不出題。
+- **修復佇列（給修復 agent，§7.4）**：沒有（I047、I048 deployed，等驗證 agent 關單）。
+- **挑題時跳過**：Q005、Q029、Q069（使用者保留的 FAIL）。
+- **下一輪**：第 115 輪修復同步：I047 deployed 後跑 found_by 的 Q105（含補爬）；第 116 輪最舊的 draft Q106（要在 12-21 收盤前）。
+
 ## 前次盤點發現（2026-12-20 第 113 輪指令 7，`snapshots/2026-12-20_0211.json`）
 
 - **第 112 輪的提交**：`e1be9fd` CI run 50521891562 **8／8 通過**。

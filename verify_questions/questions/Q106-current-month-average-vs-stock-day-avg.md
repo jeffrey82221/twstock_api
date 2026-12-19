@@ -2,7 +2,7 @@
 id: Q106
 title: 台積電、鴻海、中華電、台泥、大立光 12-18 收盤比 12 月均價低 3% 以上嗎？當月日 K 12-18 的開高低收量值筆數對得上證交所 OpenAPI STOCK_DAY_ALL、用當月日 K 算的 12 月均價等於 STOCK_DAY_AVG_ALL、12 月 14 個交易日都在、最新一天跟到 12-18、全表每股每天一列嗎？
 strategy: technical          # §5.1 技術
-status: draft
+status: passing
 stocks: ["2330", "2317", "2412", "1101", "3008"]
 window: {since: 2026-12-01, until: 2026-12-18}
 pop_tables: [ohlcv_daily_current]
@@ -14,7 +14,7 @@ crawl:                       # 母體由 crawl_card.py 自動補（§8.1）
     until: 2026-12-18
     budget: 70               # 14 個交易日 × 5 檔；/api/ohlcv 單日 → MI_INDEX 全市場日檔（磁碟快取跨股共用，上游約 14 次）
 issues: []
-last_run: null
+last_run: 2026-12-20
 ---
 
 ## 決策情境
@@ -129,3 +129,4 @@ GROUP BY 1, 2 HAVING count(*) > 1
 | 日期 | 結果 | run | 備註 |
 | --- | --- | --- | --- |
 | 2026-12-20 | 試跑（d） | — | 出題（第 110 輪）：SQL 都可執行、沒有 WARN §5.2；當月日 K 還沒爬（全表 0 列）：C1、C2 可比對 0（INCONCLUSIVE）、C3 FAIL 70、C4 FAIL 5、C5 0 違規；dry-run ohlcv_current_day_list 70（= 14 個交易日 × 5 檔，holidaySchedule 12 月沒有休市日）；golden STOCK_DAY_ALL、STOCK_DAY_AVG_ALL 資料日期 1151218，2026-12-20 下載；要在 12-21 收盤前跑（C4） |
+| 2026-12-20 | PASS（5／5） | [r116](../runs/2026-12-20_Q106_r116.md) | 第一次執行（第 116 輪）：補爬 70 列（11.1 s）；C1、C2 可比對 5；3008 −4.66% 弱於月均、2412 +3.32% 強於月均 |
