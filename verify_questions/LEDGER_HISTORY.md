@@ -2,6 +2,22 @@
 
 > LEDGER.md 只保留最近兩輪的盤點發現；更早的依時間由新到舊附在這裡（README §6.4）。
 
+## 前次盤點發現（2026-12-20 第 109 輪指令 7，`snapshots/2026-12-20_0153.json`）
+
+- **第 108 輪的提交**：`8a5cf8c`，CI run 50519900481 8／8 通過。
+- **盤點（指令 1）**：沒有新的全空欄位；raw 平均 usable 96.3%（10 個有列的 json 欄位）；最低 `raw_company_info` 83.3%（興櫃、下市代號，同基線）、`raw_mops_quarterly_financials` 96.5%（第 108 輪 Q001 補爬 2022 起的季報，2 列是 MOPS 502 的回應，見下一條）。實體重複無變化。`company_basic_info_list` 背景回補 +1,643 列（約 1,620／1,991）。
+- **可取得性**：24 小時 5xx 2 次，都是 `/api/company/{id}/quarterly-financials`（2317、6488 `as_of=2023-03-31`），API log 是 MOPS `ajax_t163sb04` 回 **502 Unreachable Server**（上游）；Q001 C2（可取得性）與 C1 都 PASS，crawl_card 重試後補到。上游偶發，不開 issue。
+- **PIT 稽核（指令 9）**：exit 0；K1、K2、K3b 0，K5 無。
+- **挑題**：最舊的 draft，同為第 107 輪取 ID 小的 [Q102](questions/Q102-quarterly-ytd-vs-twse-openapi.md)，**5／5 PASS**，draft → passing。補爬 18 列（MOPS 有磁碟快取，0 次上游）。季報第一次對證交所 OpenAPI `t187ap14_L` 的前三季累計驗準確性，5 家 EPS、營收全對。決策 1301、2002、2303「獲利轉弱」；C1 只驗三季合計，抽查 2303 的季別切分：Q2 3.39 元、營收 687.33 億元、上半年 4.68 元與 2026-07-29 法說會報導相同（業外投資收益 300.5 億元，純益率 61.44% 合理）。
+- **出題（指令 2）**：可跑的 draft 2 題（Q103、Q104）→ 補 1 題。`quality_summary.py --gaps` 的空格只剩 `financial_yearly_yfinance`（結構性，2027 才有值）；改看出題分數前三名（時點正確、準確、一致）沒用過的 golden：證交所 OpenAPI 的除權除息預告表 `TWT48U_ALL`、上市股票月成交 `FMSRFK_ALL`（Q042 用過）等。核對預告表時發現**股利歷史跟不上最近的除息事件**：
+  - `app/service.py` `query_dividend_history` 向 FinMind 要「20 年前到今天」，FinMind `TaiwanStockDividend` 的 `date` 是除權息**基準日**（除息後約 5 個營業日）。[I012](issues/I012-finmind-dividend-window-drops-event.md) 只替 `/dividend?as_of=` 往後多抓 31 天，歷史端點沒有。
+  - 實測（2026-12-20 週日，API 直接呼叫）：3040 遠見、8070 長華* 的 12-17 除息事件**不在** `/dividend/history`，`/dividend?as_of=2026-12-19` 抓得到（3.5、0.8 元）；12-08、12-10 除息的 6277、2330、6438 在（基準日已過）。
+  - 影響：事件母體 `dividend_event_list` 從 `raw_dividend_history` 攤平，一家只抓一次，抓取前約一週內除息的事件會一直不在股利表。
+  - 依流程寫成 [Q105](questions/Q105-recent-ex-events-history-record-date-lag.md)（股利；TWT49U 12 月 5 個除息事件，C1 完整、C2 及時：歷史最新事件跟得上 TWT49U、C3 準確、C4 時點、C5 全表唯一），試跑 C1 FAIL 5（還沒爬），沒有 WARN。正式執行時開 issue；要在基準日過之前（2026-12-23 前）跑，否則驗不到。
+- **修復佇列（給修復 agent，§7.4）**：沒有未結 issue。
+- **挑題時跳過**：Q005、Q029、Q069（使用者保留的 FAIL）。
+- **下一輪**：第 110 輪跑最舊的 draft Q103（日月光、矽品合併）；第 111 輪重建前重跑 Q002；Q105 排在 Q104 之後（第 113 輪）。
+
 ## 前次盤點發現（2026-12-20 第 108 輪指令 7，`snapshots/2026-12-20_0136.json`）
 
 - **第 107 輪的提交**：`6cc9c0a` 開 [PR #86](https://github.com/jeffrey82221/twstock_api/pull/86)（base main）。CI run 50518085307 第一次 7／8：`test-live-sql` 的 `delisted_company_list` 回 0 列，log 是 TPEx `company/deListed` 對 runner 回 **525**（`/api/companies/delisted` 503），本機同一 URL 200；本輪只改 `verify_questions/` → 上游環境（指令 8 第 5 步），`gh run rerun --failed` 後 **8／8 通過**。
