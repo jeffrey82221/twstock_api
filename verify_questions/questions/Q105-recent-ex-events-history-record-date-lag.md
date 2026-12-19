@@ -2,7 +2,7 @@
 id: Q105
 title: 台積電、宏正、迅得、遠見、長華* 2026 年 12 月除息，除息殖利率（息值 ÷ 除息前收盤）≥ 4% 的是哪幾檔？12-08 到 12-17 的五個除息事件都進了股利表嗎？每家股利歷史的最新事件跟得上證交所 TWT49U 嗎？現金股利對得上 TWT49U、公告日早於除息日、全表每個事件只有一列嗎？
 strategy: income             # §5.1 股利
-status: draft
+status: failing
 stocks: ["2330", "6277", "6438", "3040", "8070"]
 window: {since: 2026-12-01, until: 2026-12-18}
 pop_tables: [dividend]
@@ -15,8 +15,8 @@ crawl:                       # 母體由 crawl_card.py 自動補（§8.1）
     order_by: ["reference_date"]
     since: 2026-12-01
     budget: 5                # FinMind；五檔 12 月各一個事件
-issues: []
-last_run: null
+issues: [I047]
+last_run: 2026-12-20
 ---
 
 ## 決策情境
@@ -126,3 +126,4 @@ GROUP BY 1, 2 HAVING count(*) > 1
 | 日期 | 結果 | run | 備註 |
 | --- | --- | --- | --- |
 | 2026-12-20 | 試跑（d） | — | 出題（第 109 輪）：SQL 都可執行、沒有 WARN §5.2；股利歷史還沒爬：C1 FAIL 5、C2、C3 可比對 0（INCONCLUSIVE）、C4 0 違規（條件成立 0 列）、C5 全表 3 列 0 違規；dry-run company_finmind_list 5；golden TWT49U 2026-12-01～12-19，2026-12-20 下載；出題時 API 直接呼叫已看到 3040、8070 的 12-17 事件不在 `/dividend/history`（見品質目的），等正式執行（README §10.7 第 6 條：要在 2026-12-23 以前跑） |
+| 2026-12-20 | FAIL（C1 2、C2 2） | [r113](../runs/2026-12-20_Q105_r113.md) | 第一次執行（第 113 輪）：補爬 8 列；3040、8070 的 12-17 除息不在股利歷史 → [I047](../issues/I047-dividend-history-drops-events-before-record-date.md)（S2）；C3 可比對 3、C4、C5 PASS |
