@@ -2,6 +2,23 @@
 
 > LEDGER.md 只保留最近兩輪的盤點發現；更早的依時間由新到舊附在這裡（README §6.4）。
 
+## 前次盤點發現（2026-12-06 第 105 輪指令 7，`snapshots/2026-12-06_1818.json`）
+
+- **第 104 輪的提交**：`469b14a` CI success；之後修復 agent 的 I045（`f6a6937`、`3501b29`、`5fc7c7e`）CI 全過，使用者的 `aa76659`（Q096、Q097 斷言改寫）CI 8／8 通過（run 47633002412）。
+- **前置條件**：Docker Desktop 與 API 都沒在跑、兩個鎖都空閒 → 依 §2 啟動 `postgres-db`（既有 volume，資料還在）與 uvicorn（主目錄、工作目錄乾淨）。
+- **盤點（指令 1）**：沒有新的全空欄位、實體重複不變；raw 平均 usable 92.2%。24 小時內 5xx 78 次，全部是 12-05 19 時的 `/api/market-valuation-summary` 502（第 99～100 輪 TWSE 428 凍結、已 retry），之後沒有新的上游錯誤。
+- **PIT 稽核（指令 9）**：**exit 0**；`financial_quarterly_yfinance` K1 1 → 0（I045 修復生效），全部表 K1、K2、K3b 都是 0。
+- **修復同步（I045）**：fixes `deployed`。依「給驗證 agent」第 1 條把 Q007 C4 改成金控規則（Q1／Q3 60 天），模擬修前那列（2882 as_of 11-14、Q3）會被新 C4 抓到；[Q007](questions/Q007-quarterly-eps-yfinance-vs-mops.md) **5／5 PASS**，**I045 關閉**。
+- **修復同步（I044）**：fixes `deployed`，方案 A 要求的斷言改寫使用者已在 `aa76659` 完成（Q097 C1、Q096 C2 的上櫃成交量容差加當天鉅額交易股數；決策 SQL 改 anti-join）。本輪對 golden 做獨立核對：TPEx `tpex_daily_trading_block`（2026-12-06 下載）6 個鉅額交易值都相符。[Q097](questions/Q097-otc-current-month-ohlcv-vs-trading-stock.md) **4／4 PASS**（failing → passing）、[Q096](questions/Q096-current-month-ohlcv-vs-stock-day.md) **4／4 PASS**，**I044 關閉**。
+- **I034 檔頭**：`status:` 停在 2026-12-02 的 `diagnosed`，但 12-03 已修完（LEDGER、DATA_QUALITY §4 都記 closed），本輪補成 `closed`。
+- **出題（指令 2）**：本輪用在兩個修復同步，沒有出題；可跑的 draft 1 題（Q101）。
+- **I041 方案 C 掃描（本輪之後，使用者選 C）**：`verify_questions/eps_source_scan.py` 對 114 年上市＋上櫃全市場比 t51sb02 與 t163sb04（4 次 MOPS）：1,962 家中 EPS 不一致 26 家（13 家只差 ±0.01），差 > max(0.05 元, 2%) 的 10 家，和非控制權益占比無關；損益表 EPS 與淨利 1,962 家都同號、財務分析有 1 家異號；3711 日月光投控公司公布 9.37 = 損益表（財務分析 8.89）。結論與建議（方案 A）寫在 issue。
+- **I041 原因調查（12-07）**：逐家查 MOPS 個股損益表（t164sb04，有基本與稀釋 EPS）與個股財務分析（t05st22）：26 家不一致＝稀釋 EPS 6（含 3711、5347）、捨入 10、面額換算 1（7780）、合併淨利 1（2527）、填錯 8；t51sb02 的 EPS 是公司自填。
+- **I046 開立（12-07）**：使用者要求資料盡量真實，延伸比對其餘自填比率：`verify_questions/fa_ratio_scan.py`（8 次 MOPS，2 次 502 重試成功）用 t163sb04、t163sb05 重算，263／1,971 家至少一個比率差 > 1%，ROE 9.0% 最高（74 家是母公司口徑）；明確填錯（單位、正負號）22 列。S1，Q003、Q052、Q057 用到。
+- **修復佇列（給修復 agent，§7.4）**：[I046](issues/I046-t51sb02-self-filed-ratios-vs-audited-statements.md)（S1）＋[I041](issues/I041-t51sb02-eps-margin-mismatch-nci.md)（S3）：使用者 12-07 決定方案 A、一起修（同一個根因：t51sb02 自填）；常設規則「資料要盡量真實」寫進 README §7.4。
+- **挑題時跳過**：Q005（C1 保留 FAIL）、Q069（C7 保留 FAIL）、Q084（依賴 I041）。
+- **下一輪**：第 105 輪的清空前重跑（Q008）被修復同步用掉 → 第 106 輪先重跑 Q008（§11.0 修復同步優先的順延規則）；之後跑 Q101 並出題。
+
 ## 前次盤點發現（2026-12-05 第 104 輪指令 7，`snapshots/2026-12-05_2003.json`）
 
 - **第 103 輪的提交**：`0dd3685` CI success；第 102 輪 `778c73f` CI success。
