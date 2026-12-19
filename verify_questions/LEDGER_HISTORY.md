@@ -2,6 +2,18 @@
 
 > LEDGER.md 只保留最近兩輪的盤點發現；更早的依時間由新到舊附在這裡（README §6.4）。
 
+## 前次盤點發現（2026-12-20 第 110 輪指令 7，`snapshots/2026-12-20_0200.json`）
+
+- **第 109 輪的提交**：`924d171`。CI run 50520672118 第一次 7／8：`test-upstream` 的 `test_institutional_contracts` 是 TPEx `insti/dailyTrade` 對 runner 回 **520**（Cloudflare，上游）；本輪只改 `verify_questions/` → 上游環境（指令 8 第 5 步），`gh run rerun --failed`。
+- **母體回補（§10.7 第 3 步）完成**：`company_basic_info_list` 1,985 列（19.1 分鐘，7 次經濟部 15 秒逾時、等 30 秒重試成功）；加上卡片自動補的 6 檔 = 1,991（= `company_list` 上市櫃）。全市場題（Q022、Q046、Q056）重跑前不必再等。
+- **盤點（指令 1）**：沒有新的全空欄位；raw 平均 usable 96.4%（10 個有列的 json 欄位）；`raw_mops_quarterly_financials` 96.5% → 97.2%（Q102 補的 15 列都可用；2 列是第 108 輪 MOPS 502 的回應）。實體重複無變化。24 小時 5xx 2 次（同第 109 輪，MOPS 502）。
+- **PIT 稽核（指令 9）**：exit 0；K1、K2、K3b 0，K5 無。
+- **挑題**：最舊的 draft [Q103](questions/Q103-ase-spil-merger-ratio-half.md)（第 107 輪出題），**4／4 PASS**，draft → passing。補爬 11 列；2018 年合併下市的 2311、2325 與 3711 首日對 MI_INDEX 全對（C1 可比對 3），3711 首日開在換股比例推出的參考價 89.00 的跌停 80.10（C3）。2018-05-05 取樣日母體沒有產生已下市的 2311、2325（C4 的 PIT 防線在母體生成就成立）。回測：持有日月光換股 −9.78%（換股事件負面），矽品收現金 +0.39%。
+- **出題（指令 2）**：可跑的 draft 2 題（Q104、Q105）→ 補 1 題。grep `STOCK_DAY_ALL`、`STOCK_DAY_AVG` 沒有題目用過：[Q106](questions/Q106-current-month-average-vs-stock-day-avg.md)（技術）用證交所 OpenAPI 上市個股日成交資訊 `STOCK_DAY_ALL` 驗當月日 K 12-18 的 7 個欄位，`STOCK_DAY_AVG_ALL` 的月平均價驗「當月日 K 算的 12 月收盤平均」（一個值同時檢查 14 天收盤，少一天多一天都會差）；覆蓋 `ohlcv_daily`（當月表）的準確、一致、完整、及時、唯一。試跑沒有 WARN，dry-run pending 70 = 14 個交易日 × 5 檔（`holidaySchedule` 12 月沒有休市日）。golden 只有最新一個交易日，C4 寫死 12-18，要在 12-21 收盤前跑。
+- **修復佇列（給修復 agent，§7.4）**：沒有未結 issue。
+- **挑題時跳過**：Q005、Q029、Q069（使用者保留的 FAIL）。
+- **下一輪**：第 111 輪（3 的倍數）重建前的 passing 裡 ID 最小、還沒重跑的 Q002；之後 Q104、Q105（要在 12-23 前）、Q106（要在 12-21 收盤前）。
+
 ## 前次盤點發現（2026-12-20 第 109 輪指令 7，`snapshots/2026-12-20_0153.json`）
 
 - **第 108 輪的提交**：`8a5cf8c`，CI run 50519900481 8／8 通過。

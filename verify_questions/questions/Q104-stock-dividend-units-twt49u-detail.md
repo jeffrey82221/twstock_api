@@ -2,7 +2,7 @@
 id: Q104
 title: 華固、元大金、永豐金、華南金、皇普 2026 年除權的配股率（每千股配股）有沒有 5% 以上？股利表的股票股利（每股元）= 證交所除權息明細（TWT49UDetail）的「每千股無償配股 ÷ 100」嗎？用股利表算出的除權參考價 = TWT49U 嗎？五個除權事件都在、公告早於除權日、全表有股票股利就有除權日嗎？
 strategy: income             # §5.1 股利
-status: draft
+status: passing
 stocks: ["2548", "2885", "2890", "2880", "2528"]
 window: {since: 2026-06-01, until: 2026-08-31}
 pop_tables: [dividend]
@@ -16,7 +16,7 @@ crawl:                       # 母體由 crawl_card.py 自動補（§8.1）
     since: 2026-06-01
     budget: 8                # FinMind；2548、2885 的現金與股票股利不同天（可能各一個事件），其餘一個
 issues: []
-last_run: null
+last_run: 2026-12-20
 ---
 
 ## 決策情境
@@ -131,3 +131,4 @@ WHERE (coalesce(stock_dividend, 0) > 0) <> (stock_ex_dividend_date IS NOT NULL)
 | 日期 | 結果 | run | 備註 |
 | --- | --- | --- | --- |
 | 2026-12-20 | 試跑（d） | — | 出題（第 108 輪）：SQL 都可執行、沒有 WARN §5.2；五檔股利還沒爬：C1、C2 可比對 0（INCONCLUSIVE；C2 一開始寫「同 C1」沒有自己的可比對列數，試跑空 PASS，已補）、C3 FAIL 5、C4 0 違規、C5 全表 3 列 0 違規（全表目前沒有股票股利，執行時要再數）；dry-run 母體 5，FinMind 兩個 seed 要等母體補完；golden TWT49U／TWT49UDetail 2026-12-20 下載 |
+| 2026-12-20 | 5／5 PASS | [r112](../runs/2026-12-20_Q104_r112.md) | 第一次執行（第 112 輪）：補爬 12 列；C1、C2 可比對 5；C5 全表 10 列；2548、2528 高配股列入觀察 |
