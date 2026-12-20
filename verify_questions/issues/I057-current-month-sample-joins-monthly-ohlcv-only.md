@@ -4,7 +4,7 @@ title: 取樣日落在當月時，題目只 JOIN `ohlcv_daily`（只有已結束
 severity: S3                 # 決策少了最新一個取樣點（最有用的那一點）；不是錯值
 dimension: 完整性
 layer: L7（questions/Q024、Q049、Q018、Q028 的 SQL 與 crawl 區塊）
-status: fixed
+status: closed
 pop_tables: [ohlcv_daily, ohlcv_daily_current, institutional_net_buy_sell, company_valuation]
 seeds: [ohlcv_monthly_list, ohlcv_current_day_list]
 found_by: [Q024（第 139 輪）, Q049（第 139 輪）]
@@ -52,6 +52,6 @@ WHERE i.stk_code IN ('2330','2317','2454','2882','1101') AND i.as_of >= DATE '20
 
 ## 重爬與驗證
 
-- 補當月日 K 84 列（不刪列）。修復 agent 唯讀重跑：Q024 5／5、Q049 4／4、Q018 4／4、Q028 4／4。第 140 輪修復同步後關單。
+- 補當月日 K 84 列（不刪列）。修復 agent 唯讀重跑：Q024 5／5、Q049 4／4、Q018 4／4、Q028 4／4。第 140 輪修復同步（帶補爬，0 列待補）：Q024 5／5、Q049 4／4、Q018 4／4、Q028 4／4 → **closed**。
 
 ## 修復驗證失敗
