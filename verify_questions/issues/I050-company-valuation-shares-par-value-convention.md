@@ -4,7 +4,7 @@ title: 個股估值的股數用現行實收資本額 ÷ 10：面額不是 10 元
 severity: S1                 # 市值錯 2 ～ 25 倍，市值分組、市值加權直接翻轉（2327 大型權值股判成中小型股）
 dimension: 準確性             # 股數、市值錯值；半股（精確性）是同一個根因
 layer: L1（app/valuation_source.py 的面額 10 元慣例）
-status: diagnosed
+status: closed               # 2026-12-21 第 132 輪修復同步：found_by Q113、Q115 全過
 pop_tables: [company_valuation]
 seeds: [company_valuation_monthly_list]
 found_by: [Q113（第 129 輪）, Q115（第 130 輪）]
@@ -69,6 +69,11 @@ GROUP BY 1
 
 ## 修復紀錄
 
+方案 A（`f1a0175`，[fixes/I050.md](../fixes/I050.md)）：`get_company_valuation` 的股數改用 data_date 當天的發行股數（上市 MI_QFIIS、上櫃 TPEx qfii），日檔沒有該股或早於股數起點才退回 ÷ 10，`calculation_method` 寫明；說明文件（大盤彙總的 ÷ 10 說明一起）改正。2026-12-21 02:34:40 ～ 02:38:46 持有 fix 鎖上線（uvicorn pid 2673）。CI run 50664557102 8／8。
+
 ## 重爬與驗證
+
+- `company_valuation_monthly_list` 14 檔現行公司 158 列刪除（pinned 158）、逐檔同一組日期重爬 158 列；158 列都是 `issued shares on data_date`。股數變動 > 1%：面額非 10 元 8 檔（×2 ～ ×25）、6488 36 列（×0.83 ～ 0.91，增資前）、2882 12 列（×0.905，實收資本額含特別股）、1101 12 列、2317 24 列。
+- 第 132 輪 Q113 **7／7**（新增 C6 全表對 `foreign_ownership` 發行股數 114 列 0 違規、C7 股數起點後沒有退回 ÷ 10）、Q115 **4／4**；2327 改判「大型權值股」，Q115 四檔改判「中型股以上」。回歸 Q006、Q023、Q038 全過。
 
 ## 修復驗證失敗

@@ -4,7 +4,7 @@ title: 公司基本資料原樣存了上游的 HTML 數字字元參照：43 家�
 severity: S3                 # 文字欄位錯值、可還原；數值與市值不受影響，但用人名比對（董事長兼總經理、跨表找同一人、新聞人名）會漏
 dimension: 有效性
 layer: L1（app/sources.py load_basic_table 沒有解 HTML 字元參照）
-status: diagnosed
+status: closed               # 2026-12-21 第 132 輪修復同步：found_by Q114 全過
 pop_tables: [company_basic_info_list]
 seeds: [company_basic_info_list]
 found_by: [Q114（第 131 輪）]
@@ -54,6 +54,11 @@ WHERE concat_ws('|', chairman, general_manager, company_name, full_name, short_n
 
 ## 修復紀錄
 
+方案 A（`f1a0175`，[fixes/I051.md](../fixes/I051.md)）：`load_basic_table` 24 個文字欄位改用 `_text`（`html.unescape` + strip）。與 I050 同一次上線。CI run 50664557102 8／8。
+
 ## 重爬與驗證
+
+- `company_list` 43 列刪除重爬（刷新 `raw_company_info`；`company_business_items` 回到 40,418 列）、`company_basic_info_list` 43 列刪除重爬（`raw_dividend_history_yfinance` 43 列跟著重抓）；含 `&#NNN;` 的列 43 → 0。
+- 第 132 輪 Q114 **5／5**：3714「彭双浪」= GCIS；C2 全表 0 列。
 
 ## 修復驗證失敗
