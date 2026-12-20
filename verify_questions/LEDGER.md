@@ -15,7 +15,7 @@
 | [Q007](questions/Q007-quarterly-eps-yfinance-vs-mops.md) | 成長 | 2330、2454、6488、2882、7769 近四季 EPS 年增；yfinance vs MOPS 季 EPS | passing | 2026-12-20 | —（重建後重跑，第 123 輪） |
 | [Q008](questions/Q008-product-revenue-concentration.md) | 產業 | 1402、2308、3045、2882、1519 產品營收集中度；產品營收 vs 月營收 | passing | 2026-12-20 | —（重建後重跑，第 126 輪；卡片補 product_revenue_filer_scope_list） |
 | [Q009](questions/Q009-sbl-fee-pressure.md) | 籌碼 | 2330、2317、6488 近 3 個月借券費率是否明顯上升 | passing | 2026-12-21 | — |
-| [Q010](questions/Q010-financial-holding-valuation.md) | 估值 | 金控 2882、2891、2886 PER 是否低於近 3 年中位數 | passing | 2026-12-05 | — |
+| [Q010](questions/Q010-financial-holding-valuation.md) | 估值 | 金控 2882、2891、2886 PER 是否低於近 3 年中位數 | passing | 2026-12-21 | — |
 | [Q011](questions/Q011-technical-ma60-volatility.md) | 技術 | 2330、2317、6488 是否站上 60 日均線、20 日波動度 | passing | 2026-12-01 | —（[I021](issues/I021-ohlcv-current-month-frozen.md) 已修：當月改讀 `ohlcv_daily_current`） |
 | [Q012](questions/Q012-annual-eps-accuracy.md) | 體質 | 2330、2317、2454 年度 EPS 是否連續成長；EPS 對照公司公布值（第一個 `accuracy`） | passing | 2026-11-27 | — |
 | [Q013](questions/Q013-monthly-revenue-two-sources.md) | 成長 | 2330、2317、1402 月營收年增率是否轉強；FinMind vs TWSE／MOPS | passing | 2026-11-27 | — |
@@ -126,6 +126,7 @@
 | [Q118](questions/Q118-taifex-whole-table-quality.md) | 市場 | 2026-12 台指期收盤與結算價差 > 1%（尾盤價差）；TAIFEX 日表全表每天一列、不落後股市、位數、結算價為正、OHLC 與日漲跌合理、Put/Call 比 = 賣 ÷ 買、週六交易日都在 | passing | 2026-12-21 | [I052](issues/I052-taifex-settlement-price-zero.md)、[I053](issues/I053-taifex-day-list-skips-saturday-sessions.md) |
 | [Q119](questions/Q119-raw-derived-consistency-availability.md) | 品質 | 鴻海、富邦媒 2022Q4 單季 EPS 是否為正；全庫 API 網址最後一次不是 5xx、十二組 raw ↔ 正規化表有沒有資料一致、TAIFEX 與證交所交易日一致 | passing | 2026-12-21 | [I054](issues/I054-raw-derived-diverge-on-transient-5xx.md) |
 | [Q120](questions/Q120-otc-valuation-report-period.md) | 估值 | 環球晶 2026-12-04 本益比是否高於 2025 年以來中位數；上櫃估值存 TPEx「財報年/季」（2025-01-02 起）、格式同上市、= TPEx 網頁、落後資料日 1 ～ 3 季 | passing | 2026-12-21 | [I055](issues/I055-otc-valuation-drops-tpex-report-period.md) |
+| [Q121](questions/Q121-valuation-halted-day-cross-market.md) | 估值 | 智通、寶雅停止買賣那幾天的估值是否偏貴；上市 ↔ 上櫃停牌日估值處理一致（現行掛牌股沒有空的估值列、回溯在 14 天內） | failing | 2026-12-21 | [I056](issues/I056-otc-halted-day-valuation-not-backtracked.md) |
 
 ## Issues
 
@@ -186,6 +187,7 @@
 | [I053](issues/I053-taifex-day-list-skips-saturday-sessions.md) | S3 | 完整性 | L3 | TAIFEX 日表漏 85 個週六交易日（day_list 只產生平日；1998 ～ 2000 隔週六、2006 ～ 2018 補行上班日） | closed（方案 A：產生器加 85 天清單；補爬 85 列；Q118 8／8） | [Q118](questions/Q118-taifex-whole-table-quality.md) | `54d4315` |
 | [I054](issues/I054-raw-derived-diverge-on-transient-5xx.md) | S3 | 一致性 | L3＋工具 | raw 與正規化表對同一個鍵分歧：每張 IMMV 各自打 API，502／200 → 季報 raw 2 列 NULL、正規化表有資料；retry_failed 只看 raw | closed（方案 A：retry_failed 反方向檢查；raw 季報 IMMV 以快取重建 2 列；Q119 4／4） | [Q119](questions/Q119-raw-derived-consistency-availability.md) | `3c3e677` |
 | [I055](issues/I055-otc-valuation-drops-tpex-report-period.md) | S3 | 完整性 | L1 | 上櫃估值沒存 TPEx peQryDate 2025-01-02 起的第 8 欄「財報年/季」（adapter 固定 None） | closed（方案 A：讀第 8 欄、115Q3 → 115/3、快取換 key；120 列重爬；Q120 4／4） | [Q120](questions/Q120-otc-valuation-report-period.md) | `1892475` |
+| [I056](issues/I056-otc-halted-day-valuation-not-backtracked.md) | S3 | 完整性 | L1 | 上櫃停止買賣日估值是空的：TPEx peQryDate 不列停牌股，endpoint 回 404 不回溯（上市停牌日會回溯） | diagnosed（方案 A 建議：上櫃在回溯窗口內往前找） | [Q121](questions/Q121-valuation-halted-day-cross-market.md) | — |
 
 ## 維度矩陣（pop 表 × DAMA 維度）
 
@@ -193,7 +195,7 @@
 
 | pop 表 | 策略 | 完整 | 唯一 | 及時 | 時點正確 | 有效 | 準確 | 一致 | 精確 | 可取得 | 合理 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `company_valuation` | 估值 | Q001-C1 ✓；Q016-C1 ✓；Q041-C2 ✓；Q057-C3 ✓；Q059-C2 ✓；Q010-C1 ✓；Q075-C2 ✓（下市前每月都有，倖存者偏差，36 個取樣日）；Q090-C3 ✓（四檔 11-05 殖利率＋股利年度）；Q091-C3 ✓（上櫃三檔）；Q103-C2 ✓（2311、2325 下市前 4 個取樣日）；Q110-C5 ✓（五檔 2026 每月取樣）；Q113-C5 ✓（五檔 12-05）；Q115-C4 ✓（上櫃五檔 12-05）；Q120-C1 ✓（上櫃 2025 年起財報基準季都有；[I055](issues/I055-otc-valuation-drops-tpex-report-period.md) 修後） | Q016-C3 ✓；Q059-C3 ✓ | Q001-C5 ✓；Q057-C4 ✓；Q110-C2 ✓（五檔期限後換季 4 個取樣日） | Q041-C4 ✓；Q059-C4 ✓；Q075-C3 ✓；Q082-C3 ✓（停牌日資料日回溯）；Q086-C3 ✓；Q089-C4 ✓（上市前沒有估值）；Q103-C4 ✓；Q110-C1 ✓（全表財報年／季季末 14 天內不出現） | Q001-C3 ✓；Q010-C5 ✓ | Q041-C1 ✓（15 列）；Q059-C1 ✓（上櫃 12 列）；Q110-C4 ✓（財報年／季＋PER／PBR／殖利率對 BWIBBU_d 10 列）；Q113-C1 ✓（[I050](issues/I050-company-valuation-shares-par-value-convention.md) 修後，五檔對 MI_QFIIS）；Q113-C2 ✓（I050 修後）；Q115-C1 ✓（I050 修後，上櫃五檔對 GCIS）；Q115-C2 ✓（I050 修後）；Q120-C3 ✓（TPEx golden 3 天 5 欄相符；I055 修後） | Q001-C4 ✓；Q001-C6 ✓（股數區間，[I036](issues/I036-implied-eps-vs-share-count-change.md) 修後）；Q010-C2 ✓（74 組，[I020](issues/I020-2882-twse-per-eps-vs-mops.md) 改寫後）；Q057-C2 ✓（對財報 ROE 14 組）；Q086-C4 ✓（全額交割期間估值收盤＝日 K）；Q090-C1 ✓（4 檔；收盤 × 殖利率＝股利表同股利年度合計，季配四季）；Q091-C1 ✓（上櫃 3 檔，半年配兩次）；Q110-C3 ✓（全表財報年／季不倒退）；Q113-C4 ✓（全表）；Q113-C6 ✓（全表：估計股數 = `foreign_ownership` 同日發行股數，114 列，I050 復發防線）；Q120-C2 ✓（全表財報基準季格式一致） | Q041-C3 ✓（全表）；Q113-C3 ✓（全表）；Q113-C7 ✓（全表：股數起點後沒有退回 ÷ 10）；Q115-C3 ✓（上櫃五檔） | Q001-C2 ✓ | Q057-C1 ✓（全表）；Q016-C6 ✓（全表，同財報基準 995 組）；Q120-C4 ✓（全表基準季落後 1 ～ 3 季） |
+| `company_valuation` | 估值 | Q001-C1 ✓；Q016-C1 ✓；Q041-C2 ✓；Q057-C3 ✓；Q059-C2 ✓；Q010-C1 ✓；Q075-C2 ✓（下市前每月都有，倖存者偏差，36 個取樣日）；Q090-C3 ✓（四檔 11-05 殖利率＋股利年度）；Q091-C3 ✓（上櫃三檔）；Q103-C2 ✓（2311、2325 下市前 4 個取樣日）；Q110-C5 ✓（五檔 2026 每月取樣）；Q113-C5 ✓（五檔 12-05）；Q115-C4 ✓（上櫃五檔 12-05）；Q120-C1 ✓（上櫃 2025 年起財報基準季都有；[I055](issues/I055-otc-valuation-drops-tpex-report-period.md) 修後）；Q121-C1 ✗（[I056](issues/I056-otc-halted-day-valuation-not-backtracked.md)，上櫃停牌日估值 NULL 2 列） | Q016-C3 ✓；Q059-C3 ✓ | Q001-C5 ✓；Q057-C4 ✓；Q110-C2 ✓（五檔期限後換季 4 個取樣日） | Q041-C4 ✓；Q059-C4 ✓；Q075-C3 ✓；Q082-C3 ✓（停牌日資料日回溯）；Q086-C3 ✓；Q089-C4 ✓（上市前沒有估值）；Q103-C4 ✓；Q110-C1 ✓（全表財報年／季季末 14 天內不出現） | Q001-C3 ✓；Q010-C5 ✓ | Q041-C1 ✓（15 列）；Q059-C1 ✓（上櫃 12 列）；Q110-C4 ✓（財報年／季＋PER／PBR／殖利率對 BWIBBU_d 10 列）；Q113-C1 ✓（[I050](issues/I050-company-valuation-shares-par-value-convention.md) 修後，五檔對 MI_QFIIS）；Q113-C2 ✓（I050 修後）；Q115-C1 ✓（I050 修後，上櫃五檔對 GCIS）；Q115-C2 ✓（I050 修後）；Q120-C3 ✓（TPEx golden 3 天 5 欄相符；I055 修後） | Q001-C4 ✓；Q001-C6 ✓（股數區間，[I036](issues/I036-implied-eps-vs-share-count-change.md) 修後）；Q010-C2 ✓（74 組，[I020](issues/I020-2882-twse-per-eps-vs-mops.md) 改寫後）；Q057-C2 ✓（對財報 ROE 14 組）；Q086-C4 ✓（全額交割期間估值收盤＝日 K）；Q090-C1 ✓（4 檔；收盤 × 殖利率＝股利表同股利年度合計，季配四季）；Q091-C1 ✓（上櫃 3 檔，半年配兩次）；Q110-C3 ✓（全表財報年／季不倒退）；Q113-C4 ✓（全表）；Q113-C6 ✓（全表：估計股數 = `foreign_ownership` 同日發行股數，114 列，I050 復發防線）；Q120-C2 ✓（全表財報基準季格式一致）；Q121-C2 ✓（全表兩市場回溯資料日都在 14 天內） | Q041-C3 ✓（全表）；Q113-C3 ✓（全表）；Q113-C7 ✓（全表：股數起點後沒有退回 ÷ 10）；Q115-C3 ✓（上櫃五檔） | Q001-C2 ✓ | Q057-C1 ✓（全表）；Q016-C6 ✓（全表，同財報基準 995 組）；Q120-C4 ✓（全表基準季落後 1 ～ 3 季） |
 | `market_valuation_summary` | 市場 | Q006-C1、C2 ✓；Q047-C2 ✓；Q062-C4 ✓；Q109-C2 ✓（母體家數對 BWIBBU_d 3 天） | 剖析；Q023-C3 ✓；Q062-C2 ✓（全表） | Q006-C5 ✓ | Q006-C6 ✓（全表，PIT：當天股數）；Q062-C3 ✓（全表）；Q109-C1 ✓（之後下市家數對 BWIBBU_d − BWIBBU_ALL 3 天，存活者偏差）；Q109-C5 ✓（全表資料日 ≤ 估值日） | Q006-C3 ✓；Q047-C4 ✓（全表） | Q062-C1 ✓（家數對 ISIN 1,087）；Q109-C3 ✓（缺價排除家數對 BWIBBU_d 3 天） | Q006-C4 ✓（只驗量級）；Q109-C4 ✓（全表家數加總） | N/A | Q047-C1 ✓ | Q023-C2 ✓（對加權指數）；Q047-C3 ✓（全表） |
 | `monthly_revenue_twse` | 成長 | Q002-C1 ✓；Q074-C3 ✓；Q083-C3 ✓（上櫃） | Q013-C3 ✓；Q002-C7 ✓（全表） | Q064-C1 ✓ | Q002-C3 ✓；Q013-C4 ✓；Q074-C4 ✓；Q083-C4 ✓ | Q021-C5 ✓ | Q021-C1、C2 ✓；Q033-C1、C2 ✓；Q074-C1、C2 ✓（公司公告 4＋3 個）；Q083-C1、C2 ✓（上櫃公司公告 2＋2 個） | Q002-C5、C6 ✓；Q013-C2 ✓ | Q013-C5 ✓ | Q002-C2 ✓ | Q053-C4 ✓(d，全表) |
 | `monthly_revenue` | 成長 | Q013-C1 ✓；Q043-C2 ✓；Q053-C6 ✓；Q095-C4 ✓ | Q013-C3 ✓；Q043-C3 ✓（全表） | Q043-C4 ✓（全表） | Q013-C4 ✓；Q095-C3 ✓（全表 8 列） | Q053-C2 ✓（全表） | Q043-C1 ✓（6 列）；Q095-C1、C2 ✓（MOPS t21sc03 彙總表 8 列＋年增率 4 列；彙總表截斷到 2 位） | Q013-C2 ✓（16 列）；Q053-C5 ✓（完全相等） | Q013-C5 ✓ | Q053-C1 ✓（全表） | Q053-C3 ✓（全表） |
@@ -395,8 +397,23 @@
 | 2026-12-21（第 135 輪輪替＋出題） | 95.5（20 個有列；另 6 個 0 列） | `raw_company_info` 83.3；`raw_quarterly_financials_yfinance` 50.0（I016）；`raw_mops_quarterly_financials` 98.7（2 列 502 凍結 → I054） | 136 | 無變化 | Q009 輪替 6／6；出題 Q119 FAIL 1／4 → 開 I054（S3） |
 | 2026-12-21（第 136 輪修復同步＋出題） | 95.5（20 個有列；另 6 個 0 列） | `raw_company_info` 83.3；`raw_quarterly_financials_yfinance` 50.0（I016） | 136 | 無變化 | Q119 4／4 → I054 closed；出題 Q120 FAIL 2／4 → 開 I055（S3） |
 | 2026-12-21（第 137 輪修復同步） | 95.5（20 個有列；另 6 個 0 列） | `raw_company_info` 83.3；`raw_quarterly_financials_yfinance` 50.0（I016） | 136 | 無變化 | Q120 4／4 → I055 closed；Q041 補重建缺口 4／4；open issue 0；59 題 passing 窗口內仍有待補列 |
+| 2026-12-21（第 138 輪輪替＋出題） | 95.5（20 個有列；另 6 個 0 列） | `raw_company_info` 83.3；`raw_quarterly_financials_yfinance` 50.0（I016） | 136 | 無變化 | Q010 輪替 7／7（補 319 列）；出題 Q121 FAIL 1／2 → 開 I056（S3） |
 
-## 最新盤點發現（2026-12-21 第 137 輪修復同步＋重建缺口，`snapshots/2026-12-21_0339.json`）
+## 最新盤點發現（2026-12-21 第 138 輪輪替＋指令 2＋7，`snapshots/2026-12-21_0348.json`）
+
+- **第 137 輪的提交**：CI run 50671260844 **通過**（第一次 `test-live-sql` 因 TPEx 下市清單 Cloudflare 520 失敗，重跑通過；上游暫時性）。
+- **盤點（指令 1）**：沒有新的全空欄位；raw 平均 usable 95.5%。
+- **PIT 稽核（指令 9）**：exit 0；K3b 0，K5 無。
+- **修復同步**：沒有 deployed 的 fixes（I055 已在第 137 輪 closed）。
+- **輪替**：Q010 重建後重跑 **7／7**，補 319 列重建缺口（11 秒，日檔快取命中）。
+- **出題（指令 2）**：Q010 補爬後 `retry_failed.py` 乾跑看到 2 列上櫃估值 404 → [Q121](questions/Q121-valuation-halted-day-cross-market.md)（上市 ↔ 上櫃停牌日估值一致性，全表 2 條）。第一次執行 **C1 FAIL 2**。
+- **新 issue（指令 4）**：[I056](issues/I056-otc-halted-day-valuation-not-backtracked.md)（S3，完整性，L1）：TPEx peQryDate 不列停止買賣的股票，endpoint 回 404 不回溯；上市停牌日會回溯。同類掃描：上市 0 列，其他上櫃 adapter 不受影響。
+- **重建缺口（第 137 輪掃描）**：116 題 passing 裡 59 題窗口內還有待補列（本輪 Q010 補掉 319 列）。
+- **修復佇列**：I056（S3），方案 A 建議；批次最後一輪，修復同步在同一輪執行（見 run 紀錄）。
+- **使用者決定（未處理）**：pg_cron 排程使用者決定先不建；重建後重跑節奏（每 3 輪 1 題）是否加快。
+- **挑題時跳過**：Q005、Q029、Q069（使用者保留的 FAIL）。
+
+## 前次盤點發現（2026-12-21 第 137 輪修復同步＋重建缺口，`snapshots/2026-12-21_0339.json`）
 
 - **第 136 輪與修復的提交**：第 136 輪 CI run 50670257751 通過；I055 修復 `1892475`、`eab4b7d`，CI run 50670552066 通過。
 - **盤點（指令 1）**：沒有新的全空欄位；raw 平均 usable 95.5%。
@@ -404,25 +421,10 @@
 - **修復同步**：I055 deployed → Q120 **4／4** → closed。
 - **Q041**（I055 回歸＋補重建缺口）：budget 10 → 15，補 15 列後 **4／4**，PER／PBR／殖利率 15／15 = TWSE。
 - **同類掃描（budget 不足以補重建缺口）**：所有 passing 卡片乾跑，**116 題裡 59 題窗口內還有待補列**（各 seed 合計 1,580 列，含重疊）。這是 README §10.7 第 8、9 條的重建後重新排隊（使用者決定每 3 輪重跑一題），不開 issue；代表「passing」裡約一半還沒在重建後的資料上驗證過。
-- **issue**：全部 56 個 closed、0 open。
+- **issue**：全部 55 個 closed、0 open。
 - **使用者決定（未處理）**：pg_cron 排程使用者決定先不建；重建後重跑節奏（每 3 輪 1 題）是否加快，見上面的 59 題。
 - **挑題時跳過**：Q005、Q029、Q069（使用者保留的 FAIL）。
 - **下一輪**：第 138 輪輪替重跑下一題清空前的 passing；收尾（PR 標題、結果與 Review 重點）。
-
-## 前次盤點發現（2026-12-21 第 136 輪修復同步＋指令 2＋7，`snapshots/2026-12-21_0329.json`）
-
-- **第 135 輪與修復的提交**：第 135 輪 CI run 50668763526 通過；I054 修復 `3c3e677`、`9561f55`，CI run 50669261360 通過。
-- **盤點（指令 1）**：沒有新的全空欄位；raw 平均 usable 95.5%。
-- **PIT 稽核（指令 9）**：exit 0；K3b 0，K5 無。
-- **修復同步**：I054 deployed → Q119 **4／4** → closed。
-- **出題（指令 2）**：[Q120](questions/Q120-otc-valuation-report-period.md)（上櫃估值財報基準季，全表 4 條＋TPEx golden）。第一次執行 **C1 FAIL 57、C3 FAIL 3**。
-- **新 issue（指令 4）**：[I055](issues/I055-otc-valuation-drops-tpex-report-period.md)（S3，完整性，L1）：TPEx peQryDate 2025-01-02 起多了第 8 欄「財報年/季」，adapter 固定 None。同類掃描：其他 TPEx adapter 與第 136 輪的 STOCK_DAY_ALL、TPEx 月營收比對都相符。
-- **全表探查（未成題）**：5314 殖利率 154.99% 是 TPEx 公布值（L0）；`ohlcv_daily_current` 12-18 = TWSE STOCK_DAY_ALL；6488 月營收 = TPEx OpenAPI。
-- **重建後缺口**：上櫃 4 檔 2025-01 起估值取樣月、Q041 的 2454 等月份還沒補（Q041 C1、C2 是缺列，不是錯值）。
-- **修復佇列**：I055（S3），方案 A 建議。
-- **使用者決定（未處理）**：pg_cron 排程使用者決定先不建。
-- **挑題時跳過**：Q005、Q029、Q069（使用者保留的 FAIL）。
-- **下一輪**：I055 修復同步重跑 Q120；Q041 補重建後缺口。
 
 ## 重爬紀錄（crawl_delete_rows → crawl_insert_filtered）
 

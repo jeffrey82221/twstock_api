@@ -2,6 +2,21 @@
 
 > LEDGER.md 只保留最近兩輪的盤點發現；更早的依時間由新到舊附在這裡（README §6.4）。
 
+## 前次盤點發現（2026-12-21 第 136 輪修復同步＋指令 2＋7，`snapshots/2026-12-21_0329.json`）
+
+- **第 135 輪與修復的提交**：第 135 輪 CI run 50668763526 通過；I054 修復 `3c3e677`、`9561f55`，CI run 50669261360 通過。
+- **盤點（指令 1）**：沒有新的全空欄位；raw 平均 usable 95.5%。
+- **PIT 稽核（指令 9）**：exit 0；K3b 0，K5 無。
+- **修復同步**：I054 deployed → Q119 **4／4** → closed。
+- **出題（指令 2）**：[Q120](questions/Q120-otc-valuation-report-period.md)（上櫃估值財報基準季，全表 4 條＋TPEx golden）。第一次執行 **C1 FAIL 57、C3 FAIL 3**。
+- **新 issue（指令 4）**：[I055](issues/I055-otc-valuation-drops-tpex-report-period.md)（S3，完整性，L1）：TPEx peQryDate 2025-01-02 起多了第 8 欄「財報年/季」，adapter 固定 None。同類掃描：其他 TPEx adapter 與第 136 輪的 STOCK_DAY_ALL、TPEx 月營收比對都相符。
+- **全表探查（未成題）**：5314 殖利率 154.99% 是 TPEx 公布值（L0）；`ohlcv_daily_current` 12-18 = TWSE STOCK_DAY_ALL；6488 月營收 = TPEx OpenAPI。
+- **重建後缺口**：上櫃 4 檔 2025-01 起估值取樣月、Q041 的 2454 等月份還沒補（Q041 C1、C2 是缺列，不是錯值）。
+- **修復佇列**：I055（S3），方案 A 建議。
+- **使用者決定（未處理）**：pg_cron 排程使用者決定先不建。
+- **挑題時跳過**：Q005、Q029、Q069（使用者保留的 FAIL）。
+- **下一輪**：I055 修復同步重跑 Q120；Q041 補重建後缺口。
+
 ## 前次盤點發現（2026-12-21 第 135 輪輪替＋指令 2＋7，`snapshots/2026-12-21_0317.json`）
 
 - **第 134 輪的提交**：CI run 50667560769 **通過**。
