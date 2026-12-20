@@ -26,7 +26,7 @@ crawl:
     until: 2026-12-05        # C1、C3 期待到 CURRENT_DATE − 4 所在月的 5 日
     budget: 39               # TWSE t13sa870；13 × 3
 issues: [I006, I007, I010]
-last_run: 2026-12-05
+last_run: 2026-12-20
 ---
 
 ## 決策情境
@@ -142,3 +142,4 @@ WHERE stk_code IN ('2330','2317','6488') AND as_of >= DATE '2025-12-05'
 | 2026-11-25 | FAIL（C1、C3） | — | 指令 5 後重跑：C1 違規 9 → 8（[I007](../issues/I007-institutional-weekend-no-fallback.md) 重爬中斷，等 [I010](../issues/I010-t86-failed-day-cached-as-empty.md)）；C3 為 [I006](../issues/I006-otc-foreign-ownership-missing.md) |
 | 2026-11-26 | PASS | — | [I006](../issues/I006-otc-foreign-ownership-missing.md) 上櫃外資持股、[I007](../issues/I007-institutional-weekend-no-fallback.md)／[I010](../issues/I010-t86-failed-day-cached-as-empty.md) 法人重爬完成；C2 舊版欄位以 0 計：5／5 PASS |
 | 2026-12-05 | PASS 5／5 | [run](../runs/2026-12-05_Q004_r96.md) | 清空前重跑（第 96 輪）：crawl 補 since／until（2025-12-05 ～ 2026-12-05），補爬法人 30、借券 27 列（外資持股已在庫）；6488 籌碼面偏多 |
+| 2026-12-20 | PASS 5／5 | [r117](../runs/2026-12-20_Q004_r117.md) | 重建後重跑（第 117 輪）：從空資料庫補爬法人 39、借券 39 列（外資持股已由 Q001 補）；決策數字與第 96 輪相同；6488 籌碼面偏多，抽查 2026-07-03 外資持股 27.91% 同玩股網 |

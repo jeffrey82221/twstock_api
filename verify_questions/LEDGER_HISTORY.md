@@ -2,6 +2,18 @@
 
 > LEDGER.md 只保留最近兩輪的盤點發現；更早的依時間由新到舊附在這裡（README §6.4）。
 
+## 前次盤點發現（2026-12-20 第 115 輪指令 7，`snapshots/2026-12-20_0532.json`）
+
+- **前一輪與修復的 CI**：第 113 輪 `f3e49d5` run 50522475682 rerun（attempt 2）**8／8 通過**（第一次是上游 TWSE 45 秒逾時）；修復上線紀錄 `07777d7`、第 114 輪 `99de31f` 都 **8／8 通過**。
+- **盤點（指令 1）**：沒有新的全空欄位；raw 平均 usable 96.7% → 97.1%（`raw_mops_quarterly_financials` 97.5 → 98.4，第 114 輪 Q003 補爬）；實體重複無變化；24 小時 5xx 2 次（同前，MOPS 502）。剖析報 `mops_quarterly_financials` 營收與四個利潤率非空率 100% → 83.7%：Q003 補進 2882 國泰金 20 季，金控沒有營業收入、毛利率等營益分析欄（I009 已知，L7）；`dividend.stock_ex_dividend_date` 38.5% → 33.3%：3040、8070 只有現金股利（L7）。
+- **PIT 稽核（指令 9）**：exit 0；K1、K2、K3b 0，K5 無。
+- **修復同步（§11.0 第 6 條）**：`fixes/I047.md`、`fixes/I048.md` deployed → 執行 found_by [Q105](questions/Q105-recent-ex-events-history-record-date-lag.md)（含補爬，pending 0：修復 agent 已重爬），**5／5 PASS**（C1 2 → 0、C2 2 → 0、C3 可比對 3 → 5）；3040 遠見殖利率 15.28% → 高息事件。[I047](issues/I047-dividend-history-drops-events-before-record-date.md)、[I048](issues/I048-dividend-as-of-returns-rights-issue.md) 關單（I048 依直接呼叫與全表 0 元事件 0／15 列）。重爬紀錄補一列（修復 agent 02:26）。
+- **使用者決定（不在本輪處理）**：`raw_dividend_history` 一家只抓一次，抓取之後才除息的事件要靠定期重抓；pg_cron 排程（db/poc SETUP (9)）是否設定由使用者決定，已寫進 Q105 已知限制。
+- **出題（指令 2）**：可跑的 draft 3 題（Q106、Q107、Q108），不出題。
+- **修復佇列（給修復 agent，§7.4）**：沒有。
+- **挑題時跳過**：Q005、Q029、Q069（使用者保留的 FAIL）。
+- **下一輪**：第 116 輪最舊的 draft Q106（C4 假設最新交易日 12-18，要在 12-21 收盤前）。
+
 ## 前次盤點發現（2026-12-20 第 114 輪指令 7，`snapshots/2026-12-20_0219.json`）
 
 - **第 113 輪的提交**：`f3e49d5`，CI run 50522475682 第一次 7／8：`test-live-sql` 的 `poc.raw_institutional_net_buy_sell` 回「Operation timed out after 45001 milliseconds with 0 bytes received」（runner 打 TWSE 逾時，上游；指令 8 第 5 步），`gh run rerun --failed`。修復 agent：I047 `ae3e083`（CI run 50522626641 **8／8 通過**）、I048 `2f8f187`（CI run 50522727287 第一次 7／8：`test-live-sql` 的 `poc.raw_ohlcv_current_day` 同樣 45 秒逾時、與股利修改無關，rerun 後見 fixes 檔）；兩個都快轉併回共用分支，上線與重爬見 `fixes/I047.md`、`fixes/I048.md`。
