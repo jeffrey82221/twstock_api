@@ -4,7 +4,7 @@ title: 上櫃估值沒有存 TPEx 公布的「財報年/季」：peQryDate 2025-
 severity: S3                 # 值本身沒錯，但缺了解讀所需的欄位（同 I025）：上櫃 PER／PBR 換季跳動無法判讀
 dimension: 完整性
 layer: L1（app/valuation_source.py `_parse_tpex_pe_payload`）
-status: diagnosed
+status: closed
 pop_tables: [company_valuation]
 seeds: [company_valuation_monthly_list]
 found_by: [Q120（第 136 輪）]
@@ -47,6 +47,11 @@ JOIN pop.company_basic_info_list b USING (stk_code) GROUP BY 1
 
 ## 修復紀錄
 
+方案 A（`1892475`，[fixes/I055.md](../fixes/I055.md)）：讀第 8 欄、`115Q3` → `115/3`；TPEx 日檔快取 key 換成 `tpex_v2`。CI run 50670552066 通過。
+
 ## 重爬與驗證
+
+- 5 檔上櫃 2025-01 起刪 58 列、插 120 列（含重建後沒補的 62 列）；120 列財報基準季全部有值。
+- 第 137 輪 Q120 **4／4**（C1 修前 FAIL 57、C3 FAIL 3）；決策 6488 從「基準不明」改成「偏貴」。
 
 ## 修復驗證失敗

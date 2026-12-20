@@ -2,7 +2,7 @@
 id: Q120
 title: 環球晶 2026-12-04 的本益比 32.55 倍，高於 2025 年以來自己的中位數嗎（以 TPEx 公布的財報基準季判讀）？上櫃估值有沒有存 TPEx 公布的「財報年/季」（2025-01-02 起）、格式和上市一樣、值等於 TPEx 網頁，全表財報基準季落後資料日 1 ～ 3 季？
 strategy: valuation          # §5.1 估值（上櫃本益比分位；上櫃估值財報基準）
-status: failing
+status: passing
 stocks: ["6488", "5314", "5904", "6548", "8932"]
 window: {since: 2025-01-02, until: 2026-12-04}
 pop_tables: [company_valuation, company_basic_info_list]
@@ -78,3 +78,4 @@ WHERE financial_report_period ~ '^[0-9]{2,3}/[1-4]$'
 | --- | --- | --- | --- |
 | 2026-12-21 | 試跑（d） | — | 出題（第 136 輪）：SQL 都可執行、沒有 WARN §5.2；C1 FAIL 28、C3 FAIL 3 |
 | 2026-12-21 | FAIL（C1 57、C3 3） | [r136](../runs/2026-12-21_Q120_r136.md) | 第一次正式執行：上櫃 2025-01-02 起財報基準季全 NULL（[I055](../issues/I055-otc-valuation-drops-tpex-report-period.md)，S3）；補爬 30 列重建後缺的取樣月 |
+| 2026-12-21 | PASS 4／4 | [r137](../runs/2026-12-21_Q120_r137.md) | 修復同步：I055 closed（`1892475`） |
