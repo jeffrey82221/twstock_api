@@ -1189,8 +1189,15 @@ class TaifexOptionsSummary(BaseModel):
         "由逐履約價行情加總的買權成交量（一般＋盤後）；" + _TAIFEX_DL.format(path="optDataDown") + "，`commodity_id=TXO`。"
         "與 pcRatioDown 是兩張不同的表，可互相驗證。"))
     quotes_put_volume: Optional[int] = Field(None, description="逐履約價加總的賣權成交量（一般＋盤後）。")
-    quotes_call_open_interest: Optional[int] = Field(None, description="逐履約價加總的買權未沖銷契約數（一般時段列）。")
-    quotes_put_open_interest: Optional[int] = Field(None, description="逐履約價加總的賣權未沖銷契約數（一般時段列）。")
+    quotes_call_open_interest: Optional[int] = Field(None, description=(
+        "逐履約價加總的買權未沖銷契約數（一般時段列），**不含當日最後結算的契約**：TAIFEX Put/Call 比的未平倉量不計"
+        "當日到期的契約（結算後未平倉歸零），行情表仍列出結算前的數字。到期判斷只用當日以前的交易日曆（不看次日）。"))
+    quotes_put_open_interest: Optional[int] = Field(None, description="逐履約價加總的賣權未沖銷契約數（一般時段列，不含當日到期契約）。")
+    quotes_expiring: Optional[list[str]] = Field(None, description=(
+        "當日最後結算的到期別代碼：月選 `YYYYMM` 第三個星期三、週選 `YYYYMMWn` 第 n 個星期三、`YYYYMMFn` 第 n 個星期五；"
+        "遇休市順延到下一交易日。"))
+    quotes_expiring_call_open_interest: Optional[int] = Field(None, description="當日到期契約在行情表列出的買權未沖銷契約數（未計入 `quotes_call_open_interest`）。")
+    quotes_expiring_put_open_interest: Optional[int] = Field(None, description="當日到期契約在行情表列出的賣權未沖銷契約數。")
     quotes_regular_rows: Optional[int] = Field(None, description="當日一般時段 TXO 行情列數（履約價 × 買賣權 × 到期別）。")
     quotes_expiries: Optional[int] = Field(None, description="當日掛牌的到期別數（月選＋週選）。")
     pcr_volume: Optional[float] = Field(None, description="本服務由逐履約價行情計算的成交量 PCR＝`quotes_put_volume ÷ quotes_call_volume`（比值，非 %，四捨五入至小數 4 位）。")

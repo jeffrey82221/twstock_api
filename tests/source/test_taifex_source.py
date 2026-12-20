@@ -79,17 +79,61 @@ def test_parse_futures_ignores_other_contracts_and_bad_dates():
     assert tx.parse_futures(tx.decode_csv(content, "futures")) == {}
 
 
-def test_parse_options_sums_both_sessions_volume_and_regular_oi():
-    days = tx.parse_options(tx.decode_csv(_bytes("optDataDown_TXO_20241202_head.csv"), "options"))
-    d = days["2024-12-02"]
+def test_parse_options_keeps_totals_per_expiry():
     rows = tx.decode_csv(_bytes("optDataDown_TXO_20241202_head.csv"), "options")
-    put_vol = sum(int(r["成交量"]) for r in rows if r["買賣權"] == "賣權")
-    put_oi = sum(int(r["未沖銷契約數"]) for r in rows if r["買賣權"] == "賣權" and r["交易時段"] == "一般")
-    assert d["put_volume"] == put_vol and d["put_open_interest"] == put_oi
-    call_oi = sum(tx._int(r["未沖銷契約數"]) or 0 for r in rows if r["買賣權"] == "買權" and r["交易時段"] == "一般")
-    assert d["call_open_interest"] == call_oi    # "-" (no quote) counts as 0, never as an error
+    d = tx.parse_options(rows)["2024-12-02"]
+    assert set(d["by_expiry"]) == {"202412W1"}
+    call_vol, put_vol, call_oi, put_oi = d["by_expiry"]["202412W1"]
+    assert put_vol == sum(int(r["成交量"]) for r in rows if r["買賣權"] == "賣權")
+    assert put_oi == sum(int(r["未沖銷契約數"]) for r in rows if r["買賣權"] == "賣權" and r["交易時段"] == "一般")
+    # "-" (no quote) counts as 0, never as an error
+    assert call_oi == sum(tx._int(r["未沖銷契約數"]) or 0 for r in rows if r["買賣權"] == "買權" and r["交易時段"] == "一般")
     assert d["regular_rows"] == sum(1 for r in rows if r["交易時段"] == "一般")
-    assert d["expiries"] == 1
+
+
+@pytest.mark.parametrize(("code", "nominal"), [
+    ("202412", date(2024, 12, 18)),      # third Wednesday
+    ("202612", date(2026, 12, 16)),
+    ("202412W1", date(2024, 12, 4)),     # first Wednesday
+    ("202612W5", date(2026, 12, 30)),
+    ("202612F3", date(2026, 12, 18)),    # third Friday (Friday weeklies, 2025-)
+    ("200201", date(2002, 1, 16)),
+])
+def test_nominal_final_day(code, nominal):
+    assert tx.nominal_final_day(code) == nominal
+
+
+def test_unknown_or_impossible_codes_never_expire():
+    assert tx.nominal_final_day("202412X1") is None
+    assert tx.nominal_final_day("202602W5") is None       # February 2026 has four Wednesdays
+    assert tx.expires_on("bogus", date(2024, 12, 18), {"2024-12-18"}) is False
+
+
+def test_expires_on_postpones_holiday_without_look_ahead():
+    # scheduled Wed 2025-01-29 (Lunar New Year) → first trading day after it
+    calendar = {"2025-01-22", "2025-02-03"}
+    assert tx.expires_on("202501W5", date(2025, 2, 3), calendar) is True
+    assert tx.expires_on("202501W5", date(2025, 1, 22), calendar) is False
+    # an earlier trading day on/after the scheduled date means it already settled
+    assert tx.expires_on("202412", date(2024, 12, 19), {"2024-12-18", "2024-12-19"}) is False
+    assert tx.expires_on("202412", date(2024, 12, 18), {"2024-12-18"}) is True
+
+
+def test_summarize_options_excludes_expiring_open_interest_like_taifex():
+    """Real 2026-12-18 regular-session OI by expiry (optDataDown): TAIFEX pcRatioDown reports put 30645 /
+    call 80626 — the totals without 202612F3, which had its final settlement that day."""
+    by_expiry = {
+        "202612F3": [0, 0, 108556, 75521], "202612F4": [0, 0, 10161, 8279], "202612W4": [0, 0, 40553, 10400],
+        "202612W5": [0, 0, 402, 405], "202701": [0, 0, 15961, 8555], "202701F1": [0, 0, 127, 46],
+        "202702": [0, 0, 929, 874], "202703": [0, 0, 9951, 1108], "202706": [0, 0, 2506, 929],
+        "202709": [0, 0, 36, 49],
+    }
+    s = tx.summarize_options({"by_expiry": by_expiry, "regular_rows": 1}, date(2026, 12, 18),
+                             {"2026-12-16", "2026-12-17", "2026-12-18"})
+    assert (s["call_open_interest"], s["put_open_interest"]) == (80626, 30645)
+    assert s["expiring"] == ["202612F3"]
+    assert (s["expiring_call_open_interest"], s["expiring_put_open_interest"]) == (108556, 75521)
+    assert s["expiries"] == 10
 
 
 def test_parse_pcr_official_ratios():
@@ -295,8 +339,8 @@ def _month_data(monkeypatch, data, calls=None):
 FUT = {"contract_month": "202412", "close": 22827.0}
 PCR = {"put_volume": 369290, "call_volume": 304499, "put_call_volume_ratio_pct": 121.28,
        "put_open_interest": 174156, "call_open_interest": 163310, "put_call_oi_ratio_pct": 106.64}
-QUOTES = {"call_volume": 304499, "put_volume": 369290, "call_open_interest": 163310,
-          "put_open_interest": 174156, "regular_rows": 1086, "expiries": 7}
+QUOTES = {"by_expiry": {"202412W1": [100000, 200000, 63310, 74156], "202412": [204499, 169290, 100000, 100000]},
+          "regular_rows": 1086}
 
 
 def test_trading_day_returns_all_sections(monkeypatch):
@@ -307,6 +351,7 @@ def test_trading_day_returns_all_sections(monkeypatch):
     assert r["found"] and r["date"] == r["data_date"] == day
     assert r["options"]["pcr_oi"] == round(174156 / 163310, 4) and r["options"]["pcr_volume"] == 1.2128
     assert r["options"]["put_call_oi_ratio_pct"] == 106.64
+    assert r["options"]["quotes_expiring"] == [] and r["options"]["quotes_expiries"] == 2
     assert r["institutional_status"] == "ok" and r["missing"] == []
 
 

@@ -51,7 +51,7 @@ FUTURES_MIN_DATE = date(1998, 7, 21)   # 臺股期貨 TX first trading day (prob
 OPTIONS_MIN_DATE = date(2001, 12, 24)  # 臺指選擇權 TXO first trading day; pcRatioDown also starts here
 INSTITUTIONAL_WINDOW_YEARS = 3         # 三大法人 tables: trading days of the last three years only
 MAX_LOOKBACK_DAYS = 14                 # longest TAIFEX closure (Lunar New Year) is under two weeks
-CACHE_ROOT = Path("/tmp/taifex_cache")
+CACHE_ROOT = Path("/tmp/taifex_cache/v2")  # v2: options cached per expiry
 CURRENT_MONTH_TTL_S = 30 * 60
 MIN_REQUEST_INTERVAL_S = 1.0
 RETRIES = 3
@@ -223,30 +223,85 @@ def parse_futures(rows: list[dict[str, str]]) -> dict[str, dict[str, Any]]:
 
 
 def parse_options(rows: list[dict[str, str]]) -> dict[str, dict[str, Any]]:
-    """Sum TXO per-strike quotes per day: volume over both sessions, open interest of the regular session."""
+    """Sum TXO per-strike quotes per day and expiry: volume over both sessions, regular-session open interest.
+
+    Kept per expiry (`by_expiry[code] = [call_volume, put_volume, call_oi, put_oi]`) because TAIFEX's Put/Call
+    table leaves out the open interest of contracts whose final settlement day is that day (their OI goes to
+    zero at settlement) while the quote table still lists it; `summarize_options` applies that rule.
+    """
     result: dict[str, dict[str, Any]] = {}
     for row in rows:
         day = _iso(row["交易日期"])
         if not day or row["契約"] != "TXO":
             continue
-        side = {"買權": "call", "賣權": "put"}.get(row["買賣權"])
+        side = {"買權": 0, "賣權": 1}.get(row["買賣權"])
         if side is None:
             continue
-        agg = result.setdefault(day, {
-            "call_volume": 0, "put_volume": 0, "call_open_interest": 0, "put_open_interest": 0,
-            "regular_rows": 0, "expiries": set(),
-        })
-        agg[f"{side}_volume"] += _int(row["成交量"]) or 0
+        agg = result.setdefault(day, {"by_expiry": {}, "regular_rows": 0})
+        cell = agg["by_expiry"].setdefault(row["到期月份(週別)"].strip(), [0, 0, 0, 0])
+        cell[side] += _int(row["成交量"]) or 0
         if row["交易時段"] == "一般":
-            agg[f"{side}_open_interest"] += _int(row["未沖銷契約數"]) or 0
+            cell[2 + side] += _int(row["未沖銷契約數"]) or 0
             agg["regular_rows"] += 1
-            agg["expiries"].add(row["到期月份(週別)"])
-    for day, agg in list(result.items()):
-        if not agg["regular_rows"]:
-            del result[day]
-            continue
-        agg["expiries"] = len(agg["expiries"])
-    return result
+    return {day: agg for day, agg in result.items() if agg["regular_rows"]}
+
+
+def _nth_weekday(year: int, month: int, weekday: int, n: int) -> date:
+    first = date(year, month, 1)
+    return first + timedelta(days=(weekday - first.weekday()) % 7 + 7 * (n - 1))
+
+
+def nominal_final_day(code: str) -> Optional[date]:
+    """Scheduled final settlement day of a TXO expiry code, before holiday postponement.
+
+    `YYYYMM` → third Wednesday; `YYYYMMWn` → n-th Wednesday (weekly, since 2012); `YYYYMMFn` → n-th Friday
+    (Friday weekly, since 2025). Unknown codes → None (never treated as expiring).
+    """
+    match = re.fullmatch(r"(\d{4})(\d{2})(?:([WF])(\d))?", code)
+    if not match:
+        return None
+    year, month = int(match.group(1)), int(match.group(2))
+    try:
+        if match.group(3) is None:
+            return _nth_weekday(year, month, 2, 3)
+        nominal = _nth_weekday(year, month, 2 if match.group(3) == "W" else 4, int(match.group(4)))
+    except ValueError:
+        return None
+    return nominal if nominal.month == month else None  # e.g. a fifth Wednesday that the month lacks
+
+
+def expires_on(code: str, day: date, trading_days: set[str]) -> bool:
+    """True when `day` is the final settlement day of `code`: the first trading day on or after its scheduled
+    day (TAIFEX postpones a holiday to the next trading day). Uses only trading days up to `day` (no look-ahead)."""
+    nominal = nominal_final_day(code)
+    if nominal is None or nominal > day:
+        return False
+    probe = nominal
+    while probe < day:
+        if probe.isoformat() in trading_days:
+            return False  # it already settled on an earlier trading day
+        probe += timedelta(days=1)
+    return True
+
+
+def summarize_options(quotes: dict[str, Any], day: date, trading_days: set[str]) -> dict[str, Any]:
+    call_vol = put_vol = call_oi = put_oi = exp_call_oi = exp_put_oi = 0
+    expiring = []
+    for code, (cv, pv, coi, poi) in sorted(quotes["by_expiry"].items()):
+        call_vol += cv
+        put_vol += pv
+        if expires_on(code, day, trading_days):
+            expiring.append(code)
+            exp_call_oi += coi
+            exp_put_oi += poi
+        else:
+            call_oi += coi
+            put_oi += poi
+    return {
+        "call_volume": call_vol, "put_volume": put_vol, "call_open_interest": call_oi, "put_open_interest": put_oi,
+        "expiring": expiring, "expiring_call_open_interest": exp_call_oi, "expiring_put_open_interest": exp_put_oi,
+        "regular_rows": quotes["regular_rows"], "expiries": len(quotes["by_expiry"]),
+    }
 
 
 def parse_pcr(rows: list[dict[str, str]]) -> dict[str, dict[str, Any]]:
@@ -449,6 +504,12 @@ async def _assemble(d: date, day: date, futures: dict, pcr: Optional[dict], toda
     options = None
     if day >= OPTIONS_MIN_DATE:
         quotes = (await fetch_month("options", day.year, day.month, today)).get(key)
+        if quotes is not None:
+            prev = date(day.year, day.month, 1) - timedelta(days=1)
+            trading_days = set(await fetch_month("futures", day.year, day.month, today))
+            if prev >= FUTURES_MIN_DATE:
+                trading_days |= set(await fetch_month("futures", prev.year, prev.month, today))
+            quotes = summarize_options(quotes, day, trading_days)
         if pcr is None:
             missing.append("pcr")
         if quotes is None:
@@ -463,6 +524,9 @@ async def _assemble(d: date, day: date, futures: dict, pcr: Optional[dict], toda
             "quotes_call_open_interest": q.get("call_open_interest"),
             "quotes_put_open_interest": q.get("put_open_interest"),
             "quotes_regular_rows": q.get("regular_rows"), "quotes_expiries": q.get("expiries"),
+            "quotes_expiring": q.get("expiring"),
+            "quotes_expiring_call_open_interest": q.get("expiring_call_open_interest"),
+            "quotes_expiring_put_open_interest": q.get("expiring_put_open_interest"),
             # PCR derived here from the per-strike quotes (put ÷ call); compare with TAIFEX's own *_ratio_pct.
             "pcr_volume": _ratio(q.get("put_volume"), q.get("call_volume")),
             "pcr_oi": _ratio(q.get("put_open_interest"), q.get("call_open_interest")),
