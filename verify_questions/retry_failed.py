@@ -72,6 +72,8 @@ RAW = {
                               {"stk_code": "stk_code", "trade_date": "trade_date"}),
     # 大盤估值沒有股票代號：MI_QFIIS 失敗或空日檔時 endpoint 回 502（I033，不退回現行股數），
     # raw 存 NULL；沒有登記在這裡就永遠不會重打。
+    # 國定假日正常回 404（NULL），重試時命中 job_control.http_cache 的 4xx，不打 TAIFEX；真正要救的是 502（Cloudflare 520）。
+    "raw_taifex_derivatives": ("taifex_derivatives", "taifex_derivatives_day_list", {"trade_date": "trade_date"}),
     "raw_market_valuation_summary": ("market_valuation_summary", "market_valuation_date_list",
                                      {"valuation_date": "valuation_date"}),
 }

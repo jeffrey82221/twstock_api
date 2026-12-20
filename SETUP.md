@@ -99,7 +99,7 @@ p.create_views()    # DROP SCHEMA poc CASCADE 後依 DAG 順序重建所有 view
 
 透過 create views 確認 SQL 語法皆正確且可運行。建立 view 不會打 API，所以不需要先啟動步驟 (5)。
 
-驗證：`poc` 的 view 數等於 `db/poc/*.sql` 的檔數（2026-12-05 為 70）。
+驗證：`poc` 的 view 數等於 `db/poc/*.sql` 的檔數（2026-12-05 為 70；2026-12-20 v0.0.12 加 TAIFEX 後為 73）。
 
 ```bash
 ls db/poc/*.sql | wc -l
@@ -226,11 +226,12 @@ docker exec postgres-db psql -U postgres -d app_db -Atc "
 SELECT n.nspname, count(*) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
 WHERE n.nspname IN ('poc','pop','hidden') AND c.relkind IN ('r','v','m') GROUP BY 1 ORDER BY 1"
 # 2026-12-05：hidden 27（= db/poc/*_list.sql 檔數）、poc 70、pop 70（seed 27 + IMMV 43）
+# 2026-12-20（v0.0.12 TAIFEX）：hidden 28、poc 73、pop 73（seed 28 + IMMV 45）
 
 .venv/bin/python -c "
 from collections import Counter; from pipeline import Pipeline
 print(Counter(d['status'] for d in Pipeline().pop_definition_drift()))"
-# Counter({'ok': 70})：pop 定義與 db/poc 的 SQL 一致
+# Counter({'ok': 70})：pop 定義與 db/poc 的 SQL 一致（v0.0.12 起 73）
 ```
 
 接著開始試著 insert 資料，量測每張 seed 一次能 insert 幾列（需要步驟 (5) 的 API）：
