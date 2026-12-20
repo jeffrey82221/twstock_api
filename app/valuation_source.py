@@ -13,9 +13,11 @@
     對應頁面：https://www.twse.com.tw/zh/trading/historical/bwibbu-day.html
     欄位：[代號, 名稱, 殖利率(%), 股利年度, 本益比, 股價淨值比, 財報年/季, 收盤價]
 
-**股數推導**：台股面額慣例 10 元/股，`estimated_shares = paid_in_capital / 10`。
-非嚴格流通股本（未扣庫藏股、面額非 10 元的股票會偏差），故本 endpoint 標示為
-`estimated_market_cap_weighted`，PR 說明列出誤差來源。
+**股數推導**：用 data_date 當天交易所公布的發行股數（上市 TWSE MI_QFIIS、上櫃 TPEx qfii；含庫藏股）。
+全市場彙總從 I033 起、單股估值從 I050 起都這樣算：`paid_in_capital / 10`（面額 10 元慣例）對面額不是
+10 元的股票會差 2 ～ 25 倍（國巨* 面額 2.5 元、世紀* 0.5 元），也會把之後的增減資套到歷史。只有當天日檔
+沒有該股、或早於股數資料起點（上市 2004-02-11、上櫃 2007-05-02）時才退回 `paid_in_capital / 10`，
+`calculation_method` 會寫明是哪一種。仍是估計值（未扣庫藏股），故標示為 `estimated_market_cap_weighted`。
 
 **反推公式**（TWSE payload 只提供比率 + 收盤價）：
     每股淨值   BVPS = close / PBR              （PBR > 0 才成立）
@@ -93,6 +95,11 @@ MAX_LOOKBACK_DAYS = 14
 _CALCULATION_METHOD = (
     "estimated_market_cap_weighted "
     "(shares = paid_in_capital / 10; par-value convention)"
+)
+# 單股估值（I050）：股數取 data_date 當天的發行股數，日檔沒有該股或早於股數起點才退回 _CALCULATION_METHOD
+_ISSUED_CALCULATION_METHOD = (
+    "estimated_market_cap_weighted "
+    "(shares = issued shares on data_date: TWSE MI_QFIIS / TPEx qfii)"
 )
 _MARKET_CALCULATION_METHOD = (
     "estimated_market_cap_weighted "
@@ -563,15 +570,21 @@ def aggregate_market_summary(
 # 對外主函式
 # =============================================================================
 
-async def _basic_with_shares_on(code: str, row: dict, d: date, market: str) -> dict:
-    """已下市公司沒有現行實收資本額：用 d 當天的發行股數（上市 MI_QFIIS、上櫃 TPEx qfii）換算（I034）。
+async def _basic_with_shares_on(code: str, row: Optional[dict], d: date, market: str) -> tuple[Optional[dict], bool]:
+    """用 d 當天的發行股數（上市 MI_QFIIS、上櫃 TPEx qfii）換算股數：已下市公司（I034）與現行公司（I050）都走這裡。
 
-    成功取得日檔但沒有該股股數時回原列；上游失敗（含交易日日檔整份為空）直接傳遞，讓 endpoint 回 502。
+    回 `(row, from_date)`：`from_date` = 股數是否取自當天日檔。d 早於股數資料起點、或日檔有資料但沒有該股時
+    回原列（現行公司退回 `paid_in_capital / 10`；已下市公司沒有 paid_in_capital → no_shares）。
+    上游失敗（含交易日日檔整份為空）直接傳遞，讓 endpoint 回 502。
     """
-    from .foreign_ownership_source import fetch_issued_shares_day
+    from .foreign_ownership_source import MIN_DATE, TPEX_MIN_DATE, fetch_issued_shares_day
+    if d < (TPEX_MIN_DATE if market == "上櫃" else MIN_DATE):
+        return row, False
     day = await fetch_issued_shares_day(d, market)
     shares = (day.get(code) or {}).get("issued_shares")
-    return {**row, "paid_in_capital": shares * PAR_VALUE} if shares else row
+    if not shares:
+        return row, False
+    return {**(row or {}), "paid_in_capital": shares * PAR_VALUE}, True
 
 
 async def get_market_valuation_summary(d: date, sample_size: int = 5) -> dict:
@@ -638,15 +651,21 @@ async def get_company_valuation(stock_id: str, d: date) -> dict:
     delisted = None if (not code or code in basic) else await delisted_on(code, d)
     market = ((basic.get(code) or delisted) or {}).get("market") or "上市"
 
+    shares_from_date = False
+
     def _result(found: bool, reason: Optional[str], data_date: Optional[date] = None,
                 constituent: Optional[dict] = None) -> dict:
+        if delisted is not None:
+            method = _DELISTED_CALCULATION_METHOD
+        else:
+            method = _ISSUED_CALCULATION_METHOD if shares_from_date else _CALCULATION_METHOD
         return {
             "found": found,
             "date": d.isoformat(),
             "data_date": data_date.isoformat() if data_date else None,
             "stock_id": code,
             "reason": reason,
-            "calculation_method": _DELISTED_CALCULATION_METHOD if delisted is not None else _CALCULATION_METHOD,
+            "calculation_method": method,
             "source": _SOURCE_TPEX if market == "上櫃" else _SOURCE,
             "constituent": constituent,
         }
@@ -664,9 +683,10 @@ async def get_company_valuation(stock_id: str, d: date) -> dict:
     if row is None:
         return _result(False, "stock_id_not_listed", data_date)
 
-    shares_basic = basic.get(code)
-    if delisted is not None and data_date is not None:
-        shares_basic = await _basic_with_shares_on(code, delisted, data_date, market)
+    # 股數取 data_date 當天的發行股數（I034 已下市、I050 現行公司）：現行 paid_in_capital / 10 對面額不是 10 元的
+    # 股票差 2 ～ 25 倍，也會把之後的增減資套到歷史
+    base = delisted if delisted is not None else basic.get(code)
+    shares_basic, shares_from_date = await _basic_with_shares_on(code, base, data_date, market)
     c, reason = build_constituent_row(code, row, shares_basic)
     # 當天沒有整股成交（只有零股）→ 收盤價「---」：在同一個回溯窗口內往前找這檔最近一個有收盤價的
     # 交易日，與「非交易日回溯」同語意（例：1264 德麥 2025-09-05 只有零股成交）。
@@ -682,8 +702,7 @@ async def get_company_valuation(stock_id: str, d: date) -> dict:
         if not prev_payload or code not in prev_payload:
             break
         data_date = prev_date
-        if delisted is not None:
-            shares_basic = await _basic_with_shares_on(code, delisted, data_date, market)
+        shares_basic, shares_from_date = await _basic_with_shares_on(code, base, data_date, market)
         c, reason = build_constituent_row(code, prev_payload[code], shares_basic)
     if c is None:
         return _result(False, reason, data_date)

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import contextvars
+import html
 import logging
 import re
 from dataclasses import dataclass
@@ -325,46 +326,46 @@ async def load_basic_table() -> dict[str, dict]:
 
         if not isinstance(twse_data, Exception):
             for row in twse_data:
-                code = (row.get("公司代號") or "").strip()
+                code = _text(row.get("公司代號"))
                 if not code:
                     continue
                 merged[code] = {
                     "market": "上市",
                     "stock_id": code,
-                    "company_name": (row.get("公司名稱") or "").strip(),
-                    "short_name": (row.get("公司簡稱") or "").strip(),
-                    "industry_code": (row.get("產業別") or "").strip(),
-                    "tax_id": (row.get("營利事業統一編號") or "").strip(),
-                    "chairman": (row.get("董事長") or "").strip(),
-                    "general_manager": (row.get("總經理") or "").strip(),
+                    "company_name": _text(row.get("公司名稱")),
+                    "short_name": _text(row.get("公司簡稱")),
+                    "industry_code": _text(row.get("產業別")),
+                    "tax_id": _text(row.get("營利事業統一編號")),
+                    "chairman": _text(row.get("董事長")),
+                    "general_manager": _text(row.get("總經理")),
                     "paid_in_capital": _to_int(row.get("實收資本額")),
-                    "incorporation_date": (row.get("成立日期") or "").strip(),
-                    "listing_date": (row.get("上市日期") or "").strip(),
-                    "address": (row.get("住址") or "").strip(),
-                    "website": (row.get("網址") or "").strip(),
-                    "english_name": (row.get("英文簡稱") or "").strip(),
+                    "incorporation_date": _text(row.get("成立日期")),
+                    "listing_date": _text(row.get("上市日期")),
+                    "address": _text(row.get("住址")),
+                    "website": _text(row.get("網址")),
+                    "english_name": _text(row.get("英文簡稱")),
                 }
 
         if not isinstance(tpex_data, Exception):
             for row in tpex_data:
-                code = (row.get("SecuritiesCompanyCode") or "").strip()
+                code = _text(row.get("SecuritiesCompanyCode"))
                 if not code:
                     continue
                 merged[code] = {
                     "market": "上櫃",
                     "stock_id": code,
-                    "company_name": (row.get("CompanyName") or "").strip(),
-                    "short_name": (row.get("CompanyAbbreviation") or "").strip(),
-                    "industry_code": (row.get("SecuritiesIndustryCode") or "").strip(),
-                    "tax_id": (row.get("UnifiedBusinessNo.") or "").strip(),
-                    "chairman": (row.get("Chairman") or "").strip(),
-                    "general_manager": (row.get("GeneralManager") or "").strip(),
+                    "company_name": _text(row.get("CompanyName")),
+                    "short_name": _text(row.get("CompanyAbbreviation")),
+                    "industry_code": _text(row.get("SecuritiesIndustryCode")),
+                    "tax_id": _text(row.get("UnifiedBusinessNo.")),
+                    "chairman": _text(row.get("Chairman")),
+                    "general_manager": _text(row.get("GeneralManager")),
                     "paid_in_capital": _to_int(row.get("Paidin.Capital.NTDollars")),
-                    "incorporation_date": (row.get("DateOfIncorporation") or "").strip(),
-                    "listing_date": (row.get("DateOfListing") or "").strip(),
-                    "address": (row.get("Address") or "").strip(),
-                    "website": (row.get("WebAddress") or "").strip(),
-                    "english_name": (row.get("Symbol") or "").strip(),
+                    "incorporation_date": _text(row.get("DateOfIncorporation")),
+                    "listing_date": _text(row.get("DateOfListing")),
+                    "address": _text(row.get("Address")),
+                    "website": _text(row.get("WebAddress")),
+                    "english_name": _text(row.get("Symbol")),
                 }
 
         if isinstance(twse_data, Exception):
@@ -385,6 +386,15 @@ async def load_basic_table() -> dict[str, dict]:
 
         _basic_cache["merged"] = merged
         return merged
+
+
+def _text(v: Any) -> str:
+    """上游文字欄位：去頭尾空白並解 HTML 字元參照（I051）。
+
+    TWSE t187ap03_L、TPEx mopsfin_t187ap03_O 把 Big5 以外的罕用字輸出成 `&#21452;`（双）這類數字字元參照，
+    原樣存進資料庫時同一個人名在不同表對不上（3714 董事長「彭&#21452;浪」= 彭双浪）。
+    """
+    return html.unescape(str(v or "")).strip()
 
 
 def _to_int(v: Any) -> Optional[int]:

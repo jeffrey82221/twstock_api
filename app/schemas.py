@@ -875,7 +875,7 @@ class MarketValuationConstituent(BaseModel):
     per: Optional[float] = Field(None, description="TWSE payload 本益比（近四季 EPS 為分母）；<=0 或缺值不納入 PER 加總。")
     pbr: Optional[float] = Field(None, description="TWSE payload 股價淨值比；<=0 或缺值不納入 PBR 加總。")
     dividend_yield_pct: Optional[float] = Field(None, description="TWSE payload 殖利率（%），近四季現金股利 / 收盤價；0 亦計入。")
-    estimated_shares: Optional[float] = Field(None, description="估流通股數 = paid_in_capital / 10（面額慣例）。")
+    estimated_shares: Optional[float] = Field(None, description="估股數 = data_date 當天交易所公布的發行股數（上市 MI_QFIIS、上櫃 TPEx qfii，含庫藏股；I033、I050）；當天沒有才退回 paid_in_capital / 10（面額 10 元慣例，面額不是 10 元的股票會錯），`calculation_method` 寫明。")
     market_cap: Optional[float] = Field(None, description="估市值 = close × estimated_shares（新台幣元）。")
     eps_ttm: Optional[float] = Field(None, description="反推每股純益（近四季）= close / PER。PER <=0 或缺值為 null。")
     bvps: Optional[float] = Field(None, description="反推每股淨值 = close / PBR。PBR <=0 或缺值為 null。")

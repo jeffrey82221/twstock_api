@@ -921,6 +921,9 @@ ESTIMATE_OBSERVE_MINUTES=60 .venv/bin/python db/poc/scripts/estimate_seed_fill_a
 | `paid_in_capital` | BIGINT | 實收資本額（純數字才轉,否則 NULL） | `basic.paid_in_capital` |
 | `incorporation_date` | DATE | 公司設立日（`YYYY-MM-DD`） | `basic.incorporation_date` |
 
+- **文字欄位已解 HTML 字元參照**（verify_questions I051，2026-12-21）：TWSE `t187ap03_L`、TPEx `mopsfin_t187ap03_O` 把 Big5 以外的罕用字輸出成 `&#21452;` 這類數字字元參照（43 家的董事長、總經理、全名、地址），API 端 `load_basic_table` 用 `html.unescape` 解碼（3714 董事長「彭双浪」）。
+- **上櫃地址是英文**（L0）：TPEx `mopsfin_t187ap03_O` 的 `Address` 903／903 家都是英文地址，上市是中文；`address` 不做跨市場比對。
+
 
 
 ---

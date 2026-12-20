@@ -13,10 +13,12 @@
 """
 from __future__ import annotations
 
+import asyncio
 from datetime import date
 
 import pytest
 
+import app.foreign_ownership_source as fo
 import app.valuation_source as vs
 from app.valuation_source import (
     PAR_VALUE,
@@ -406,8 +408,14 @@ class TestGetCompanyValuation:
         async def _fake_basic_loader():
             return dict(self._fake_basic)
 
+        async def _fake_qfiis(d):
+            # 當天的發行股數日檔（I050）：與 paid_in_capital / 10 相同，舊斷言不受影響
+            return {k: {"issued_shares": v["paid_in_capital"] / 10}
+                    for k, v in self._fake_basic.items() if v["paid_in_capital"]}
+
         monkeypatch.setattr(vs, "_fetch_twse_bwibbu_day", _fake_fetch)
         monkeypatch.setattr(vs, "load_basic_table", _fake_basic_loader)
+        monkeypatch.setattr(fo, "_fetch_day", _fake_qfiis)
 
     @pytest.mark.asyncio
     async def test_found_full(self):
@@ -899,3 +907,72 @@ async def test_market_summary_clears_empty_qfiis_cache_for_retry(monkeypatch, tm
     second = await vs.get_market_valuation_summary(report_date)
     assert second["found"] is True
     assert len(requested) == 1
+
+
+# =============================================================================
+# I050：單股估值的股數取當天發行股數，不用 paid_in_capital / 10（面額不是 10 元的股票）
+# =============================================================================
+
+class TestCompanyValuationIssuedShares:
+    D = date(2026, 12, 4)
+    PAYLOAD = {"2327": {"stk_code": "2327", "stock_name": "國巨*", "close_price": 384.0,
+                        "per": 20.0, "pbr": 3.0, "dividend_yield": 2.0}}
+    BASIC = {"2327": {"market": "上市", "paid_in_capital": 5_157_821_155, "short_name": "國巨*"}}
+
+    def _patch(self, monkeypatch, day_file, payload=None, basic=None, market="上市"):
+        payload = payload or self.PAYLOAD
+        basic = basic or self.BASIC
+        calls = []
+
+        async def fake_latest(d, *args, market="上市", **kwargs):
+            return d, dict(payload)
+
+        async def fake_basic():
+            return dict(basic)
+
+        async def fake_day(d):
+            calls.append(d)
+            return day_file
+
+        monkeypatch.setattr(vs, "_fetch_latest_trading_day", fake_latest)
+        monkeypatch.setattr(vs, "load_basic_table", fake_basic)
+        monkeypatch.setattr(fo, "_fetch_tpex_day" if market == "上櫃" else "_fetch_day", fake_day)
+        return calls
+
+    def test_non_ten_par_uses_issued_shares(self, monkeypatch):
+        # 國巨* 面額 2.5 元：實收資本額 / 10 = 515,782,115.5 股，MI_QFIIS 2,063,128,462 股（Q113）
+        self._patch(monkeypatch, {"2327": {"issued_shares": 2_063_128_462.0}})
+        out = asyncio.run(vs.get_company_valuation("2327", self.D))
+        c = out["constituent"]
+        assert c["estimated_shares"] == pytest.approx(2_063_128_462)
+        assert c["market_cap"] == pytest.approx(384.0 * 2_063_128_462)
+        assert "issued shares on data_date" in out["calculation_method"]
+
+    def test_otc_uses_tpex_issued_shares(self, monkeypatch):
+        # 世紀* 面額 0.5 元（Q115）：上櫃走 TPEx qfii
+        payload = {"5314": {"stk_code": "5314", "stock_name": "世紀*", "close_price": 20.4,
+                            "per": 30.0, "pbr": 2.0, "dividend_yield": 1.0}}
+        basic = {"5314": {"market": "上櫃", "paid_in_capital": 601_730_000, "short_name": "世紀*"}}
+        calls = self._patch(monkeypatch, {"5314": {"issued_shares": 1_203_460_000.0}},
+                            payload=payload, basic=basic, market="上櫃")
+        out = asyncio.run(vs.get_company_valuation("5314", self.D))
+        assert calls == [self.D]
+        assert out["constituent"]["estimated_shares"] == pytest.approx(1_203_460_000)
+
+    def test_missing_from_day_file_falls_back_to_par_convention(self, monkeypatch):
+        self._patch(monkeypatch, {"2330": {"issued_shares": 1.0}})
+        out = asyncio.run(vs.get_company_valuation("2327", self.D))
+        assert out["constituent"]["estimated_shares"] == pytest.approx(515_782_115.5)
+        assert "paid_in_capital / 10" in out["calculation_method"]
+
+    def test_before_share_source_start_does_not_call_day_file(self, monkeypatch):
+        calls = self._patch(monkeypatch, {})
+        out = asyncio.run(vs.get_company_valuation("2327", date(2003, 6, 2)))
+        assert calls == []
+        assert "paid_in_capital / 10" in out["calculation_method"]
+
+    def test_share_source_failure_propagates(self, monkeypatch):
+        from app.sources import UpstreamFetchError
+        self._patch(monkeypatch, {})          # 交易日日檔整份為空 = 上游失敗，不退回 / 10
+        with pytest.raises(UpstreamFetchError):
+            asyncio.run(vs.get_company_valuation("2327", self.D))
