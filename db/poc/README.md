@@ -1490,7 +1490,7 @@ ESTIMATE_OBSERVE_MINUTES=60 .venv/bin/python db/poc/scripts/estimate_seed_fill_a
 - **HTTP API endpoint**：無（純 JSON 攤平，每日一列寬表）
 - 欄位 align `MarketDerivativesSummaryResponse`。三大法人以 `futures_by_identity` / `options_by_identity` 的 key 取值（不用 `GROUP BY`／window，rule 16）；交易口數、契約金額等完整明細留在 raw JSON。
 - **PIT**：`known = data_date`（收盤後，`verify_questions/pit_audit.py` `PIT_REGISTRY`）；用 T 的 PCR／未平倉產生的訊號，成交用 T+1。
-- **兩組 TXO 數字**：`txo_put_*` / `txo_call_*` / `txo_pc_*_ratio_pct` 是 TAIFEX `pcRatioDown` 公布值；`txo_quotes_*` / `txo_pcr_*` 是本服務由 `optDataDown` 逐履約價加總算的（未平倉不含當日最後結算的契約，與 TAIFEX 定義相同）。兩張表獨立，可做 cross-source 斷言；2002–2026 抽 135 個交易日完全相等。
+- **兩組 TXO 數字**：`txo_put_*` / `txo_call_*` / `txo_pc_*_ratio_pct` 是 TAIFEX `pcRatioDown` 公布值；`txo_quotes_*` / `txo_pcr_*` 是本服務由 `optDataDown` 逐履約價加總算的（未平倉不含當日最後結算的契約，與 TAIFEX 定義相同）。兩張表獨立，可做 cross-source 斷言；2002–2026 抽 135 個交易日完全相等。**例外**（2026-12-21 全歷史回補後全表比對）：932 個結算日裡 16 天 TAIFEX 公布值**含**當天結算的契約（2009–2011 的 12 個雙月月選結算日、2013 年 4 個 `W5` 週選結算日），這 16 天 `txo_quotes_*_open_interest`／`txo_pcr_oi` 與公布值不同（差額 = raw JSON 的 `quotes_expiring_*_open_interest`）；其餘 916 個結算日與所有非結算日完全相等（`verify_questions/questions/Q117` C4）。
 
 | 欄位 | 型別 | 中文描述 | 來源 JSON 路徑 |
 | --- | --- | --- | --- |

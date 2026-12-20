@@ -11,7 +11,7 @@ crawl:
     filters: {trade_date: ["1998-07-21", "2002-01-02", "2008-10-08", "2015-08-24", "2020-03-19", "2024-12-02", "2026-12-18"]}
     budget: 7                # 每列打 TAIFEX 最多 5 個月份檔（選擇權一個月約 13MB、7 秒）
 issues: []
-last_run: 2026-12-20
+last_run: 2026-12-21
 ---
 
 ## 決策情境
@@ -119,13 +119,31 @@ WHERE trade_date IN (DATE '2002-01-02', DATE '2008-10-08', DATE '2015-08-24',
 ```
 
 ### C4 cross-source — 全表：選擇權行情表（optDataDown，扣當天結算的契約）的買賣權未平倉 = Put/Call 比公布值（pcRatioDown）
+
+**例外（第 128 輪全歷史回補後更正，L7）**：2002 ～ 2026 共 932 個結算日裡，916 天 TAIFEX 的 Put/Call 未平倉不含當天結算的契約（adapter 的規則），16 天含（2009 ～ 2011 的 12 個雙月月選結算日、2013 年 4 個第五週週選 `W5` 結算日；2014 起的 W5 都不含）。這 16 天要等於「扣掉的 + 當天結算的」，其餘每天要完全相等；兩種都不符的 0 天。
 ```sql
-SELECT trade_date, txo_quotes_put_open_interest, txo_put_open_interest,
-       txo_quotes_call_open_interest, txo_call_open_interest
-FROM pop.taifex_derivatives_daily
-WHERE txo_quotes_put_open_interest IS NOT NULL AND txo_put_open_interest IS NOT NULL
-  AND (txo_quotes_put_open_interest <> txo_put_open_interest
-       OR txo_quotes_call_open_interest <> txo_call_open_interest)
+WITH incl(trade_date) AS (VALUES  -- TAIFEX 公布值含當天結算契約的 16 天（第 128 輪全歷史回補後查出，L7）
+  (DATE '2009-02-18'), (DATE '2009-04-15'), (DATE '2009-06-17'), (DATE '2009-08-19'), (DATE '2009-10-21'),
+  (DATE '2010-02-22'), (DATE '2010-06-17'), (DATE '2010-10-20'),
+  (DATE '2011-02-16'), (DATE '2011-06-15'), (DATE '2011-08-17'), (DATE '2011-10-19'),
+  (DATE '2013-01-30'), (DATE '2013-05-29'), (DATE '2013-07-31'), (DATE '2013-10-30')),
+q AS (
+  SELECT t.trade_date, t.txo_quotes_put_open_interest, t.txo_put_open_interest,
+         t.txo_quotes_call_open_interest, t.txo_call_open_interest,
+         (r.taifex_derivatives->'options'->>'quotes_expiring_put_open_interest')::NUMERIC AS exp_put,
+         (r.taifex_derivatives->'options'->>'quotes_expiring_call_open_interest')::NUMERIC AS exp_call,
+         t.trade_date IN (SELECT trade_date FROM incl) AS settled_included
+  FROM pop.taifex_derivatives_daily t
+  JOIN pop.raw_taifex_derivatives r USING (trade_date)
+  WHERE t.txo_quotes_put_open_interest IS NOT NULL AND t.txo_put_open_interest IS NOT NULL)
+SELECT trade_date, settled_included, txo_quotes_put_open_interest, exp_put, txo_put_open_interest,
+       txo_quotes_call_open_interest, exp_call, txo_call_open_interest
+FROM q
+WHERE CASE WHEN settled_included
+           THEN txo_quotes_put_open_interest + exp_put <> txo_put_open_interest
+             OR txo_quotes_call_open_interest + exp_call <> txo_call_open_interest
+           ELSE txo_quotes_put_open_interest <> txo_put_open_interest
+             OR txo_quotes_call_open_interest <> txo_call_open_interest END
 ```
 可比對列數（七天中預期 6；1998-07-21 TXO 還沒上市）：
 ```sql
@@ -169,6 +187,7 @@ WHERE data_date IS NOT NULL
 ```
 
 ## 已知限制
+- TAIFEX 歷史上有 16 個結算日的公布未平倉含當天結算的契約（見 C4）；`txo_pcr_oi`（本服務算的）在這 16 天與 TAIFEX 公布的比率不同，用公布值 `txo_pc_oi_ratio_pct` 不受影響。
 - golden 與管線的下載檔（futDataDown、pcRatioDown、futContractsDateDown）是 TAIFEX 同一份公布資料的不同出口（網頁 vs CSV），驗的是 adapter 的解析、近月挑選與欄位對應，不是 TAIFEX 自己的計算。獨立的跨來源是 C4（逐序列行情加總，含到期契約排除規則）。
 - 三大法人只有「交易日前三年」查得到：2024-12-02 要在 2027-12-02 前爬進 `pop`；之後 C5 只剩 2026-12-18 一列（可比對 1，PASS 要追少掉的那天）。
 - `institutional_status` 是爬的當下相對三年窗口的狀態，不是資料本身的屬性；C6 只驗它與法人欄位一致。
@@ -179,3 +198,4 @@ WHERE data_date IS NOT NULL
 | --- | --- | --- | --- |
 | 2026-12-20 | 試跑（d） | — | 出題（PR #88，未部署共享 DB）：本機 pgserver 試跑，`pop.raw_taifex_derivatives` 載入分支 API（port 5003）七天的回應（另加國定假日 2025-01-29 的 404 → NULL 列，驗全表斷言不受全欄 NULL 影響），`taifex_derivatives_daily` 用分支的 SQL 建立；決策 SQL 7 列（2020-03-19 恐慌、賣權堆高；2008-10-08、2015-08-24 下跌未見避險；1998-07-21 資料不足）；C1–C7 全部 0 違規，可比對 C1 7、C2 7、C3 6、C4 6、C5 2。golden：TAIFEX futDailyMarketReport、pcRatio、futContractsDate 網頁，2026-12-20 查詢 |
 | 2026-12-20 | PASS（7／7） | [r128](../runs/2026-12-20_Q117_r128.md) | 第一次執行（第 128 輪）：補爬 5 列（0.1 s，月份檔已快取）；C4 全表 727 個交易日 0 違規；2008-10-08、2015-08-24 下跌未見避險，2020-03-19 恐慌 |
+| 2026-12-21 | PASS（7／7，卡片更正後） | [r128](../runs/2026-12-20_Q117_r128.md) | 全歷史回補後重跑：C4 全表 6,129 天第一次 FAIL 16（TAIFEX 2009 ～ 2011 雙月月選、2013 W5 的公布未平倉含當天結算契約，L7）→ C4 列出 16 天、要等於含結算的值；7／7 |
