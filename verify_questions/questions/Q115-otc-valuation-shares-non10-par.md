@@ -2,7 +2,7 @@
 id: Q115
 title: 環球晶、寶雅*、世紀*、長科*、智通*（上櫃）2026-12-05 的市值有沒有超過 100 億（中型股以上）？個股估值的估計股數、市值對得上經濟部商工登記（GCIS）與櫃買中心的發行股數嗎？股數是整數、五檔都有估值嗎？
 strategy: valuation          # §5.1 估值（上櫃面額非 10 元的邊界；Q113 的上櫃版）
-status: draft
+status: failing
 stocks: ["6488", "5904", "5314", "6548", "8932"]
 window: {since: 2026-12-05, until: 2026-12-05}
 pop_tables: [company_valuation]
@@ -10,8 +10,8 @@ crawl:                       # 母體由 crawl_card.py 自動補（§8.1）
   - seed: company_valuation_monthly_list
     filters: {stk_code: ["6488", "5904", "5314", "6548", "8932"], valuation_date: ["2026-12-05"]}
     budget: 5                # TPEx 2026-12-04 日檔；6488 已在庫
-issues: []
-last_run: null
+issues: [I050]
+last_run: 2026-12-21
 ---
 
 ## 決策情境
@@ -95,3 +95,4 @@ WHERE NOT EXISTS (SELECT 1 FROM pop.company_valuation v WHERE v.stk_code = s.stk
 | 日期 | 結果 | run | 備註 |
 | --- | --- | --- | --- |
 | 2026-12-20 | 試跑（d） | — | 出題（第 126 輪）：SQL 都可執行、沒有 WARN §5.2；5904、5314、6548、8932 的 12-05 估值還沒爬：C4 FAIL 4、C1、C2 可比對 1／5 0 違規（6488 面額 10 元）、C3 0 違規；dry-run company_valuation_monthly_list 4；golden GCIS Equity_Amt（= 櫃買中心 IssueShares），2026-12-20 下載；出題時直接呼叫 API，四檔估計股數是發行股數的 1/10、1/20、1/25、1/4 |
+| 2026-12-21 | FAIL（C1 4、C2 4） | [r130](../runs/2026-12-21_Q115_r130.md) | 第一次正式執行（第 130 輪，使用者指定）：補爬 4 列；股數是 GCIS 的 1/10、1/20、1/25、1/4，4 檔真實市值 217 ～ 743 億都判成「小型股」；併入 [I050](../issues/I050-company-valuation-shares-par-value-convention.md) |
