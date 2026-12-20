@@ -657,8 +657,9 @@ async def get_company_valuation(stock_id: str, d: date) -> dict:
     * d 為非交易日 / 尚未收盤 → 回溯最近交易日，`data_date` 標示實際日期
     * 回溯範圍內都沒資料 → `found=False`，`reason="no_market_data"`（endpoint 回 404）
     * 上游失敗 → `found=False`，`reason="upstream_error"`（endpoint 回 502）
-    * 股票代號不在該交易日 payload 中 → `found=False`，`reason="stock_id_not_listed"`
-      （不再往前找：BWIBBU_d 每個交易日都列出全部上市股，當天沒有就代表不在涵蓋範圍）
+    * 股票代號不在該交易日 payload 中 → 上市：`found=False`，`reason="stock_id_not_listed"`
+      （不往前找：BWIBBU_d 每個交易日都列出全部上市股，當天沒有就代表不在涵蓋範圍）；
+      上櫃：TPEx peQryDate 不列停止買賣的股票，在回溯窗口內往前找有列的交易日，找不到才回 `stock_id_not_listed`（I056）
     * 該股當天沒有收盤價（只有零股成交）→ 在回溯窗口內往前找該股有收盤價的交易日；
       找不到才回 `found=False`、`reason="no_price"`
     * 該交易日有資料但缺 shares → `found=False`，reason 對應雷同 market aggregator
@@ -699,6 +700,23 @@ async def get_company_valuation(stock_id: str, d: date) -> dict:
         return _result(False, "no_market_data")
 
     row = payload.get(code)
+    # I056：TPEx peQryDate 不列當天停止買賣（整天沒有成交）的上櫃股（8932 2026-03-02 ～ 03-06、5904 2026-08-03 ～ 06），
+    # BWIBBU_d 則照列、由下面的 no_price 回溯。上櫃當天不在表裡時同樣在回溯窗口內往前找這檔最近一個有列的交易日，
+    # 兩個市場的停牌日都得到「最近一個交易日」的估值；窗口內都沒有才回 stock_id_not_listed。
+    if row is None and market == "上櫃":
+        lookback_floor = d - timedelta(days=MAX_LOOKBACK_DAYS)
+        probe = data_date
+        while row is None and probe is not None and probe - timedelta(days=1) >= lookback_floor:
+            prev = probe - timedelta(days=1)
+            prev_date, prev_payload = await _fetch_latest_trading_day(prev, (prev - lookback_floor).days, market=market)
+            if prev_payload is None:
+                return _result(False, "upstream_error")
+            if not prev_payload:
+                break
+            probe = prev_date
+            row = prev_payload.get(code)
+        if row is not None:
+            data_date = probe
     if row is None:
         return _result(False, "stock_id_not_listed", data_date)
 

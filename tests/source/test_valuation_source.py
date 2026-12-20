@@ -765,6 +765,62 @@ class TestTpexValuation:
         assert out["found"] is True and out["data_date"] == "2024-04-02"
         assert out["constituent"]["close_price"] == 450.0
 
+    def test_otc_halted_day_walks_back_to_last_listed_day(self, monkeypatch, tmp_path):
+        """I056：TPEx peQryDate 不列停止買賣的上櫃股（8932 2026-03-02 ～ 03-06）→ 往前找有列的交易日。"""
+        import asyncio
+        days = {
+            date(2024, 4, 3): {"3105": {"close_price": 90.2, "per": 30.0, "pbr": 2.0, "dividend_yield": 1.0}},
+            date(2024, 4, 2): {"3105": {"close_price": 90.0, "per": 30.0, "pbr": 2.0, "dividend_yield": 1.0}},
+            date(2024, 3, 29): {"6488": {"close_price": 448.0, "per": 19.9, "pbr": 2.7, "dividend_yield": 3.6},
+                                "3105": {"close_price": 89.0, "per": 30.0, "pbr": 2.0, "dividend_yield": 1.0}},
+        }
+
+        async def fake_pe_day(d):
+            return days.get(d, {})
+
+        async def fake_basic():
+            return dict(self.BASIC)
+
+        monkeypatch.setattr(vs, "_fetch_tpex_pe_day", fake_pe_day)
+        monkeypatch.setattr(vs, "load_basic_table", fake_basic)
+        out = asyncio.run(vs.get_company_valuation("6488", self.D))
+        assert out["found"] is True and out["data_date"] == "2024-03-29"
+        assert out["constituent"]["close_price"] == 448.0
+
+    def test_otc_not_listed_in_whole_window_is_not_listed(self, monkeypatch, tmp_path):
+        import asyncio
+        calls = []
+
+        async def fake_pe_day(d):
+            calls.append(d)
+            return {"3105": {"close_price": 90.2, "per": 30.0, "pbr": 2.0, "dividend_yield": 1.0}} if d.weekday() < 5 else {}
+
+        async def fake_basic():
+            return dict(self.BASIC)
+
+        monkeypatch.setattr(vs, "_fetch_tpex_pe_day", fake_pe_day)
+        monkeypatch.setattr(vs, "load_basic_table", fake_basic)
+        out = asyncio.run(vs.get_company_valuation("6488", self.D))
+        assert out["found"] is False and out["reason"] == "stock_id_not_listed"
+        assert min(calls) >= self.D - vs.timedelta(days=vs.MAX_LOOKBACK_DAYS)
+
+    def test_twse_missing_code_does_not_walk_back(self, monkeypatch, tmp_path):
+        """上市不變：BWIBBU_d 列出全部上市股，當天沒有就是不在涵蓋範圍，不往前找。"""
+        import asyncio
+        calls = []
+
+        async def fake_bwibbu_day(d):
+            calls.append(d)
+            return {"2330": {"close_price": 900.0, "per": 20.0, "pbr": 5.0, "dividend_yield": 2.0}}
+
+        async def fake_basic():
+            return {"1234": {"market": "上市", "paid_in_capital": 1_000_000_000}}
+
+        monkeypatch.setattr(vs, "_fetch_twse_bwibbu_day", fake_bwibbu_day)
+        monkeypatch.setattr(vs, "load_basic_table", fake_basic)
+        out = asyncio.run(vs.get_company_valuation("1234", self.D))
+        assert out["reason"] == "stock_id_not_listed" and len(calls) == 1
+
     def test_no_close_column_does_not_walk_back(self, monkeypatch, tmp_path):
         """舊版 BWIBBU_d 沒有收盤價欄：不往前找（避免白打 14 天）。"""
         import asyncio
