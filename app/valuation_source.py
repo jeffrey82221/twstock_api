@@ -54,6 +54,7 @@ import calendar
 import gzip
 import json
 import logging
+import re
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any, Iterator, Optional
@@ -120,6 +121,11 @@ PAR_VALUE = 10.0
 # =============================================================================
 # 磁碟 cache
 # =============================================================================
+
+# I055：TPEx 2025-01-02 起多了「財報年/季」；v1 快取存的是解析後的 row（財報年/季固定 None），換 key 讓修好的
+# parser 重讀上游，不必刪舊檔。
+_TPEX_CACHE = "tpex_v2"
+
 
 def _cache_path(d: date, market: str = "twse") -> Path:
     return CACHE_ROOT / market / f"{d.strftime('%Y%m%d')}.json.gz"
@@ -233,7 +239,7 @@ async def _fetch_tpex_pe_day(d: date) -> Optional[dict[str, dict]]:
     """
     if d < TPEX_VALUATION_MIN_DATE:
         return {}
-    cached = _cache_read(d, "tpex")
+    cached = _cache_read(d, _TPEX_CACHE)
     if cached is not None:
         return cached
 
@@ -254,12 +260,25 @@ async def _fetch_tpex_pe_day(d: date) -> Optional[dict[str, dict]]:
         for code, row in pe_rows.items():
             row["close_price"] = (quotes.get(code) or {}).get("close")
     if pe_rows or d < date.today():
-        _cache_write(d, pe_rows, "tpex")
+        _cache_write(d, pe_rows, _TPEX_CACHE)
     return pe_rows
 
 
+_TPEX_PERIOD = re.compile(r"^\s*(\d{2,3})\s*Q\s*([1-4])\s*$", re.I)
+
+
+def _tpex_period(value: Any) -> Optional[str]:
+    """TPEx「財報年/季」`115Q3` → 與 TWSE BWIBBU 相同的 `115/3`（I055）；空值回 None，認不得的格式原樣保留。"""
+    text = str(value or "").strip()
+    if not text or text in ("-", "--", "N/A"):
+        return None
+    m = _TPEX_PERIOD.match(text)
+    return f"{int(m.group(1))}/{m.group(2)}" if m else text
+
+
 def _parse_tpex_pe_payload(data: dict) -> dict[str, dict]:
-    """TPEx peQryDate tables[0] 欄位：[代號, 名稱, 本益比, 每股股利, 股利年度, 殖利率(%), 股價淨值比]。"""
+    """TPEx peQryDate tables[0] 欄位：[代號, 名稱, 本益比, 每股股利, 股利年度, 殖利率(%), 股價淨值比]，
+    2025-01-02 起多第 8 欄「財報年/季」（例 `115Q3`，I055；2024-12-30 還是 7 欄）。"""
     tables = data.get("tables") or []
     rows = (tables[0].get("data") or []) if tables else []
     out: dict[str, dict] = {}
@@ -276,7 +295,7 @@ def _parse_tpex_pe_payload(data: dict) -> dict[str, dict]:
             "dividend_year": str(row[4]).strip() or None,
             "per": _parse_float(row[2]),
             "pbr": _parse_float(row[6]),
-            "financial_report_period": None,
+            "financial_report_period": _tpex_period(row[7]) if len(row) >= 8 else None,
         }
     return out
 
@@ -431,7 +450,7 @@ def build_constituent_row(
             "included_in_per": eps is not None,
             "included_in_pbr": bvps is not None,
             "included_in_yield": dps is not None,
-            # I025：TWSE 換季（PER／PBR 跳動）的基準；TPEx peQryDate 沒有財報年/季，為 None
+            # I025：TWSE 換季（PER／PBR 跳動）的基準；TPEx peQryDate 2025-01-02 起才有（I055），之前為 None
             "financial_report_period": row.get("financial_report_period"),
             "dividend_year": row.get("dividend_year"),
         },

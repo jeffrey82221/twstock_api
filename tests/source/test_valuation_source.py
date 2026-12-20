@@ -704,7 +704,7 @@ class TestTpexValuation:
             "per": 20.10, "pbr": 2.82, "financial_report_period": None,
         }
         assert rows["9998"]["per"] is None
-        assert vs._cache_read(self.D, "tpex") == rows
+        assert vs._cache_read(self.D, vs._TPEX_CACHE) == rows
 
     def test_quotes_failure_is_failure_and_not_cached(self, monkeypatch, tmp_path):
         import asyncio
@@ -976,3 +976,28 @@ class TestCompanyValuationIssuedShares:
         self._patch(monkeypatch, {})          # 交易日日檔整份為空 = 上游失敗，不退回 / 10
         with pytest.raises(UpstreamFetchError):
             asyncio.run(vs.get_company_valuation("2327", self.D))
+
+
+# I055：TPEx peQryDate 2025-01-02 起多第 8 欄「財報年/季」
+def test_tpex_pe_payload_reads_report_period_and_normalizes_format():
+    payload = {"tables": [{"data": [
+        ["6488", "環球晶          ", "32.55", "7.70000000", 114, "1.33", "2.09", "115Q3"],
+        ["5314", "世紀*           ", "23.18", "31.61882035", 114, "154.99", "13.51", " 115q3 "],
+        ["9998", "虧損上櫃        ", "N/A", "0.00000000", 114, "0.00", "1.10", ""],
+        ["6415", "矽力*-KY        ", "32.37", "2.50", 114, "0.76", "3.15", "115/3"],
+    ]}]}
+    rows = vs._parse_tpex_pe_payload(payload)
+    assert rows["6488"]["financial_report_period"] == "115/3"
+    assert rows["5314"]["financial_report_period"] == "115/3"
+    assert rows["9998"]["financial_report_period"] is None
+    assert rows["6415"]["financial_report_period"] == "115/3"      # 認不得 Q 的格式原樣保留（已是 TWSE 格式）
+    assert rows["6488"]["per"] == 32.55 and rows["6488"]["dividend_yield"] == 1.33
+
+
+def test_tpex_pe_payload_before_2025_has_seven_columns():
+    rows = vs._parse_tpex_pe_payload(TPEX_PE)
+    assert rows["6488"]["financial_report_period"] is None
+
+
+def test_tpex_cache_key_is_versioned_so_old_parsed_rows_are_not_reused():
+    assert vs._TPEX_CACHE != "tpex"

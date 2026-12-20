@@ -883,7 +883,7 @@ class MarketValuationConstituent(BaseModel):
     included_in_per: bool = Field(..., description="此股是否有納入市場 PER 加總。")
     included_in_pbr: bool = Field(..., description="此股是否有納入市場 PBR 加總。")
     included_in_yield: bool = Field(..., description="此股是否有納入市場殖利率加總。")
-    financial_report_period: Optional[str] = Field(None, description="TWSE BWIBBU_d「財報年/季」（民國，例 `115/2`）：PER、PBR 用的財報基準；TPEx 與 2017-04 前的舊版面沒有此欄，為 null（I025）。")
+    financial_report_period: Optional[str] = Field(None, description="TWSE BWIBBU_d「財報年/季」（民國，例 `115/2`）：PER、PBR 用的財報基準；2017-04 前的舊版面沒有此欄，為 null（I025）；TPEx peQryDate 2025-01-02 起才有（`115Q3` 正規化成 `115/3`，I055），之前為 null。")
     dividend_year: Optional[str] = Field(None, description="BWIBBU_d／peQryDate「股利年度」（民國）：殖利率用的股利年度（I025）。")
 
 
