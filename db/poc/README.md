@@ -228,6 +228,9 @@ ESTIMATE_OBSERVE_MINUTES=60 .venv/bin/python db/poc/scripts/estimate_seed_fill_a
 61. [finmind_news_monthly_list](#finmind_news_monthly_list)
 62. [raw_finmind_news](#raw_finmind_news)
 63. [finmind_news](#finmind_news)
+64. [taifex_derivatives_day_list](#taifex_derivatives_day_list)
+65. [raw_taifex_derivatives](#raw_taifex_derivatives)
+66. [taifex_derivatives_daily](#taifex_derivatives_daily)
 
 ---
 
@@ -246,6 +249,7 @@ ESTIMATE_OBSERVE_MINUTES=60 .venv/bin/python db/poc/scripts/estimate_seed_fill_a
 | `GET /market-valuation-summary`（TWSE BWIBBU_d，市場彙總） | [market_valuation_date_list](#market_valuation_date_list) | [raw_market_valuation_summary](#raw_market_valuation_summary) | [market_valuation_summary](#market_valuation_summary) |
 | `GET /company-valuation`（TWSE BWIBBU_d，單股展開） | [company_valuation_monthly_list](#company_valuation_monthly_list) | [raw_company_valuation](#raw_company_valuation) | [company_valuation](#company_valuation) |
 | `GET /company/{id}/news/finmind`（FinMind TaiwanStockNews） | [finmind_news_monthly_list](#finmind_news_monthly_list) | [raw_finmind_news](#raw_finmind_news) | [finmind_news](#finmind_news) |
+| `GET /market-derivatives-summary`（TAIFEX TX / TXO / 三大法人，v0.0.12） | [taifex_derivatives_day_list](#taifex_derivatives_day_list) | [raw_taifex_derivatives](#raw_taifex_derivatives) | [taifex_derivatives_daily](#taifex_derivatives_daily) |
 
 **設計取捨**：
 
@@ -1448,3 +1452,62 @@ ESTIMATE_OBSERVE_MINUTES=60 .venv/bin/python db/poc/scripts/estimate_seed_fill_a
 | `trade_value` | NUMERIC | 成交金額（元） | `rows[*].trade_value` |
 | `transaction_count` | NUMERIC | 成交筆數 | `rows[*].transaction_count` |
 | `change` | NUMERIC | 漲跌（signed） | `rows[*].change` |
+
+---
+
+## taifex_derivatives_day_list
+
+- **上游 SQL**：無（最上層 `_list`，純 `generate_series`）
+- **HTTP API endpoint**：無
+- 對應 [`/api/market-derivatives-summary`](../../app/main.py)（TAIFEX 臺股期貨 TX、臺指選擇權 TXO、三大法人；市場層級，無 stock_id）。
+- **設計理念（rule 11 / 15）**：Put/Call 比、期貨未平倉是逐交易日的擇時訊號，每個交易日都是事件，格點 = 週一到週五。backend 按「資料集 × 月」抓 TAIFEX 並快取，一個月約 21 列只打上游 5 次，逐日不浪費 API。
+- **邊界（rule 13）**：`1998-07-21`（TX 第一個交易日）到 `CURRENT_DATE − 1`（當天的 Put/Call 比與三大法人下午才公布，insert 即凍結，I021 同型）。週末以 `WHERE ISODOW < 6` 排除（同 `ohlcv_current_day_list`）。國定假日仍有一列：raw 以 `max_lookback_days=0` 呼叫，回 404 → NULL，不會把前一交易日重複算一次。
+- **時效**：TAIFEX 三大法人只提供**交易日前三年**（窗口每天往後移）；早於窗口的列三大法人欄為 NULL、`institutional_status = 'outside_window'`。窗口內的日子要在掉出前爬進 pop，之後 pop 是唯一免費副本：補爬時 `order_by` 由近往遠。
+- **填滿估計**：母體約 7,400 列（1998-07 起的平日）。`batch_size.json` 起始 21 列 / tick（約一個月，冷快取打 5 次 TAIFEX、選擇權一個月約 13 MB、7 秒）；全量約 340 個月 × 5 次 ≈ 1,700 次上游請求，每次間隔 ≥ 1 秒，主機持續運作約 1–2 小時可填滿。每列存放推估約 3–4 KB（raw JSON 實測回應約 3.5 KB），填滿後約 25–30 MB。
+
+| 欄位 | 型別 | 中文描述 | 來源 |
+| --- | --- | --- | --- |
+| `trade_date` | DATE | 平日（從 1998-07-21 起到昨天） | `generate_series(...)` |
+
+---
+
+## raw_taifex_derivatives
+
+- **上游 SQL**：[taifex_derivatives_day_list](#taifex_derivatives_day_list)
+- **HTTP API endpoint**：`GET http://host.docker.internal:5002/api/market-derivatives-summary?date={trade_date}&max_lookback_days=0`
+  - 上游：TAIFEX `futDataDown`（TX）、`optDataDown`（TXO）、`pcRatioDown`、`futContractsDateDown`（TXF）、`callsAndPutsDateDown`（TXO）
+
+| 欄位 | 型別 | 中文描述 | 來源 |
+| --- | --- | --- | --- |
+| `trade_date` | DATE | 查詢日 | `taifex_derivatives_day_list.trade_date` |
+| `taifex_derivatives` | JSONB | endpoint 回傳整包 JSON（含三大法人逐身份別完整明細）；非交易日為 NULL | `custom.http_get_content(url)` |
+
+---
+
+## taifex_derivatives_daily
+
+- **上游 SQL**：[raw_taifex_derivatives](#raw_taifex_derivatives)
+- **HTTP API endpoint**：無（純 JSON 攤平，每日一列寬表）
+- 欄位 align `MarketDerivativesSummaryResponse`。三大法人以 `futures_by_identity` / `options_by_identity` 的 key 取值（不用 `GROUP BY`／window，rule 16）；交易口數、契約金額等完整明細留在 raw JSON。
+- **PIT**：`known = data_date`（收盤後，`verify_questions/pit_audit.py` `PIT_REGISTRY`）；用 T 的 PCR／未平倉產生的訊號，成交用 T+1。
+- **兩組 TXO 數字**：`txo_put_*` / `txo_call_*` / `txo_pc_*_ratio_pct` 是 TAIFEX `pcRatioDown` 公布值；`txo_quotes_*` / `txo_pcr_*` 是本服務由 `optDataDown` 逐履約價加總算的（未平倉不含當日最後結算的契約，與 TAIFEX 定義相同）。兩張表獨立，可做 cross-source 斷言；2002–2026 抽 135 個交易日完全相等。
+
+| 欄位 | 型別 | 中文描述 | 來源 JSON 路徑 |
+| --- | --- | --- | --- |
+| `trade_date` / `as_of` | DATE | 查詢日（= seed） | `raw_taifex_derivatives.trade_date` |
+| `data_date` | DATE | 實際交易日（`max_lookback_days=0`，有值時 = `trade_date`） | `data_date` |
+| `tx_contract_month` | TEXT | TX 近月契約月份 `YYYYMM` | `futures.contract_month` |
+| `tx_open` … `tx_settlement_price` | NUMERIC | 近月一般時段開高低收、漲跌、結算價（指數點） | `futures.open/high/low/close/change/settlement_price` |
+| `tx_volume` / `tx_open_interest` | NUMERIC | 近月一般時段成交量、未沖銷契約數（口） | `futures.volume/open_interest` |
+| `tx_after_hours_close` / `tx_after_hours_volume` | NUMERIC | 近月盤後時段收盤、成交量（2017-05-15 前 NULL） | `futures.after_hours.close/volume` |
+| `tx_total_volume` / `tx_total_open_interest` | NUMERIC | 所有單月 TX 成交量（含盤後）、未平倉合計 | `futures.total_volume/total_open_interest` |
+| `txo_put_volume` / `txo_call_volume` | NUMERIC | TAIFEX 公布的賣權／買權成交量（含盤後） | `options.put_volume/call_volume` |
+| `txo_put_open_interest` / `txo_call_open_interest` | NUMERIC | TAIFEX 公布的賣權／買權未平倉 | `options.put_open_interest/call_open_interest` |
+| `txo_pc_volume_ratio_pct` / `txo_pc_oi_ratio_pct` | NUMERIC | TAIFEX 公布的買賣權成交量／未平倉比率（%） | `options.put_call_volume_ratio_pct/put_call_oi_ratio_pct` |
+| `txo_quotes_put_volume` … `txo_quotes_call_open_interest` | NUMERIC | 逐履約價加總（optDataDown） | `options.quotes_*` |
+| `txo_pcr_volume` / `txo_pcr_oi` | NUMERIC | 本服務計算的 PCR（比值，非 %） | `options.pcr_volume/pcr_oi` |
+| `institutional_status` | TEXT | `ok` / `outside_window` / `missing` | `institutional_status` |
+| `foreign_tx_net_oi` / `foreign_tx_long_oi` / `foreign_tx_short_oi` | NUMERIC | 外資及陸資臺股期貨淨／多方／空方未平倉（口） | `institutional.futures_by_identity.foreign.*` |
+| `trust_tx_net_oi` / `dealer_tx_net_oi` | NUMERIC | 投信、自營商臺股期貨淨未平倉 | `institutional.futures_by_identity.{investment_trust,dealer}.net_open_interest` |
+| `foreign_txo_call_net_oi` / `foreign_txo_put_net_oi` | NUMERIC | 外資臺指買權／賣權未平倉買賣淨額 | `institutional.options_by_identity.{CALL,PUT}.foreign.net_open_interest` |
+| `dealer_txo_call_net_oi` / `dealer_txo_put_net_oi` | NUMERIC | 自營商臺指買權／賣權未平倉買賣淨額 | `institutional.options_by_identity.{CALL,PUT}.dealer.net_open_interest` |

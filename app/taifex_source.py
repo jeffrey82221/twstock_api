@@ -544,7 +544,13 @@ async def _assemble(d: date, day: date, futures: dict, pcr: Optional[dict], toda
             missing.append("institutional")
         else:
             institutional_status = "ok"
-            institutional = {"futures": inst_fut or [], "options": inst_opt or []}
+            institutional = {
+                "futures": inst_fut or [], "options": inst_opt or [],
+                # keyed copies for flat lookups (db/poc reads them with ->'foreign'->>…; no GROUP BY in pg_ivm)
+                "futures_by_identity": {r["identity_en"]: r for r in inst_fut or []},
+                "options_by_identity": {
+                    cp: {r["identity_en"]: r for r in inst_opt or [] if r["call_put"] == cp} for cp in ("CALL", "PUT")},
+            }
 
     return {
         "found": True,

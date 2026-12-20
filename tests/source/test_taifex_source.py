@@ -346,12 +346,17 @@ QUOTES = {"by_expiry": {"202412W1": [100000, 200000, 63310, 74156], "202412": [2
 def test_trading_day_returns_all_sections(monkeypatch):
     day = "2024-12-02"
     _month_data(monkeypatch, {"futures": {day: FUT}, "pcr": {day: PCR}, "options": {day: QUOTES},
-                              "inst_futures": {day: [{"identity_en": "foreign"}]}, "inst_options": {day: []}})
+                              "inst_futures": {day: [{"identity_en": "foreign", "net_open_interest": -37509}]},
+                              "inst_options": {day: [{"call_put": "PUT", "identity_en": "foreign", "net_open_interest": -5869}]}})
     r = asyncio.run(tx.get_market_derivatives_summary(date(2024, 12, 2), today=date(2026, 12, 20)))
     assert r["found"] and r["date"] == r["data_date"] == day
     assert r["options"]["pcr_oi"] == round(174156 / 163310, 4) and r["options"]["pcr_volume"] == 1.2128
     assert r["options"]["put_call_oi_ratio_pct"] == 106.64
     assert r["options"]["quotes_expiring"] == [] and r["options"]["quotes_expiries"] == 2
+    inst = r["institutional"]
+    assert inst["futures_by_identity"]["foreign"]["net_open_interest"] == -37509
+    assert inst["options_by_identity"]["PUT"]["foreign"]["net_open_interest"] == -5869
+    assert inst["options_by_identity"]["CALL"] == {}
     assert r["institutional_status"] == "ok" and r["missing"] == []
 
 

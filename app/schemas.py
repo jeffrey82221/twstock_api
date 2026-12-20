@@ -1242,6 +1242,10 @@ class TaifexInstitutional(BaseModel):
         "三大法人臺股期貨；" + _TAIFEX_DL.format(path="futContractsDateDown") + "，`commodityId=TXF`。"))
     options: list[TaifexInstitutionalOptions] = Field(default_factory=list, description=(
         "三大法人臺指選擇權買權／賣權；" + _TAIFEX_DL.format(path="callsAndPutsDateDown") + "，`commodityId=TXO`。"))
+    futures_by_identity: dict[str, TaifexInstitutionalFutures] = Field(default_factory=dict, description=(
+        "同 `futures`，以 `identity_en`（`dealer`／`investment_trust`／`foreign`）為 key，方便直接取值。"))
+    options_by_identity: dict[str, dict[str, TaifexInstitutionalOptions]] = Field(default_factory=dict, description=(
+        "同 `options`，以 `CALL`／`PUT` → `identity_en` 為 key。"))
 
 
 class MarketDerivativesSummaryResponse(BaseModel):

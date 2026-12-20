@@ -208,7 +208,7 @@ twstock_api/
   - `options`：TXO 買賣權成交量與未平倉（TAIFEX `pcRatioDown` 公布值與比率），以及由 `optDataDown` 逐履約價行情加總、本服務計算的 `pcr_volume`／`pcr_oi`；兩張表實測完全相等，可互相驗證。
   - `institutional`：三大法人 TXF 期貨多空交易／未平倉、TXO 買權／賣權買賣方交易／未平倉；只有交易日前三年（`institutional_status=outside_window`）。
 - PIT：資料在 `data_date` 收盤後公布（行情 13:45 後、三大法人約 15:00）；盤後時段依 TAIFEX 慣例歸入次一交易日；當日行情或 Put/Call 比未出時跳過、不快取。
-- db/poc：`taifex_derivatives_day_list` → `raw_taifex_derivatives` → `taifex_derivatives_daily`（每日一列寬表）、`taifex_institutional_positions`（每日 × 期貨/選擇權 × 買賣權 × 身份別一列）。
+- db/poc：`taifex_derivatives_day_list`（1998-07-21 起的平日）→ `raw_taifex_derivatives` → `taifex_derivatives_daily`（每日一列寬表：TX 近月與全月份、TXO 公布值與逐履約價 PCR、三大法人未平倉）；三大法人完整明細留在 raw JSON。PIT 登記於 `verify_questions/pit_audit.py`。
 - 測試：`tests/source/test_taifex_source.py`（真實 TAIFEX 下載 fixture）、`tests/endpoint/test_taifex_endpoint.py`、`tests/upstream/` TAIFEX contract（含 OpenAPI 交叉比對）。
 
 ### v0.0.11 — 2026-09-24

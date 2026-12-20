@@ -227,7 +227,8 @@ def test_taifex_quotes_and_put_call_contracts():
     assert futures["2024-12-02"]["settlement_price"] == 22822  # official 期貨每日交易行情
     pcr = taifex_source.parse_pcr(_taifex("pcr", day, day))
     assert pcr["2024-12-02"]["put_call_oi_ratio_pct"] == 106.64
-    options = taifex_source.parse_options(_taifex("options", day, day))["2024-12-02"]
+    quotes = taifex_source.parse_options(_taifex("options", day, day))["2024-12-02"]
+    options = taifex_source.summarize_options(quotes, day, set(futures))
     # two TAIFEX tables, summed independently, must agree exactly
     assert (options["put_open_interest"], options["call_open_interest"]) == (174156, 163310)
     assert (options["put_volume"], options["call_volume"]) == (369290, 304499)
@@ -277,3 +278,19 @@ def test_taifex_openapi_put_call_matches_download():
     assert download["put_open_interest"] == int(latest["PutOI"])
     assert download["call_open_interest"] == int(latest["CallOI"])
     assert download["put_call_oi_ratio_pct"] == float(latest["PutCallOIRatio%"])
+
+
+def test_taifex_put_call_open_interest_excludes_contracts_settled_that_day():
+    """2024-12-18 is the 202412 monthly final settlement day: pcRatioDown reports put 51755 / call 66304,
+    the quote totals without 202412 (whose pre-settlement open interest the quote table still lists)."""
+    from datetime import date
+
+    from app import taifex_source
+
+    day = date(2024, 12, 18)
+    calendar = set(taifex_source.parse_futures(_taifex("futures", date(2024, 12, 1), date(2024, 12, 31))))
+    quotes = taifex_source.parse_options(_taifex("options", day, day))[day.isoformat()]
+    summary = taifex_source.summarize_options(quotes, day, calendar)
+    pcr = taifex_source.parse_pcr(_taifex("pcr", day, day))[day.isoformat()]
+    assert summary["expiring"] == ["202412"]
+    assert (summary["put_open_interest"], summary["call_open_interest"]) == (pcr["put_open_interest"], pcr["call_open_interest"])
