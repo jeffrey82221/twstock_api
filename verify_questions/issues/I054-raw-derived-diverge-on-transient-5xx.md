@@ -48,6 +48,10 @@ WHERE (r.quarterly_financials IS NULL) <> (d.stock_id IS NULL)
 
 ## 修復紀錄
 
+方案 A（`3c3e677`，[fixes/I054.md](../fixes/I054.md)）：`retry_failed.py` 加 `DERIVED` 反方向檢查。重打時發現分歧的鍵 `delete_seed_rows` 會回滾（每個網址只能釘一個回應，raw 與正規化表需要不同的回應），改用「153 個網址釘進快取 → 只重建 raw IMMV → 151 列逐字相同、2 列補上、0 次打上游」修好。
+
 ## 重爬與驗證
+
+（第 136 輪修復同步補）
 
 ## 修復驗證失敗
