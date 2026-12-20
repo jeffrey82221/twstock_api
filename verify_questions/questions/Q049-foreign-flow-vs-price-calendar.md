@@ -17,7 +17,10 @@ crawl:
     order_by: ["month_start_date"]
     since: 2025-12-01        # 出題時 60 列都已爬（11 月那列 insert 當天凍結，I021；本題只用 11-05 以前的取樣日）
     budget: 36               # TWSE STOCK_DAY  # 2026-12-21 第 139 輪：重建缺口 36 列，原 10
-issues: []
+  - seed: ohlcv_current_day_list   # I057：當月日 K（I021 方案 B；12-05 取樣日要用）
+    filters: {stk_code: ["2330", "2317", "2454", "2882", "1101"]}
+    budget: 70               # 當月 1 號起每個平日 × 檔數（每天一次全市場 payload，所有股票共用）
+issues: [I057]
 last_run: 2026-11-29
 ---
 
@@ -27,6 +30,7 @@ last_run: 2026-11-29
 邊界案例：2025-12-05、2026-09-05 是週五／週六，取樣回溯；除權息日 `change` 為 NULL（README §7.1），不計。
 
 ## 決策 SQL
+2026-12-21 起（[I057](../issues/I057-current-month-sample-joins-monthly-ohlcv-only.md)）：[I021](../issues/I021-ohlcv-current-month-frozen.md) 方案 B 以後 `ohlcv_daily` 只有已結束的月份、當月日 K 在 `ohlcv_daily_current`；本題所有讀日 K 的 SQL 都讀兩張表的 `UNION`（同 [Q011](Q011-technical-ma60-volatility.md)），當月取樣日才 JOIN 得到。
 ```sql
 SELECT i.stk_code,
        count(*) FILTER (WHERE o.change <> 0) AS n_days,
@@ -37,7 +41,7 @@ SELECT i.stk_code,
             WHEN count(*) FILTER (WHERE o.change <> 0 AND sign(i.foreign_investors_net_buy_sell) = sign(o.change)) < 0.6 * count(*) FILTER (WHERE o.change <> 0) THEN '外資不主導'
             ELSE '不判斷' END AS signal
 FROM pop.institutional_net_buy_sell i
-JOIN pop.ohlcv_daily o ON o.stk_code = i.stk_code AND o.trade_date = i.trade_date
+JOIN (SELECT * FROM pop.ohlcv_daily UNION SELECT * FROM pop.ohlcv_daily_current) o ON o.stk_code = i.stk_code AND o.trade_date = i.trade_date
 WHERE i.stk_code IN ('2330','2317','2454','2882','1101') AND i.as_of >= DATE '2025-12-01'
 GROUP BY i.stk_code ORDER BY i.stk_code
 ```
@@ -66,21 +70,21 @@ WHERE stk_code IN ('2330','2317','2454','2882','1101') AND as_of >= DATE '2025-1
 SELECT i.stk_code, i.as_of, i.trade_date
 FROM pop.institutional_net_buy_sell i
 WHERE i.trade_date IS NOT NULL
-  AND EXISTS (SELECT 1 FROM pop.ohlcv_daily o WHERE o.stk_code = i.stk_code AND date_trunc('month', o.trade_date) = date_trunc('month', i.trade_date))
-  AND NOT EXISTS (SELECT 1 FROM pop.ohlcv_daily o WHERE o.stk_code = i.stk_code AND o.trade_date = i.trade_date)
+  AND EXISTS (SELECT 1 FROM (SELECT * FROM pop.ohlcv_daily UNION SELECT * FROM pop.ohlcv_daily_current) o WHERE o.stk_code = i.stk_code AND date_trunc('month', o.trade_date) = date_trunc('month', i.trade_date))
+  AND NOT EXISTS (SELECT 1 FROM (SELECT * FROM pop.ohlcv_daily UNION SELECT * FROM pop.ohlcv_daily_current) o WHERE o.stk_code = i.stk_code AND o.trade_date = i.trade_date)
 ```
 可比對列數（必須 > 0，否則 INCONCLUSIVE）：
 ```sql
 SELECT count(*) FROM pop.institutional_net_buy_sell i
 WHERE i.trade_date IS NOT NULL
-  AND EXISTS (SELECT 1 FROM pop.ohlcv_daily o WHERE o.stk_code = i.stk_code AND date_trunc('month', o.trade_date) = date_trunc('month', i.trade_date))
+  AND EXISTS (SELECT 1 FROM (SELECT * FROM pop.ohlcv_daily UNION SELECT * FROM pop.ohlcv_daily_current) o WHERE o.stk_code = i.stk_code AND date_trunc('month', o.trade_date) = date_trunc('month', i.trade_date))
 ```
 
 ### C4 completeness — 窗口內每個法人取樣日，日 K 都有那一天的收盤價（決策的 JOIN 不會掉列）
 ```sql
 SELECT i.stk_code, i.as_of, i.trade_date, o.close
 FROM pop.institutional_net_buy_sell i
-LEFT JOIN pop.ohlcv_daily o ON o.stk_code = i.stk_code AND o.trade_date = i.trade_date
+LEFT JOIN (SELECT * FROM pop.ohlcv_daily UNION SELECT * FROM pop.ohlcv_daily_current) o ON o.stk_code = i.stk_code AND o.trade_date = i.trade_date
 WHERE i.stk_code IN ('2330','2317','2454','2882','1101') AND i.as_of >= DATE '2025-12-01'
   AND o.close IS NULL
 ```

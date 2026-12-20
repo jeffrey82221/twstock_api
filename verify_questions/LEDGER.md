@@ -127,7 +127,7 @@
 | [Q119](questions/Q119-raw-derived-consistency-availability.md) | 品質 | 鴻海、富邦媒 2022Q4 單季 EPS 是否為正；全庫 API 網址最後一次不是 5xx、十二組 raw ↔ 正規化表有沒有資料一致、TAIFEX 與證交所交易日一致 | passing | 2026-12-21 | [I054](issues/I054-raw-derived-diverge-on-transient-5xx.md) |
 | [Q120](questions/Q120-otc-valuation-report-period.md) | 估值 | 環球晶 2026-12-04 本益比是否高於 2025 年以來中位數；上櫃估值存 TPEx「財報年/季」（2025-01-02 起）、格式同上市、= TPEx 網頁、落後資料日 1 ～ 3 季 | passing | 2026-12-21 | [I055](issues/I055-otc-valuation-drops-tpex-report-period.md) |
 | [Q121](questions/Q121-valuation-halted-day-cross-market.md) | 估值 | 智通、寶雅停止買賣那幾天的估值是否偏貴；上市 ↔ 上櫃停牌日估值處理一致（現行掛牌股沒有空的估值列、回溯在 14 天內） | passing | 2026-12-21 | [I056](issues/I056-otc-halted-day-valuation-not-backtracked.md) |
-| [I057](issues/I057-current-month-sample-joins-monthly-ohlcv-only.md) | S3 | 完整性 | L7 | 當月取樣日只 JOIN `ohlcv_daily`（只有已結束的月份，I021），當月日 K 一律 NULL：Q024、Q049、Q018、Q028 | diagnosed（方案 A 建議：讀 `ohlcv_daily UNION ohlcv_daily_current`、crawl 加 `ohlcv_current_day_list`） | [Q024](questions/Q024-otc-semis-per-tpex.md)、[Q049](questions/Q049-foreign-flow-vs-price-calendar.md) | — |
+| [I057](issues/I057-current-month-sample-joins-monthly-ohlcv-only.md) | S3 | 完整性 | L7 | 當月取樣日只 JOIN `ohlcv_daily`（只有已結束的月份，I021），當月日 K 一律 NULL：Q024、Q049、Q018、Q028 | deployed（方案 A：4 題 25 處改讀 UNION、補當月日 K 84 列；修復 agent 唯讀重跑 4 題全過）→ 第 140 輪修復同步 | [Q024](questions/Q024-otc-semis-per-tpex.md)、[Q049](questions/Q049-foreign-flow-vs-price-calendar.md) | — |
 
 ## Issues
 

@@ -6,8 +6,21 @@ status: passing
 stocks: ["5483", "3105", "3264"]
 window: {since: 2025-12-05, until: 2026-11-27}
 pop_tables: [institutional_net_buy_sell, ohlcv_daily]
-crawl: []                    # 出題時（2026-11-27）法人取樣由 Q026、日 K 由 Q024 補齊
-issues: []
+crawl:                       # 出題時（2026-11-27）法人取樣由 Q026、日 K 由 Q024 補齊；2026-12-21 依 §10.7 第 6 條改成自足
+  - seed: institutional_monthly_list
+    filters: {stk_code: ["5483", "3105", "3264"]}
+    order_by: ["month_start_date"]
+    since: 2025-12-05
+    budget: 39               # 3 檔 × 13 個取樣日（2025-12-05 ～ 2026-12-05）
+  - seed: ohlcv_monthly_list
+    filters: {stk_code: ["5483", "3105", "3264"]}
+    order_by: ["month_start_date"]
+    since: 2025-12-01
+    budget: 36               # 3 檔 × 12 個已結束的月份
+  - seed: ohlcv_current_day_list   # I057：當月日 K（I021 方案 B；12-05 取樣日要用）
+    filters: {stk_code: ["5483", "3105", "3264"]}
+    budget: 42               # 當月 1 號起每個平日 × 檔數（每天一次全市場 payload，所有股票共用）
+issues: [I057]
 last_run: 2026-11-27
 ---
 
@@ -16,6 +29,7 @@ last_run: 2026-11-27
 跟著 [Q015](Q015-flow-foreign-ratio-internal.md) 類的籌碼訊號操作；12 次都低於 5% → 「散戶主導」，籌碼訊號參考價值低。C2 或 C3 FAIL 時比重不可信。
 
 ## 決策 SQL
+2026-12-21 起（[I057](../issues/I057-current-month-sample-joins-monthly-ohlcv-only.md)）：[I021](../issues/I021-ohlcv-current-month-frozen.md) 方案 B 以後 `ohlcv_daily` 只有已結束的月份、當月日 K 在 `ohlcv_daily_current`；本題所有讀日 K 的 SQL 都讀兩張表的 `UNION`（同 [Q011](Q011-technical-ma60-volatility.md)），當月取樣日才 JOIN 得到。
 ```sql
 SELECT i.stk_code,
        string_agg(to_char(i.trade_date, 'MM-DD') || ' ' || round(100.0 * i.total_institutional_net_buy_sell / o.volume, 1), '、'
@@ -24,7 +38,7 @@ SELECT i.stk_code,
        count(*) FILTER (WHERE abs(i.total_institutional_net_buy_sell) < 0.05 * o.volume) AS n_under_5pct,
        count(*) AS n_days
 FROM pop.institutional_net_buy_sell i
-JOIN pop.ohlcv_daily o ON o.stk_code = i.stk_code AND o.trade_date = i.trade_date
+JOIN (SELECT * FROM pop.ohlcv_daily UNION SELECT * FROM pop.ohlcv_daily_current) o ON o.stk_code = i.stk_code AND o.trade_date = i.trade_date
 WHERE i.stk_code IN ('5483','3105','3264') AND i.as_of >= DATE '2025-12-05' AND o.volume > 0
 GROUP BY i.stk_code ORDER BY i.stk_code
 ```
@@ -41,7 +55,7 @@ WITH e AS (
 SELECT e.stk_code, e.as_of, i.trade_date, o.volume
 FROM e
 LEFT JOIN pop.institutional_net_buy_sell i ON i.stk_code = e.stk_code AND i.as_of = e.as_of
-LEFT JOIN pop.ohlcv_daily o ON o.stk_code = e.stk_code AND o.trade_date = i.trade_date
+LEFT JOIN (SELECT * FROM pop.ohlcv_daily UNION SELECT * FROM pop.ohlcv_daily_current) o ON o.stk_code = e.stk_code AND o.trade_date = i.trade_date
 WHERE i.trade_date IS NULL OR o.volume IS NULL
 ```
 
@@ -50,14 +64,14 @@ WHERE i.trade_date IS NULL OR o.volume IS NULL
 ```sql
 SELECT i.stk_code, i.trade_date, i.foreign_investors_net_buy_sell, i.total_institutional_net_buy_sell, o.volume
 FROM pop.institutional_net_buy_sell i
-JOIN pop.ohlcv_daily o ON o.stk_code = i.stk_code AND o.trade_date = i.trade_date
+JOIN (SELECT * FROM pop.ohlcv_daily UNION SELECT * FROM pop.ohlcv_daily_current) o ON o.stk_code = i.stk_code AND o.trade_date = i.trade_date
 WHERE i.stk_code IN ('5483','3105','3264') AND i.as_of >= DATE '2025-12-05'
   AND (abs(i.total_institutional_net_buy_sell) > o.volume OR abs(i.foreign_investors_net_buy_sell) > o.volume)
 ```
 可比對列數（必須 > 0，否則 INCONCLUSIVE；預期 36）：
 ```sql
 SELECT count(*) FROM pop.institutional_net_buy_sell i
-JOIN pop.ohlcv_daily o ON o.stk_code = i.stk_code AND o.trade_date = i.trade_date
+JOIN (SELECT * FROM pop.ohlcv_daily UNION SELECT * FROM pop.ohlcv_daily_current) o ON o.stk_code = i.stk_code AND o.trade_date = i.trade_date
 WHERE i.stk_code IN ('5483','3105','3264') AND i.as_of >= DATE '2025-12-05'
 ```
 
@@ -65,7 +79,7 @@ WHERE i.stk_code IN ('5483','3105','3264') AND i.as_of >= DATE '2025-12-05'
 成交金額含鉅額與盤後交易，均價可能落在當日最高最低價之外（全表 104／24,151 列），但仍受漲跌停限制。TPEx 的成交量與金額單位是仟股／仟元，冷門股成交 1 張時均價只有千元精度（3288 2023-11-15：1,000 股、24,000 元、收盤 21），所以兩邊各容許 ±500。全表 24,030 列 0 違規（2026-11-27）。
 ```sql
 SELECT stk_code, trade_date, close, change, volume, trade_value, round(trade_value / volume, 3) AS vwap
-FROM (SELECT *, CASE WHEN trade_date >= DATE '2015-06-01' THEN 0.10 ELSE 0.07 END AS lim FROM pop.ohlcv_daily) o
+FROM (SELECT *, CASE WHEN trade_date >= DATE '2015-06-01' THEN 0.10 ELSE 0.07 END AS lim FROM (SELECT * FROM pop.ohlcv_daily UNION SELECT * FROM pop.ohlcv_daily_current) AS d) o
 WHERE stk_code IN ('5483','3105','3264') AND trade_date >= DATE '2025-12-01'
   AND volume > 0 AND close IS NOT NULL AND change IS NOT NULL AND close - change > 0
   AND ((trade_value + 500) / greatest(volume - 500, 1) < (close - change) * (1 - lim) * 0.999
@@ -73,14 +87,14 @@ WHERE stk_code IN ('5483','3105','3264') AND trade_date >= DATE '2025-12-01'
 ```
 可比對列數（必須 > 0）：
 ```sql
-SELECT count(*) FROM pop.ohlcv_daily
+SELECT count(*) FROM (SELECT * FROM pop.ohlcv_daily UNION SELECT * FROM pop.ohlcv_daily_current) AS d
 WHERE stk_code IN ('5483','3105','3264') AND trade_date >= DATE '2025-12-01'
   AND volume > 0 AND close IS NOT NULL AND change IS NOT NULL
 ```
 
 ### C4 validity — 成交量、成交金額、成交筆數非負；有成交量就有收盤價；法人表的市場別只有上市／上櫃
 ```sql
-SELECT 'ohlcv' AS src, stk_code, trade_date, volume::text AS v FROM pop.ohlcv_daily
+SELECT 'ohlcv' AS src, stk_code, trade_date, volume::text AS v FROM (SELECT * FROM pop.ohlcv_daily UNION SELECT * FROM pop.ohlcv_daily_current) AS d
 WHERE stk_code IN ('5483','3105','3264') AND trade_date >= DATE '2025-12-01'
   AND (volume < 0 OR trade_value < 0 OR transaction_count < 0 OR (volume > 0 AND close IS NULL))
 UNION ALL
