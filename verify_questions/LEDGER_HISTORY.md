@@ -2,6 +2,22 @@
 
 > LEDGER.md 只保留最近兩輪的盤點發現；更早的依時間由新到舊附在這裡（README §6.4）。
 
+## 前次盤點發現（2026-12-20 第 127 輪指令 7，`snapshots/2026-12-20_2352.json`）
+
+- **第 126 輪的提交**：`07cf5dd`，CI run 50578329295 **8／8 通過**。
+- **合併 main（PR #88 TAIFEX）**：`85cd37e`（merge commit，沒有衝突），CI run 50644905799 第一次 7／8（`test-live-sql` `poc.raw_institutional_net_buy_sell` 45 秒逾時，上游），rerun **8／8**。
+- **部署（持有 `fix` 鎖 23:40:36 ～ 23:43:12）**：從主目錄重啟 uvicorn（5002），`/api/market-derivatives-summary?date=2024-12-02` 回 P/C 未平倉比 106.64、TX 收盤 22,827。只對 3 個 TAIFEX 物件 `CREATE OR REPLACE VIEW poc.*` 與 `update_mat_views(names=[...])`，沒有跑 `create_views()`、沒有 DROP。`taifex_derivatives_daily` 第一次建不起來 → **[I049](issues/I049-pop-inline-breaks-on-comment-schema-ref.md)**（S1，L4）：SQL 註解寫了 `pop.raw_taifex_derivatives`，pop 內嵌上游子查詢時被貼進註解。修法只有一個（註解拿掉 schema）＋新測試 `tests/sql/test_poc_comment_upstream_refs.py`，`a2ac2fb`，CI run 50645548746 **8／8**。部署後 `pop_definition_drift` 73 ok；hidden 28、poc 73、pop 73（= SETUP v0.0.12）；PIT exit 0、K5 無。
+- **TAIFEX 補爬（持有 `verify` 鎖 23:43:49 ～ 23:52:27）**：三大法人窗口 2023-12-20 ～ 2026-12-18（TAIFEX 只留三年，每天掉出一天）**783 個平日全部進 pop**，由舊到新、一個月一批；第一批 21 列在 2024-05 碰到一次 `Connection timed out after 15012 ms`（該月交易 rollback），改 10 列一批續爬，沒有再失敗。共約 5.3 分鐘（冷快取一個月約 8 ～ 10 秒）。722 個交易日有資料、57 個平日國定假日為 NULL（設計），窗口內 `institutional_status` 全部 `ok`。
+- **盤點（指令 1）**：raw 平均 usable 95.0% → 95.4%（`raw_taifex_derivatives` 783 列、722 有值）；24 小時 5xx 138 次（第 120 輪 TWSE 428 仍在窗口）。
+- **PIT 稽核（指令 9）**：exit 0；K1、K2、K3b 0，K5 無（`taifex_derivatives_daily` 已在 `PIT_REGISTRY`）。
+- **修復同步（§11.0 第 6 條）**：沒有 deployed 的 fixes。
+- **挑題**：使用者指定 [Q116](questions/Q116-taifex-txo-pcr-oi-dec2024.md)（新表第一次驗證），補爬 0（窗口補爬已涵蓋），**7／7 PASS**：2024-12 22 個交易日都在、optDataDown 加總與 pcRatioDown 公布值每天一致、三天對 TAIFEX 網頁、外資台指期未平倉對網頁。
+- **出題（指令 2）**：可跑的 draft 4 題（Q113、Q114、Q115、Q117），不出題。
+- **修復佇列（給修復 agent，§7.4）**：沒有（I049 已修）。
+- **使用者決定（未處理）**：FinMind 股利歷史重抓的 pg_cron 排程（SETUP (9)）；**TAIFEX 每日排程**（同 SETUP (9)，三大法人窗口每天掉出一天，沒有排程要靠手動補爬）。
+- **挑題時跳過**：Q005、Q029、Q069（使用者保留的 FAIL）。
+- **下一輪**：第 128 輪 Q117（使用者指定）；之後全歷史回補（1998-07 ～ 2023-12）。
+
 ## 前次盤點發現（2026-12-20 第 126 輪指令 7，`snapshots/2026-12-20_1154.json`）
 
 - **第 125 輪的提交**：`41b794e`，CI run 50577774967 **8／8 通過**。

@@ -2,7 +2,7 @@
 id: Q113
 title: 台積電、國巨*、矽力*-KY、長華*、愛普* 2026-12-05 的市值有沒有超過 5,000 億（大型權值股）？個股估值的估計股數、市值對得上證交所 MI_QFIIS 當天的發行股數嗎？股數是整數、市值 = 收盤 × 股數、五檔都有估值嗎？
 strategy: valuation          # §5.1 估值（面額非 10 元的邊界）
-status: draft
+status: failing
 stocks: ["2330", "2327", "6415", "8070", "6531"]
 window: {since: 2026-12-05, until: 2026-12-05}
 pop_tables: [company_valuation]
@@ -10,8 +10,8 @@ crawl:                       # 母體由 crawl_card.py 自動補（§8.1）
   - seed: company_valuation_monthly_list
     filters: {stk_code: ["2330", "2327", "6415", "8070", "6531"], valuation_date: ["2026-12-05"]}
     budget: 5                # TWSE BWIBBU_d 2026-12-04 日檔（已快取）；2330 已在庫
-issues: []
-last_run: null
+issues: [I050]
+last_run: 2026-12-21
 ---
 
 ## 決策情境
@@ -102,3 +102,4 @@ WHERE NOT EXISTS (SELECT 1 FROM pop.company_valuation v WHERE v.stk_code = s.stk
 | 日期 | 結果 | run | 備註 |
 | --- | --- | --- | --- |
 | 2026-12-20 | 試跑（d） | — | 出題（第 122 輪）：SQL 都可執行、沒有 WARN §5.2；2327、6415、8070、6531 的 12-05 估值還沒爬：C5 FAIL 4、C1、C2 可比對 1／5 0 違規（2330 面額 10 元）、C3、C4 全表 0 違規；dry-run company_valuation_monthly_list 4；golden MI_QFIIS 2026-12-04、t187ap03_L 面額，2026-12-20 下載；出題時直接呼叫 API，四檔估計股數是發行股數的 1/4、1/4、1/10、1/2（見品質目的） |
+| 2026-12-21 | FAIL（C1 4、C2 4、C3 4） | [r129](../runs/2026-12-21_Q113_r129.md) | 第一次正式執行（第 129 輪，使用者指定）：補爬 4 列；股數是 MI_QFIIS 的 1/4、1/4、1/10、1/2，2327 市值 1,981 億 vs 7,922 億（應為大型權值股）；開 [I050](../issues/I050-company-valuation-shares-par-value-convention.md)（S1） |
