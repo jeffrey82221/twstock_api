@@ -127,6 +127,25 @@ def _number(value: Any) -> Optional[float]:
         return None
 
 
+def _price(value: Any) -> Optional[float]:
+    """A futures price: TAIFEX writes 0 where there is none (I052: the expiring contract's 結算價 on its final
+    settlement day, since 2008-12), and no TX price is ever 0, so 0 becomes None like `-`."""
+    number = _number(value)
+    return number if number else None
+
+
+_PRICE_FIELDS = ("open", "high", "low", "close", "settlement_price")
+
+
+def drop_zero_prices(futures: dict[str, Any]) -> dict[str, Any]:
+    """Apply the `_price` rule to an already-parsed futures day (month files cached before I052 still hold 0.0)."""
+    out = {**futures, **{k: (futures.get(k) or None) for k in _PRICE_FIELDS if k in futures}}
+    night = futures.get("after_hours")
+    if night:
+        out["after_hours"] = {**night, **{k: (night.get(k) or None) for k in _PRICE_FIELDS if k in night}}
+    return out
+
+
 def _int(value: Any) -> Optional[int]:
     number = _number(value)
     return None if number is None else int(round(number))
@@ -202,15 +221,15 @@ def parse_futures(rows: list[dict[str, str]]) -> dict[str, dict[str, Any]]:
         result[day] = {
             "commodity": "TX",
             "contract_month": month,
-            "open": _number(front["開盤價"]), "high": _number(front["最高價"]),
-            "low": _number(front["最低價"]), "close": _number(front["收盤價"]),
+            "open": _price(front["開盤價"]), "high": _price(front["最高價"]),
+            "low": _price(front["最低價"]), "close": _price(front["收盤價"]),
             "change": _number(front["漲跌價"]),
-            "settlement_price": _number(front["結算價"]),
+            "settlement_price": _price(front["結算價"]),
             "volume": _int(front["成交量"]),
             "open_interest": _int(front["未沖銷契約數"]),
             "after_hours": None if night is None else {
-                "open": _number(night["開盤價"]), "high": _number(night["最高價"]),
-                "low": _number(night["最低價"]), "close": _number(night["收盤價"]),
+                "open": _price(night["開盤價"]), "high": _price(night["最高價"]),
+                "low": _price(night["最低價"]), "close": _price(night["收盤價"]),
                 "volume": _int(night["成交量"]),
             },
             "regular_volume": regular_volume,
@@ -557,7 +576,7 @@ async def _assemble(d: date, day: date, futures: dict, pcr: Optional[dict], toda
         "date": d.isoformat(),
         "data_date": key,
         "source": SOURCE,
-        "futures": futures,
+        "futures": drop_zero_prices(futures),
         "options": options,
         "institutional": institutional,
         "institutional_status": institutional_status,

@@ -1464,7 +1464,7 @@ ESTIMATE_OBSERVE_MINUTES=60 .venv/bin/python db/poc/scripts/estimate_seed_fill_a
 - **HTTP API endpoint**：無
 - 對應 [`/api/market-derivatives-summary`](../../app/main.py)（TAIFEX 臺股期貨 TX、臺指選擇權 TXO、三大法人；市場層級，無 stock_id）。
 - **設計理念（rule 11 / 15）**：Put/Call 比、期貨未平倉是逐交易日的擇時訊號，每個交易日都是事件，格點 = 週一到週五。backend 按「資料集 × 月」抓 TAIFEX 並快取，一個月約 21 列只打上游 5 次，逐日不浪費 API。
-- **邊界（rule 13）**：`1998-07-21`（TX 第一個交易日）到 `CURRENT_DATE − 1`（當天的 Put/Call 比與三大法人下午才公布，insert 即凍結，I021 同型）。週末以 `WHERE ISODOW < 6` 排除（同 `ohlcv_current_day_list`）。國定假日仍有一列：raw 以 `max_lookback_days=0` 呼叫，回 404 → NULL，不會把前一交易日重複算一次。
+- **邊界（rule 13）**：`1998-07-21`（TX 第一個交易日）到 `CURRENT_DATE − 1`（當天的 Put/Call 比與三大法人下午才公布，insert 即凍結，I021 同型）。週末以 `WHERE ISODOW < 6` 排除（同 `ohlcv_current_day_list`），但 85 個週末交易日列在產生器的常數清單裡（verify_questions I053，2026-12-21）：1998 ～ 2000 年隔週六交易 62 天、2006 ～ 2018 年補行上班日週六交易 23 天（最後一次 2018-12-22；2019 年起補行上班日不交易）。`ohlcv_current_day_list` 同寫法但只產生當月，交易所若再開週六盤要一起改。國定假日仍有一列：raw 以 `max_lookback_days=0` 呼叫，回 404 → NULL，不會把前一交易日重複算一次。
 - **時效**：TAIFEX 三大法人只提供**交易日前三年**（窗口每天往後移）；早於窗口的列三大法人欄為 NULL、`institutional_status = 'outside_window'`。窗口內的日子要在掉出前爬進 pop，之後 pop 是唯一免費副本：補爬時 `order_by` 由近往遠。
 - **填滿估計**：母體約 7,400 列（1998-07 起的平日）。`batch_size.json` 起始 21 列 / tick（約一個月，冷快取打 5 次 TAIFEX、選擇權一個月約 13 MB、7 秒）；全量約 340 個月 × 5 次 ≈ 1,700 次上游請求，每次間隔 ≥ 1 秒，主機持續運作約 1–2 小時可填滿。每列存放推估約 3–4 KB（raw JSON 實測回應約 3.5 KB），填滿後約 25–30 MB。
 

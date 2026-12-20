@@ -1163,7 +1163,7 @@ class TaifexFuturesSummary(BaseModel):
     low: Optional[float] = Field(None, description="近月一般時段最低價。")
     close: Optional[float] = Field(None, description="近月一般時段收盤價。")
     change: Optional[float] = Field(None, description="近月漲跌（點），相對前一交易日結算價；1998–2001 年部分日期 TAIFEX 填 `-`（null）。")
-    settlement_price: Optional[float] = Field(None, description="近月當日結算價。")
+    settlement_price: Optional[float] = Field(None, description="近月當日結算價。最後結算日 TAIFEX 不給到期契約的當日結算價（寫 0，2008-12 起），回 null（I052）；最後結算價另外公布。")
     volume: Optional[int] = Field(None, description="近月一般時段成交量（口）。")
     open_interest: Optional[int] = Field(None, description="近月未沖銷契約數（口）。")
     after_hours: Optional[TaifexAfterHoursSession] = Field(None, description="近月盤後時段；2017-05-15 前沒有盤後交易，為 null。")

@@ -452,3 +452,29 @@ def test_ratio_handles_zero_and_none():
 def test_min_dates():
     assert tx.FUTURES_MIN_DATE.isoformat() == "1998-07-21"
     assert tx.OPTIONS_MIN_DATE.isoformat() == "2001-12-24"
+
+
+# I052：最後結算日 TAIFEX 把到期契約的結算價寫 0；0 不是價格，回 None
+def test_parse_futures_zero_settlement_on_final_day_becomes_none():
+    rows = [
+        {"交易日期": "2024/12/18", "契約": "TX", "到期月份(週別)": "202412", "開盤價": "22937", "最高價": "23200",
+         "最低價": "22902", "收盤價": "23105", "漲跌價": "0", "成交量": "44222", "結算價": "0",
+         "未沖銷契約數": "12952", "交易時段": "一般"},
+        {"交易日期": "2024/12/18", "契約": "TX", "到期月份(週別)": "202501", "開盤價": "23010", "最高價": "23270",
+         "最低價": "22980", "收盤價": "23183", "漲跌價": "70", "成交量": "60000", "結算價": "23179",
+         "未沖銷契約數": "69637", "交易時段": "一般"},
+    ]
+    d = tx.parse_futures(rows)["2024-12-18"]
+    assert d["contract_month"] == "202412"
+    assert d["settlement_price"] is None
+    assert d["change"] == 0          # 漲跌 0 是合法值，不轉 None
+    assert d["close"] == 23105
+
+
+def test_drop_zero_prices_cleans_cached_days():
+    cached = {"contract_month": "202412", "open": 22937.0, "close": 23105.0, "settlement_price": 0.0, "change": 0.0,
+              "volume": 0, "after_hours": {"close": 0.0, "volume": 0}}
+    out = tx.drop_zero_prices(cached)
+    assert out["settlement_price"] is None and out["after_hours"]["close"] is None
+    assert out["change"] == 0.0 and out["volume"] == 0 and out["close"] == 23105.0
+    assert cached["settlement_price"] == 0.0          # 不改快取裡的原物件
