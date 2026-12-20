@@ -865,6 +865,7 @@ python verify_questions/retry_failed.py raw_monthly_revenue_twse --apply --inclu
 6. **問題卡的 crawl 區塊要自足**：以前的卡片常假設「某檔已有資料」只補差額（例：Q010 原本只補 2891、2886 的季報）。重跑時把 crawl 區塊改成從空資料庫也能得到斷言要的全部資料（含斷言 JOIN 到的表，例：Q010 C2 的 `foreign_ownership`），budget 依完整窗口重算。清空前出的 draft 也一樣：試跑時窗口內的列都已爬，budget 只寫差額（Q062 原本 2，清空後要 13）。全市場題如果只靠自己的 seed（例：Q062 只讀 `market_valuation_date_list`），改成自足後不必等第 3 步回補完；只補 golden 那幾家也可以（Q066 只補 ISIN 的 24 家）。清空前的卡片常常沒有 `since`（當時只補差額，舊月份早已在庫）：`order_by` 由舊到新時，從空資料庫跑 budget 會先被 2010、2012 年起的舊列吃掉，窗口內反而補不到。重跑前逐個 seed 補 `since`（必要時加 `until`，例：Q003 C4 只比到 2025），再看 dry run（第 90、93 輪 Q002、Q003）。
 7. **記錄時間重新累計**：`job_control.fetch_record` 也清空了，PIT 稽核 K3 從清空日起重算即時／回填比例；`http_cache` 是空的，第一次補爬的上游呼叫比平常多。
 8. **注意 draft 會一直擋住重跑**（第 53–73 輪觀察）：挑題順序是 draft 先於 passing，而指令 2 每輪把可跑的 draft 補回 3 題，所以只要每輪都出得了新題，`last_run` 早於清空日的 passing 題就永遠輪不到（第 73 輪時 77 題 passing 裡只有 Q010、Q061–Q080 是清空後跑的）。**使用者決定（2026-12-05，第 83 輪後）：每 3 輪插一題清空前的 passing 重跑**，規則寫在指令 7 的「重跑清空前的 passing」；指令 2 照常。第 82 輪的數字：84 題 passing 裡 27 題是清空後跑的，**57 題（Q001–Q060 除 Q010 等）`last_run` 仍早於清空日**，斷言沒有在清空後的資料上跑過。
+9. **再一次重建時，清空日重新起算**（2026-12-20 第 107 輪：PR #82 在另一台機器上跑，合併後在這台 Mac 從空資料庫重建）：第 8 條的「清空前的 passing」改以新的清空日判斷，所有 `last_run` 早於它的 passing 都重新排隊（第 107 輪時 98 題），第 108、111、114… 輪依 ID 由小到大重跑。重建前先確認 extension 版本（SETUP (3)：pg_ivm 1.17）；本機 image 太舊又拉不到 `postgres:16` 時，2026-12-20 的做法是在既有 image 的 container 內編譯 pg_ivm 後 commit 成新 image（舊 image 改 tag 保留），並在 LEDGER 記下 image 不是由 `db_start/Dockerfile` build 的。
 
 ## 11. AI 指令
 

@@ -715,7 +715,7 @@ async def api_company_dividend_yfinance(
         "**目的**：不同於 `/dividend?as_of=X` 只回 as_of 前最後一筆，本 endpoint 回該公司歷史所有"
         "配息事件，供 PoC SQL 層 `dividend_event_list` 以「除息日」作為事件母體。\n\n"
         "**處理邏輯**：\n"
-        "1. FinMind `TaiwanStockDividend`，取「往前 20 年 → 今天」的全量 rows。\n"
+        "1. FinMind `TaiwanStockDividend`，取「往前 20 年 → 今天 + 31 天」的全量 rows（FinMind 以除權息基準日過濾，基準日約在除息日後 5 個營業日；只到今天會漏掉剛除息的事件，I047），再只留除息日 ≤ 今天的事件（預告的不收）。\n"
         "2. 以「具備 `CashExDividendTradingDate`」為必要條件（下游 _list 需以除息日為 as_of）。\n"
         "3. `events` 以 `cash_ex_dividend_date` DESC 排序；金額欄位缺失以 0 補齊（與 `_pick_dividend` 完全相容）。\n\n"
         "**使用情境**：PoC SQL `raw_dividend_history` 將本 endpoint 回包全量 array 写入 raw，"
