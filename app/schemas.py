@@ -1130,3 +1130,127 @@ class MopsQuarterlyFinancialsResponse(BaseModel):
     data_ytd: Optional[MopsQuarterlyFinancialsData] = Field(
         None, description="MOPS 原始的**年初至今累計**值（Q1 = 1–3 月、Q2 = 1–6 月 …、Q4 = 全年）。")
     source: str = Field(..., description="MOPS 官方來源註記與實際使用的 endpoint。")
+
+
+# =====================================================================
+# TAIFEX 臺股期貨 / 臺指選擇權每日市場摘要（GET /api/market-derivatives-summary）
+# =====================================================================
+
+_TAIFEX_DL = "臺灣期貨交易所（TAIFEX）每日交易行情下載 `POST https://www.taifex.com.tw/cht/3/{path}`（MS950 CSV，日期區間最多一個月）"
+
+
+class TaifexAfterHoursSession(BaseModel):
+    """近月 TX 的盤後交易時段（前一交易日 15:00 至當日 05:00，TAIFEX 歸入當日；2017-05-15 起）。"""
+    model_config = ConfigDict(extra="allow")
+
+    open: Optional[float] = Field(None, description="盤後開盤價（指數點）；futDataDown `交易時段=盤後` 的 `開盤價`。")
+    high: Optional[float] = Field(None, description="盤後最高價；`最高價`。")
+    low: Optional[float] = Field(None, description="盤後最低價；`最低價`。")
+    close: Optional[float] = Field(None, description="盤後收盤價；`收盤價`。")
+    volume: Optional[int] = Field(None, description="盤後成交量（口）；`成交量`。")
+
+
+class TaifexFuturesSummary(BaseModel):
+    """臺股期貨（TX）當日摘要。"""
+    model_config = ConfigDict(extra="allow")
+
+    commodity: str = Field("TX", description="期貨契約代碼：臺股期貨 TX。")
+    contract_month: str = Field(..., description=(
+        "近月契約月份（`YYYYMM`）：一般交易時段中最近的單月契約（排除價差 `YYYYMM/YYYYMM` 與週契約）。"
+        "到期日（第三個星期三）當天仍是到期的那個月份。" + _TAIFEX_DL.format(path="futDataDown") + "，`commodity_id=TX`。"))
+    open: Optional[float] = Field(None, description="近月一般時段開盤價（指數點）；`-` 轉為 null。")
+    high: Optional[float] = Field(None, description="近月一般時段最高價。")
+    low: Optional[float] = Field(None, description="近月一般時段最低價。")
+    close: Optional[float] = Field(None, description="近月一般時段收盤價。")
+    change: Optional[float] = Field(None, description="近月漲跌（點），相對前一交易日結算價；1998–2001 年部分日期 TAIFEX 填 `-`（null）。")
+    settlement_price: Optional[float] = Field(None, description="近月當日結算價。")
+    volume: Optional[int] = Field(None, description="近月一般時段成交量（口）。")
+    open_interest: Optional[int] = Field(None, description="近月未沖銷契約數（口）。")
+    after_hours: Optional[TaifexAfterHoursSession] = Field(None, description="近月盤後時段；2017-05-15 前沒有盤後交易，為 null。")
+    regular_volume: int = Field(..., description="所有單月 TX 契約一般時段成交量合計（口）。")
+    after_hours_volume: int = Field(..., description="所有單月 TX 契約盤後時段成交量合計（口）。")
+    total_volume: int = Field(..., description="`regular_volume + after_hours_volume`（不含價差委託列）。")
+    total_open_interest: int = Field(..., description="所有單月 TX 契約未沖銷契約數合計（口）＝全市場 TX 未平倉量。")
+    contract_months: int = Field(..., description="當日一般時段有列的單月契約數。")
+
+
+class TaifexOptionsSummary(BaseModel):
+    """臺指選擇權（TXO）當日買賣權成交量、未平倉量與 Put/Call 比。"""
+    model_config = ConfigDict(extra="allow")
+
+    commodity: str = Field("TXO", description="選擇權契約代碼：臺指選擇權 TXO（含週選）。")
+    put_volume: Optional[int] = Field(None, description="賣權成交量（口，含盤後）；TAIFEX 臺指選擇權 Put/Call 比 " + _TAIFEX_DL.format(path="pcRatioDown") + "。")
+    call_volume: Optional[int] = Field(None, description="買權成交量（口，含盤後）；pcRatioDown。")
+    put_call_volume_ratio_pct: Optional[float] = Field(None, description="TAIFEX 公布的買賣權成交量比率（%）＝賣權 ÷ 買權 × 100。")
+    put_open_interest: Optional[int] = Field(None, description="賣權未平倉量（口）；pcRatioDown。")
+    call_open_interest: Optional[int] = Field(None, description="買權未平倉量（口）；pcRatioDown。")
+    put_call_oi_ratio_pct: Optional[float] = Field(None, description="TAIFEX 公布的買賣權未平倉量比率（%）。")
+    quotes_call_volume: Optional[int] = Field(None, description=(
+        "由逐履約價行情加總的買權成交量（一般＋盤後）；" + _TAIFEX_DL.format(path="optDataDown") + "，`commodity_id=TXO`。"
+        "與 pcRatioDown 是兩張不同的表，可互相驗證。"))
+    quotes_put_volume: Optional[int] = Field(None, description="逐履約價加總的賣權成交量（一般＋盤後）。")
+    quotes_call_open_interest: Optional[int] = Field(None, description="逐履約價加總的買權未沖銷契約數（一般時段列）。")
+    quotes_put_open_interest: Optional[int] = Field(None, description="逐履約價加總的賣權未沖銷契約數（一般時段列）。")
+    quotes_regular_rows: Optional[int] = Field(None, description="當日一般時段 TXO 行情列數（履約價 × 買賣權 × 到期別）。")
+    quotes_expiries: Optional[int] = Field(None, description="當日掛牌的到期別數（月選＋週選）。")
+    pcr_volume: Optional[float] = Field(None, description="本服務由逐履約價行情計算的成交量 PCR＝`quotes_put_volume ÷ quotes_call_volume`（比值，非 %，四捨五入至小數 4 位）。")
+    pcr_oi: Optional[float] = Field(None, description="本服務計算的未平倉 PCR＝`quotes_put_open_interest ÷ quotes_call_open_interest`。")
+
+
+class TaifexInstitutionalFutures(BaseModel):
+    """三大法人臺股期貨（TXF）交易與未平倉；futContractsDateDown。"""
+    model_config = ConfigDict(extra="allow")
+
+    identity: str = Field(..., description="身份別：`自營商`／`投信`／`外資及陸資`（早年為 `外資`）。")
+    identity_en: str = Field(..., description="`dealer`／`investment_trust`／`foreign`。")
+    long_trade_volume: Optional[int] = Field(None, description="多方交易口數。")
+    short_trade_volume: Optional[int] = Field(None, description="空方交易口數。")
+    net_trade_volume: Optional[int] = Field(None, description="多空交易口數淨額（TAIFEX 原值）。")
+    long_open_interest: Optional[int] = Field(None, description="多方未平倉口數。")
+    short_open_interest: Optional[int] = Field(None, description="空方未平倉口數。")
+    net_open_interest: Optional[int] = Field(None, description="多空未平倉口數淨額（TAIFEX 原值；正＝淨多單）。")
+    net_open_interest_amount_thousand: Optional[int] = Field(None, description="多空未平倉契約金額淨額（千元）。")
+
+
+class TaifexInstitutionalOptions(BaseModel):
+    """三大法人臺指選擇權買賣權分計；callsAndPutsDateDown。"""
+    model_config = ConfigDict(extra="allow")
+
+    call_put: str = Field(..., description="`CALL` 或 `PUT`。")
+    identity: str = Field(..., description="身份別。")
+    identity_en: str = Field(..., description="`dealer`／`investment_trust`／`foreign`。")
+    buy_trade_volume: Optional[int] = Field(None, description="買方交易口數。")
+    sell_trade_volume: Optional[int] = Field(None, description="賣方交易口數。")
+    net_trade_volume: Optional[int] = Field(None, description="交易口數買賣淨額。")
+    buy_open_interest: Optional[int] = Field(None, description="買方未平倉口數。")
+    sell_open_interest: Optional[int] = Field(None, description="賣方未平倉口數。")
+    net_open_interest: Optional[int] = Field(None, description="未平倉口數買賣淨額（正＝淨買方）。")
+    net_open_interest_amount_thousand: Optional[int] = Field(None, description="未平倉契約金額買賣淨額（千元）。")
+
+
+class TaifexInstitutional(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    futures: list[TaifexInstitutionalFutures] = Field(default_factory=list, description=(
+        "三大法人臺股期貨；" + _TAIFEX_DL.format(path="futContractsDateDown") + "，`commodityId=TXF`。"))
+    options: list[TaifexInstitutionalOptions] = Field(default_factory=list, description=(
+        "三大法人臺指選擇權買權／賣權；" + _TAIFEX_DL.format(path="callsAndPutsDateDown") + "，`commodityId=TXO`。"))
+
+
+class MarketDerivativesSummaryResponse(BaseModel):
+    """`GET /api/market-derivatives-summary` 回應：TX / TXO 單一交易日的市場層級摘要。"""
+    model_config = ConfigDict(extra="allow")
+
+    found: bool = Field(..., description="是否有資料；false 時 endpoint 回 404。")
+    date: str = Field(..., description="查詢日（`YYYY-MM-DD`）。")
+    data_date: Optional[str] = Field(None, description="實際交易日：查詢日或之前最近、TX 一般時段已有行情的日子（非交易日、當日尚未收盤會回溯）。")
+    reason: Optional[str] = Field(None, description="`found=false` 的原因：`no_market_data`。")
+    source: str = Field(..., description="TAIFEX 上游名稱。")
+    futures: Optional[TaifexFuturesSummary] = Field(None, description="臺股期貨 TX。")
+    options: Optional[TaifexOptionsSummary] = Field(None, description="臺指選擇權 TXO；2001-12-24 以前為 null。")
+    institutional: Optional[TaifexInstitutional] = Field(None, description="三大法人期貨／選擇權；`institutional_status != ok` 時為 null。")
+    institutional_status: Optional[str] = Field(None, description=(
+        "`ok`；`outside_window`：`data_date` 早於 `institutional_window_start`（TAIFEX 只免費提供交易日前三年的三大法人資料，"
+        "更早要申購）；`missing`：窗口內但 TAIFEX 沒有該日資料。"))
+    institutional_window_start: Optional[str] = Field(None, description="三大法人可查詢的最早日期（今天的三年前，每天往後移）。")
+    missing: list[str] = Field(default_factory=list, description="該交易日缺的部分：`pcr`、`options_quotes`、`institutional`。")

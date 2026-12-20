@@ -1171,6 +1171,69 @@ resultEl.addEventListener('click', (e) => {
 })();
 
 // ============================================================================
+// TAIFEX 臺股期貨 / 臺指選擇權每日摘要（GET /api/market-derivatives-summary）
+// ============================================================================
+(function initTaifexSummary() {
+  const form = document.getElementById("taifexForm");
+  const day = document.getElementById("taifexDate");
+  const result = document.getElementById("taifexResult");
+  if (!form || !day || !result) return;
+
+  day.value = new Date().toISOString().slice(0, 10);
+
+  function number(value, digits = 0) {
+    if (value == null || !Number.isFinite(Number(value))) return "—";
+    return Number(value).toLocaleString("en-US", { maximumFractionDigits: digits });
+  }
+  const NAMES = { dealer: "自營商", investment_trust: "投信", foreign: "外資及陸資" };
+
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (!day.value) return;
+    const button = form.querySelector("button");
+    button.disabled = true;
+    result.innerHTML = `<div class="inst-empty">查詢中 ...（冷快取時需下載整月 TXO 行情，約 10 秒）</div>`;
+    try {
+      const response = await fetch(api(`/api/market-derivatives-summary?date=${encodeURIComponent(day.value)}`));
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        result.innerHTML = `<div class="inst-card"><div class="inst-empty">錯誤：${escapeHtml(body.detail || `HTTP ${response.status}`)}</div></div>`;
+        return;
+      }
+      const f = body.futures || {};
+      const o = body.options;
+      const inst = body.institutional;
+      const fallback = body.data_date !== body.date;
+      const futRows = (inst?.futures || []).map((r) => `
+        <tr><td>${escapeHtml(NAMES[r.identity_en] || r.identity)}</td><td class="num">${number(r.long_open_interest)}</td><td class="num">${number(r.short_open_interest)}</td><td class="num">${number(r.net_open_interest)}</td><td class="num">${number(r.net_trade_volume)}</td></tr>`).join("");
+      const optRows = (inst?.options || []).map((r) => `
+        <tr><td>${escapeHtml(r.call_put)}</td><td>${escapeHtml(NAMES[r.identity_en] || r.identity)}</td><td class="num">${number(r.buy_open_interest)}</td><td class="num">${number(r.sell_open_interest)}</td><td class="num">${number(r.net_open_interest)}</td></tr>`).join("");
+      const instHtml = inst
+        ? `<div class="mv-table-wrap"><table class="mv-table"><thead><tr><th>臺股期貨</th><th>多方未平倉</th><th>空方未平倉</th><th>淨未平倉</th><th>淨交易口數</th></tr></thead><tbody>${futRows}</tbody></table></div>
+           <div class="mv-table-wrap"><table class="mv-table"><thead><tr><th>臺指選擇權</th><th>身份別</th><th>買方未平倉</th><th>賣方未平倉</th><th>淨未平倉</th></tr></thead><tbody>${optRows}</tbody></table></div>`
+        : `<div class="fo-notice">三大法人：${body.institutional_status === "outside_window" ? `TAIFEX 只提供 ${escapeHtml(body.institutional_window_start)} 以後（交易日前三年）的資料` : "該日無資料"}。</div>`;
+      result.innerHTML = `
+        <div class="inst-card">
+          <div class="head"><span class="name">TX ${escapeHtml(f.contract_month || "")}</span><span class="code">TAIFEX</span><span class="meta">實際交易日 ${escapeHtml(body.data_date || "—")}</span></div>
+          ${fallback ? `<div class="fo-notice">${escapeHtml(body.date)} 不是交易日（或尚未收盤），已回溯至 ${escapeHtml(body.data_date)}。</div>` : ""}
+          <div class="mv-table-wrap"><table class="mv-table"><thead><tr><th>開</th><th>高</th><th>低</th><th>收</th><th>漲跌</th><th>結算</th><th>近月量</th><th>近月未平倉</th><th>全月份未平倉</th><th>總量（含盤後）</th></tr></thead>
+            <tbody><tr><td class="num">${number(f.open)}</td><td class="num">${number(f.high)}</td><td class="num">${number(f.low)}</td><td class="num">${number(f.close)}</td><td class="num">${number(f.change)}</td><td class="num">${number(f.settlement_price)}</td><td class="num">${number(f.volume)}</td><td class="num">${number(f.open_interest)}</td><td class="num">${number(f.total_open_interest)}</td><td class="num">${number(f.total_volume)}</td></tr></tbody></table></div>
+          ${o ? `<div class="mv-table-wrap"><table class="mv-table"><thead><tr><th>TXO</th><th>買權</th><th>賣權</th><th>PCR（本服務）</th><th>PCR %（TAIFEX）</th></tr></thead>
+            <tbody><tr><td>成交量</td><td class="num">${number(o.quotes_call_volume)}</td><td class="num">${number(o.quotes_put_volume)}</td><td class="num">${number(o.pcr_volume, 4)}</td><td class="num">${number(o.put_call_volume_ratio_pct, 2)}</td></tr>
+            <tr><td>未平倉</td><td class="num">${number(o.quotes_call_open_interest)}</td><td class="num">${number(o.quotes_put_open_interest)}</td><td class="num">${number(o.pcr_oi, 4)}</td><td class="num">${number(o.put_call_oi_ratio_pct, 2)}</td></tr></tbody></table></div>`
+            : `<div class="fo-notice">臺指選擇權 2001-12-24 才上市。</div>`}
+          ${instHtml}
+          <div class="inst-source">資料來源：${escapeHtml(body.source || "TAIFEX")}</div>
+        </div>`;
+    } catch (error) {
+      result.innerHTML = `<div class="inst-card"><div class="inst-empty">請求失敗：${escapeHtml(error.message)}</div></div>`;
+    } finally {
+      button.disabled = false;
+    }
+  });
+})();
+
+// ============================================================================
 // 全市場估值查詢面板（GET /api/market-valuation-summary）
 // ============================================================================
 (function initMarketValuation() {

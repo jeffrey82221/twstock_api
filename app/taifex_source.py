@@ -1,0 +1,502 @@
+"""TAIFEX daily market summary for 臺股期貨 (TX) and 臺指選擇權 (TXO).
+
+Five official, free, key-less CSV downloads of 臺灣期貨交易所 (TAIFEX), each queried by a date range
+of at most one month (a longer range returns an HTML page with `alert("日期時間錯誤")`):
+
+* `futDataDown`          期貨每日交易行情（TX, every contract month and session）— from 1998-07-21
+* `optDataDown`          選擇權每日交易行情（TXO, every strike / expiry / session）— from 2001-12-24
+* `pcRatioDown`          臺指選擇權 Put/Call 比（market totals published by TAIFEX）— from 2001-12-24
+* `futContractsDateDown` 三大法人 — 區分各期貨契約（TXF）
+* `callsAndPutsDateDown` 三大法人 — 選擇權買賣權分計（TXO）
+
+三大法人 tables are served only for the trading days of the last three years ("本表資料自2012年5月1日起，
+提供交易日前三年之資料供查詢"); older dates return `alert("無法查詢 YYYY/MM/DD 日以前資料")`. Rows that
+fall out of that window can no longer be fetched for free, so what pop has stored is the only copy.
+
+The TAIFEX OpenAPI (`openapi.taifex.com.tw/v1/...`) carries the same tables but only the latest day
+(`DailyMarketReportFut`) or about 30 days (`PutCallRatio`) and has no date parameter, so it cannot answer
+an `as_of` query; it is used as an independent interface in the upstream contract test and the
+verify_questions cross-checks.
+
+Point in time: TAIFEX publishes a trading day's quotes after the regular session closes (13:45) and the
+三大法人 tables around 15:00. The after-hours session (盤後, since 2017-05-15) that runs from 15:00 on the
+previous trading day to 05:00 is reported under the next trading day, as TAIFEX does. A day's data is
+therefore known on its `data_date`, after the close. For today (Taipei), a day without the regular
+session rows or without the Put/Call row is still incomplete: it is skipped and nothing is cached.
+"""
+from __future__ import annotations
+
+import asyncio
+import csv
+import gzip
+import io
+import json
+import re
+import time
+from calendar import monthrange
+from datetime import date, datetime, timedelta
+from pathlib import Path
+from typing import Any, Optional
+from zoneinfo import ZoneInfo
+
+import httpx
+
+from .sources import SourceError, UpstreamFetchError, _classify_http_exc, _record_source_error
+
+BASE_URL = "https://www.taifex.com.tw/cht/3/"
+SOURCE = "TAIFEX 臺灣期貨交易所（futDataDown / optDataDown / pcRatioDown / futContractsDateDown / callsAndPutsDateDown）"
+TAIPEI = ZoneInfo("Asia/Taipei")
+
+FUTURES_MIN_DATE = date(1998, 7, 21)   # 臺股期貨 TX first trading day (probe: 1998/07 download starts 07/21)
+OPTIONS_MIN_DATE = date(2001, 12, 24)  # 臺指選擇權 TXO first trading day; pcRatioDown also starts here
+INSTITUTIONAL_WINDOW_YEARS = 3         # 三大法人 tables: trading days of the last three years only
+MAX_LOOKBACK_DAYS = 14                 # longest TAIFEX closure (Lunar New Year) is under two weeks
+CACHE_ROOT = Path("/tmp/taifex_cache")
+CURRENT_MONTH_TTL_S = 30 * 60
+MIN_REQUEST_INTERVAL_S = 1.0
+RETRIES = 3
+# TAIFEX sits behind Cloudflare; a bare client User-Agent sometimes gets "error code: 520".
+USER_AGENT = (
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) "
+    "Chrome/120 Safari/537.36 twstock_api"
+)
+
+DATASETS: dict[str, dict[str, Any]] = {
+    "futures": {
+        "path": "futDataDown", "min_date": FUTURES_MIN_DATE,
+        "params": {"down_type": "1", "commodity_id": "TX", "commodity_id2": ""},
+        "required": ("交易日期", "契約", "到期月份(週別)", "開盤價", "最高價", "最低價", "收盤價", "漲跌價",
+                     "成交量", "結算價", "未沖銷契約數", "交易時段"),
+    },
+    "options": {
+        "path": "optDataDown", "min_date": OPTIONS_MIN_DATE,
+        "params": {"down_type": "1", "commodity_id": "TXO", "commodity_id2": ""},
+        "required": ("交易日期", "契約", "到期月份(週別)", "履約價", "買賣權", "成交量", "未沖銷契約數", "交易時段"),
+    },
+    "pcr": {
+        "path": "pcRatioDown", "min_date": OPTIONS_MIN_DATE, "params": {},
+        "required": ("日期", "賣權成交量", "買權成交量", "買賣權成交量比率%", "賣權未平倉量", "買權未平倉量",
+                     "買賣權未平倉量比率%"),
+    },
+    "inst_futures": {
+        "path": "futContractsDateDown", "min_date": None, "params": {"commodityId": "TXF"},
+        "required": ("日期", "商品名稱", "身份別", "多方交易口數", "空方交易口數", "多空交易口數淨額",
+                     "多方未平倉口數", "空方未平倉口數", "多空未平倉口數淨額", "多空未平倉契約金額淨額(千元)"),
+    },
+    "inst_options": {
+        "path": "callsAndPutsDateDown", "min_date": None, "params": {"commodityId": "TXO"},
+        "required": ("日期", "商品名稱", "買賣權別", "身份別", "買方交易口數", "賣方交易口數", "交易口數買賣淨額",
+                     "買方未平倉口數", "賣方未平倉口數", "未平倉口數買賣淨額", "未平倉契約金額買賣淨額(千元)"),
+    },
+}
+
+IDENTITY_EN = {"自營商": "dealer", "投信": "investment_trust", "外資及陸資": "foreign", "外資": "foreign"}
+# Rejections TAIFEX answers with an HTML alert instead of a CSV: a range it does not serve (before the
+# first trading day, more than one month, outside the 三大法人 three-year window, or with no trading day).
+_REJECTED = re.compile(r"日期時間錯誤|DateTime error|無法查詢|查無資料")
+
+_memory_cache: dict[tuple[str, date, date], tuple[float, dict[str, Any]]] = {}
+_request_lock = asyncio.Lock()
+_last_request_at = 0.0
+
+
+def taipei_today() -> date:
+    return datetime.now(TAIPEI).date()
+
+
+def institutional_floor(today: Optional[date] = None) -> date:
+    """First date the 三大法人 tables still serve: the same calendar day three years ago."""
+    today = today or taipei_today()
+    try:
+        return today.replace(year=today.year - INSTITUTIONAL_WINDOW_YEARS)
+    except ValueError:  # 02-29
+        return today.replace(year=today.year - INSTITUTIONAL_WINDOW_YEARS, day=28)
+
+
+# ----------------------------------------------------------------------------- parsing
+
+def _number(value: Any) -> Optional[float]:
+    if value is None:
+        return None
+    text = str(value).strip().replace(",", "").rstrip("%")
+    if text in {"", "-", "--", "NULL"}:
+        return None
+    try:
+        return float(text)
+    except ValueError:
+        return None
+
+
+def _int(value: Any) -> Optional[int]:
+    number = _number(value)
+    return None if number is None else int(round(number))
+
+
+def _iso(value: Any) -> Optional[str]:
+    text = str(value or "").strip()
+    try:
+        return datetime.strptime(text, "%Y/%m/%d").date().isoformat()
+    except ValueError:
+        return None
+
+
+class Rejected(Exception):
+    """TAIFEX refused the date range with an HTML alert (no data for that range)."""
+
+
+def decode_csv(content: bytes, dataset: str) -> list[dict[str, str]]:
+    """Decode a TAIFEX download (MS950 CSV) into dict rows.
+
+    Raises `Rejected` for TAIFEX's own "no data for this range" alert page and `UpstreamFetchError` for any
+    other non-CSV answer (block page, changed layout): those must not be cached as "no trading day".
+    """
+    head = content[:4096].lstrip()
+    if head[:1] == b"<" or b"<html" in head.lower() or b"<!doctype" in head.lower():
+        text = content.decode("utf-8", errors="replace")
+        alert = re.search(r'alert\("([^"]*)"', text)
+        if alert and _REJECTED.search(alert.group(1)):
+            raise Rejected(alert.group(1))
+        raise UpstreamFetchError(f"TAIFEX {dataset}: unexpected HTML response {text[:120]!r}")
+    if head.startswith(b"error code"):
+        raise UpstreamFetchError(f"TAIFEX {dataset}: {head[:40].decode('ascii', 'replace')}")
+    text = content.decode("cp950", errors="replace").lstrip("\ufeff")
+    reader = csv.reader(io.StringIO(text))
+    header = next(reader, None)
+    if not header:
+        raise UpstreamFetchError(f"TAIFEX {dataset}: empty response")
+    header = [h.strip() for h in header]
+    missing = [field for field in DATASETS[dataset]["required"] if field not in header]
+    if missing:
+        raise UpstreamFetchError(f"TAIFEX {dataset}: layout changed, missing {missing}; header={header}")
+    rows = []
+    for raw in reader:
+        if not raw or not any(cell.strip() for cell in raw):
+            continue
+        rows.append({name: (raw[i].strip() if i < len(raw) else "") for i, name in enumerate(header)})
+    return rows
+
+
+def _single_month(contract_month: str) -> bool:
+    """A plain contract month (`202412`), not a calendar spread (`202501/202509`) or weekly (`202412W1`)."""
+    return bool(re.fullmatch(r"\d{6}", contract_month))
+
+
+def parse_futures(rows: list[dict[str, str]]) -> dict[str, dict[str, Any]]:
+    by_date: dict[str, list[dict[str, str]]] = {}
+    for row in rows:
+        day = _iso(row["交易日期"])
+        if day and row["契約"] == "TX":
+            by_date.setdefault(day, []).append(row)
+    result: dict[str, dict[str, Any]] = {}
+    for day, day_rows in by_date.items():
+        singles = [r for r in day_rows if _single_month(r["到期月份(週別)"])]
+        regular = [r for r in singles if r["交易時段"] == "一般"]
+        after = [r for r in singles if r["交易時段"] == "盤後"]
+        if not regular:
+            continue  # only the night session is out yet (today before the close)
+        front = min(regular, key=lambda r: r["到期月份(週別)"])
+        month = front["到期月份(週別)"]
+        night = next((r for r in after if r["到期月份(週別)"] == month), None)
+        regular_volume = sum(_int(r["成交量"]) or 0 for r in regular)
+        after_volume = sum(_int(r["成交量"]) or 0 for r in after)
+        result[day] = {
+            "commodity": "TX",
+            "contract_month": month,
+            "open": _number(front["開盤價"]), "high": _number(front["最高價"]),
+            "low": _number(front["最低價"]), "close": _number(front["收盤價"]),
+            "change": _number(front["漲跌價"]),
+            "settlement_price": _number(front["結算價"]),
+            "volume": _int(front["成交量"]),
+            "open_interest": _int(front["未沖銷契約數"]),
+            "after_hours": None if night is None else {
+                "open": _number(night["開盤價"]), "high": _number(night["最高價"]),
+                "low": _number(night["最低價"]), "close": _number(night["收盤價"]),
+                "volume": _int(night["成交量"]),
+            },
+            "regular_volume": regular_volume,
+            "after_hours_volume": after_volume,
+            "total_volume": regular_volume + after_volume,
+            "total_open_interest": sum(_int(r["未沖銷契約數"]) or 0 for r in regular),
+            "contract_months": len(regular),
+        }
+    return result
+
+
+def parse_options(rows: list[dict[str, str]]) -> dict[str, dict[str, Any]]:
+    """Sum TXO per-strike quotes per day: volume over both sessions, open interest of the regular session."""
+    result: dict[str, dict[str, Any]] = {}
+    for row in rows:
+        day = _iso(row["交易日期"])
+        if not day or row["契約"] != "TXO":
+            continue
+        side = {"買權": "call", "賣權": "put"}.get(row["買賣權"])
+        if side is None:
+            continue
+        agg = result.setdefault(day, {
+            "call_volume": 0, "put_volume": 0, "call_open_interest": 0, "put_open_interest": 0,
+            "regular_rows": 0, "expiries": set(),
+        })
+        agg[f"{side}_volume"] += _int(row["成交量"]) or 0
+        if row["交易時段"] == "一般":
+            agg[f"{side}_open_interest"] += _int(row["未沖銷契約數"]) or 0
+            agg["regular_rows"] += 1
+            agg["expiries"].add(row["到期月份(週別)"])
+    for day, agg in list(result.items()):
+        if not agg["regular_rows"]:
+            del result[day]
+            continue
+        agg["expiries"] = len(agg["expiries"])
+    return result
+
+
+def parse_pcr(rows: list[dict[str, str]]) -> dict[str, dict[str, Any]]:
+    result = {}
+    for row in rows:
+        day = _iso(row["日期"])
+        if not day:
+            continue
+        result[day] = {
+            "put_volume": _int(row["賣權成交量"]), "call_volume": _int(row["買權成交量"]),
+            "put_call_volume_ratio_pct": _number(row["買賣權成交量比率%"]),
+            "put_open_interest": _int(row["賣權未平倉量"]), "call_open_interest": _int(row["買權未平倉量"]),
+            "put_call_oi_ratio_pct": _number(row["買賣權未平倉量比率%"]),
+        }
+    return result
+
+
+def parse_inst_futures(rows: list[dict[str, str]]) -> dict[str, list[dict[str, Any]]]:
+    result: dict[str, list[dict[str, Any]]] = {}
+    for row in rows:
+        day = _iso(row["日期"])
+        identity = row["身份別"]
+        if not day or identity not in IDENTITY_EN:
+            continue
+        result.setdefault(day, []).append({
+            "identity": identity, "identity_en": IDENTITY_EN[identity],
+            "long_trade_volume": _int(row["多方交易口數"]), "short_trade_volume": _int(row["空方交易口數"]),
+            "net_trade_volume": _int(row["多空交易口數淨額"]),
+            "long_open_interest": _int(row["多方未平倉口數"]), "short_open_interest": _int(row["空方未平倉口數"]),
+            "net_open_interest": _int(row["多空未平倉口數淨額"]),
+            "net_open_interest_amount_thousand": _int(row["多空未平倉契約金額淨額(千元)"]),
+        })
+    return result
+
+
+def parse_inst_options(rows: list[dict[str, str]]) -> dict[str, list[dict[str, Any]]]:
+    result: dict[str, list[dict[str, Any]]] = {}
+    for row in rows:
+        day = _iso(row["日期"])
+        identity = row["身份別"]
+        call_put = row["買賣權別"].upper()
+        if not day or identity not in IDENTITY_EN or call_put not in ("CALL", "PUT"):
+            continue
+        result.setdefault(day, []).append({
+            "call_put": call_put, "identity": identity, "identity_en": IDENTITY_EN[identity],
+            "buy_trade_volume": _int(row["買方交易口數"]), "sell_trade_volume": _int(row["賣方交易口數"]),
+            "net_trade_volume": _int(row["交易口數買賣淨額"]),
+            "buy_open_interest": _int(row["買方未平倉口數"]), "sell_open_interest": _int(row["賣方未平倉口數"]),
+            "net_open_interest": _int(row["未平倉口數買賣淨額"]),
+            "net_open_interest_amount_thousand": _int(row["未平倉契約金額買賣淨額(千元)"]),
+        })
+    return result
+
+
+PARSERS = {
+    "futures": parse_futures, "options": parse_options, "pcr": parse_pcr,
+    "inst_futures": parse_inst_futures, "inst_options": parse_inst_options,
+}
+
+
+# ----------------------------------------------------------------------------- fetching
+
+def _cache_path(dataset: str, start: date, end: date) -> Path:
+    return CACHE_ROOT / dataset / f"{start:%Y%m%d}_{end:%Y%m%d}.json.gz"
+
+
+def _cache_read(path: Path) -> Optional[dict[str, Any]]:
+    if not path.exists():
+        return None
+    try:
+        with gzip.open(path, "rt", encoding="utf-8") as handle:
+            return json.load(handle)
+    except (OSError, json.JSONDecodeError):
+        return None
+
+
+def _cache_write(path: Path, payload: dict[str, Any]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_suffix(path.suffix + ".tmp")
+    with gzip.open(temporary, "wt", encoding="utf-8") as handle:
+        json.dump(payload, handle, ensure_ascii=False)
+    temporary.replace(path)
+
+
+async def _post(dataset: str, start: date, end: date) -> bytes:
+    """One polite POST (serialised, ≥ 1 s apart) with retries on 5xx / Cloudflare 520 / timeouts."""
+    global _last_request_at
+    spec = DATASETS[dataset]
+    url = BASE_URL + spec["path"]
+    data = dict(spec["params"], queryStartDate=f"{start:%Y/%m/%d}", queryEndDate=f"{end:%Y/%m/%d}")
+    last_exc: Optional[Exception] = None
+    for attempt in range(RETRIES):
+        async with _request_lock:
+            wait = MIN_REQUEST_INTERVAL_S - (time.monotonic() - _last_request_at)
+            if wait > 0:
+                await asyncio.sleep(wait)
+            try:
+                async with httpx.AsyncClient(timeout=60, follow_redirects=True,
+                                             headers={"User-Agent": USER_AGENT}) as client:
+                    response = await client.post(url, data=data)
+                    response.raise_for_status()
+                    return response.content
+            except (httpx.TimeoutException, httpx.TransportError, httpx.HTTPStatusError) as exc:
+                last_exc = exc
+                status = exc.response.status_code if isinstance(exc, httpx.HTTPStatusError) else None
+                if status is not None and status < 500:
+                    break
+            finally:
+                _last_request_at = time.monotonic()
+        await asyncio.sleep(2 * (attempt + 1))
+    status, message, rate_limited = _classify_http_exc(last_exc, f"{url}?{data}")
+    _record_source_error(SourceError(source="TAIFEX", url=f"{url} {data}", status_code=status,
+                                     message=message, is_rate_limited=rate_limited))
+    raise UpstreamFetchError(f"TAIFEX {spec['path']} {start}..{end}: {message}")
+
+
+def month_window(dataset: str, year: int, month: int, today: date) -> Optional[tuple[date, date]]:
+    """The part of (year, month) that `dataset` can serve as of `today`, or None."""
+    start = date(year, month, 1)
+    end = min(date(year, month, monthrange(year, month)[1]), today)
+    floor = DATASETS[dataset]["min_date"] or institutional_floor(today)
+    start = max(start, floor)
+    return (start, end) if start <= end else None
+
+
+async def fetch_month(
+    dataset: str, year: int, month: int, today: Optional[date] = None, end_cap: Optional[date] = None,
+) -> dict[str, Any]:
+    """Per-day summaries of one dataset for one calendar month (cached).
+
+    Months that ended before today are immutable: cached on disk forever. The current month is kept in
+    memory for 30 minutes, because today's rows appear in the afternoon. `end_cap` (current month only)
+    ends the window at the latest trading day already known: the 三大法人 downloads reject a range that
+    ends after the last published day (`alert("日期時間錯誤")` on a Sunday for 12/01–12/20).
+    """
+    today = today or taipei_today()
+    window = month_window(dataset, year, month, today)
+    if window is None:
+        return {}
+    start, end = window
+    complete = date(year, month, monthrange(year, month)[1]) < today
+    if not complete and end_cap is not None:
+        end = min(end, end_cap)
+        if start > end:
+            return {}
+    path = _cache_path(dataset, start, end)
+    if complete:
+        cached = _cache_read(path)
+        if cached is not None:
+            return cached["days"]
+    else:
+        hit = _memory_cache.get((dataset, start, end))
+        if hit and time.monotonic() - hit[0] < CURRENT_MONTH_TTL_S:
+            return hit[1]
+    content = await _post(dataset, start, end)
+    try:
+        days = PARSERS[dataset](decode_csv(content, dataset))
+    except Rejected as exc:
+        if DATASETS[dataset]["min_date"] is not None:
+            # Quotes and Put/Call answer a weekend-only window with an empty CSV; an alert for a window
+            # inside their coverage is an anomaly, not "no trading day" — do not cache it as empty.
+            message = f"TAIFEX {dataset} rejected {start}..{end}: {exc}"
+            _record_source_error(SourceError(source="TAIFEX", url=BASE_URL + DATASETS[dataset]["path"],
+                                             status_code=None, message=message, is_rate_limited=False))
+            raise UpstreamFetchError(message) from exc
+        days = {}  # 三大法人: a window without trading days (or past the three-year window) is rejected
+    except UpstreamFetchError as exc:
+        _record_source_error(SourceError(source="TAIFEX", url=BASE_URL + DATASETS[dataset]["path"],
+                                         status_code=None, message=str(exc), is_rate_limited=False))
+        raise
+    if complete:
+        _cache_write(path, {"days": days})
+    else:
+        _memory_cache[(dataset, start, end)] = (time.monotonic(), days)
+    return days
+
+
+async def get_market_derivatives_summary(
+    d: date, max_lookback_days: int = MAX_LOOKBACK_DAYS, today: Optional[date] = None,
+) -> dict[str, Any]:
+    """TX / TXO market summary of the latest trading day on or before `d` (within `max_lookback_days`)."""
+    today = today or taipei_today()
+    floor = max(FUTURES_MIN_DATE, d - timedelta(days=max(max_lookback_days, 0)))
+    day = min(d, today)
+    while day >= floor:
+        futures = (await fetch_month("futures", day.year, day.month, today)).get(day.isoformat())
+        pcr = None
+        if futures is not None and day >= OPTIONS_MIN_DATE:
+            pcr = (await fetch_month("pcr", day.year, day.month, today)).get(day.isoformat())
+        if futures is None or (day >= OPTIONS_MIN_DATE and pcr is None and day >= today):
+            day -= timedelta(days=1)  # holiday, weekend, or today not yet complete
+            continue
+        return await _assemble(d, day, futures, pcr, today)
+    return {"found": False, "date": d.isoformat(), "data_date": None, "reason": "no_market_data", "source": SOURCE}
+
+
+async def _assemble(d: date, day: date, futures: dict, pcr: Optional[dict], today: date) -> dict[str, Any]:
+    key = day.isoformat()
+    missing: list[str] = []
+    options = None
+    if day >= OPTIONS_MIN_DATE:
+        quotes = (await fetch_month("options", day.year, day.month, today)).get(key)
+        if pcr is None:
+            missing.append("pcr")
+        if quotes is None:
+            missing.append("options_quotes")
+        options = {"commodity": "TXO"}
+        options.update(pcr or {k: None for k in (
+            "put_volume", "call_volume", "put_call_volume_ratio_pct",
+            "put_open_interest", "call_open_interest", "put_call_oi_ratio_pct")})
+        q = quotes or {}
+        options.update({
+            "quotes_call_volume": q.get("call_volume"), "quotes_put_volume": q.get("put_volume"),
+            "quotes_call_open_interest": q.get("call_open_interest"),
+            "quotes_put_open_interest": q.get("put_open_interest"),
+            "quotes_regular_rows": q.get("regular_rows"), "quotes_expiries": q.get("expiries"),
+            # PCR derived here from the per-strike quotes (put ÷ call); compare with TAIFEX's own *_ratio_pct.
+            "pcr_volume": _ratio(q.get("put_volume"), q.get("call_volume")),
+            "pcr_oi": _ratio(q.get("put_open_interest"), q.get("call_open_interest")),
+        })
+
+    inst_floor = institutional_floor(today)
+    institutional = None
+    if day < inst_floor:
+        institutional_status = "outside_window"
+    else:
+        inst_fut = (await fetch_month("inst_futures", day.year, day.month, today, end_cap=day)).get(key)
+        inst_opt = (await fetch_month("inst_options", day.year, day.month, today, end_cap=day)).get(key)
+        if inst_fut is None and inst_opt is None:
+            institutional_status = "missing"
+            missing.append("institutional")
+        else:
+            institutional_status = "ok"
+            institutional = {"futures": inst_fut or [], "options": inst_opt or []}
+
+    return {
+        "found": True,
+        "date": d.isoformat(),
+        "data_date": key,
+        "source": SOURCE,
+        "futures": futures,
+        "options": options,
+        "institutional": institutional,
+        "institutional_status": institutional_status,
+        "institutional_window_start": inst_floor.isoformat(),
+        "missing": missing,
+    }
+
+
+def _ratio(numerator: Optional[int], denominator: Optional[int]) -> Optional[float]:
+    if numerator is None or not denominator:
+        return None
+    return round(numerator / denominator, 4)

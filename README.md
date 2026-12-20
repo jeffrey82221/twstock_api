@@ -48,7 +48,7 @@ pytest tests/ -m "not upstream_contract and not poc_view_select" -q
 
 ## 上游 contract 測試
 
-`tests/upstream/test_upstream_contracts.py` 驗證 TWSE、TPEx、FinMind、GCIS、MOPS、IC Chain、yfinance、外資持股、法人買賣、OHLCV 與 valuation 的官方 response shape。此測試會連線至上游服務，可能受 rate limit、暫時 outage 或上游資料變動影響；`test-upstream` workflow job 會在每次 PR 自動執行。本機執行方式：
+`tests/upstream/test_upstream_contracts.py` 驗證 TWSE、TPEx、FinMind、GCIS、MOPS、IC Chain、yfinance、外資持股、法人買賣、OHLCV、valuation 與 TAIFEX（期貨／選擇權行情、Put/Call 比、三大法人，含 OpenAPI 交叉比對）的官方 response shape。此測試會連線至上游服務，可能受 rate limit、暫時 outage 或上游資料變動影響；`test-upstream` workflow job 會在每次 PR 自動執行。本機執行方式：
 
 ```bash
 RUN_UPSTREAM_CONTRACT_TESTS=1 pytest tests/upstream/ -m upstream_contract -q
@@ -85,7 +85,7 @@ RUN_POC_VIEW_SELECT_TESTS=1 pytest -m poc_view_select tests/live_sql/ -v
 
 # TWStock Query · 台灣上市櫃公司查詢平台
 
-> **Version: v0.0.11**
+> **Version: v0.0.12**
 
 整合免費公開資料源（TWSE OpenAPI、TPEx OpenAPI、FinMind v4、經濟部商工 API），
 提供任一上市/上櫃公司的基本資料、主要營業項目、EPS、營收、淨利、股利、營業利潤率、營收成長率、總經理等資訊。
@@ -156,6 +156,7 @@ uvicorn app.main:app --host 0.0.0.0 --port 5000
 - `GET /api/market-valuation-summary?date=YYYY-MM-DD` 全市場市值加權本益比 / 殖利率 / 股價淨值比（TWSE BWIBBU_d）；回溯規則同上
 - `GET /api/company/{stock_id}/sbl-history?as_of=YYYY-MM-DD` 借券歷史還券明細（TWSE SBL t13sa870）；以完成還券日期為基準，回溯至最近有事件的 `data_date`
 - `GET /api/company/{stock_id}/product-revenue?as_of=YYYY-MM-DD` 主要產品比重（MOPS）
+- `GET /api/market-derivatives-summary?date=YYYY-MM-DD` 臺股期貨（TX）近月行情與全市場未平倉、臺指選擇權（TXO）買賣權成交量／未平倉與 Put/Call 比（TAIFEX 公布值＋本服務由逐履約價行情計算的 `pcr_volume`／`pcr_oi`）、三大法人期貨／選擇權未平倉（TAIFEX）；最早 `date=1998-07-21`，非交易日回溯最多 14 天並以 `data_date` 標示
 - `GET /api/ohlcv?stk_code=XXXX&from=YYYY-MM-DD&to=YYYY-MM-DD` 日 K OHLCV 行情（上市 + 上櫃整合，智能切換）：≤ 7 天範圍逐日拉全市場 payload（MI_INDEX / dailyQuotes）+ 磁碟 cache；> 7 天逐月拉單股整月 payload（STOCK_DAY / tradingStock）。TPEx 上游「張 / 仟元」已對齊到「股 / 元」。
 - `GET /api/chains` 列出全部 47 條產業鏈（IC 代碼 + 名稱）
 - `GET /api/chain/{ic_code}` 取得單一產業鏈完整結構（上/中/下游/子鏈 → 公司清單）
@@ -177,6 +178,8 @@ Swagger UI: http://localhost:5000/docs
 - **TWSE 個股本益比、殖利率及股價淨值比（BWIBBU_d）**：官方免費、免 API key 的 JSON，每個交易日一份全上市 payload，資料起始日 `2005-09-02`，快取於 `/tmp/valuation_cache/twse/`。`/api/company-valuation` 與 `/api/market-valuation-summary` 共用這份 payload。查詢日為週末、休市日或當日尚未收盤時，會逐日往前回溯最多 14 天，`date` 保留查詢日，`data_date` 標示實際交易日。回溯範圍內都沒資料時回 404；上游失敗時立即停止回溯並回 502，因為 DB 的 `http_cache` 會快取 4xx 但不快取 5xx，下次 cron 才會重試。當日尚未收盤的空 payload 不寫入快取。
 - **TWSE 借券歷史還券明細（SBL t13sa870）**：官方免費、免 API key 的 JSON；以 `startDate`／`endDate` 指定完成還券日期區間，再帶 `stockNo` 查詢單一股票。服務以 31 日視窗快取並向前回溯，實測 2330 最早可得完成還券資料為 `2005-01-28`（更早的 `2005-01-13` 是借券成交日期，不是本 endpoint 的 as_of 日期），並以 `data_date` 標示實際事件日期。
 
+- **臺灣期貨交易所（TAIFEX）每日交易行情下載**：官方免費、免 API key 的 MS950 CSV（`POST https://www.taifex.com.tw/cht/3/{futDataDown|optDataDown|pcRatioDown|futContractsDateDown|callsAndPutsDateDown}`），日期區間最多一個月（更長回 `alert("日期時間錯誤")`）。實測最早：TX 期貨 `1998-07-21`、TXO 選擇權與 Put/Call 比 `2001-12-24`；**三大法人只提供交易日前三年**（TAIFEX：「本表資料自2012年5月1日起，提供交易日前三年之資料供查詢，若需歷史資料，請填寫公開資料申購表申請」），窗口每天往後移，pop 已入庫的列是唯一免費副本。卡片記載的年度 ZIP（`/file/taifex/Csv/IndexFutures/Daily/{年}.zip`）實測 302 → 404，歷史改由上述按月查詢取得。TAIFEX OpenAPI（`openapi.taifex.com.tw/v1/PutCallRatio`、`DailyMarketReportFut` 等）沒有日期參數、只有最新一日或約 30 日，不能回答 `as_of`，只用於上游 contract 測試與 verify_questions 的交叉比對。每個資料集按月抓一次並快取（已結束月份存 `/tmp/taifex_cache/`，當月記憶體 30 分鐘），請求間隔 ≥ 1 秒；TAIFEX 在 Cloudflare 後面，偶發 520 會重試 3 次，仍失敗回 502。
+
 ## 結構
 
 ```
@@ -195,6 +198,18 @@ twstock_api/
 ```
 
 ## 版本紀錄
+
+### v0.0.12 — 2026-12-20
+
+**Milestone：新增衍生品面資料源 TAIFEX（臺股期貨 TX / 臺指選擇權 TXO / 三大法人）**
+
+- 新增 `GET /api/market-derivatives-summary?date=YYYY-MM-DD`（`app/taifex_source.py`）：市場層級、與 `/api/market-valuation-summary` 同樣以 `date` 查詢並回溯到最近交易日。
+  - `futures`：TX 近月一般時段 OHLC／結算價／成交量／未平倉，近月盤後時段，以及所有單月契約的成交量與未平倉合計。
+  - `options`：TXO 買賣權成交量與未平倉（TAIFEX `pcRatioDown` 公布值與比率），以及由 `optDataDown` 逐履約價行情加總、本服務計算的 `pcr_volume`／`pcr_oi`；兩張表實測完全相等，可互相驗證。
+  - `institutional`：三大法人 TXF 期貨多空交易／未平倉、TXO 買權／賣權買賣方交易／未平倉；只有交易日前三年（`institutional_status=outside_window`）。
+- PIT：資料在 `data_date` 收盤後公布（行情 13:45 後、三大法人約 15:00）；盤後時段依 TAIFEX 慣例歸入次一交易日；當日行情或 Put/Call 比未出時跳過、不快取。
+- db/poc：`taifex_derivatives_day_list` → `raw_taifex_derivatives` → `taifex_derivatives_daily`（每日一列寬表）、`taifex_institutional_positions`（每日 × 期貨/選擇權 × 買賣權 × 身份別一列）。
+- 測試：`tests/source/test_taifex_source.py`（真實 TAIFEX 下載 fixture）、`tests/endpoint/test_taifex_endpoint.py`、`tests/upstream/` TAIFEX contract（含 OpenAPI 交叉比對）。
 
 ### v0.0.11 — 2026-09-24
 
