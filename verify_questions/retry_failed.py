@@ -3,7 +3,8 @@
 Seed rows are frozen once inserted: if the API failed at crawl time (TWSE block page,
 FinMind quota, timeout), the raw IMMV keeps that failure forever. This finds them --
 response NULL (the endpoint answered 5xx) or carrying `source_errors` (the endpoint
-answered 200 but an upstream call failed) -- deletes them with the same checks as the
+answered 200 but an upstream call failed), or -- for one-to-one normalized tables in DERIVED -- a raw
+answer the normalized table did not get (I054: each IMMV calls the API on its own) -- deletes them with the same checks as the
 `crawl_delete_rows` MCP tool (README §10.3: responses pinned, 1:1 IMMVs verified, rollback
 on orphans) and inserts the same keys again from hidden.<seed>.
 
@@ -88,6 +89,36 @@ NOT_RETRIED = {
     "raw_product_revenue_filers": "沒有申報的年月／市場正常回 404，NULL 分不出 5xx",
 }
 
+# 一對一的正規化表（I054）：IMMV 把 raw 的 poc view 展開成子查詢，插入 seed 時每張 IMMV 各自呼叫一次 API。
+# 一次 5xx、一次 200 就會讓 raw 與正規化表分歧（2026-12-19：2317、6488 2023-03-31 的季報 raw NULL、正規化表有資料）。
+# raw NULL 的那一邊已由 failed_keys 抓到；反過來（raw 有回應、正規化表是 NULL）只看 raw 永遠找不到，這裡登記
+# 正規化表與「從 raw JSON 頂層取出的欄位」，raw 的 JSON 有值而正規化表沒有值的鍵也算失敗。
+# raw view -> (正規化表, 正規化欄位, raw JSON 頂層鍵)；一對多（unnest）的表不登記：空清單本來就沒有列。
+DERIVED = {
+    "raw_company_valuation": ("company_valuation", "data_date", "data_date"),
+    "raw_financial_analysis": ("financial_analysis", "stock_id", "stock_id"),
+    "raw_finmind_news": ("finmind_news", "stock_id", "stock_id"),
+    "raw_finmind_news_daily": ("finmind_news_daily", "stock_id", "stock_id"),
+    "raw_foreign_ownership": ("foreign_ownership", "stock_id", "stock_id"),
+    "raw_institutional_net_buy_sell": ("institutional_net_buy_sell", "market", "market"),
+    "raw_market_valuation_summary": ("market_valuation_summary", "data_date", "data_date"),
+    "raw_monthly_revenue_twse": ("monthly_revenue_twse", "data_date", "data_date"),
+    "raw_mops_quarterly_financials": ("mops_quarterly_financials", "stock_id", "stock_id"),
+    "raw_taifex_derivatives": ("taifex_derivatives_daily", "data_date", "data_date"),
+}
+
+
+def derived_mismatch_sql(raw: str) -> str:
+    """raw 的 JSON 有值、一對一正規化表同一個鍵卻是 NULL（I054）；沒有登記的 raw 回空字串。"""
+    if raw not in DERIVED:
+        return ""
+    col, _seed, keys = RAW[raw]
+    derived, dcol, jkey = DERIVED[raw]
+    on = " AND ".join(f'd."{r}" = r."{r}"' for r in keys.values())
+    return (f'(r."{col}"->>\'{jkey}\' IS NOT NULL AND NOT EXISTS '
+            f'(SELECT 1 FROM pop."{derived}" d WHERE {on} AND d."{dcol}" IS NOT NULL))')
+
+
 # What counts as "said no data" for --include-not-found, when it is not `found = false`.
 NOT_FOUND_SQL = {
     "raw_ohlcv_monthly": "jsonb_array_length(COALESCE(\"ohlcv\"->'rows', '[]'::jsonb)) = 0",
@@ -96,11 +127,14 @@ NOT_FOUND_SQL = {
 
 def failed_keys(cur, raw: str, include_not_found: bool = False) -> list[dict]:
     col, _seed, keys = RAW[raw]
-    select = ", ".join(f'"{r}" AS "{s}"' for s, r in keys.items())
-    where = f'"{col}" IS NULL OR "{col}" ? \'source_errors\''
+    select = ", ".join(f'r."{r}" AS "{s}"' for s, r in keys.items())
+    where = f'r."{col}" IS NULL OR r."{col}" ? \'source_errors\''
     if include_not_found:   # after fixing a parser bug: found=false answers were wrong too
-        where += " OR " + NOT_FOUND_SQL.get(raw, f'"{col}"->>\'found\' = \'false\'')
-    cur.execute(f'SELECT {select} FROM pop."{raw}" WHERE {where}')
+        where += " OR " + NOT_FOUND_SQL.get(raw, f'r."{col}"->>\'found\' = \'false\'').replace('"ohlcv"', 'r."ohlcv"')
+    mismatch = derived_mismatch_sql(raw)
+    if mismatch:
+        where += " OR " + mismatch
+    cur.execute(f'SELECT {select} FROM pop."{raw}" r WHERE {where}')
     names = [d[0] for d in cur.description]
     return [dict(zip(names, row)) for row in cur.fetchall()]
 
