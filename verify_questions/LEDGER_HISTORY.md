@@ -2,6 +2,19 @@
 
 > LEDGER.md 只保留最近兩輪的盤點發現；更早的依時間由新到舊附在這裡（README §6.4）。
 
+## 前次盤點發現（2026-12-20 第 123 輪指令 7，`snapshots/2026-12-20_1136.json`）
+
+- **第 122 輪的提交**：`a8b8587`，CI run 50576197506 **8／8 通過**。
+- **盤點（指令 1）**：沒有新的全空欄位；raw 平均 usable 97.8%；實體重複無變化。剖析報 `company_valuation.per`、`eps_ttm` 非空率 100% → 93.0%：第 122 輪 Q110 補進 1101 台泥 2026 年 12 個月，近四季虧損時 BWIBBU 的本益比就是「-」（L7，Q110 C4 已對過）。24 小時 5xx 138 次（第 120 輪 TWSE 428 仍在窗口）。
+- **PIT 稽核（指令 9）**：exit 0；K1、K2、K3b 0，K5 無。
+- **修復同步（§11.0 第 6 條）**：沒有 deployed 的 fixes。
+- **挑題**：第 123 輪是 3 的倍數 → 重建前的 passing 裡 ID 最小、還沒重跑的 [Q007](questions/Q007-quarterly-eps-yfinance-vs-mops.md)，**5／5 PASS**；補爬 MOPS 12、yfinance 10 列，決策數字與第 105 輪完全相同（2330、2882、6488 列入成長股觀察）。2330 TTM EPS 98.26 與 BWIBBU 本益比隱含 EPS 相同。
+- **出題（指令 2）**：可跑的 draft 3 題（Q111、Q112、Q113），不出題。
+- **修復佇列（給修復 agent，§7.4）**：沒有（Q113 正式執行後預期開 issue）。
+- **使用者決定（未處理）**：FinMind 股利歷史重抓的 pg_cron 排程（SETUP (9)）。
+- **挑題時跳過**：Q005、Q029、Q069（使用者保留的 FAIL）。
+- **下一輪**：第 124 輪最舊的 draft Q111；第 125 輪 Q112；第 126 輪重跑 Q008（3 的倍數）。Q113 排在 Q112 之後。
+
 ## 前次盤點發現（2026-12-20 第 122 輪指令 7，`snapshots/2026-12-20_1129.json`）
 
 - **新 PR**：[#87](https://github.com/jeffrey82221/twstock_api/pull/87)（`enhance/dq-20261220-r120` → `main`），第 120 輪起都推到這裡，PR #86 不再更新。第 121 輪 `2e37668`（含第 120 輪 `bd6f958`）CI run 50575327518 第一次 7／8：`test-live-sql` 的 `poc.company_valuation` 45 秒逾時（上游），rerun 後 **8／8 通過**；`bd6f958` 單獨那次 run 也是同類逾時（`poc.raw_foreign_ownership`），已由含它的下一次 run 涵蓋。
