@@ -2,7 +2,7 @@
 id: Q024
 title: 上櫃半導體 5483、3105、3264 目前本益比在近 12 個月第幾百分位？TPEx 的估值收盤價和日 K 對得上嗎？
 strategy: valuation          # §5.1 估值（上櫃邊界）
-status: passing
+status: failing
 stocks: ["5483", "3105", "3264"]
 window: {since: 2025-12-05, until: 2026-11-27}
 pop_tables: [company_valuation, ohlcv_daily]
@@ -11,7 +11,7 @@ crawl:                       # 出題時（2026-11-27）三檔都在母體（上
     filters: {stk_code: ["5483", "3105", "3264"]}
     order_by: ["valuation_date"]
     since: 2025-12-05
-    budget: 36               # TPEx peQryDate（I005）；3 檔 × 12 個月
+    budget: 39               # TPEx peQryDate（I005）；3 檔 × 12 個月  # 2026-12-21 第 139 輪：重建缺口 39 列，原 36
   - seed: ohlcv_monthly_list
     filters: {stk_code: ["5483", "3105", "3264"]}
     order_by: ["month_start_date"]
@@ -111,3 +111,4 @@ GROUP BY 1, 2 HAVING count(*) > 1
 | 日期 | 結果 | run | 備註 |
 | --- | --- | --- | --- |
 | 2026-11-27 | passing（5／5） | [run](../runs/2026-11-27_Q024.md) | 補爬 TPEx 72 列；三檔 PER 第 16.7 百分位 → 觀察；TPEx 官網抽查一致 |
+| 2026-12-21 | FAIL 4／5 | [r139](../runs/2026-12-21_Q024_r139.md) | 重建缺口集中重跑（使用者 2026-12-21 決定）：補 75 列；budget `company_valuation_monthly_list` 36→39 |
