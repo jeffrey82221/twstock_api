@@ -2,7 +2,7 @@
 id: Q119
 title: 鴻海、富邦媒 2022 年第四季單季 EPS（2023-03-31 公告期限）是正的嗎？全庫抓取紀錄裡每個 API 網址最後一次都不是 5xx、十二組 raw ↔ 正規化表對同一個鍵「有沒有資料」一致、TAIFEX 沒有資料的日子都不是證交所交易日、TAIFEX 有資料的日子日 K 也有嗎？
 strategy: quality            # §5.1 全庫可取得性與 raw ↔ 正規化一致性
-status: failing
+status: passing
 stocks: ["2317", "6488"]
 window: {since: 2023-03-31, until: 2023-03-31}
 pop_tables: [mops_quarterly_financials, raw_mops_quarterly_financials, taifex_derivatives_daily, ohlcv_daily, company_valuation, dividend, financial_analysis, foreign_ownership, monthly_revenue_twse, product_revenue, sbl_history, institutional_net_buy_sell, ohlcv_daily_current, market_valuation_summary]
@@ -97,3 +97,4 @@ WHERE t.tx_close IS NOT NULL AND t.trade_date BETWEEN DATE '2023-11-01' AND DATE
 | --- | --- | --- | --- |
 | 2026-12-21 | 試跑（d） | — | 出題（第 135 輪）：SQL 都可執行、沒有 WARN §5.2；C2 FAIL 2 |
 | 2026-12-21 | FAIL（C2 2） | [r135](../runs/2026-12-21_Q119_r135.md) | 第一次正式執行：raw ↔ 正規化表分歧 2 列（[I054](../issues/I054-raw-derived-diverge-on-transient-5xx.md)，S3）；C1、C3、C4 全庫 PASS |
+| 2026-12-21 | PASS 4／4 | [r136](../runs/2026-12-21_Q119_r136.md) | 修復同步：I054 closed（`3c3e677`、快取重建 raw） |

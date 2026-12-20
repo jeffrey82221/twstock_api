@@ -4,7 +4,7 @@ title: raw 與正規化表對同一個鍵分歧：IMMV 把 raw 的 poc view 展�
 severity: S3                 # 目前分歧的 2 列正規化表是對的、raw 是空的；反方向（正規化表空、raw 有）會永久缺資料而沒有工具找得到
 dimension: 一致性
 layer: L3（pop IMMV 結構：一對一正規化表各自評估 http_get）＋工具（retry_failed 只看 raw）
-status: diagnosed
+status: closed
 pop_tables: [raw_mops_quarterly_financials, mops_quarterly_financials]
 seeds: [mops_quarterly_financials_quarter_list]
 found_by: [Q119（第 135 輪）]
@@ -52,6 +52,7 @@ WHERE (r.quarterly_financials IS NULL) <> (d.stock_id IS NULL)
 
 ## 重爬與驗證
 
-（第 136 輪修復同步補）
+- 2 列以快取重建 raw IMMV（0 次打上游）；`retry_failed.py` 乾跑全庫只剩 TAIFEX 447 個國定假日。
+- 第 136 輪 Q119 **4／4**（C2 修前 FAIL 2）；決策 2317、6488 從「資料不足」改成「獲利」。
 
 ## 修復驗證失敗
