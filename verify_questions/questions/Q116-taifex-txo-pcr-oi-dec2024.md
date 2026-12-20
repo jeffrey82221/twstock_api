@@ -2,7 +2,7 @@
 id: Q116
 title: 2024 年 12 月哪幾個交易日的臺指選擇權未平倉 Put/Call 比高於 110% 或低於 80%？這個月的 22 個交易日是不是都有資料、資料日就是當天，選擇權行情表（扣掉當天結算的契約）的買賣權未平倉量對得上 TAIFEX 公布的 Put/Call 比、三天的比率對得上期交所網頁，外資台指期淨未平倉 = 多方 − 空方嗎？
 strategy: market             # §5.1 市場（擇時：選擇權 PCR＋期貨未平倉）
-status: draft
+status: passing
 stocks: []
 window: {since: 2024-12-02, until: 2024-12-31}
 pop_tables: [taifex_derivatives_daily]
@@ -14,7 +14,7 @@ crawl:
     until: 2024-12-31
     budget: 22               # 2024-12 的 22 個平日（當月沒有國定假日）；每列打 TAIFEX 最多 5 個月份檔，同月份共用快取
 issues: []
-last_run: null
+last_run: 2026-12-20
 ---
 
 ## 決策情境
@@ -169,3 +169,4 @@ WHERE data_date IS NOT NULL
 | 日期 | 結果 | run | 備註 |
 | --- | --- | --- | --- |
 | 2026-12-20 | 試跑（d） | — | 出題（PR #88，未部署共享 DB）：本機 pgserver 試跑，`pop.raw_taifex_derivatives` 載入分支 API（port 5003）2024-12 的 22 天回應（加上 Q117 的七天與國定假日 2025-01-29 的 NULL 列，共 29 列），`taifex_derivatives_daily` 用分支的 SQL 建立；決策 SQL 22 列（偏多 12-03、12-23；偏空 12-18、12-20）；C1–C7 全部 0 違規，C2 可比對 22、C3 3、C4 1、C5 22。golden：TAIFEX pcRatio、futContractsDate 網頁，2026-12-20 查詢 |
+| 2026-12-20 | PASS（7／7） | [r127](../runs/2026-12-20_Q116_r127.md) | 第一次執行（第 127 輪）：部署 PR #88 時修 I049；三大法人窗口補爬已涵蓋 2024-12（crawl_card 補 0）；C2 可比對 22；12-03、12-23 偏多，12-18、12-20 偏空 |

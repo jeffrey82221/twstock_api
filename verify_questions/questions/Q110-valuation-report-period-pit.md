@@ -2,7 +2,7 @@
 id: Q110
 title: 台積電、鴻海、中華電、台泥、國泰金 2026-12-05 的本益比比 2026-06-05 低 20% 以上嗎？估值用的財報年／季（BWIBBU 的「財報年/季」）在每個取樣日都是當時已公布、期限一過就換到新一季、不會倒退嗎？2026-05-05、06-05 的財報年／季與本益比、淨值比、殖利率對得上證交所 BWIBBU_d、2026 每月取樣都在嗎？
 strategy: valuation          # §5.1 估值（時點正確性）
-status: draft
+status: passing
 stocks: ["2330", "2317", "2412", "1101", "2882"]
 window: {since: 2026-01-05, until: 2026-12-05}
 pop_tables: [company_valuation]
@@ -14,7 +14,7 @@ crawl:                       # 母體由 crawl_card.py 自動補（§8.1）
     until: 2026-12-05
     budget: 60               # TWSE BWIBBU_d；12 個取樣日 × 5 檔（全市場日檔跨股共用，上游約 12 次）；2330、2317 已在庫
 issues: []
-last_run: null
+last_run: 2026-12-20
 ---
 
 ## 決策情境
@@ -130,3 +130,4 @@ WHERE NOT EXISTS (SELECT 1 FROM pop.company_valuation v WHERE v.stk_code = s.stk
 | 日期 | 結果 | run | 備註 |
 | --- | --- | --- | --- |
 | 2026-12-20 | 試跑（d） | — | 出題（第 118 輪）：SQL 都可執行、沒有 WARN §5.2；2412、1101、2882 的估值還沒爬：C2 FAIL 12、C5 FAIL 36（都是未爬的三檔）、C4 可比對 4／10 0 違規（2330、2317）、C1、C3 全表 0 違規；dry-run company_valuation_monthly_list 36；golden BWIBBU_d 2026-05-05、06-05，2026-12-20 下載 |
+| 2026-12-20 | PASS（5／5） | [r122](../runs/2026-12-20_Q110_r122.md) | 第一次執行（第 122 輪）：補爬 36 列（BWIBBU_d 日檔已快取，0.4 s）；C4 可比對 10；2317、2330、2882 估值修正；抽查 2330 用 MOPS 近四季 EPS 98.26 重算 PER 23.0 相同 |
