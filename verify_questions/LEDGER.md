@@ -174,7 +174,7 @@
 | [I046](issues/I046-t51sb02-self-filed-ratios-vs-audited-statements.md) | S1 | 準確性 | L0＋L1 | MOPS 財務分析頁（t51sb02）的比率是公司自填、未經查核：`fa_ratio_scan.py` 114 年全市場用查核過的財報（t163sb04、t163sb05）重算，263／1,971 家至少一個比率差 > 1%（ROE 176、純益率 88、稅前純益占股本 71、負債比 15、流動比 14、EPS 16）；有單位錯（6870 負債比 0.47 vs 47.39）、正負號相反、改用母公司口徑。Q003、Q052、Q057 用 ROE、負債比做決策；12-07 使用者決定方案 A（新增財報重算欄，自填值原樣保留），和 I041 一起修 | closed（方案 A：`<欄位>_audited` 並列查核值；第 106 輪 Q084 C5、C6 復發防線） | fa_ratio_scan.py（2026-12-07）、I041 延伸 | `3b501de`（＋上線紀錄 `d1c4ad7`） |
 | [I047](issues/I047-dividend-history-drops-events-before-record-date.md) | S2 | 完整性 | L1 | FinMind 股利歷史（/dividend/history）漏掉除息日已過、基準日未到的事件（3040、8070 12-17），事件母體與股利表缺這一筆；I012 同一失效模式在歷史端點 | closed（`ae3e083`：歷史查詢延後 31 天再以除息日過濾；第 115 輪 Q105 5／5） | [Q105](questions/Q105-recent-ex-events-history-record-date-lag.md) | `ae3e083`（＋上線紀錄 `07777d7`） |
 | [I048](issues/I048-dividend-as-of-returns-rights-issue.md) | S2 | 有效性 | L1 | /dividend?as_of= 把現金增資除權（year「不適用」、0 元）當成最近一次股利（2414、2890）；pop 0 列受影響，I024 沒有套到 _pick_dividend | closed（`2f8f187`：`_pick_dividend` 跳過 0 元列；直接呼叫 2414、2890 回真股利，全表 0 元事件 0 列） | I047 同類掃描 | `2f8f187`（＋上線紀錄 `07777d7`） |
-| [I049](issues/I049-pop-inline-breaks-on-comment-schema-ref.md) | S1 | 可取得性 | L4 | taifex_derivatives_daily 在 pop 建不起來：SQL 註解寫 pop.raw_taifex_derivatives，pop 內嵌上游時子查詢被貼進註解 | closed（註解拿掉 schema；新測試掃全部 db/poc；部署後 drift 73 ok） | PR #88 部署 | 本 commit |
+| [I049](issues/I049-pop-inline-breaks-on-comment-schema-ref.md) | S1 | 可取得性 | L4 | taifex_derivatives_daily 在 pop 建不起來：SQL 註解寫 pop.raw_taifex_derivatives，pop 內嵌上游時子查詢被貼進註解 | closed（註解拿掉 schema；新測試掃全部 db/poc；部署後 drift 73 ok） | PR #88 部署 | `a2ac2fb` |
 
 ## 維度矩陣（pop 表 × DAMA 維度）
 
