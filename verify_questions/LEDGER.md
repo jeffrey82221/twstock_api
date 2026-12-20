@@ -119,7 +119,7 @@
 | [Q111](questions/Q111-quarterly-margins-vs-t187ap06.md) | 成長 | 2330、2317、2454、2412、1101 2026 前三季業外撐盈餘（稅前 − 營業利益率 ≥ 3）；三季加權毛利率、營業利益率、稅前、稅後純益率對證交所 OpenAPI t187ap06_L_ci、三季都在、全表利益率合理範圍 | passing | 2026-12-20 | — |
 | [Q112](questions/Q112-otc-quarterly-margins-vs-t187ap06o.md) | 成長 | 6488、5347、8299、1240、5483（上櫃）2026 前三季業外撐盈餘；三季加權四個利益率、營收加總對櫃買中心 OpenAPI mopsfin_t187ap06_O_ci、三季都在（1240 生物資產利益邊界） | passing | 2026-12-20 | — |
 | [Q113](questions/Q113-valuation-shares-non10-par.md) | 估值 | 2330、2327、6415、8070、6531 12-05 市值 ≥ 5,000 億；個股估值的估計股數、市值對證交所 MI_QFIIS 發行股數（面額非 10 元）、股數為整數、市值 = 收盤 × 股數、五檔都有估值 | failing | 2026-12-21 | [I050](issues/I050-company-valuation-shares-par-value-convention.md) |
-| [Q114](questions/Q114-basic-info-names-vs-gcis.md) | 治理 | 2330、2317、2327、8070、3714 董事長兼總經理；統一編號、董事長、實收資本額、設立日對經濟部商工登記 GCIS、全表人名地址沒有未解碼的 HTML 字元參照、統一編號檢查碼、五檔欄位都在 | draft | — | — |
+| [Q114](questions/Q114-basic-info-names-vs-gcis.md) | 治理 | 2330、2317、2327、8070、3714 董事長兼總經理；統一編號、董事長、實收資本額、設立日對經濟部商工登記 GCIS、全表人名地址沒有未解碼的 HTML 字元參照、統一編號檢查碼、五檔欄位都在 | failing | 2026-12-21 | [I051](issues/I051-basic-info-html-character-references.md) |
 | [Q115](questions/Q115-otc-valuation-shares-non10-par.md) | 估值 | 6488、5904、5314、6548、8932（上櫃）12-05 市值 ≥ 100 億；個股估值的估計股數、市值對 GCIS 已發行股數（面額非 10 元）、股數為整數、五檔都有估值（Q113 的上櫃版） | failing | 2026-12-21 | [I050](issues/I050-company-valuation-shares-par-value-convention.md) |
 | [Q116](questions/Q116-taifex-txo-pcr-oi-dec2024.md) | 市場 | 2024-12 臺指選擇權未平倉 Put/Call 比 > 110% 或 < 80% 的交易日；22 個交易日都有資料、optDataDown 加總對 pcRatioDown、三天對 TAIFEX 網頁、外資台指期未平倉 | passing | 2026-12-20 | — |
 | [Q117](questions/Q117-taifex-history-golden-dates.md) | 市場 | TAIFEX 歷史 7 個關鍵交易日（1998 ～ 2026）的台指期行情、Put/Call 比、外資未平倉對 TAIFEX 網頁；資料起點、時點 | passing | 2026-12-21 | — |
@@ -178,6 +178,7 @@
 | [I048](issues/I048-dividend-as-of-returns-rights-issue.md) | S2 | 有效性 | L1 | /dividend?as_of= 把現金增資除權（year「不適用」、0 元）當成最近一次股利（2414、2890）；pop 0 列受影響，I024 沒有套到 _pick_dividend | closed（`2f8f187`：`_pick_dividend` 跳過 0 元列；直接呼叫 2414、2890 回真股利，全表 0 元事件 0 列） | I047 同類掃描 | `2f8f187`（＋上線紀錄 `07777d7`） |
 | [I049](issues/I049-pop-inline-breaks-on-comment-schema-ref.md) | S1 | 可取得性 | L4 | taifex_derivatives_daily 在 pop 建不起來：SQL 註解寫 pop.raw_taifex_derivatives，pop 內嵌上游時子查詢被貼進註解 | closed（註解拿掉 schema；新測試掃全部 db/poc；部署後 drift 73 ok） | PR #88 部署 | `a2ac2fb` |
 | [I050](issues/I050-company-valuation-shares-par-value-convention.md) | S1 | 準確性 | L1 | 個股估值股數用現行實收資本額 ÷ 10：面額非 10 元的 39 家差 2 ～ 25 倍（2327 市值 1,981 vs 7,922 億），歷史列套上之後的增減資（6488 多 10 ～ 21%） | diagnosed（方案 A 建議：改用當天發行股數 MI_QFIIS／TPEx qfii） | [Q113](questions/Q113-valuation-shares-non10-par.md), [Q115](questions/Q115-otc-valuation-shares-non10-par.md) | — |
+| [I051](issues/I051-basic-info-html-character-references.md) | S3 | 有效性 | L1 | 公司基本資料原樣存上游 HTML 數字字元參照：43 家董事長、總經理、全名、地址含 &#NNNNN;（3714「彭&#21452;浪」= 彭双浪） | diagnosed（方案 A 建議：adapter 解碼、重爬 43 家） | [Q114](questions/Q114-basic-info-names-vs-gcis.md) | — |
 
 ## 維度矩陣（pop 表 × DAMA 維度）
 
@@ -201,7 +202,7 @@
 | `sbl_history` | 籌碼 | Q009-C3 ✓；Q048-C3 ✓；Q088-C3 ✓ | Q009-C1 ✓ | Q065-C2 ✓ | Q048-C4 ✓（全表）；Q088-C4 ✓ | Q009-C5 ✓ | Q088-C1 ✓（TWSE 歷史借券成交明細 t13sa710 對還券明細 61 列） | Q009-C2 ✓；Q048-C2 ✓（全表）；Q088-C2 ✓（9 月還券合計 ≤ 借出總張數） | Q048-C1 ✓（全表） | Q009-C4 ✓ | Q009-C6 ✓ |
 | `ohlcv_daily` | 技術 | Q011-C1 ✓；Q042-C2 ✓；Q049-C4 ✓；Q060-C3 ✓；Q078-C2 ✓（已下市股日 K 停在最後交易日）；Q082-C5 ✓（停牌日有列）；Q085-C3 ✓（上櫃換代號舊碼停在最後交易日）；Q085-C1 ✓（3718 上櫃首日，[I042](issues/I042-tpex-trading-stock-first-day-asterisk-dropped.md) 修後）；Q085-C6 ✓（全表：上市／上櫃月日 K 第一筆＝上市日，I042 復發防線）；Q086-C2 ✓（全額交割期間 26 個交易日都有）；Q089-C2 ✓（上市新股首日起 25 個交易日都有，I042 的上市對照組正常）；Q092-C3 ✓（除息窗口 3 × 21 天）；Q096-C3 ✓（當月表 11-30～12-04）；Q097-C3 ✓（上櫃當月表 11-30～12-04）；Q099-C4 ✓（除權息股當月表 11-30～12-04）；Q100-C3 ✓（上櫃除權息股當月表）；Q103-C2 ✓（舊碼停在最後交易日、3711 首日）；Q106-C3(d，未爬；當月表 12 月 14 天 × 5 檔)；Q107-C3 ✓（2025 每月天數對 FMTQIK，個股暫停交易日零成交）；Q106-C3 ✓（當月表 12 月 14 天 × 5 檔） | Q011-C2 ✓；Q042-C3 ✓；Q106-C5(d，全表當月表)；Q107-C4 ✓（全表歷史表）；Q106-C5 ✓（全表當月表） | Q011-C6 ✓（I021 修後讀兩張表）；Q106-C4(d，當月表最新一天 = 上一交易日)；Q106-C4 ✓（當月表最新 = 12-18） | Q065-C1 ✓（141 根，fetch_record）；Q085-C5 ✓；Q096-C4 ✓（全表當月表 30 根，fetch_record）；Q103-C4 ✓ | Q018-C4 ✓；Q042-C4 ✓（全表）；Q082-C2 ✓（全表；成交 0 無價格）；Q097-C4 ✓（全表當月表價格內部合理）；Q099-C1 ✓（當月表除權息日漲跌 NULL，[I043](issues/I043-current-month-ex-day-change-zero.md) 修後）；Q100-C1 ✓（上櫃當月表除權息日漲跌 NULL，3 個事件）；Q107-C5 ✓（全表開高低收大小關係） | Q042-C1 ✓（30 列）；Q060-C1 ✓（上櫃 12 列）；Q078-C1 ✓（已下市股最後交易日對 MI_INDEX 3 列）；Q082-C1 ✓（停牌前後 3 天對 MI_INDEX 9 列）；Q085-C1 ✓（上櫃 dailyQuotes 2 列，成交量容差 500 股；3718 首日在 I042 修後補上）；Q086-C1 ✓（全額交割股 MI_INDEX 3 列）；Q089-C1 ✓（上市新股首日 MI_INDEX 3 列）；Q092-C1、C2 ✓（除息前收盤對 TWT49U、除息日對 MI_INDEX 各 3 列）；Q096-C1 ✓（12 列；當月表對 STOCK_DAY）；Q097-C1 ✓（上櫃當月表對 tradingStock：價格 12／12，成交量差 ≤ 當天鉅額交易股數，[I044](issues/I044-otc-volume-definition-differs-between-paths.md) 方案 A）；Q099-C2 ✓（除權息股當月表對 STOCK_DAY 12 列）；Q100-C2 ✓（上櫃除權息前收盤對 exDailyQ 3 個事件）；Q103-C1 ✓（2018 合併下市對 MI_INDEX 3 列）；Q106-C1(d，未爬；當月表對 OpenAPI STOCK_DAY_ALL 5 檔 × 7 欄)；Q107-C1 ✓（全年最高最低與日期對 FMNPTK_ALL 3 檔）；Q106-C1 ✓（當月表 12-18 對 STOCK_DAY_ALL 5 檔 × 7 欄） | Q001-C4 ✓；Q011-C5 ✓；Q018-C3 ✓；Q060-C4 ✓；Q078-C3 ✓；Q085-C4 ✓（3718 首日參考價接上 5371 最後收盤）；Q089-C5 ✓（24 天漲跌＝當日收盤 − 前日收盤）；Q092-C4 ✓（除息窗口非除息日漲跌接前日收盤，57 列）；Q096-C2 ✓（全表歷史表 × 當月表重疊日 9 列，含上櫃 3 列，I044 方案 A 容差）；Q097-C2 ✓（全表當月表漲跌接前一交易日收盤，跨兩張表）；Q099-C3 ✓（除權息前收盤對 TWT49U 3 個事件）；Q106-C2(d，未爬；當月表月均價對 STOCK_DAY_AVG_ALL)；Q107-C2 ✓（全年量值筆數加總、平均收盤對 FMNPTK_ALL 3 檔，兩段式四捨五入）；Q106-C2 ✓（當月表 12 月均價對 STOCK_DAY_AVG_ALL 5 檔） | Q011-C3 ✓；Q060-C2 ✓（上櫃量值 ≤ 500） | Q049-C1 ✓ | Q011-C4 ✓；Q103-C3 ✓（換股比例 0.5 推參考價） |
 | `chain_info_list` | 產業 | Q017-C1 ✓；Q022-C1 ✓ | Q017-C3 ✓；Q022-C3 ✓ | N/A | N/A | Q022-C4 ✓ | N/A | Q022-C2 ✓（872 家） | N/A | Q008-C4 ✓ | N/A |
-| `company_basic_info_list` | 產業 | Q017-C1 ✓；Q046-C2 ✓（全表）；Q046-C5 ✓（[I028](issues/I028-company-list-only-ic-chain-members.md) 修後 96／96）；Q114-C4(d，五檔欄位都在) | Q046-C3 ✓（全表） | N/A | N/A | Q017-C4 ✓；Q114-C2(d，全表人名地址沒有 HTML 字元參照；試跑 43 家 FAIL)；Q114-C3(d，全表統一編號檢查碼) | Q046-C1 ✓（12 列）；Q066-C1 ✓（食品工業 24 家對 ISIN）；Q085-C2 ✓（3718 上櫃日＋5371 終止日對公告）；Q089-C3 ✓（7710 上市日對 ISIN）；Q114-C1(d，五檔統一編號、董事長、實收資本額、設立日對 GCIS；試跑 3714 字元參照 FAIL) | Q017-C2 ✓（5 列）；Q045-C5 ✓；Q114-C5(d，全表同統一編號同全名) | N/A | 依賴鏈；Q066-C2 ✓（1,988 家） | Q017-C5 ✓；Q046-C4 ✓（全表） |
+| `company_basic_info_list` | 產業 | Q017-C1 ✓；Q046-C2 ✓（全表）；Q046-C5 ✓（[I028](issues/I028-company-list-only-ic-chain-members.md) 修後 96／96）；Q114-C4 ✓（五檔） | Q046-C3 ✓（全表） | N/A | N/A | Q017-C4 ✓；Q114-C2 ✗（I051，全表 43 家）；Q114-C3 ✓（全表 1,995 家） | Q046-C1 ✓（12 列）；Q066-C1 ✓（食品工業 24 家對 ISIN）；Q085-C2 ✓（3718 上櫃日＋5371 終止日對公告）；Q089-C3 ✓（7710 上市日對 ISIN）；Q114-C1 ✗（[I051](issues/I051-basic-info-html-character-references.md)，3714 董事長） | Q017-C2 ✓（5 列）；Q045-C5 ✓；Q114-C5 ✓（全表） | N/A | 依賴鏈；Q066-C2 ✓（1,988 家） | Q017-C5 ✓；Q046-C4 ✓（全表） |
 | `company_business_items` | 產業 | 剖析；Q056-C1 ✓（[I031](issues/I031-gcis-empty-body-as-error.md) 修後）；Q056-C2 ✓（I029 修好後）；Q066-C4 ✓ | 剖析（上游重複，合法）；Q066-C3 ✓ | N/A | N/A | Q056-C3 ✓（全表）；Q066-C5 ✓（全表） | N/A | N/A | N/A | Q008-C4 ✓；Q056-C4 ✓（I031 修後） | N/A |
 | `product_revenue` | 產業 | Q067-C1 ✓（全表申報清單，[I038](issues/I038-product-revenue-filer-list-frozen-before-deadline.md) 修後）；Q072-C2 ✓ | Q008-C5 ✓ | Q067-C2 ✓ | Q008-C6 ✓（全表，I032）；Q072-C3 ✓；Q067-C6 ✓（掃描範圍不含期限未過的月份，hidden＋pop） | Q008-C2 ✓ | Q072-C1 ✓（2412 事業群季營收 5 列） | Q008-C1 ✓（[I022](issues/I022-product-revenue-negative-items-dropped.md) 修後）；C3 ✓；Q081-C3 ✓（三個月加總對季報營收 2 季） | Q067-C4 ✓（全表） | Q067-C3 ✓ | Q067-C5 ✓（全表） |
 | `finmind_news` | 事件 | Q036-C1 ✓；Q061-C4 ✓；Q094-C1 ✓（全表 raw 在取樣日結束後才抓，29 列） | Q036-C5 ✓（全表，含 finmind_news_daily）；Q094-C3 ✓（全表） | Q036-C3 ✓ | Q061-C3 ✓（全表）；Q094-C2 ✓（全表新聞日期＝取樣日＝data_date） | Q036-C2 ✓；Q061-C2 ✓（全表） | N/A | N/A | N/A | 剖析；Q061-C1 ✓（全表；清空後本次無不可用列）；Q094-C4 ✓（18 個取樣日；2603 08-05 是 404 沒有新聞） | N/A |
@@ -380,8 +381,24 @@
 | 2026-12-20（第 128 輪指令 7） | 95.4（20 個有列；另 6 個 0 列） | `raw_company_info` basic／business_items 83.3（興櫃、下市代號）；`raw_quarterly_financials_yfinance` 50.0（I016 設計） | 138（第 120 輪 TWSE 428 仍在 24 小時窗口） | 無變化 | [Q117](questions/Q117-taifex-history-golden-dates.md) 7／7；TAIFEX 全歷史回補背景進行中；PIT K1 0、K2 0、K3b 0 |
 | 2026-12-21（第 129 輪指令 7） | 95.5（20 個有列；另 6 個 0 列） | `raw_company_info` basic／business_items 83.3（興櫃、下市代號）；`raw_quarterly_financials_yfinance` 50.0（I016 設計） | 136（第 120 輪 TWSE 428 仍在 24 小時窗口） | 無變化 | [Q113](questions/Q113-valuation-shares-non10-par.md) FAIL 3／5 → 開 I050（S1）；PIT K3b 0 |
 | 2026-12-21（第 130 輪指令 7） | 95.5（20 個有列；另 6 個 0 列） | `raw_company_info` basic／business_items 83.3（興櫃、下市代號）；`raw_quarterly_financials_yfinance` 50.0（I016 設計） | 136 | 無變化 | [Q115](questions/Q115-otc-valuation-shares-non10-par.md) FAIL 2／4 → 併入 I050；PIT K3b 0 |
+| 2026-12-21（第 131 輪指令 7） | 95.5（20 個有列；另 6 個 0 列） | `raw_company_info` basic／business_items 83.3（興櫃、下市代號）；`raw_quarterly_financials_yfinance` 50.0（I016 設計） | 136 | 無變化 | [Q114](questions/Q114-basic-info-names-vs-gcis.md) FAIL 2／5 → 開 I051（S3）；PIT K3b 0 |
 
-## 最新盤點發現（2026-12-21 第 130 輪指令 7，`snapshots/2026-12-21_0224.json`）
+## 最新盤點發現（2026-12-21 第 131 輪指令 7，`snapshots/2026-12-21_0228.json`）
+
+- **第 130 輪的提交**：CI run 50662968989 **8／8 通過**。
+- **盤點（指令 1）**：沒有新的全空欄位；raw 平均 usable 95.5%；24 小時 5xx 136 次（`/api/market-valuation-summary`）。
+- **PIT 稽核（指令 9）**：exit 0；K3b 0，K5 無。
+- **修復同步（§11.0 第 6 條）**：沒有 deployed 的 fixes。
+- **挑題**：使用者指定 [Q114](questions/Q114-basic-info-names-vs-gcis.md)，補爬 0，**C1 FAIL 1、C2 FAIL 43**：3714 董事長「彭&#21452;浪」vs 經濟部商工登記「彭双浪」；全表 43 家的董事長、總經理、全名、地址含 HTML 數字字元參照；C3（全表 1,995 家統一編號檢查碼）、C4、C5 PASS。
+- **新 issue（指令 4）**：[I051](issues/I051-basic-info-html-character-references.md)（S3，有效性，L1）：`load_basic_table` 沒有解碼。同類掃描 `pop` 全部 180 個文字／JSON 欄位：只有 `company_basic_info_list` 與它的 raw。方案 A 建議：adapter 解碼、重爬 43 家。
+- **另外看到（L0，不開 issue）**：櫃買中心 `mopsfin_t187ap03_O` 的 `Address` 903 家全是英文（上市是中文）；寫進 Q114 已知限制。
+- **出題（指令 2）**：可跑的 draft 0 題；I050、I051 修完、關單後出題（使用者指定的順序）。
+- **修復佇列（給修復 agent，§7.4）**：I050（S1，準確性）、I051（S3，有效性）。README §7.4「資料要盡量真實」適用。
+- **使用者決定（未處理）**：pg_cron 排程（FinMind 股利重抓、TAIFEX 每日）使用者決定先不建。
+- **挑題時跳過**：Q005、Q029、Q069（使用者保留的 FAIL）。
+- **下一輪**：指令 5 修 I050、I051（部署、重爬），第 132 輪修復同步重跑 Q113、Q115、Q114。
+
+## 前次盤點發現（2026-12-21 第 130 輪指令 7，`snapshots/2026-12-21_0224.json`）
 
 - **第 129 輪的提交**：`dca6479`，CI run 50662504042 **8／8 通過**；新 PR #89。
 - **盤點（指令 1）**：沒有新的全空欄位；raw 平均 usable 95.5%；24 小時 5xx 136 次（`/api/market-valuation-summary`）。
@@ -394,20 +411,6 @@
 - **使用者決定（未處理）**：pg_cron 排程（FinMind 股利重抓、TAIFEX 每日）使用者決定先不建。
 - **挑題時跳過**：Q005、Q029、Q069（使用者保留的 FAIL）。
 - **下一輪**：第 131 輪 Q114（基本資料 HTML 字元參照）。
-
-## 前次盤點發現（2026-12-21 第 129 輪指令 7，`snapshots/2026-12-21_0218.json`）
-
-- **分支**：PR #87 已合併（`de7d910`）；本輪起在新分支 `enhance/dq-20261221-r129`、新 PR。
-- **盤點（指令 1）**：沒有新的全空欄位；raw 平均 usable 95.5%；24 小時 5xx 136 次（都是 `/api/market-valuation-summary`，第 120 輪 TWSE 428 仍在窗口）。
-- **PIT 稽核（指令 9）**：exit 0；K3b 0，K5 無。
-- **修復同步（§11.0 第 6 條）**：沒有 deployed 的 fixes。
-- **挑題**：使用者 review PR #87（第 120 ～ 128 輪多半在重確認 passing，覆蓋與未結負擔的圖是平的）後指定：第 129 ～ 131 輪先跑已知會 FAIL 的 draft。本輪 [Q113](questions/Q113-valuation-shares-non10-par.md)（3 的倍數，Q009 順延），補爬 4 列，**C1、C2、C3 各 FAIL 4**：面額不是 10 元的 4 檔股數是 MI_QFIIS 的 1/4 ～ 1/10，2327 國巨* 市值 1,981 億 vs 7,922 億（應為大型權值股）。
-- **新 issue（指令 4）**：[I050](issues/I050-company-valuation-shares-par-value-convention.md)（S1，準確性，L1）：單股估值用現行實收資本額 ÷ 10；同類掃描另查出歷史列的 look-ahead（6488 36 列多 10.5% ～ 21.1%、2317 24 列多 1.3% ～ 1.5%）。方案 A 建議：改用當天的發行股數（與 I033、I034 同一個函式）。
-- **出題（指令 2）**：可跑的 draft 2 題（Q114、Q115），使用者指定先跑完再出題。
-- **修復佇列（給修復 agent，§7.4）**：I050（S1，準確性）。README §7.4「資料要盡量真實」適用，不是使用者決定。
-- **使用者決定（未處理）**：pg_cron 排程（FinMind 股利重抓、TAIFEX 每日）使用者決定先不建。
-- **挑題時跳過**：Q005、Q029、Q069（使用者保留的 FAIL）。
-- **下一輪**：第 130 輪 Q115（I050 的上櫃版）。
 
 ## 重爬紀錄（crawl_delete_rows → crawl_insert_filtered）
 
