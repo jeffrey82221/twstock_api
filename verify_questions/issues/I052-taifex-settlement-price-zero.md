@@ -4,7 +4,7 @@ title: 台指期最後結算日的結算價存成 0：TAIFEX futDataDown 把到�
 severity: S2                 # 假的價格：用結算價算每日損益、尾盤價差會錯成 −100%（Q118 決策把 2026-12-16 判成「尾盤價差異常」）
 dimension: 有效性
 layer: L1（app/taifex_source.py parse_futures 把 "0" 解析成 0.0）
-status: diagnosed
+status: closed
 pop_tables: [taifex_derivatives_daily]
 seeds: [taifex_derivatives_day_list]
 found_by: [Q118（第 133 輪）]
@@ -46,6 +46,11 @@ FROM pop.taifex_derivatives_daily WHERE tx_settlement_price <= 0 ORDER BY trade_
 
 ## 修復紀錄
 
+方案 A（`54d4315`，[fixes/I052.md](../fixes/I052.md)）：`_price`（期貨價格 0 → None）、`drop_zero_prices`（回應組裝處，處理已快取月檔的 0.0）。CI run 50666829770 8／8。
+
 ## 重爬與驗證
+
+- 217 列刪除重爬（月份快取命中）；`tx_settlement_price = 0` 217 → 0，217 個最後結算日結算價 NULL。
+- 第 134 輪 Q118 **8／8**（C4 修前 FAIL 217）；決策 2026-12-16 從「尾盤價差異常」改成「資料不足」。回歸 Q116、Q117 7／7。
 
 ## 修復驗證失敗

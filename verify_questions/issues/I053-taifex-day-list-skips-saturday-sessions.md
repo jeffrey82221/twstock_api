@@ -4,7 +4,7 @@ title: TAIFEX 日表漏了 85 個週六交易日：taifex_derivatives_day_list �
 severity: S3                 # 完整性：全表 1.2% 的交易日、都在 2019 年以前；日漲跌、連續序列在這些日子前後算錯（2000-11-20 看起來 −10.5%）
 dimension: 完整性
 layer: L3（db/poc/taifex_derivatives_day_list.sql 的產生器邊界）
-status: diagnosed
+status: closed
 pop_tables: [taifex_derivatives_daily]
 seeds: [taifex_derivatives_day_list]
 found_by: [Q118（第 133 輪）]
@@ -40,10 +40,15 @@ SELECT count(*) FROM pop.taifex_derivatives_daily WHERE EXTRACT(ISODOW FROM trad
 
 ## db/poc 規則檢查
 
-（修復時填）
+見 [fixes/I053.md](../fixes/I053.md)（rule 1、3、13、18 等逐條；就地改）。
 
 ## 修復紀錄
 
+方案 A（`54d4315`，[fixes/I053.md](../fixes/I053.md)）：`taifex_derivatives_day_list` 產生器加 85 個週末交易日常數清單；`replace_hidden_view`（seed 資料保留）。CI run 50666829770 8／8。
+
 ## 重爬與驗證
+
+- hidden 7,414 → 7,499 列；補爬 85 列，85 天都有 TX、23 天（2006 年起）有 TXO。
+- 第 134 輪 Q118 **8／8**（C6 修前 FAIL 2、C8 修前 FAIL 8）。
 
 ## 修復驗證失敗

@@ -2,7 +2,7 @@
 id: Q118
 title: 2026 年 12 月哪幾個交易日台指期近月收盤價與結算價差超過 1%（尾盤價差異常，不在收盤價建倉）？TAIFEX 日表全表每天只有一列、沒有落後股市、價格與比率的位數正確、結算價都是正數、OHLC 合理、日漲跌不超過漲跌幅限制、Put/Call 比 = 賣權 ÷ 買權，週六的交易日也都在嗎？
 strategy: market             # §5.1 市場（台指期尾盤價差；TAIFEX 日表全表品質）
-status: failing
+status: passing
 stocks: []
 window: {since: 1998-07-21, until: 2026-12-18}
 pop_tables: [taifex_derivatives_daily]
@@ -119,3 +119,4 @@ WHERE t.tx_close IS DISTINCT FROM g.tx_close
 | --- | --- | --- | --- |
 | 2026-12-21 | 試跑（d） | — | 出題（第 133 輪）：SQL 都可執行、沒有 WARN §5.2；全表已在庫、dry-run 0；golden TAIFEX futDataDown（adapter 月檔，2026-12-21） |
 | 2026-12-21 | FAIL（C4 217、C6 2、C8 8） | [r133](../runs/2026-12-21_Q118_r133.md) | 第一次正式執行：最後結算日結算價 0（[I052](../issues/I052-taifex-settlement-price-zero.md)，S2）；85 個週六交易日沒有列（[I053](../issues/I053-taifex-day-list-skips-saturday-sessions.md)，S3）；C1 ～ C3、C5、C7 全表 PASS |
+| 2026-12-21 | PASS 8／8 | [r134](../runs/2026-12-21_Q118_r134.md) | 修復同步：I052、I053 closed（`54d4315`） |

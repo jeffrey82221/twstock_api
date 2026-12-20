@@ -2,6 +2,20 @@
 
 > LEDGER.md 只保留最近兩輪的盤點發現；更早的依時間由新到舊附在這裡（README §6.4）。
 
+## 前次盤點發現（2026-12-21 第 132 輪，修復同步，`snapshots/2026-12-21_0243.json`）
+
+- **第 131 輪與修復的提交**：第 131 輪 CI run 50663516077 8／8；修復 `f1a0175`（程式）＋`60c6d35`（fixes 檔）CI run 50664557102 **8／8**。
+- **盤點（指令 1）**：沒有新的全空欄位；raw 平均 usable 95.5%；24 小時 5xx 136 次（`/api/market-valuation-summary`）。
+- **PIT 稽核（指令 9）**：exit 0；K3b 0，K5 無。
+- **修復同步（§11.0 第 6 條）**：[I050](issues/I050-company-valuation-shares-par-value-convention.md)、[I051](issues/I051-basic-info-html-character-references.md) deployed → 跑 found_by：[Q113](questions/Q113-valuation-shares-non10-par.md) **7／7**（新增 C6 全表估計股數 = 外資持股表發行股數 114 列、C7 股數起點後沒有退回 ÷ 10，復發防線）、[Q115](questions/Q115-otc-valuation-shares-non10-par.md) **4／4**、[Q114](questions/Q114-basic-info-names-vs-gcis.md) **5／5** → **I050（S1）、I051（S3）closed**。決策改變：2327 改判大型權值股；5904、5314、6548、8932 改判中型股以上。
+- **修復時的副作用（已量）**：股數改用當天發行股數後，面額 10 元的 6488（增資前 36 列 −10% ～ −17%）、2882（12 列 −9.5%，實收資本額含特別股）、1101、2317 的歷史市值也變了；讀 `estimated_shares`／`market_cap` 的其他題（Q006、Q023、Q038）全過。
+- **出題（指令 2）**：可跑的 draft 0 題 → 下一輪起出新題（使用者指定：補維度矩陣的空格、跨來源、golden、全表斷言）。
+- **清空前的 passing 重跑**：第 129 輪起被使用者指定的題與修復同步佔用，Q009 順延。
+- **修復佇列（給修復 agent，§7.4）**：沒有。
+- **使用者決定（未處理）**：pg_cron 排程（FinMind 股利重抓、TAIFEX 每日）使用者決定先不建。
+- **挑題時跳過**：Q005、Q029、Q069（使用者保留的 FAIL）。
+- **下一輪**：第 133 輪出新題（指令 2）並執行。
+
 ## 前次盤點發現（2026-12-21 第 131 輪指令 7，`snapshots/2026-12-21_0228.json`）
 
 - **第 130 輪的提交**：CI run 50662968989 **8／8 通過**。
