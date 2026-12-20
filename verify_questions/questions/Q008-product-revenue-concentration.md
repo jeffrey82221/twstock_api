@@ -13,6 +13,9 @@ crawl:
   - seed: company_basic_info_list
     filters: {stk_code: ["1402", "1519"]}
     budget: 2
+  - seed: product_revenue_filer_scope_list   # 重建後空庫：申報清單的上游（第 126 輪補，§8.1 依賴鏈）
+    filters: {ym: ["11508", "11509", "11510"], market: ["sii"]}
+    budget: 3                # MOPS 上市申報清單，每月一包
   - seed: product_revenue_filer_list
     filters: {stk_code: ["1402", "2308", "3045", "2882", "1519"], ym: ["11508", "11509", "11510"]}
     order_by: ["report_month"]
@@ -23,7 +26,7 @@ crawl:
     since: 2026-09-10        # crawl_card.py：只補窗口內的取樣月
     budget: 15               # TWSE／MOPS t21sc03；2026-09-10、10-10、11-10 → 8、9、10 月營收
 issues: []
-last_run: 2026-12-02
+last_run: 2026-12-20
 ---
 
 ## 決策情境
@@ -130,3 +133,4 @@ WHERE available_date IS NULL
 | 2026-11-27 | failing（C1 FAIL，其餘 PASS） | [run](../runs/2026-11-27_Q008.md) | 開 [I022](../issues/I022-product-revenue-negative-items-dropped.md)、[I023](../issues/I023-mops-revenue-page-truncated.md)；C2 依現實改寫；1519 變壓器 78.27% → 單一產品集中 |
 | 2026-11-30 | passing（5／5） | [run](../runs/2026-11-30_Q008.md) | 指令 5 修 I022（負數項目保留，重爬 21 列）與 I023（C3 可比對 12 → 16）；決策不變：1519 變壓器 78.27% 集中，2882 金融業不採用 |
 | 2026-12-02 | passing（6／6） | [run](../runs/2026-12-02_Q008.md) | 指令 5 修 I032：新增 C6（available_date＝次月 10 日）；決策只取 available_date ≤ T |
+| 2026-12-20 | PASS 6／6 | [r126](../runs/2026-12-20_Q008_r126.md) | 重建後重跑（第 126 輪）：第一次 product_revenue 0 列（C3 INCONCLUSIVE、其餘空集合 PASS）：重建後 `product_revenue_filer_scope_list` 空、卡片沒寫這個上游 seed（L7）→ 補上後 6／6，C3 可比對 15；決策數字同 2026-11-30 |

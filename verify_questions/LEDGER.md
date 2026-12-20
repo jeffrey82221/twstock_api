@@ -13,7 +13,7 @@
 | [Q005](questions/Q005-income-dividend-consistency.md) | 股利 | 2330、2317、2882、1101 連 5 年配息與殖利率 | failing（C1 刻意保留） | 2026-11-26 | [I003](issues/I003-yfinance-dividend-adjusted.md)（使用者決定保留 FAIL 作提醒） |
 | [Q006](questions/Q006-market-per-percentile.md) | 市場 | 上市大盤本益比在近 5 年第幾百分位 | passing | 2026-12-20 | —（重建後重跑：第 120 輪 34 列被 TWSE 428 擋，第 121 輪 retry 後 6／6） |
 | [Q007](questions/Q007-quarterly-eps-yfinance-vs-mops.md) | 成長 | 2330、2454、6488、2882、7769 近四季 EPS 年增；yfinance vs MOPS 季 EPS | passing | 2026-12-20 | —（重建後重跑，第 123 輪） |
-| [Q008](questions/Q008-product-revenue-concentration.md) | 產業 | 1402、2308、3045、2882、1519 產品營收集中度；產品營收 vs 月營收 | passing | 2026-11-30 | — |
+| [Q008](questions/Q008-product-revenue-concentration.md) | 產業 | 1402、2308、3045、2882、1519 產品營收集中度；產品營收 vs 月營收 | passing | 2026-12-20 | —（重建後重跑，第 126 輪；卡片補 product_revenue_filer_scope_list） |
 | [Q009](questions/Q009-sbl-fee-pressure.md) | 籌碼 | 2330、2317、6488 近 3 個月借券費率是否明顯上升 | passing | 2026-11-27 | — |
 | [Q010](questions/Q010-financial-holding-valuation.md) | 估值 | 金控 2882、2891、2886 PER 是否低於近 3 年中位數 | passing | 2026-12-05 | — |
 | [Q011](questions/Q011-technical-ma60-volatility.md) | 技術 | 2330、2317、6488 是否站上 60 日均線、20 日波動度 | passing | 2026-12-01 | —（[I021](issues/I021-ohlcv-current-month-frozen.md) 已修：當月改讀 `ohlcv_daily_current`） |
@@ -120,6 +120,7 @@
 | [Q112](questions/Q112-otc-quarterly-margins-vs-t187ap06o.md) | 成長 | 6488、5347、8299、1240、5483（上櫃）2026 前三季業外撐盈餘；三季加權四個利益率、營收加總對櫃買中心 OpenAPI mopsfin_t187ap06_O_ci、三季都在（1240 生物資產利益邊界） | passing | 2026-12-20 | — |
 | [Q113](questions/Q113-valuation-shares-non10-par.md) | 估值 | 2330、2327、6415、8070、6531 12-05 市值 ≥ 5,000 億；個股估值的估計股數、市值對證交所 MI_QFIIS 發行股數（面額非 10 元）、股數為整數、市值 = 收盤 × 股數、五檔都有估值 | draft | — | — |
 | [Q114](questions/Q114-basic-info-names-vs-gcis.md) | 治理 | 2330、2317、2327、8070、3714 董事長兼總經理；統一編號、董事長、實收資本額、設立日對經濟部商工登記 GCIS、全表人名地址沒有未解碼的 HTML 字元參照、統一編號檢查碼、五檔欄位都在 | draft | — | — |
+| [Q115](questions/Q115-otc-valuation-shares-non10-par.md) | 估值 | 6488、5904、5314、6548、8932（上櫃）12-05 市值 ≥ 100 億；個股估值的估計股數、市值對 GCIS 已發行股數（面額非 10 元）、股數為整數、五檔都有估值（Q113 的上櫃版） | draft | — | — |
 
 ## Issues
 
@@ -180,7 +181,7 @@
 
 | pop 表 | 策略 | 完整 | 唯一 | 及時 | 時點正確 | 有效 | 準確 | 一致 | 精確 | 可取得 | 合理 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `company_valuation` | 估值 | Q001-C1 ✓；Q016-C1 ✓；Q041-C2 ✓；Q057-C3 ✓；Q059-C2 ✓；Q010-C1 ✓；Q075-C2 ✓（下市前每月都有，倖存者偏差，36 個取樣日）；Q090-C3 ✓（四檔 11-05 殖利率＋股利年度）；Q091-C3 ✓（上櫃三檔）；Q103-C2 ✓（2311、2325 下市前 4 個取樣日）；Q110-C5 ✓（五檔 2026 每月取樣）；Q113-C5(d，五檔 12-05，未爬 4 檔) | Q016-C3 ✓；Q059-C3 ✓ | Q001-C5 ✓；Q057-C4 ✓；Q110-C2 ✓（五檔期限後換季 4 個取樣日） | Q041-C4 ✓；Q059-C4 ✓；Q075-C3 ✓；Q082-C3 ✓（停牌日資料日回溯）；Q086-C3 ✓；Q089-C4 ✓（上市前沒有估值）；Q103-C4 ✓；Q110-C1 ✓（全表財報年／季季末 14 天內不出現） | Q001-C3 ✓；Q010-C5 ✓ | Q041-C1 ✓（15 列）；Q059-C1 ✓（上櫃 12 列）；Q110-C4 ✓（財報年／季＋PER／PBR／殖利率對 BWIBBU_d 10 列）；Q113-C1(d，估計股數對 MI_QFIIS 發行股數，面額非 10 元 4 檔未爬)；Q113-C2(d，市值對收盤 × 發行股數) | Q001-C4 ✓；Q001-C6 ✓（股數區間，[I036](issues/I036-implied-eps-vs-share-count-change.md) 修後）；Q010-C2 ✓（74 組，[I020](issues/I020-2882-twse-per-eps-vs-mops.md) 改寫後）；Q057-C2 ✓（對財報 ROE 14 組）；Q086-C4 ✓（全額交割期間估值收盤＝日 K）；Q090-C1 ✓（4 檔；收盤 × 殖利率＝股利表同股利年度合計，季配四季）；Q091-C1 ✓（上櫃 3 檔，半年配兩次）；Q110-C3 ✓（全表財報年／季不倒退）；Q113-C4(d，全表市值 = 收盤 × 股數) | Q041-C3 ✓（全表）；Q113-C3(d，全表股數為整數) | Q001-C2 ✓ | Q057-C1 ✓（全表）；Q016-C6 ✓（全表，同財報基準 995 組） |
+| `company_valuation` | 估值 | Q001-C1 ✓；Q016-C1 ✓；Q041-C2 ✓；Q057-C3 ✓；Q059-C2 ✓；Q010-C1 ✓；Q075-C2 ✓（下市前每月都有，倖存者偏差，36 個取樣日）；Q090-C3 ✓（四檔 11-05 殖利率＋股利年度）；Q091-C3 ✓（上櫃三檔）；Q103-C2 ✓（2311、2325 下市前 4 個取樣日）；Q110-C5 ✓（五檔 2026 每月取樣）；Q113-C5(d，五檔 12-05，未爬 4 檔)；Q115-C4(d，上櫃五檔 12-05，未爬 4 檔) | Q016-C3 ✓；Q059-C3 ✓ | Q001-C5 ✓；Q057-C4 ✓；Q110-C2 ✓（五檔期限後換季 4 個取樣日） | Q041-C4 ✓；Q059-C4 ✓；Q075-C3 ✓；Q082-C3 ✓（停牌日資料日回溯）；Q086-C3 ✓；Q089-C4 ✓（上市前沒有估值）；Q103-C4 ✓；Q110-C1 ✓（全表財報年／季季末 14 天內不出現） | Q001-C3 ✓；Q010-C5 ✓ | Q041-C1 ✓（15 列）；Q059-C1 ✓（上櫃 12 列）；Q110-C4 ✓（財報年／季＋PER／PBR／殖利率對 BWIBBU_d 10 列）；Q113-C1(d，估計股數對 MI_QFIIS 發行股數，面額非 10 元 4 檔未爬)；Q113-C2(d，市值對收盤 × 發行股數)；Q115-C1(d，上櫃估計股數對 GCIS 已發行股數，面額非 10 元 4 檔未爬)；Q115-C2(d，上櫃市值對收盤 × 發行股數) | Q001-C4 ✓；Q001-C6 ✓（股數區間，[I036](issues/I036-implied-eps-vs-share-count-change.md) 修後）；Q010-C2 ✓（74 組，[I020](issues/I020-2882-twse-per-eps-vs-mops.md) 改寫後）；Q057-C2 ✓（對財報 ROE 14 組）；Q086-C4 ✓（全額交割期間估值收盤＝日 K）；Q090-C1 ✓（4 檔；收盤 × 殖利率＝股利表同股利年度合計，季配四季）；Q091-C1 ✓（上櫃 3 檔，半年配兩次）；Q110-C3 ✓（全表財報年／季不倒退）；Q113-C4(d，全表市值 = 收盤 × 股數) | Q041-C3 ✓（全表）；Q113-C3(d，全表股數為整數)；Q115-C3(d，上櫃五檔股數為整數) | Q001-C2 ✓ | Q057-C1 ✓（全表）；Q016-C6 ✓（全表，同財報基準 995 組） |
 | `market_valuation_summary` | 市場 | Q006-C1、C2 ✓；Q047-C2 ✓；Q062-C4 ✓；Q109-C2 ✓（母體家數對 BWIBBU_d 3 天） | 剖析；Q023-C3 ✓；Q062-C2 ✓（全表） | Q006-C5 ✓ | Q006-C6 ✓（全表，PIT：當天股數）；Q062-C3 ✓（全表）；Q109-C1 ✓（之後下市家數對 BWIBBU_d − BWIBBU_ALL 3 天，存活者偏差）；Q109-C5 ✓（全表資料日 ≤ 估值日） | Q006-C3 ✓；Q047-C4 ✓（全表） | Q062-C1 ✓（家數對 ISIN 1,087）；Q109-C3 ✓（缺價排除家數對 BWIBBU_d 3 天） | Q006-C4 ✓（只驗量級）；Q109-C4 ✓（全表家數加總） | N/A | Q047-C1 ✓ | Q023-C2 ✓（對加權指數）；Q047-C3 ✓（全表） |
 | `monthly_revenue_twse` | 成長 | Q002-C1 ✓；Q074-C3 ✓；Q083-C3 ✓（上櫃） | Q013-C3 ✓；Q002-C7 ✓（全表） | Q064-C1 ✓ | Q002-C3 ✓；Q013-C4 ✓；Q074-C4 ✓；Q083-C4 ✓ | Q021-C5 ✓ | Q021-C1、C2 ✓；Q033-C1、C2 ✓；Q074-C1、C2 ✓（公司公告 4＋3 個）；Q083-C1、C2 ✓（上櫃公司公告 2＋2 個） | Q002-C5、C6 ✓；Q013-C2 ✓ | Q013-C5 ✓ | Q002-C2 ✓ | Q053-C4 ✓(d，全表) |
 | `monthly_revenue` | 成長 | Q013-C1 ✓；Q043-C2 ✓；Q053-C6 ✓；Q095-C4 ✓ | Q013-C3 ✓；Q043-C3 ✓（全表） | Q043-C4 ✓（全表） | Q013-C4 ✓；Q095-C3 ✓（全表 8 列） | Q053-C2 ✓（全表） | Q043-C1 ✓（6 列）；Q095-C1、C2 ✓（MOPS t21sc03 彙總表 8 列＋年增率 4 列；彙總表截斷到 2 位） | Q013-C2 ✓（16 列）；Q053-C5 ✓（完全相等） | Q013-C5 ✓ | Q053-C1 ✓（全表） | Q053-C3 ✓（全表） |
@@ -369,8 +370,23 @@
 | 2026-12-20（第 123 輪指令 7） | 97.8（16 個有列；另 9 個 0 列） | `raw_company_info` basic／business_items 83.3（興櫃、下市代號）；`raw_mops_quarterly_financials` 98.4 | 138（第 120 輪 TWSE 428 仍在 24 小時窗口） | 無變化 | 重建後重跑 [Q007](questions/Q007-quarterly-eps-yfinance-vs-mops.md) 5／5（決策數字同第 105 輪）；PIT K1 0、K2 0、K3b 0 |
 | 2026-12-20（第 124 輪指令 7） | 95.0（17 個有列；另 8 個 0 列）：yfinance 季表首次有列，08-31 取樣點 found=false 5 列 | `raw_company_info` basic／business_items 83.3（興櫃、下市代號）；`raw_quarterly_financials_yfinance` 50.0（I016 設計） | 138（第 120 輪 TWSE 428 仍在 24 小時窗口） | 無變化 | [Q111](questions/Q111-quarterly-margins-vs-t187ap06.md) 5／5；PIT K1 0、K2 0、K3b 0 |
 | 2026-12-20（第 125 輪指令 7） | 95.0（17 個有列；另 8 個 0 列） | `raw_company_info` basic／business_items 83.3（興櫃、下市代號）；`raw_quarterly_financials_yfinance` 50.0（I016 設計） | 138（第 120 輪 TWSE 428 仍在 24 小時窗口） | 無變化 | [Q112](questions/Q112-otc-quarterly-margins-vs-t187ap06o.md) 卡片更正後 5／5（毛利口徑 L7）；PIT K1 0、K2 0、K3b 0 |
+| 2026-12-20（第 126 輪指令 7） | 95.0（17 個有列；另 8 個 0 列） | `raw_company_info` basic／business_items 83.3（興櫃、下市代號）；`raw_quarterly_financials_yfinance` 50.0（I016 設計） | 138（第 120 輪 TWSE 428 仍在 24 小時窗口） | 無變化 | 重建後重跑 [Q008](questions/Q008-product-revenue-concentration.md) 6／6（卡片補上游 seed，L7）；出 Q115；PIT K1 0、K2 0、K3b 0 |
 
-## 最新盤點發現（2026-12-20 第 125 輪指令 7，`snapshots/2026-12-20_1149.json`）
+## 最新盤點發現（2026-12-20 第 126 輪指令 7，`snapshots/2026-12-20_1154.json`）
+
+- **第 125 輪的提交**：`41b794e`，CI run 50577774967 **8／8 通過**。
+- **盤點（指令 1）**：沒有新的全空欄位；raw 平均 usable 95.0%；`mops_quarterly_financials` +12（第 125 輪 Q112）。24 小時 5xx 138 次（第 120 輪 TWSE 428 仍在窗口）。
+- **PIT 稽核（指令 9）**：exit 0；K1、K2、K3b 0，K5 無。
+- **修復同步（§11.0 第 6 條）**：沒有 deployed 的 fixes。
+- **挑題**：第 126 輪是 3 的倍數 → 重建前的 passing 裡 ID 最小、還沒重跑的 [Q008](questions/Q008-product-revenue-concentration.md)。第一次 `product_revenue` 這五檔 0 列：重建後 `product_revenue_filer_scope_list`（申報清單的上游）是空的，卡片沒寫這個 seed（重建前已有列）→ C3 INCONCLUSIVE，其餘是空集合上的 PASS。**卡片設計（L7）**：補上 `product_revenue_filer_scope_list {ym: 11508～11510, market: sii}` 後 **6／6 PASS**，C3 可比對 15，決策數字同重建前（1519 變壓器 78.27% 集中）。
+- **重建後重跑的提醒**：重建前的卡片可能依賴「當時已有列」的上游 seed；空集合上的 PASS 要看 `product_revenue` 等下游有沒有列，不能只看斷言結果。
+- **出題（指令 2）**：可跑的 draft 2 題（Q113、Q114）→ 出 [Q115](questions/Q115-otc-valuation-shares-non10-par.md)（Q113 的上櫃版）：櫃買中心 `mopsfin_t187ap03_O` 17 家面額不是 10 元；出題時 API 的估計股數是 GCIS 已發行股數（= 櫃買中心 `IssueShares`）的 1/10（5904 寶雅*）、1/20（5314 世紀*）、1/25（6548 長科*）、1/4（8932 智通*），四檔真實市值都超過 100 億，API 都判成小型股。第 125 輪沒有補 draft（我把它延到本輪，違反指令 2 一輪），本輪補上。
+- **修復佇列（給修復 agent，§7.4）**：沒有（Q113、Q114、Q115 是 draft，正式執行後開 issue：Q113＋Q115 同一個根因 `app/valuation_source.py` 面額 10 元慣例；Q114 是 HTML 字元參照沒解碼）。
+- **使用者決定（未處理）**：FinMind 股利歷史重抓的 pg_cron 排程（SETUP (9)）。
+- **挑題時跳過**：Q005、Q029、Q069（使用者保留的 FAIL）。
+- **下一輪**：本批（第 120–126 輪）到此結束。下一批第 127 輪最舊的 draft Q113；第 129 輪重跑 Q009（3 的倍數）。
+
+## 前次盤點發現（2026-12-20 第 125 輪指令 7，`snapshots/2026-12-20_1149.json`）
 
 - **第 124 輪的提交**：`d36a2cb`，CI run 50577414893 **8／8 通過**。
 - **盤點（指令 1）**：沒有新的全空欄位；raw 平均 usable 95.0%（同第 124 輪）；`mops_quarterly_financials` +6（第 124 輪 Q111）。24 小時 5xx 138 次（第 120 輪 TWSE 428 仍在窗口）。
@@ -382,20 +398,6 @@
 - **使用者決定（未處理）**：FinMind 股利歷史重抓的 pg_cron 排程（SETUP (9)）。
 - **挑題時跳過**：Q005、Q029、Q069（使用者保留的 FAIL）。
 - **下一輪**：第 126 輪重跑 Q008（3 的倍數）；之後 draft Q113、Q114。
-
-## 前次盤點發現（2026-12-20 第 124 輪指令 7，`snapshots/2026-12-20_1141.json`）
-
-- **第 123 輪的提交**：`003055a`，CI run 50576571155 第一次 7／8：`test-upstream` 的 `test_tpex_revenue_contract` 在 runner 上 DNS 解析失敗（`Name or service not known`，上游），rerun 後 **8／8 通過**。
-- **盤點（指令 1）**：沒有新的全空欄位；raw 平均 usable 97.8% → 95.0%：第 123 輪 Q007 補進 `raw_quarterly_financials_yfinance` 10 列（第一次有列），其中 5 列是 08-31 取樣點的 found=false（`eps_not_reported_on_yahoo` 3、`outside_yahoo_window` 2，I016 修後的設計，Q007 C2 只看 found=true），usable 50%。`mops_quarterly_financials` 營收與利益率非空率 83.7% → 82.2%：Q007 補進 2882（MOPS 營益分析沒有金融業）與 7769 上市前那一季，L7。24 小時 5xx 138 次（第 120 輪 TWSE 428 仍在窗口）。
-- **PIT 稽核（指令 9）**：exit 0；K1、K2、K3b 0，K5 無。
-- **修復同步（§11.0 第 6 條）**：沒有 deployed 的 fixes。
-- **挑題**：最舊的 draft [Q111](questions/Q111-quarterly-margins-vs-t187ap06.md)（第 119 輪出題），補爬 6 列，**5／5 PASS**：上市季報三季加權的毛利率、營業利益率、稅前、稅後純益率與證交所 `t187ap06_L_ci` 前三季累計都在 0.01 個百分點內。2330、2454 業外撐盈餘。
-- **出題（指令 2）**：可跑的 draft 剩 2 題（Q112、Q113）→ 出 [Q114](questions/Q114-basic-info-names-vs-gcis.md)（有效性、準確性）：證交所 `t187ap03_L`（75 個欄位值）與櫃買中心 `mopsfin_t187ap03_O`（59 個）對 Big5 以外的罕用字輸出 HTML 字元參照（`&#21452;`），管線原樣存進 `company_basic_info_list`：全表 1,995 家裡 43 家的董事長、總經理、名稱或地址含字元參照（例：3714 富采董事長「彭&#21452;浪」，經濟部商工登記 GCIS 是「彭双浪」）。試跑 C1 FAIL 1、C2 FAIL 43；全表統一編號檢查碼都對。正式執行時開 issue（解碼是正規化問題，不是上游要改）。
-- **工具注意**：`server.select` 預設最多回 1,000 列（`DB_MAX_ROWS`），全表比對要給 `limit`；出題時第一次比對被截斷，改用 `limit=10000` 重算（卡片只用重算後的數字）。
-- **修復佇列（給修復 agent，§7.4）**：沒有。
-- **使用者決定（未處理）**：FinMind 股利歷史重抓的 pg_cron 排程（SETUP (9)）。
-- **挑題時跳過**：Q005、Q029、Q069（使用者保留的 FAIL）。
-- **下一輪**：第 125 輪最舊的 draft Q112；第 126 輪重跑 Q008（3 的倍數）。
 
 ## 重爬紀錄（crawl_delete_rows → crawl_insert_filtered）
 

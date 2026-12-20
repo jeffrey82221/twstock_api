@@ -2,6 +2,20 @@
 
 > LEDGER.md 只保留最近兩輪的盤點發現；更早的依時間由新到舊附在這裡（README §6.4）。
 
+## 前次盤點發現（2026-12-20 第 124 輪指令 7，`snapshots/2026-12-20_1141.json`）
+
+- **第 123 輪的提交**：`003055a`，CI run 50576571155 第一次 7／8：`test-upstream` 的 `test_tpex_revenue_contract` 在 runner 上 DNS 解析失敗（`Name or service not known`，上游），rerun 後 **8／8 通過**。
+- **盤點（指令 1）**：沒有新的全空欄位；raw 平均 usable 97.8% → 95.0%：第 123 輪 Q007 補進 `raw_quarterly_financials_yfinance` 10 列（第一次有列），其中 5 列是 08-31 取樣點的 found=false（`eps_not_reported_on_yahoo` 3、`outside_yahoo_window` 2，I016 修後的設計，Q007 C2 只看 found=true），usable 50%。`mops_quarterly_financials` 營收與利益率非空率 83.7% → 82.2%：Q007 補進 2882（MOPS 營益分析沒有金融業）與 7769 上市前那一季，L7。24 小時 5xx 138 次（第 120 輪 TWSE 428 仍在窗口）。
+- **PIT 稽核（指令 9）**：exit 0；K1、K2、K3b 0，K5 無。
+- **修復同步（§11.0 第 6 條）**：沒有 deployed 的 fixes。
+- **挑題**：最舊的 draft [Q111](questions/Q111-quarterly-margins-vs-t187ap06.md)（第 119 輪出題），補爬 6 列，**5／5 PASS**：上市季報三季加權的毛利率、營業利益率、稅前、稅後純益率與證交所 `t187ap06_L_ci` 前三季累計都在 0.01 個百分點內。2330、2454 業外撐盈餘。
+- **出題（指令 2）**：可跑的 draft 剩 2 題（Q112、Q113）→ 出 [Q114](questions/Q114-basic-info-names-vs-gcis.md)（有效性、準確性）：證交所 `t187ap03_L`（75 個欄位值）與櫃買中心 `mopsfin_t187ap03_O`（59 個）對 Big5 以外的罕用字輸出 HTML 字元參照（`&#21452;`），管線原樣存進 `company_basic_info_list`：全表 1,995 家裡 43 家的董事長、總經理、名稱或地址含字元參照（例：3714 富采董事長「彭&#21452;浪」，經濟部商工登記 GCIS 是「彭双浪」）。試跑 C1 FAIL 1、C2 FAIL 43；全表統一編號檢查碼都對。正式執行時開 issue（解碼是正規化問題，不是上游要改）。
+- **工具注意**：`server.select` 預設最多回 1,000 列（`DB_MAX_ROWS`），全表比對要給 `limit`；出題時第一次比對被截斷，改用 `limit=10000` 重算（卡片只用重算後的數字）。
+- **修復佇列（給修復 agent，§7.4）**：沒有。
+- **使用者決定（未處理）**：FinMind 股利歷史重抓的 pg_cron 排程（SETUP (9)）。
+- **挑題時跳過**：Q005、Q029、Q069（使用者保留的 FAIL）。
+- **下一輪**：第 125 輪最舊的 draft Q112；第 126 輪重跑 Q008（3 的倍數）。
+
 ## 前次盤點發現（2026-12-20 第 123 輪指令 7，`snapshots/2026-12-20_1136.json`）
 
 - **第 122 輪的提交**：`a8b8587`，CI run 50576197506 **8／8 通過**。
