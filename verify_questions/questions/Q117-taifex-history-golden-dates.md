@@ -2,7 +2,7 @@
 id: Q117
 title: 1998 到 2026 年七個交易日（含 2008、2015、2020 三次大跌日），台指期近月跌幅超過 5% 時選擇權未平倉 Put/Call 比是不是都高於 100%？這七天的近月契約、OHLC、結算價、成交量、未平倉、盤後量、Put/Call 比和外資淨未平倉對得上期交所網頁，TXO 上市前沒有選擇權資料、法人資料只在三年窗口內有值，近月契約從不早於資料日的月份嗎？
 strategy: market             # §5.1 市場（擇時；準確性 golden 跨 1998–2026）
-status: draft
+status: passing
 stocks: []
 window: {since: 1998-07-21, until: 2026-12-18}
 pop_tables: [taifex_derivatives_daily]
@@ -11,7 +11,7 @@ crawl:
     filters: {trade_date: ["1998-07-21", "2002-01-02", "2008-10-08", "2015-08-24", "2020-03-19", "2024-12-02", "2026-12-18"]}
     budget: 7                # 每列打 TAIFEX 最多 5 個月份檔（選擇權一個月約 13MB、7 秒）
 issues: []
-last_run: null
+last_run: 2026-12-20
 ---
 
 ## 決策情境
@@ -178,3 +178,4 @@ WHERE data_date IS NOT NULL
 | 日期 | 結果 | run | 備註 |
 | --- | --- | --- | --- |
 | 2026-12-20 | 試跑（d） | — | 出題（PR #88，未部署共享 DB）：本機 pgserver 試跑，`pop.raw_taifex_derivatives` 載入分支 API（port 5003）七天的回應（另加國定假日 2025-01-29 的 404 → NULL 列，驗全表斷言不受全欄 NULL 影響），`taifex_derivatives_daily` 用分支的 SQL 建立；決策 SQL 7 列（2020-03-19 恐慌、賣權堆高；2008-10-08、2015-08-24 下跌未見避險；1998-07-21 資料不足）；C1–C7 全部 0 違規，可比對 C1 7、C2 7、C3 6、C4 6、C5 2。golden：TAIFEX futDailyMarketReport、pcRatio、futContractsDate 網頁，2026-12-20 查詢 |
+| 2026-12-20 | PASS（7／7） | [r128](../runs/2026-12-20_Q117_r128.md) | 第一次執行（第 128 輪）：補爬 5 列（0.1 s，月份檔已快取）；C4 全表 727 個交易日 0 違規；2008-10-08、2015-08-24 下跌未見避險，2020-03-19 恐慌 |

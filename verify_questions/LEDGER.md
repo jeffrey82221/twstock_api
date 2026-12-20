@@ -122,7 +122,7 @@
 | [Q114](questions/Q114-basic-info-names-vs-gcis.md) | 治理 | 2330、2317、2327、8070、3714 董事長兼總經理；統一編號、董事長、實收資本額、設立日對經濟部商工登記 GCIS、全表人名地址沒有未解碼的 HTML 字元參照、統一編號檢查碼、五檔欄位都在 | draft | — | — |
 | [Q115](questions/Q115-otc-valuation-shares-non10-par.md) | 估值 | 6488、5904、5314、6548、8932（上櫃）12-05 市值 ≥ 100 億；個股估值的估計股數、市值對 GCIS 已發行股數（面額非 10 元）、股數為整數、五檔都有估值（Q113 的上櫃版） | draft | — | — |
 | [Q116](questions/Q116-taifex-txo-pcr-oi-dec2024.md) | 市場 | 2024-12 臺指選擇權未平倉 Put/Call 比 > 110% 或 < 80% 的交易日；22 個交易日都有資料、optDataDown 加總對 pcRatioDown、三天對 TAIFEX 網頁、外資台指期未平倉 | passing | 2026-12-20 | — |
-| [Q117](questions/Q117-taifex-history-golden-dates.md) | 市場 | TAIFEX 歷史 7 個關鍵交易日（1998 ～ 2026）的台指期行情、Put/Call 比、外資未平倉對 TAIFEX 網頁；資料起點、時點 | draft | — | — |
+| [Q117](questions/Q117-taifex-history-golden-dates.md) | 市場 | TAIFEX 歷史 7 個關鍵交易日（1998 ～ 2026）的台指期行情、Put/Call 比、外資未平倉對 TAIFEX 網頁；資料起點、時點 | passing | 2026-12-20 | — |
 
 ## Issues
 
@@ -204,7 +204,7 @@
 | `company_business_items` | 產業 | 剖析；Q056-C1 ✓（[I031](issues/I031-gcis-empty-body-as-error.md) 修後）；Q056-C2 ✓（I029 修好後）；Q066-C4 ✓ | 剖析（上游重複，合法）；Q066-C3 ✓ | N/A | N/A | Q056-C3 ✓（全表）；Q066-C5 ✓（全表） | N/A | N/A | N/A | Q008-C4 ✓；Q056-C4 ✓（I031 修後） | N/A |
 | `product_revenue` | 產業 | Q067-C1 ✓（全表申報清單，[I038](issues/I038-product-revenue-filer-list-frozen-before-deadline.md) 修後）；Q072-C2 ✓ | Q008-C5 ✓ | Q067-C2 ✓ | Q008-C6 ✓（全表，I032）；Q072-C3 ✓；Q067-C6 ✓（掃描範圍不含期限未過的月份，hidden＋pop） | Q008-C2 ✓ | Q072-C1 ✓（2412 事業群季營收 5 列） | Q008-C1 ✓（[I022](issues/I022-product-revenue-negative-items-dropped.md) 修後）；C3 ✓；Q081-C3 ✓（三個月加總對季報營收 2 季） | Q067-C4 ✓（全表） | Q067-C3 ✓ | Q067-C5 ✓（全表） |
 | `finmind_news` | 事件 | Q036-C1 ✓；Q061-C4 ✓；Q094-C1 ✓（全表 raw 在取樣日結束後才抓，29 列） | Q036-C5 ✓（全表，含 finmind_news_daily）；Q094-C3 ✓（全表） | Q036-C3 ✓ | Q061-C3 ✓（全表）；Q094-C2 ✓（全表新聞日期＝取樣日＝data_date） | Q036-C2 ✓；Q061-C2 ✓（全表） | N/A | N/A | N/A | 剖析；Q061-C1 ✓（全表；清空後本次無不可用列）；Q094-C4 ✓（18 個取樣日；2603 08-05 是 404 沒有新聞） | N/A |
-| `taifex_derivatives_daily` | 市場 | Q116-C1 ✓（2024-12 22 天） |  |  | Q116-C7 ✓（全表） | Q116-C6 ✓（全表） | Q116-C3 ✓（3 天對 pcRatio 網頁）；Q116-C4 ✓（外資未平倉 1 天） | Q116-C2 ✓（optDataDown 對 pcRatioDown 22 天）；Q116-C5 ✓（淨 = 多 − 空） |  | [I049](issues/I049-pop-inline-breaks-on-comment-schema-ref.md) 修後可建表 |  |
+| `taifex_derivatives_daily` | 市場 | Q116-C1 ✓（2024-12 22 天）；Q117-C6 ✓（TXO 上市起點、法人窗口） |  |  | Q116-C7 ✓（全表）；Q117-C7 ✓（全表） | Q116-C6 ✓（全表） | Q116-C3 ✓（3 天對 pcRatio 網頁）；Q116-C4 ✓（外資未平倉 1 天）；Q117-C1 ✓（7 天行情對 futDailyMarketReport）；Q117-C2 ✓（盤後量）；Q117-C3 ✓（6 天 P/C 比）；Q117-C5 ✓（外資未平倉 2 天） | Q116-C2 ✓（optDataDown 對 pcRatioDown 22 天）；Q116-C5 ✓（淨 = 多 − 空）；Q117-C4 ✓（全表 727 天） |  | [I049](issues/I049-pop-inline-breaks-on-comment-schema-ref.md) 修後可建表 |  |
 
 其他範圍的觀察（不計入斷言通過率）：`raw_yearly_financials` 全表 2 列 TTM 季度不連續（[I027](issues/I027-ttm-without-contiguity-check.md)）已在 2026-11-30 修好，Q035-C6 改成全表守住；`dividend_yfinance` 上櫃 TPEx 抽查有 2 筆錯（[I026](issues/I026-yfinance-otc-dividend-wrong-and-missing.md)）。`monthly_revenue_twse` 的 3 組重複（[I023](issues/I023-mops-revenue-page-truncated.md)）已在 2026-11-30 重爬歸零；`finmind_news` 的重複（[I018](issues/I018-finmind-news-duplicates-single-day.md)）見下方剖析基線。其他通過的官網抽查見 [Q008](questions/Q008-product-revenue-concentration.md)、[Q009](questions/Q009-sbl-fee-pressure.md)、[Q011](questions/Q011-technical-ma60-volatility.md)、[Q013](questions/Q013-monthly-revenue-two-sources.md)、[Q017](questions/Q017-basic-info-capital-listing.md)、[Q019](questions/Q019-liquidity-ratios-internal.md) 的 run。
 ## 剖析基線（§7.5，2026-11-27 建立）
@@ -376,8 +376,24 @@
 | 2026-12-20（第 125 輪指令 7） | 95.0（17 個有列；另 8 個 0 列） | `raw_company_info` basic／business_items 83.3（興櫃、下市代號）；`raw_quarterly_financials_yfinance` 50.0（I016 設計） | 138（第 120 輪 TWSE 428 仍在 24 小時窗口） | 無變化 | [Q112](questions/Q112-otc-quarterly-margins-vs-t187ap06o.md) 卡片更正後 5／5（毛利口徑 L7）；PIT K1 0、K2 0、K3b 0 |
 | 2026-12-20（第 126 輪指令 7） | 95.0（17 個有列；另 8 個 0 列） | `raw_company_info` basic／business_items 83.3（興櫃、下市代號）；`raw_quarterly_financials_yfinance` 50.0（I016 設計） | 138（第 120 輪 TWSE 428 仍在 24 小時窗口） | 無變化 | 重建後重跑 [Q008](questions/Q008-product-revenue-concentration.md) 6／6（卡片補上游 seed，L7）；出 Q115；PIT K1 0、K2 0、K3b 0 |
 | 2026-12-20（第 127 輪指令 7） | 95.4（20 個有列；另 6 個 0 列）：`raw_taifex_derivatives` 783 列（722 有值、57 國定假日 NULL） | `raw_company_info` basic／business_items 83.3（興櫃、下市代號）；`raw_quarterly_financials_yfinance` 50.0（I016 設計） | 138（第 120 輪 TWSE 428 仍在 24 小時窗口） | 無變化 | 部署 TAIFEX（I049 修）；補爬三大法人窗口 783 天；[Q116](questions/Q116-taifex-txo-pcr-oi-dec2024.md) 7／7；PIT K1 0、K2 0、K3b 0 |
+| 2026-12-20（第 128 輪指令 7） | 95.4（20 個有列；另 6 個 0 列） | `raw_company_info` basic／business_items 83.3（興櫃、下市代號）；`raw_quarterly_financials_yfinance` 50.0（I016 設計） | 138（第 120 輪 TWSE 428 仍在 24 小時窗口） | 無變化 | [Q117](questions/Q117-taifex-history-golden-dates.md) 7／7；TAIFEX 全歷史回補背景進行中；PIT K1 0、K2 0、K3b 0 |
 
-## 最新盤點發現（2026-12-20 第 127 輪指令 7，`snapshots/2026-12-20_2352.json`）
+## 最新盤點發現（2026-12-20 第 128 輪指令 7，`snapshots/2026-12-20_2356.json`）
+
+- **第 127 輪的提交**：`f08c2e9`，CI run 50646654382 **8／8 通過**。
+- **盤點（指令 1）**：沒有新的全空欄位；raw 平均 usable 95.4%；24 小時 5xx 138 次（第 120 輪 TWSE 428 仍在窗口）。
+- **PIT 稽核（指令 9）**：exit 0；K1、K2、K3b 0，K5 無。
+- **修復同步（§11.0 第 6 條）**：沒有 deployed 的 fixes。
+- **挑題**：使用者指定 [Q117](questions/Q117-taifex-history-golden-dates.md)，補爬 5 列，**7／7 PASS**：1998 ～ 2026 七個關鍵交易日的台指期行情、盤後量、P/C 比、外資未平倉都對得上 TAIFEX 網頁；optDataDown 與 pcRatioDown 全表（727 個交易日）一致；TXO 上市前選擇權欄位全空、法人欄位只在三年窗口內。三次大跌日只有 2020-03-19 賣權堆高（138%），2008-10-08、2015-08-24 的 P/C 比 37%、50%。
+- **出題（指令 2）**：可跑的 draft 3 題（Q113、Q114、Q115），不出題。
+- **TAIFEX 全歷史回補（進行中，背景）**：23:57 起持有 `verify` 鎖，1998-07-21 ～ 2023-12-19 共 6,626 個平日、306 個月，由近到遠、10 列一批。第一次跑到 240 列（約 3.3 列／秒）時又碰到一次 `Connection timed out after 15011 ms`：API 日誌沒有收到那個請求（停在 2023-01-19），是 Docker 容器到主機的連線偶發卡住，不是 API 慢。該批交易 rollback、沒有半套資料；回補腳本加上失敗重試（最多 5 次、間隔 10 ～ 50 秒）後 23:59 續跑，**預估約 35 ～ 40 分鐘（2026-12-21 00:35 前後）完成**，完成後釋放鎖。
+- **修復佇列（給修復 agent，§7.4）**：沒有。
+- **使用者決定（未處理）**：FinMind 股利歷史重抓的 pg_cron 排程（SETUP (9)）；**TAIFEX 每日排程**（同 SETUP (9)）：三大法人只留三年，沒有排程時每天掉出一天，要手動補爬才不會缺。
+- **觀察（不開 issue）**：資料庫容器呼叫主機 API 的連線偶爾 15 秒連不上（本批 TAIFEX 補爬 2 次、每次在新月份的第一列）；`custom.http_get_content` 失敗時整批 INSERT rollback，不會留下錯值。若要排程化，排程端要能重試。
+- **挑題時跳過**：Q005、Q029、Q069（使用者保留的 FAIL）。
+- **下一輪**：第 129 輪重跑 Q009（3 的倍數）；之後 draft Q113、Q114、Q115。
+
+## 前次盤點發現（2026-12-20 第 127 輪指令 7，`snapshots/2026-12-20_2352.json`）
 
 - **第 126 輪的提交**：`07cf5dd`，CI run 50578329295 **8／8 通過**。
 - **合併 main（PR #88 TAIFEX）**：`85cd37e`（merge commit，沒有衝突），CI run 50644905799 第一次 7／8（`test-live-sql` `poc.raw_institutional_net_buy_sell` 45 秒逾時，上游），rerun **8／8**。
@@ -392,20 +408,6 @@
 - **使用者決定（未處理）**：FinMind 股利歷史重抓的 pg_cron 排程（SETUP (9)）；**TAIFEX 每日排程**（同 SETUP (9)，三大法人窗口每天掉出一天，沒有排程要靠手動補爬）。
 - **挑題時跳過**：Q005、Q029、Q069（使用者保留的 FAIL）。
 - **下一輪**：第 128 輪 Q117（使用者指定）；之後全歷史回補（1998-07 ～ 2023-12）。
-
-## 前次盤點發現（2026-12-20 第 126 輪指令 7，`snapshots/2026-12-20_1154.json`）
-
-- **第 125 輪的提交**：`41b794e`，CI run 50577774967 **8／8 通過**。
-- **盤點（指令 1）**：沒有新的全空欄位；raw 平均 usable 95.0%；`mops_quarterly_financials` +12（第 125 輪 Q112）。24 小時 5xx 138 次（第 120 輪 TWSE 428 仍在窗口）。
-- **PIT 稽核（指令 9）**：exit 0；K1、K2、K3b 0，K5 無。
-- **修復同步（§11.0 第 6 條）**：沒有 deployed 的 fixes。
-- **挑題**：第 126 輪是 3 的倍數 → 重建前的 passing 裡 ID 最小、還沒重跑的 [Q008](questions/Q008-product-revenue-concentration.md)。第一次 `product_revenue` 這五檔 0 列：重建後 `product_revenue_filer_scope_list`（申報清單的上游）是空的，卡片沒寫這個 seed（重建前已有列）→ C3 INCONCLUSIVE，其餘是空集合上的 PASS。**卡片設計（L7）**：補上 `product_revenue_filer_scope_list {ym: 11508～11510, market: sii}` 後 **6／6 PASS**，C3 可比對 15，決策數字同重建前（1519 變壓器 78.27% 集中）。
-- **重建後重跑的提醒**：重建前的卡片可能依賴「當時已有列」的上游 seed；空集合上的 PASS 要看 `product_revenue` 等下游有沒有列，不能只看斷言結果。
-- **出題（指令 2）**：可跑的 draft 2 題（Q113、Q114）→ 出 [Q115](questions/Q115-otc-valuation-shares-non10-par.md)（Q113 的上櫃版）：櫃買中心 `mopsfin_t187ap03_O` 17 家面額不是 10 元；出題時 API 的估計股數是 GCIS 已發行股數（= 櫃買中心 `IssueShares`）的 1/10（5904 寶雅*）、1/20（5314 世紀*）、1/25（6548 長科*）、1/4（8932 智通*），四檔真實市值都超過 100 億，API 都判成小型股。第 125 輪沒有補 draft（我把它延到本輪，違反指令 2 一輪），本輪補上。
-- **修復佇列（給修復 agent，§7.4）**：沒有（Q113、Q114、Q115 是 draft，正式執行後開 issue：Q113＋Q115 同一個根因 `app/valuation_source.py` 面額 10 元慣例；Q114 是 HTML 字元參照沒解碼）。
-- **使用者決定（未處理）**：FinMind 股利歷史重抓的 pg_cron 排程（SETUP (9)）。
-- **挑題時跳過**：Q005、Q029、Q069（使用者保留的 FAIL）。
-- **下一輪**：本批（第 120–126 輪）到此結束。下一批第 127 輪最舊的 draft Q113；第 129 輪重跑 Q009（3 的倍數）。
 
 ## 重爬紀錄（crawl_delete_rows → crawl_insert_filtered）
 

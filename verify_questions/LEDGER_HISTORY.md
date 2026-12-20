@@ -2,6 +2,20 @@
 
 > LEDGER.md 只保留最近兩輪的盤點發現；更早的依時間由新到舊附在這裡（README §6.4）。
 
+## 前次盤點發現（2026-12-20 第 126 輪指令 7，`snapshots/2026-12-20_1154.json`）
+
+- **第 125 輪的提交**：`41b794e`，CI run 50577774967 **8／8 通過**。
+- **盤點（指令 1）**：沒有新的全空欄位；raw 平均 usable 95.0%；`mops_quarterly_financials` +12（第 125 輪 Q112）。24 小時 5xx 138 次（第 120 輪 TWSE 428 仍在窗口）。
+- **PIT 稽核（指令 9）**：exit 0；K1、K2、K3b 0，K5 無。
+- **修復同步（§11.0 第 6 條）**：沒有 deployed 的 fixes。
+- **挑題**：第 126 輪是 3 的倍數 → 重建前的 passing 裡 ID 最小、還沒重跑的 [Q008](questions/Q008-product-revenue-concentration.md)。第一次 `product_revenue` 這五檔 0 列：重建後 `product_revenue_filer_scope_list`（申報清單的上游）是空的，卡片沒寫這個 seed（重建前已有列）→ C3 INCONCLUSIVE，其餘是空集合上的 PASS。**卡片設計（L7）**：補上 `product_revenue_filer_scope_list {ym: 11508～11510, market: sii}` 後 **6／6 PASS**，C3 可比對 15，決策數字同重建前（1519 變壓器 78.27% 集中）。
+- **重建後重跑的提醒**：重建前的卡片可能依賴「當時已有列」的上游 seed；空集合上的 PASS 要看 `product_revenue` 等下游有沒有列，不能只看斷言結果。
+- **出題（指令 2）**：可跑的 draft 2 題（Q113、Q114）→ 出 [Q115](questions/Q115-otc-valuation-shares-non10-par.md)（Q113 的上櫃版）：櫃買中心 `mopsfin_t187ap03_O` 17 家面額不是 10 元；出題時 API 的估計股數是 GCIS 已發行股數（= 櫃買中心 `IssueShares`）的 1/10（5904 寶雅*）、1/20（5314 世紀*）、1/25（6548 長科*）、1/4（8932 智通*），四檔真實市值都超過 100 億，API 都判成小型股。第 125 輪沒有補 draft（我把它延到本輪，違反指令 2 一輪），本輪補上。
+- **修復佇列（給修復 agent，§7.4）**：沒有（Q113、Q114、Q115 是 draft，正式執行後開 issue：Q113＋Q115 同一個根因 `app/valuation_source.py` 面額 10 元慣例；Q114 是 HTML 字元參照沒解碼）。
+- **使用者決定（未處理）**：FinMind 股利歷史重抓的 pg_cron 排程（SETUP (9)）。
+- **挑題時跳過**：Q005、Q029、Q069（使用者保留的 FAIL）。
+- **下一輪**：本批（第 120–126 輪）到此結束。下一批第 127 輪最舊的 draft Q113；第 129 輪重跑 Q009（3 的倍數）。
+
 ## 前次盤點發現（2026-12-20 第 125 輪指令 7，`snapshots/2026-12-20_1149.json`）
 
 - **第 124 輪的提交**：`d36a2cb`，CI run 50577414893 **8／8 通過**。
