@@ -19,7 +19,7 @@ crawl:
     budget: 10               # yfinance；I016 後 seed 是最近 2 個已過的公告期限（每檔 2 列）
   # financial_year_yfinance_list 不補爬：I016 後只產生最近的 3/31，2026-03-31 已在 Yahoo 窗口外（只會凍結成 found=false）
 issues: []
-last_run: 2026-12-06
+last_run: 2026-12-20
 ---
 
 ## 決策情境
@@ -195,3 +195,4 @@ WHERE stk_code IN ('2330','2454','6488','2882','7769') AND data_date >= DATE '20
 | 2026-12-01 | passing（5／5） | [run](../runs/2026-12-01_Q007.md) | 指令 7 第一次執行：決策 SQL 改成 PIT（只用 available_date ≤ T、會計季排序、8 季連續）；2330、2882、6488 列入觀察 |
 | 2026-12-05 | PASS 5／5 | [run](../runs/2026-12-05_Q007_r102.md) | 清空前重跑（第 102 輪）：MOPS seed 補 since／until（2024Q4–2026Q3），補爬季報 9、yfinance 4 列；2330、2882、6488 列入觀察（同清空前） |
 | 2026-12-06 | PASS 5／5 | [run](../runs/2026-12-06_Q007_r105.md) | 修復同步 I045（第 105 輪）：C4 改用金控規則（Q1／Q3 60 天），模擬修前那列會被 C4 抓到；PIT K1 0；I045 closed |
+| 2026-12-20 | PASS 5／5 | [r123](../runs/2026-12-20_Q007_r123.md) | 重建後重跑（第 123 輪）：補爬 MOPS 12、yfinance 10 列；決策數字與第 105 輪相同；2330 TTM EPS 98.26 同 BWIBBU 隱含 EPS |

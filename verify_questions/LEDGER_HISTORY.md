@@ -2,6 +2,20 @@
 
 > LEDGER.md 只保留最近兩輪的盤點發現；更早的依時間由新到舊附在這裡（README §6.4）。
 
+## 前次盤點發現（2026-12-20 第 121 輪指令 7，`snapshots/2026-12-20_1117.json`）
+
+- **PR 與分支**：PR #86 已由使用者 squash 合併（`5ece911`，2026-12-20 11:09，head 是第 119 輪 `fe1bc40`）。第 120 輪 `7622e4e` 推上時重建了已刪的 `enhance/dq-20261220`（沒有 CI，workflow 只在 pull_request 觸發），`pr_report.py` 也改了已合併 PR #86 的報告段。處理：從 `origin/main` 開新分支 `enhance/dq-20261220-r120`，cherry-pick 第 120 輪成 `bd6f958`（`verify_questions/` 樹與 `7622e4e` 相同），刪掉重建的舊分支；PR #86 內文從 GitHub 編輯紀錄還原成第 119 輪版本。第 120–126 輪開新 PR。
+- **盤點（指令 1）**：raw 平均 usable 97.7% → 96.0%：第 120 輪 `raw_market_valuation_summary` 116 列裡 34 列被 TWSE 428 凍結（本輪 retry 後補齊）；24 小時 5xx 138 次（Q006 補爬 136 次，TWSE 428）。
+- **PIT 稽核（指令 9）**：exit 0；K1、K2、K3b 0，K5 無。
+- **修復同步（§11.0 第 6 條）**：沒有 deployed 的 fixes。
+- **第 120 輪的 retry**：單次呼叫 2018-06-05 已回 200 → `retry_failed.py raw_market_valuation_summary --apply --batch 2 --pause 5` 34 列全部成功，[Q006](questions/Q006-market-per-percentile.md) 唯讀重跑 **6／6**（[r121](runs/2026-12-20_Q006_r121.md)），`last_run` 改 2026-12-20。
+- **挑題**：最舊的 draft [Q109](questions/Q109-market-valuation-delisted-cross-section.md)（第 116 輪出題），補爬 0（三個估值日 Q006 已補），**5／5 PASS**：之後下市 54／35／11、母體 896／942／974、缺價 7／6／4 都對得上證交所原始檔，歷史估值母體沒有存活者偏差。2023-05-05 PER 12.36 → 歷史低檔（大盤 PER 沒有獨立來源，報導只到「約 10 倍」的量級）。
+- **出題（指令 2）**：可跑的 draft 剩 2 題（Q110、Q111）→ 出 [Q112](questions/Q112-otc-quarterly-margins-vs-t187ap06o.md)：上櫃季報利益率與營收對櫃買中心 OpenAPI `mopsfin_t187ap06_O_ci`（Q111 的上櫃版）；1240 茂生農經的毛利含生物資產利益，是口徑邊界。
+- **修復佇列（給修復 agent，§7.4）**：沒有。
+- **使用者決定（未處理）**：FinMind 股利歷史重抓的 pg_cron 排程（SETUP (9)）。
+- **挑題時跳過**：Q005、Q029、Q069（使用者保留的 FAIL）。
+- **下一輪**：第 122 輪最舊的 draft Q110；第 123 輪重跑 Q007（3 的倍數）。
+
 ## 前次盤點發現（2026-12-20 第 120 輪指令 7，`snapshots/2026-12-20_1105.json`）
 
 - **第 119 輪的提交**：`fe1bc40`，CI run 50573396923 **8／8 通過**（watch 途中 GitHub API 回 502，重看一次即可）。
