@@ -2,7 +2,7 @@
 id: Q121
 title: 智通（8932）2026-03、寶雅（5904）2026-08 停止買賣那幾天的估值是否偏貴（本益比 > 30）？上市、上櫃的停牌日估值處理一致嗎：現行掛牌股在估值資料起點之後沒有空的估值列、回溯的資料日都在 14 天內？
 strategy: valuation          # §5.1 估值（停牌日估值；上市 ↔ 上櫃一致性）
-status: failing
+status: passing
 stocks: ["8932", "5904"]
 window: {since: 2026-03-05, until: 2026-08-05}
 pop_tables: [company_valuation, raw_company_valuation, company_basic_info_list]
@@ -54,3 +54,4 @@ WHERE data_date IS NOT NULL AND (as_of - data_date) > 14
 | --- | --- | --- | --- |
 | 2026-12-21 | 試跑（d） | — | 出題（第 138 輪）：SQL 都可執行、沒有 WARN §5.2；C1 FAIL 2 |
 | 2026-12-21 | FAIL（C1 2） | [r138](../runs/2026-12-21_Q121_r138.md) | 第一次正式執行：上櫃停牌日估值 NULL（[I056](../issues/I056-otc-halted-day-valuation-not-backtracked.md)，S3） |
+| 2026-12-21 | PASS 2／2 | [r138 修復同步](../runs/2026-12-21_Q121_r138-sync.md) | 同輪修復同步：I056 closed（`7663cf4`） |

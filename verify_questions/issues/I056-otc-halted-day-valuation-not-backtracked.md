@@ -4,7 +4,7 @@ title: 上櫃停止買賣日的估值是空的：TPEx peQryDate 不列當天停�
 severity: S3                 # 少數月份的估值缺值；上市、上櫃同一情境結果不同
 dimension: 完整性
 layer: L1（app/valuation_source.py `get_company_valuation`）
-status: diagnosed
+status: closed
 pop_tables: [raw_company_valuation, company_valuation]
 seeds: [company_valuation_monthly_list]
 found_by: [Q121（第 138 輪）]
@@ -48,6 +48,11 @@ WHERE r.company_valuation IS NULL
 
 ## 修復紀錄
 
+方案 A（`7663cf4`，[fixes/I056.md](../fixes/I056.md)）：上櫃當天不在 peQryDate 時在 14 天回溯窗口內往前找；上市不變。
+
 ## 重爬與驗證
+
+- 2 列刪除重爬：8932 2026-03-05 → 資料日 02-24（PER 54.36）、5904 2026-08-05 → 07-29（PER 211.76 = TPEx 公布值）。
+- 第 138 輪同輪修復同步 Q121 **2／2**（C1 修前 FAIL 2）。
 
 ## 修復驗證失敗
