@@ -2,6 +2,23 @@
 
 > LEDGER.md 只保留最近兩輪的盤點發現；更早的依時間由新到舊附在這裡（README §6.4）。
 
+## 前次盤點發現（2026-12-20 第 120 輪指令 7，`snapshots/2026-12-20_1105.json`）
+
+- **第 119 輪的提交**：`fe1bc40`，CI run 50573396923 **8／8 通過**（watch 途中 GitHub API 回 502，重看一次即可）。
+- **盤點（指令 1）**：沒有新的全空欄位；raw 平均 usable 97.7%；24 小時 5xx 2 次（盤點時；之後 Q006 補爬又多 68 次，見下）。剖析報 `dividend.stock_ex_dividend_date` 33.3% → 25.0%：Q108 補進 5 個只有現金股利的上櫃事件（L7）。
+- **PIT 稽核（指令 9）**：exit 0；K1、K2、K3b 0，K5 無。
+- **修復同步（§11.0 第 6 條）**：沒有 deployed 的 fixes。
+- **挑題**：第 120 輪是 3 的倍數 → 重建前的 passing 裡 ID 最小、還沒重跑的 [Q006](questions/Q006-market-per-percentile.md)（Q005 使用者保留，跳過），**INCONCLUSIVE（C2、C5）**：
+  - 卡片 budget 110 → 120（`until: yesterday`，今天 116 列）。
+  - 116 列裡 34 列（2017-05 ～ 2020-07）API 回 502，log 是 `source=TWSE status=428`（BWIBBU_d、MI_QFIIS 被 Anti-DDoS 擋，同第 99 輪）；`retry_failed.py --batch 2 --pause 5` 也全部失敗。上游暫時性（L0），不開 issue，`last_run` 不更新。
+  - 被擋的列不在近 5 年窗口，決策不受影響：PER 19.45、百分位 57.4，不降低持股。
+- **出題（指令 2）**：可跑的 draft 3 題（Q109、Q110、Q111），不出題。
+- **修復佇列（給修復 agent，§7.4）**：沒有。
+- **待重試**：Q006 的 34 列（`retry_failed.py raw_market_valuation_summary --apply`），等 TWSE 解除封鎖後在之後的輪次重試再重跑。Q109 也打同一個端點（只有 3 列），先跑它時要放慢。
+- **使用者決定（未處理）**：FinMind 股利歷史重抓的 pg_cron 排程（SETUP (9)）。
+- **挑題時跳過**：Q005、Q029、Q069（使用者保留的 FAIL）。
+- **下一輪**：第 121 輪最舊的 draft Q109（3 列，若 TWSE 仍擋就改 Q110）；第 123 輪重跑 Q007（3 的倍數）。
+
 ## 前次盤點發現（2026-12-20 第 119 輪指令 7，`snapshots/2026-12-20_1058.json`）
 
 - **第 118 輪的提交**：`a31ca49`，CI run 50572551753 第一次 6／8：`test-upstream` 的 `test_tpex_revenue_contract` 連 TPEx 時 DNS 解析失敗（Name or service not known），`test-live-sql` 的 `poc.listed_company_list` 45 秒逾時，都是 runner 對上游（指令 8 第 5 步），`gh run rerun --failed` 後 **8／8 通過**。
