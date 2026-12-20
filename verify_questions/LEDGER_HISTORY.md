@@ -2,6 +2,21 @@
 
 > LEDGER.md 只保留最近兩輪的盤點發現；更早的依時間由新到舊附在這裡（README §6.4）。
 
+## 前次盤點發現（2026-12-21 第 133 輪指令 2＋7，`snapshots/2026-12-21_0253.json`）
+
+- **第 132 輪的提交**：`3bd475c`，CI run 50665158409 **8／8 通過**。
+- **盤點（指令 1）**：沒有新的全空欄位；raw 平均 usable 95.5%；24 小時 5xx 136 次（都在 2026-12-20 11 時，第 120 輪 TWSE 428，今天 11 時後離開窗口）。另外看到 `raw_mops_quarterly_financials` 2 列 NULL（12-19 兩次 502 被凍結），之後用 `retry_failed.py` 補。
+- **PIT 稽核（指令 9）**：exit 0；K3b 0，K5 無。
+- **修復同步（§11.0 第 6 條）**：沒有 deployed 的 fixes。
+- **出題（指令 2）**：可跑的 draft 0 題 → 出 [Q118](questions/Q118-taifex-whole-table-quality.md)：`taifex_derivatives_daily` 全表 8 條斷言，補維度矩陣的唯一性、及時性、精確性、合理性四個空格。
+- **挑題**：Q118 第一次執行，**C4 FAIL 217、C6 FAIL 2、C8 FAIL 8**；C1、C2、C3、C5、C7 全表 PASS。
+- **新 issue（指令 4）**：[I052](issues/I052-taifex-settlement-price-zero.md)（S2，有效性，L1）：TAIFEX 在最後結算日把到期契約的結算價寫 0，adapter 存成價格（217 天，決策把 12-16 判成「尾盤價差異常」）；[I053](issues/I053-taifex-day-list-skips-saturday-sessions.md)（S3，完整性，L3）：day_list 只產生平日，漏 85 個週六交易日。同類掃描：`ohlcv_current_day_list` 同寫法但只產生當月（目前不受影響）。
+- **修復佇列（給修復 agent，§7.4）**：I052（S2）、I053（S3），都有建議方案；README §7.4「資料要盡量真實」適用。
+- **提案（之後再議，不是本批）**：I052 方案 B，最後結算日填 TAIFEX 最後結算價（新增資料集）。
+- **使用者決定（未處理）**：pg_cron 排程使用者決定先不建。
+- **挑題時跳過**：Q005、Q029、Q069（使用者保留的 FAIL）。
+- **下一輪**：指令 5 修 I052、I053，第 134 輪修復同步重跑 Q118。
+
 ## 前次盤點發現（2026-12-21 第 132 輪，修復同步，`snapshots/2026-12-21_0243.json`）
 
 - **第 131 輪與修復的提交**：第 131 輪 CI run 50663516077 8／8；修復 `f1a0175`（程式）＋`60c6d35`（fixes 檔）CI run 50664557102 **8／8**。
