@@ -203,3 +203,94 @@ def test_yfinance_contract():
     assert frame is not None
     assert not frame.empty
     assert any(str(index) in {"Basic EPS", "Net Income", "Operating Income", "Total Revenue"} for index in frame.index)
+
+# ---- TAIFEX 臺股期貨 / 臺指選擇權（app/taifex_source.py）------------------------------------
+# The adapter's own POST (retries on Cloudflare 520 / 5xx) and decoder are used, so a layout change
+# fails here with the dataset, the missing columns and the actual header in the message.
+
+def _taifex(dataset: str, start, end):
+    import asyncio
+
+    from app import taifex_source
+
+    content = asyncio.run(taifex_source._post(dataset, start, end))
+    return taifex_source.decode_csv(content, dataset)
+
+
+def test_taifex_quotes_and_put_call_contracts():
+    from datetime import date
+
+    from app import taifex_source
+
+    day = date(2024, 12, 2)
+    futures = taifex_source.parse_futures(_taifex("futures", day, day))
+    assert futures["2024-12-02"]["settlement_price"] == 22822  # official 期貨每日交易行情
+    pcr = taifex_source.parse_pcr(_taifex("pcr", day, day))
+    assert pcr["2024-12-02"]["put_call_oi_ratio_pct"] == 106.64
+    quotes = taifex_source.parse_options(_taifex("options", day, day))["2024-12-02"]
+    options = taifex_source.summarize_options(quotes, day, set(futures))
+    # two TAIFEX tables, summed independently, must agree exactly
+    assert (options["put_open_interest"], options["call_open_interest"]) == (174156, 163310)
+    assert (options["put_volume"], options["call_volume"]) == (369290, 304499)
+
+
+def test_taifex_institutional_contracts_inside_three_year_window():
+    from datetime import timedelta
+
+    from app import taifex_source
+
+    end = taifex_source.taipei_today() - timedelta(days=30)
+    start = end - timedelta(days=6)                      # one full week → at least one trading day
+    fut = taifex_source.parse_inst_futures(_taifex("inst_futures", start, end))
+    opt = taifex_source.parse_inst_options(_taifex("inst_options", start, end))
+    assert fut and opt, f"no 三大法人 rows for {start}..{end}"
+    day = sorted(fut)[-1]
+    assert {r["identity_en"] for r in fut[day]} == {"dealer", "investment_trust", "foreign"}
+    assert len(opt[day]) == 6
+
+
+def test_taifex_institutional_rejects_dates_before_window():
+    from datetime import timedelta
+
+    import pytest as _pytest
+
+    from app import taifex_source
+
+    old = taifex_source.institutional_floor() - timedelta(days=40)
+    with _pytest.raises(taifex_source.Rejected):
+        _taifex("inst_futures", old, old + timedelta(days=6))
+
+
+def test_taifex_openapi_put_call_matches_download():
+    """openapi.taifex.com.tw is a separate interface (no date parameter, ~30 days); its latest
+    Put/Call row must equal pcRatioDown for the same day."""
+    from datetime import datetime
+
+    from app import taifex_source
+
+    rows = httpx.get("https://openapi.taifex.com.tw/v1/PutCallRatio", timeout=45.0,
+                     headers={"User-Agent": taifex_source.USER_AGENT}).json()
+    assert isinstance(rows, list) and rows
+    assert {"Date", "PutVolume", "CallVolume", "PutOI", "CallOI", "PutCallOIRatio%"}.issubset(rows[0])
+    latest = rows[0]
+    day = datetime.strptime(latest["Date"], "%Y%m%d").date()
+    download = taifex_source.parse_pcr(_taifex("pcr", day, day))[day.isoformat()]
+    assert download["put_open_interest"] == int(latest["PutOI"])
+    assert download["call_open_interest"] == int(latest["CallOI"])
+    assert download["put_call_oi_ratio_pct"] == float(latest["PutCallOIRatio%"])
+
+
+def test_taifex_put_call_open_interest_excludes_contracts_settled_that_day():
+    """2024-12-18 is the 202412 monthly final settlement day: pcRatioDown reports put 51755 / call 66304,
+    the quote totals without 202412 (whose pre-settlement open interest the quote table still lists)."""
+    from datetime import date
+
+    from app import taifex_source
+
+    day = date(2024, 12, 18)
+    calendar = set(taifex_source.parse_futures(_taifex("futures", date(2024, 12, 1), date(2024, 12, 31))))
+    quotes = taifex_source.parse_options(_taifex("options", day, day))[day.isoformat()]
+    summary = taifex_source.summarize_options(quotes, day, calendar)
+    pcr = taifex_source.parse_pcr(_taifex("pcr", day, day))[day.isoformat()]
+    assert summary["expiring"] == ["202412"]
+    assert (summary["put_open_interest"], summary["call_open_interest"]) == (pcr["put_open_interest"], pcr["call_open_interest"])

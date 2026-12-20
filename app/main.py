@@ -20,7 +20,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pathlib import Path
 
-from . import finmind_news_source, foreign_ownership_source, icchain, institutional_source, mops_financial_analysis, mops_quarterly_financials, ohlcv_source, twse_sbl_source, valuation_source
+from . import finmind_news_source, foreign_ownership_source, icchain, institutional_source, mops_financial_analysis, mops_quarterly_financials, ohlcv_source, taifex_source, twse_sbl_source, valuation_source
 from .sources import UpstreamFetchError
 from .schemas import (
     BusinessItemsResponse,
@@ -34,6 +34,7 @@ from .schemas import (
     FinancialsResponse,
     HealthResponse,
     InstitutionalNetBuySellResponse,
+    MarketDerivativesSummaryResponse,
     MarketValuationSummaryResponse,
     CompanyValuationResponse,
     FinancialAnalysisResponse,
@@ -1145,6 +1146,61 @@ async def market_valuation_summary(
                 f"(reason={reason})"
             ),
         )
+    return result
+
+
+@app.get(
+    "/api/market-derivatives-summary",
+    response_model=MarketDerivativesSummaryResponse,
+    tags=["Market Data"],
+    summary="臺股期貨 / 臺指選擇權每日市場摘要（TAIFEX：TX 行情、TXO Put/Call 比、三大法人未平倉）",
+    description=(
+        "取得指定交易日的臺股期貨（TX）近月行情與全市場未平倉、臺指選擇權（TXO）買賣權成交量／未平倉量與 Put/Call 比、"
+        "三大法人臺股期貨與臺指選擇權交易及未平倉。市場層級資料（無 stock_id），查詢方式與 `/api/market-valuation-summary` 相同。\n\n"
+        "**上游**（臺灣期貨交易所官方免費下載，免 API key，MS950 CSV，`POST https://www.taifex.com.tw/cht/3/<path>`，"
+        "`queryStartDate`／`queryEndDate` 區間最多一個月）：\n"
+        "* `futDataDown`（`down_type=1&commodity_id=TX`）期貨每日交易行情\n"
+        "* `optDataDown`（`down_type=1&commodity_id=TXO`）選擇權每日交易行情（逐履約價，加總成買權／賣權）\n"
+        "* `pcRatioDown` 臺指選擇權 Put/Call 比\n"
+        "* `futContractsDateDown`（`commodityId=TXF`）三大法人－區分各期貨契約\n"
+        "* `callsAndPutsDateDown`（`commodityId=TXO`）三大法人－選擇權買賣權分計\n\n"
+        f"**最早日期**：`{taifex_source.FUTURES_MIN_DATE.isoformat()}`（TX 第一個交易日）；早於此日回 HTTP 400。"
+        f"TXO 與 Put/Call 比自 `{taifex_source.OPTIONS_MIN_DATE.isoformat()}` 起，之前 `options` 為 null。"
+        "三大法人只提供**交易日前三年**（TAIFEX：「提供交易日前三年之資料供查詢，若需歷史資料，請填寫公開資料申購表申請」），"
+        "更早的日期 `institutional=null`、`institutional_status=outside_window`；窗口每天往後移，已入庫的列是唯一副本。\n\n"
+        "**as_of 行為**：數值型資料，查詢日為週末、休市日或當日尚未收盤時，往前回溯最多 `max_lookback_days` 天（預設 14，"
+        "春節休市最長不到兩週），`date` 保留查詢日、`data_date` 為實際交易日；回溯範圍內都沒有交易日回 404。"
+        "**PIT**：TAIFEX 於一般時段收盤（13:45）後公布行情、約 15:00 公布三大法人；盤後時段（前一交易日 15:00 至當日 05:00）"
+        "依 TAIFEX 慣例歸入當日。因此 `data_date` 的資料在當日收盤後才可得；當日（台北時間）行情或 Put/Call 比還沒出來時跳過當日、"
+        "不寫快取。上游失敗（含 Cloudflare 520、非預期 HTML）回 502，不被 DB http_cache 快取。\n\n"
+        "**快取**：每個資料集按月抓一次；已結束的月份 gzip 存於 `/tmp/taifex_cache/<dataset>/`，當月記憶體快取 30 分鐘。"
+        "請求間隔 ≥ 1 秒、失敗重試 3 次。"
+    ),
+)
+async def market_derivatives_summary(
+    date_str: str = Query(..., alias="date", description=f"查詢日（`YYYY-MM-DD`）；最早 {taifex_source.FUTURES_MIN_DATE.isoformat()}。"),
+    max_lookback_days: int = Query(
+        taifex_source.MAX_LOOKBACK_DAYS, ge=0, le=31,
+        description="查詢日不是交易日時最多往前回溯幾天（預設 14）。",
+    ),
+):
+    try:
+        d = datetime.strptime(date_str, "%Y-%m-%d").date()
+    except ValueError:
+        raise HTTPException(status_code=400, detail="`date` must be YYYY-MM-DD")
+    if d < taifex_source.FUTURES_MIN_DATE:
+        raise HTTPException(status_code=400, detail=(
+            f"`date` must be >= {taifex_source.FUTURES_MIN_DATE.isoformat()} (TAIFEX 臺股期貨 TX 第一個交易日)"))
+    if d > taifex_source.taipei_today():
+        raise HTTPException(status_code=400, detail="`date` must be <= today (Asia/Taipei)")
+    try:
+        result = await taifex_source.get_market_derivatives_summary(d, max_lookback_days)
+    except UpstreamFetchError as exc:
+        # 502：db/setting.sql 會快取 4xx；上游暫時失敗不能變成「無資料」。
+        raise HTTPException(status_code=502, detail=f"TAIFEX upstream error: {exc}")
+    if not result.get("found"):
+        raise HTTPException(status_code=404, detail=(
+            f"no TAIFEX trading day on or before {d.isoformat()} within {max_lookback_days} days"))
     return result
 
 
