@@ -2,7 +2,7 @@
 id: Q109
 title: 2017、2020、2023 年 5 月 5 日的上市大盤本益比，哪一天低於 14 倍？這三天的大盤估值母體是不是當天的全部上市股票（家數對證交所 BWIBBU_d）、含之後才下市的公司（家數對 BWIBBU_d 減現行清單）、缺收盤價而排除的家數對得上、家數加總自洽、資料日不晚於估值日嗎？
 strategy: market             # §5.1 大盤（時點正確性：存活者偏差）
-status: draft
+status: passing
 stocks: []
 window: {since: 2017-05-05, until: 2023-05-05}
 pop_tables: [market_valuation_summary]
@@ -11,7 +11,7 @@ crawl:
     filters: {valuation_date: ["2017-05-05", "2020-05-05", "2023-05-05"]}
     budget: 3                # 每列打 TWSE 兩次（BWIBBU_d＋MI_QFIIS 股數），共 6 次
 issues: []
-last_run: null
+last_run: 2026-12-20
 ---
 
 ## 決策情境
@@ -110,3 +110,4 @@ WHERE data_date > valuation_date
 | 日期 | 結果 | run | 備註 |
 | --- | --- | --- | --- |
 | 2026-12-20 | 試跑（d） | — | 出題（第 116 輪）：SQL 都可執行、沒有 WARN §5.2；`market_valuation_summary` 重建後 0 列：C1、C2、C3 可比對 0（INCONCLUSIVE）、C4、C5 全表 0 列 0 違規；dry-run market_valuation_date_list 3；golden BWIBBU_d 三天＋BWIBBU_ALL，2026-12-20 下載；出題時直接呼叫 API 三天的家數都對得上（見品質目的） |
+| 2026-12-20 | PASS（5／5） | [r121](../runs/2026-12-20_Q109_r121.md) | 第一次執行（第 121 輪）：三個估值日已由 Q006 補爬，補爬 0；之後下市 54／35／11、母體 896／942／974、缺價 7／6／4 都對得上；2023-05-05 PER 12.36 歷史低檔 |

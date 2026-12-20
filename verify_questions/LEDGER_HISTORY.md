@@ -2,6 +2,20 @@
 
 > LEDGER.md 只保留最近兩輪的盤點發現；更早的依時間由新到舊附在這裡（README §6.4）。
 
+## 前次盤點發現（2026-12-20 第 119 輪指令 7，`snapshots/2026-12-20_1058.json`）
+
+- **第 118 輪的提交**：`a31ca49`，CI run 50572551753 第一次 6／8：`test-upstream` 的 `test_tpex_revenue_contract` 連 TPEx 時 DNS 解析失敗（Name or service not known），`test-live-sql` 的 `poc.listed_company_list` 45 秒逾時，都是 runner 對上游（指令 8 第 5 步），`gh run rerun --failed` 後 **8／8 通過**。
+- **第 118 輪的更正**：`runs/2026-12-20_Q107_r118.md` 的斷言表多了一欄「第一次」，`quality_summary.py` 把它讀成最新結果（一致性、完整性各多 1 個 ✗，§4 誤算成 487／6）；本輪改回標準欄位（更正前的 FAIL 寫在說明），重算後 489／4。
+- **盤點（指令 1）**：沒有新的全空欄位；raw 平均 usable 97.7%；實體重複無變化；24 小時 5xx 2 次（同前）。
+- **PIT 稽核（指令 9）**：exit 0；K1、K2、K3b 0，K5 無。
+- **修復同步（§11.0 第 6 條）**：沒有 deployed 的 fixes。
+- **挑題**：最舊的 draft [Q108](questions/Q108-otc-recent-ex-events-exdailyq.md)（第 113 輪出題，上櫃基準日 12-23／12-25 前），**5／5 PASS**：補爬 11 列。出題時 8299、6021、6548、5278 的 12 月除息不在 `/dividend/history`，現在都在 → I047 在上櫃也修好、復發防線生效；7715 現金增資負對照通過（I048）。8299 群聯殖利率 4.05% → 高息事件；抽查 60.47 元、12-15 除息與工商時報報導相同。
+- **出題（指令 2）**：可跑的 draft 剩 2 題（Q109、Q110）→ 出 [Q111](questions/Q111-quarterly-margins-vs-t187ap06.md)（準確性）：季報四個利益率（三季加權）對證交所 OpenAPI `t187ap06_L_ci`（綜合損益表），Q102 的 `t187ap14_L` 沒有毛利、稅前淨利。出題時 8 家最大差 0.006 個百分點（兩次四捨五入），容許 0.01。
+- **修復佇列（給修復 agent，§7.4）**：沒有。
+- **使用者決定（未處理）**：FinMind 股利歷史重抓的 pg_cron 排程（SETUP (9)）。
+- **挑題時跳過**：Q005、Q029、Q069（使用者保留的 FAIL）。
+- **下一輪**：第 120 輪重跑 Q006（3 的倍數）；之後 draft Q109、Q110、Q111。
+
 ## 前次盤點發現（2026-12-20 第 118 輪指令 7，`snapshots/2026-12-20_1046.json`）
 
 - **第 117 輪的提交**：`9471785`，CI run 50571509451 第一次 7／8：`test-live-sql` 的 `poc.company_valuation` 45 秒逾時（runner 打 TWSE，上游；指令 8 第 5 步），`gh run rerun --failed` 後 **8／8 通過**。
