@@ -2,7 +2,7 @@
 id: Q111
 title: 台積電、鴻海、聯發科、中華電、台泥 2026 前三季的本業（營業利益率）是不是比稅前純益率低 3 個百分點以上（業外撐盈餘）？季報三季加權的毛利率、營業利益率、稅前純益率、稅後純益率等於證交所 OpenAPI 綜合損益表（t187ap06_L_ci）的前三季累計嗎？三季都在、全表利益率在合理範圍嗎？
 strategy: growth             # §5.1 成長（獲利品質）
-status: draft
+status: passing
 stocks: ["2330", "2317", "2454", "2412", "1101"]
 window: {since: 2026-01-01, until: 2026-09-30}
 pop_tables: [mops_quarterly_financials]
@@ -13,7 +13,7 @@ crawl:                       # 母體由 crawl_card.py 自動補（§8.1）
     since: 2026-01-01
     budget: 15               # 3 季 × 5 檔（MOPS t163sb06／04 全市場頁磁碟快取）；2330、2317、2454 已在庫
 issues: []
-last_run: null
+last_run: 2026-12-20
 ---
 
 ## 決策情境
@@ -141,3 +141,4 @@ WHERE revenue_millions > 0
 | 日期 | 結果 | run | 備註 |
 | --- | --- | --- | --- |
 | 2026-12-20 | 試跑（d） | — | 出題（第 119 輪）：SQL 都可執行、沒有 WARN §5.2；2412、1101 的 2026 季報還沒爬：C4 FAIL 6、C1–C3 可比對 3／5 0 違規（2330、2317、2454）、C5 全表 0 違規；dry-run mops_quarterly_financials_quarter_list 6；golden t187ap06_L_ci 115 年第 3 季，2026-12-20 下載；另算 Q102 的五檔，8 家最大差 0.006 |
+| 2026-12-20 | PASS（5／5） | [r124](../runs/2026-12-20_Q111_r124.md) | 第一次執行（第 124 輪）：補爬 6 列（MOPS 已快取）；C1 ～ C3 可比對 5；2330、2454 業外撐盈餘 |

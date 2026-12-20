@@ -2,6 +2,19 @@
 
 > LEDGER.md 只保留最近兩輪的盤點發現；更早的依時間由新到舊附在這裡（README §6.4）。
 
+## 前次盤點發現（2026-12-20 第 122 輪指令 7，`snapshots/2026-12-20_1129.json`）
+
+- **新 PR**：[#87](https://github.com/jeffrey82221/twstock_api/pull/87)（`enhance/dq-20261220-r120` → `main`），第 120 輪起都推到這裡，PR #86 不再更新。第 121 輪 `2e37668`（含第 120 輪 `bd6f958`）CI run 50575327518 第一次 7／8：`test-live-sql` 的 `poc.company_valuation` 45 秒逾時（上游），rerun 後 **8／8 通過**；`bd6f958` 單獨那次 run 也是同類逾時（`poc.raw_foreign_ownership`），已由含它的下一次 run 涵蓋。
+- **盤點（指令 1）**：沒有新的全空欄位；raw 平均 usable 96.0% → 97.8%（`raw_market_valuation_summary` 70.7% → 100%，第 121 輪 retry）；24 小時 5xx 138 次（第 120 輪 TWSE 428 的 136 次還在窗口內）。
+- **PIT 稽核（指令 9）**：exit 0；K1、K2、K3b 0，K5 無。
+- **修復同步（§11.0 第 6 條）**：沒有 deployed 的 fixes。
+- **挑題**：最舊的 draft [Q110](questions/Q110-valuation-report-period-pit.md)（第 118 輪出題），補爬 36 列（BWIBBU_d 日檔已快取，0.4 秒），**5／5 PASS**：估值的財報年／季在 2026 每個取樣日都已公布、期限後換季、不倒退，05-05／06-05 的 10 列對得上 BWIBBU_d。2317、2330、2882 估值修正；抽查 2330 用 MOPS 近四季 EPS（98.26）重算 PER 23.0，與 BWIBBU 相同。
+- **出題（指令 2）**：可跑的 draft 剩 2 題（Q111、Q112）→ 出 [Q113](questions/Q113-valuation-shares-non10-par.md)（準確性、精確性）：個股估值 `estimated_shares = paid_in_capital / 10`，面額不是 10 元的 22 家上市公司股數會錯。出題時直接呼叫 API：2327 國巨*、6415 估計股數是 MI_QFIIS 發行股數的 1/4，8070 是 1/10，6531 是 1/2，還有半股（515,782,115.5）；2327 真實市值 7,922 億、API 1,981 億。正式執行時預期 C1、C2 FAIL → 開 issue（程式註解已寫「面額非 10 元會偏差」，但沒人驗過；個股 `market_cap` 目前沒有問題卡用在決策，大盤彙總已用 MI_QFIIS）。
+- **修復佇列（給修復 agent，§7.4）**：沒有。
+- **使用者決定（未處理）**：FinMind 股利歷史重抓的 pg_cron 排程（SETUP (9)）。
+- **挑題時跳過**：Q005、Q029、Q069（使用者保留的 FAIL）。
+- **下一輪**：第 123 輪重跑 Q007（3 的倍數）；之後 draft Q111、Q112、Q113。
+
 ## 前次盤點發現（2026-12-20 第 121 輪指令 7，`snapshots/2026-12-20_1117.json`）
 
 - **PR 與分支**：PR #86 已由使用者 squash 合併（`5ece911`，2026-12-20 11:09，head 是第 119 輪 `fe1bc40`）。第 120 輪 `7622e4e` 推上時重建了已刪的 `enhance/dq-20261220`（沒有 CI，workflow 只在 pull_request 觸發），`pr_report.py` 也改了已合併 PR #86 的報告段。處理：從 `origin/main` 開新分支 `enhance/dq-20261220-r120`，cherry-pick 第 120 輪成 `bd6f958`（`verify_questions/` 樹與 `7622e4e` 相同），刪掉重建的舊分支；PR #86 內文從 GitHub 編輯紀錄還原成第 119 輪版本。第 120–126 輪開新 PR。
