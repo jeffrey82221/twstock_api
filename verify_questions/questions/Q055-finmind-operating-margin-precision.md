@@ -6,7 +6,17 @@ status: passing
 stocks: ["2330", "2317", "2454"]
 window: {since: 2025-01-01, until: 2026-01-01}
 pop_tables: [raw_yearly_financials, mops_quarterly_financials]
-crawl: []                    # 出題時（2026-11-29）FinMind 7 列、MOPS 季報都已爬（Q012、Q035）；FinMind 額度留給別題
+crawl:                       # 出題時（2026-11-29）FinMind 7 列、MOPS 季報都已爬（Q012、Q035）；FinMind 額度留給別題；2026-12-21 依 §10.7 第 6 條改成自足（清空前假設資料已在庫）
+  - seed: financial_year_list
+    filters: {stk_code: ["2330", "2317", "2454"]}
+    order_by: ["year_start_date"]
+    since: 2025-01-01
+    budget: 6               # FinMind；2025-01-01、2026-01-01
+  - seed: mops_quarterly_financials_quarter_list
+    filters: {stk_code: ["2330", "2317", "2454"]}
+    order_by: ["quarter_end"]
+    since: 2024-07-01
+    budget: 27               # MOPS；年初快照最新一季（2024Q3、2025Q3）起
 issues: []
 last_run: 2026-11-30
 ---
@@ -100,3 +110,4 @@ WHERE NOT EXISTS (SELECT 1 FROM pop.raw_yearly_financials r WHERE r.stk_code = s
 | --- | --- | --- | --- |
 | 2026-11-29 | PASS（d） | — | 出題試跑：C1–C5 0 違規，C3 可比對 24 組 |
 | 2026-11-30 | PASS | [run](../runs/2026-11-30_Q055.md) | 5／5 PASS；2330 本業改善（MOPS 重算 49.48% 相同），2454 轉弱 |
+| 2026-12-21 | PASS 5／5 | [r146](../runs/2026-12-21_Q055_r146.md) | §10.7 第 6 條：原本 `crawl: []`（清空前資料已在庫），本輪寫成自足的 crawl 區塊後重跑；重建缺口集中重跑（使用者 2026-12-21 決定）：補 0 列 |

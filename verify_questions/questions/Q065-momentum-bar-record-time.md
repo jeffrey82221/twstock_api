@@ -176,3 +176,4 @@ FROM o WHERE change IS NOT NULL AND close - change > 0 AND abs(change) > 0.10 * 
 | --- | --- | --- | --- |
 | 2026-12-05 | 試跑（d） | — | 出題：SQL 都可執行；資料還沒爬，C1、C3、C5 可比對 0（INCONCLUSIVE）、C2 FAIL（還沒爬），C4、C6 0 違規 |
 | 2026-12-05 | PASS 6／6 | [run](../runs/2026-12-05_Q065.md) | 第一次執行；2454 列入動能觀察（+13.57%）；C1 可比對 141、C3 3、C5 6；抽查 2454 11-06 弱相符、12-04 INCONCLUSIVE |
+| 2026-12-21 | PASS 5／6（C3 INCONCLUSIVE） | [r141](../runs/2026-12-21_Q065_r141.md) | 重建缺口集中重跑（使用者 2026-12-21 決定）：補 7 列；C3 月中沒有月表 ↔ 當月表重疊日，可比對 0 |

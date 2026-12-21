@@ -136,3 +136,4 @@ WHERE reason IS NULL AND audited_status IS DISTINCT FROM 'ok'
 | 2026-12-05 | 試跑（d） | — | 出題：SQL 都可執行；沒有 WARN §5.2；還沒爬，C1、C2 可比對 0（INCONCLUSIVE）、C3、C4 FAIL（期待集合，還沒爬）；dry-run 3＋11 |
 | 2026-12-05 | FAIL 2／4 | [run](../runs/2026-12-05_Q084.md) | 第一次執行；C1、C2 都是 5347：財務分析頁 EPS 4.22（公告與季報加總 4.30）、純益率 16.27（季報加權 15.99），原頁就是這個值（L0），開 I041 |
 | 2026-12-07 | PASS（6／6） | [run](../runs/2026-12-07_Q084_r106.md) | 第 106 輪修復同步 I041＋I046：決策與 C1、C2、C4 改用查核欄（`eps_audited` 等），新增 C5（查核 EPS = 季報 Q4 年初至今，全表 23 列）、C6（全表 `audited_status = ok`）；5347 查核 EPS 4.30 = 公布值（自填 4.22 是稀釋 EPS），failing → passing |
+| 2026-12-21 | PASS 6／6 | [r142](../runs/2026-12-21_Q084_r142.md) | 重建缺口集中重跑（使用者 2026-12-21 決定）：補 10 列 |

@@ -13,9 +13,11 @@
     對應頁面：https://www.twse.com.tw/zh/trading/historical/bwibbu-day.html
     欄位：[代號, 名稱, 殖利率(%), 股利年度, 本益比, 股價淨值比, 財報年/季, 收盤價]
 
-**股數推導**：台股面額慣例 10 元/股，`estimated_shares = paid_in_capital / 10`。
-非嚴格流通股本（未扣庫藏股、面額非 10 元的股票會偏差），故本 endpoint 標示為
-`estimated_market_cap_weighted`，PR 說明列出誤差來源。
+**股數推導**：用 data_date 當天交易所公布的發行股數（上市 TWSE MI_QFIIS、上櫃 TPEx qfii；含庫藏股）。
+全市場彙總從 I033 起、單股估值從 I050 起都這樣算：`paid_in_capital / 10`（面額 10 元慣例）對面額不是
+10 元的股票會差 2 ～ 25 倍（國巨* 面額 2.5 元、世紀* 0.5 元），也會把之後的增減資套到歷史。只有當天日檔
+沒有該股、或早於股數資料起點（上市 2004-02-11、上櫃 2007-05-02）時才退回 `paid_in_capital / 10`，
+`calculation_method` 會寫明是哪一種。仍是估計值（未扣庫藏股），故標示為 `estimated_market_cap_weighted`。
 
 **反推公式**（TWSE payload 只提供比率 + 收盤價）：
     每股淨值   BVPS = close / PBR              （PBR > 0 才成立）
@@ -52,6 +54,7 @@ import calendar
 import gzip
 import json
 import logging
+import re
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any, Iterator, Optional
@@ -94,6 +97,11 @@ _CALCULATION_METHOD = (
     "estimated_market_cap_weighted "
     "(shares = paid_in_capital / 10; par-value convention)"
 )
+# 單股估值（I050）：股數取 data_date 當天的發行股數，日檔沒有該股或早於股數起點才退回 _CALCULATION_METHOD
+_ISSUED_CALCULATION_METHOD = (
+    "estimated_market_cap_weighted "
+    "(shares = issued shares on data_date: TWSE MI_QFIIS / TPEx qfii)"
+)
 _MARKET_CALCULATION_METHOD = (
     "estimated_market_cap_weighted "
     "(shares = TWSE MI_QFIIS issued shares on data_date; fallback paid_in_capital / 10)"
@@ -113,6 +121,11 @@ PAR_VALUE = 10.0
 # =============================================================================
 # 磁碟 cache
 # =============================================================================
+
+# I055：TPEx 2025-01-02 起多了「財報年/季」；v1 快取存的是解析後的 row（財報年/季固定 None），換 key 讓修好的
+# parser 重讀上游，不必刪舊檔。
+_TPEX_CACHE = "tpex_v2"
+
 
 def _cache_path(d: date, market: str = "twse") -> Path:
     return CACHE_ROOT / market / f"{d.strftime('%Y%m%d')}.json.gz"
@@ -226,7 +239,7 @@ async def _fetch_tpex_pe_day(d: date) -> Optional[dict[str, dict]]:
     """
     if d < TPEX_VALUATION_MIN_DATE:
         return {}
-    cached = _cache_read(d, "tpex")
+    cached = _cache_read(d, _TPEX_CACHE)
     if cached is not None:
         return cached
 
@@ -247,12 +260,25 @@ async def _fetch_tpex_pe_day(d: date) -> Optional[dict[str, dict]]:
         for code, row in pe_rows.items():
             row["close_price"] = (quotes.get(code) or {}).get("close")
     if pe_rows or d < date.today():
-        _cache_write(d, pe_rows, "tpex")
+        _cache_write(d, pe_rows, _TPEX_CACHE)
     return pe_rows
 
 
+_TPEX_PERIOD = re.compile(r"^\s*(\d{2,3})\s*Q\s*([1-4])\s*$", re.I)
+
+
+def _tpex_period(value: Any) -> Optional[str]:
+    """TPEx「財報年/季」`115Q3` → 與 TWSE BWIBBU 相同的 `115/3`（I055）；空值回 None，認不得的格式原樣保留。"""
+    text = str(value or "").strip()
+    if not text or text in ("-", "--", "N/A"):
+        return None
+    m = _TPEX_PERIOD.match(text)
+    return f"{int(m.group(1))}/{m.group(2)}" if m else text
+
+
 def _parse_tpex_pe_payload(data: dict) -> dict[str, dict]:
-    """TPEx peQryDate tables[0] 欄位：[代號, 名稱, 本益比, 每股股利, 股利年度, 殖利率(%), 股價淨值比]。"""
+    """TPEx peQryDate tables[0] 欄位：[代號, 名稱, 本益比, 每股股利, 股利年度, 殖利率(%), 股價淨值比]，
+    2025-01-02 起多第 8 欄「財報年/季」（例 `115Q3`，I055；2024-12-30 還是 7 欄）。"""
     tables = data.get("tables") or []
     rows = (tables[0].get("data") or []) if tables else []
     out: dict[str, dict] = {}
@@ -269,7 +295,7 @@ def _parse_tpex_pe_payload(data: dict) -> dict[str, dict]:
             "dividend_year": str(row[4]).strip() or None,
             "per": _parse_float(row[2]),
             "pbr": _parse_float(row[6]),
-            "financial_report_period": None,
+            "financial_report_period": _tpex_period(row[7]) if len(row) >= 8 else None,
         }
     return out
 
@@ -424,7 +450,7 @@ def build_constituent_row(
             "included_in_per": eps is not None,
             "included_in_pbr": bvps is not None,
             "included_in_yield": dps is not None,
-            # I025：TWSE 換季（PER／PBR 跳動）的基準；TPEx peQryDate 沒有財報年/季，為 None
+            # I025：TWSE 換季（PER／PBR 跳動）的基準；TPEx peQryDate 2025-01-02 起才有（I055），之前為 None
             "financial_report_period": row.get("financial_report_period"),
             "dividend_year": row.get("dividend_year"),
         },
@@ -563,15 +589,21 @@ def aggregate_market_summary(
 # 對外主函式
 # =============================================================================
 
-async def _basic_with_shares_on(code: str, row: dict, d: date, market: str) -> dict:
-    """已下市公司沒有現行實收資本額：用 d 當天的發行股數（上市 MI_QFIIS、上櫃 TPEx qfii）換算（I034）。
+async def _basic_with_shares_on(code: str, row: Optional[dict], d: date, market: str) -> tuple[Optional[dict], bool]:
+    """用 d 當天的發行股數（上市 MI_QFIIS、上櫃 TPEx qfii）換算股數：已下市公司（I034）與現行公司（I050）都走這裡。
 
-    成功取得日檔但沒有該股股數時回原列；上游失敗（含交易日日檔整份為空）直接傳遞，讓 endpoint 回 502。
+    回 `(row, from_date)`：`from_date` = 股數是否取自當天日檔。d 早於股數資料起點、或日檔有資料但沒有該股時
+    回原列（現行公司退回 `paid_in_capital / 10`；已下市公司沒有 paid_in_capital → no_shares）。
+    上游失敗（含交易日日檔整份為空）直接傳遞，讓 endpoint 回 502。
     """
-    from .foreign_ownership_source import fetch_issued_shares_day
+    from .foreign_ownership_source import MIN_DATE, TPEX_MIN_DATE, fetch_issued_shares_day
+    if d < (TPEX_MIN_DATE if market == "上櫃" else MIN_DATE):
+        return row, False
     day = await fetch_issued_shares_day(d, market)
     shares = (day.get(code) or {}).get("issued_shares")
-    return {**row, "paid_in_capital": shares * PAR_VALUE} if shares else row
+    if not shares:
+        return row, False
+    return {**(row or {}), "paid_in_capital": shares * PAR_VALUE}, True
 
 
 async def get_market_valuation_summary(d: date, sample_size: int = 5) -> dict:
@@ -625,8 +657,9 @@ async def get_company_valuation(stock_id: str, d: date) -> dict:
     * d 為非交易日 / 尚未收盤 → 回溯最近交易日，`data_date` 標示實際日期
     * 回溯範圍內都沒資料 → `found=False`，`reason="no_market_data"`（endpoint 回 404）
     * 上游失敗 → `found=False`，`reason="upstream_error"`（endpoint 回 502）
-    * 股票代號不在該交易日 payload 中 → `found=False`，`reason="stock_id_not_listed"`
-      （不再往前找：BWIBBU_d 每個交易日都列出全部上市股，當天沒有就代表不在涵蓋範圍）
+    * 股票代號不在該交易日 payload 中 → 上市：`found=False`，`reason="stock_id_not_listed"`
+      （不往前找：BWIBBU_d 每個交易日都列出全部上市股，當天沒有就代表不在涵蓋範圍）；
+      上櫃：TPEx peQryDate 不列停止買賣的股票，在回溯窗口內往前找有列的交易日，找不到才回 `stock_id_not_listed`（I056）
     * 該股當天沒有收盤價（只有零股成交）→ 在回溯窗口內往前找該股有收盤價的交易日；
       找不到才回 `found=False`、`reason="no_price"`
     * 該交易日有資料但缺 shares → `found=False`，reason 對應雷同 market aggregator
@@ -638,15 +671,21 @@ async def get_company_valuation(stock_id: str, d: date) -> dict:
     delisted = None if (not code or code in basic) else await delisted_on(code, d)
     market = ((basic.get(code) or delisted) or {}).get("market") or "上市"
 
+    shares_from_date = False
+
     def _result(found: bool, reason: Optional[str], data_date: Optional[date] = None,
                 constituent: Optional[dict] = None) -> dict:
+        if delisted is not None:
+            method = _DELISTED_CALCULATION_METHOD
+        else:
+            method = _ISSUED_CALCULATION_METHOD if shares_from_date else _CALCULATION_METHOD
         return {
             "found": found,
             "date": d.isoformat(),
             "data_date": data_date.isoformat() if data_date else None,
             "stock_id": code,
             "reason": reason,
-            "calculation_method": _DELISTED_CALCULATION_METHOD if delisted is not None else _CALCULATION_METHOD,
+            "calculation_method": method,
             "source": _SOURCE_TPEX if market == "上櫃" else _SOURCE,
             "constituent": constituent,
         }
@@ -661,12 +700,30 @@ async def get_company_valuation(stock_id: str, d: date) -> dict:
         return _result(False, "no_market_data")
 
     row = payload.get(code)
+    # I056：TPEx peQryDate 不列當天停止買賣（整天沒有成交）的上櫃股（8932 2026-03-02 ～ 03-06、5904 2026-08-03 ～ 06），
+    # BWIBBU_d 則照列、由下面的 no_price 回溯。上櫃當天不在表裡時同樣在回溯窗口內往前找這檔最近一個有列的交易日，
+    # 兩個市場的停牌日都得到「最近一個交易日」的估值；窗口內都沒有才回 stock_id_not_listed。
+    if row is None and market == "上櫃":
+        lookback_floor = d - timedelta(days=MAX_LOOKBACK_DAYS)
+        probe = data_date
+        while row is None and probe is not None and probe - timedelta(days=1) >= lookback_floor:
+            prev = probe - timedelta(days=1)
+            prev_date, prev_payload = await _fetch_latest_trading_day(prev, (prev - lookback_floor).days, market=market)
+            if prev_payload is None:
+                return _result(False, "upstream_error")
+            if not prev_payload:
+                break
+            probe = prev_date
+            row = prev_payload.get(code)
+        if row is not None:
+            data_date = probe
     if row is None:
         return _result(False, "stock_id_not_listed", data_date)
 
-    shares_basic = basic.get(code)
-    if delisted is not None and data_date is not None:
-        shares_basic = await _basic_with_shares_on(code, delisted, data_date, market)
+    # 股數取 data_date 當天的發行股數（I034 已下市、I050 現行公司）：現行 paid_in_capital / 10 對面額不是 10 元的
+    # 股票差 2 ～ 25 倍，也會把之後的增減資套到歷史
+    base = delisted if delisted is not None else basic.get(code)
+    shares_basic, shares_from_date = await _basic_with_shares_on(code, base, data_date, market)
     c, reason = build_constituent_row(code, row, shares_basic)
     # 當天沒有整股成交（只有零股）→ 收盤價「---」：在同一個回溯窗口內往前找這檔最近一個有收盤價的
     # 交易日，與「非交易日回溯」同語意（例：1264 德麥 2025-09-05 只有零股成交）。
@@ -682,8 +739,7 @@ async def get_company_valuation(stock_id: str, d: date) -> dict:
         if not prev_payload or code not in prev_payload:
             break
         data_date = prev_date
-        if delisted is not None:
-            shares_basic = await _basic_with_shares_on(code, delisted, data_date, market)
+        shares_basic, shares_from_date = await _basic_with_shares_on(code, base, data_date, market)
         c, reason = build_constituent_row(code, prev_payload[code], shares_basic)
     if c is None:
         return _result(False, reason, data_date)

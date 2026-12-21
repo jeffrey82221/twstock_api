@@ -134,3 +134,4 @@ WHERE m.revenue_millions IS NULL OR m.eps IS NULL
 | --- | --- | --- | --- |
 | 2026-12-05 | 試跑（d） | — | 出題：試跑抓到 C4 `make_date(numeric, …)` 錯（改成 `fiscal_year::int`）與 `WARN §5.2`（補 C5）；2025Q3 部分已可比：C1 1／1、C3 1／1 對上；2026Q3 還沒爬，C1、C5 FAIL、C2 INCONCLUSIVE |
 | 2026-12-05 | PASS 5／5 | [run](../runs/2026-12-05_Q081.md) | 第一次執行；C2 第一次 FAIL（誤讀 pop `latest_quarter_date`，它是 EPS 季別，I039 後 NULL），C2、C4 改讀淨利季別後 PASS；三條管線一致；EPS +28.7% 列入（一次性收益） |
+| 2026-12-21 | PASS 5／5 | [r143](../runs/2026-12-21_Q081_r143.md) | 重建缺口集中重跑（使用者 2026-12-21 決定）：補 14 列 |

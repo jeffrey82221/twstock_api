@@ -6,7 +6,7 @@ status: passing
 stocks: []
 window: {since: null, until: 2026-11-30}
 pop_tables: [company_business_items, raw_company_info, company_basic_info_list]
-crawl: []                    # 出題時（2026-11-30）company_basic_info_list 915 家的經濟部營業項目都已爬
+crawl: []                    # 出題時（2026-11-30）company_basic_info_list 915 家的經濟部營業項目都已爬；2026-12-21 重跑時保留不補爬（§10.7 第 6 條的例外）：全表題，補齊要對 900 多家各打一次經濟部（§8.3），斷言只看已在庫的列
 issues: []
 last_run: 2026-12-01
 ---
@@ -80,3 +80,4 @@ WHERE stk_code IN (SELECT stk_code FROM pop.company_basic_info_list)
 | 2026-11-30 | PASS | [run](../runs/2026-11-30_Q056.md) | I029 修好後 4／4 PASS；6695 的 6 個代碼拆出，設計業占比 48.2% |
 | 2026-12-01 | failing（C1 111、C4 99） | [run](../runs/2026-12-01_Q056.md) | I028 補進的外國註冊公司（KY、開曼控股）經濟部回 200 空 body，adapter 記成錯誤（[I031](../issues/I031-gcis-empty-body-as-error.md)） |
 | 2026-12-01 | passing（4／4） | [run](../runs/2026-12-01_Q056b.md) | 指令 5 修 I031：外國公司的空營業項目改帶 `registry_status`，C1 改成排除上游本來就沒有營業項目的公司；C1 111 → 0、C4 99 → 0 |
+| 2026-12-21 | PASS 4／4 | [r147](../runs/2026-12-21_Q056_r147.md) | §10.7 第 6 條的例外：保留 `crawl: []`（全表題，補齊要對 900 多家各打一次經濟部），唯讀重跑；重建缺口集中重跑（使用者 2026-12-21 決定）：補 0 列 |

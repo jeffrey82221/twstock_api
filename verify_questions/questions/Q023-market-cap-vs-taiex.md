@@ -6,7 +6,13 @@ status: passing
 stocks: []                   # 市場層級
 window: {since: 2025-11-05, until: 2026-11-27}
 pop_tables: [market_valuation_summary]
-crawl: []                    # 出題時（2026-11-27）2017-05 起每月都已在 pop（Q006 C1）
+crawl:                       # 出題時（2026-11-27）2017-05 起每月都已在 pop（Q006 C1）；2026-12-21 依 §10.7 第 6 條改成自足（清空前假設資料已在庫）
+  - seed: market_valuation_date_list
+    filters: {}
+    order_by: ["valuation_date"]
+    since: 2025-11-05
+    until: 2026-11-27
+    budget: 13               # TWSE BWIBBU_d＋MI_QFIIS
 issues: []
 last_run: 2026-11-27
 ---
@@ -113,3 +119,4 @@ WHERE data_date >= DATE '2025-11-01' AND (data_date > valuation_date OR data_dat
 | 日期 | 結果 | run | 備註 |
 | --- | --- | --- | --- |
 | 2026-11-27 | passing（4／4） | [run](../runs/2026-11-27_Q023.md) | 大盤 PBR 第 53.8 百分位 → 不調整；市值走勢與加權指數一致 |
+| 2026-12-21 | PASS 4／4 | [r147](../runs/2026-12-21_Q023_r147.md) | §10.7 第 6 條：原本 `crawl: []`（清空前資料已在庫），第 146 輪寫成自足的 crawl 區塊後重跑；重建缺口集中重跑（使用者 2026-12-21 決定）：補 0 列 |

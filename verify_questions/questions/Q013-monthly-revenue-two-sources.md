@@ -11,7 +11,7 @@ crawl:                       # 出題時（2026-11-27）FinMind 只有 2330 as_o
     filters: {stk_code: ["2330", "2317", "1402"]}
     order_by: ["month_start_date"]
     since: 2026-06-01
-    budget: 18               # FinMind；3 檔 × 2026-06-01 ～ 11-01（§8.3 上限 20，先看 crawl_status 的 FinMind 用量）
+    budget: 21               # FinMind；3 檔 × 2026-06-01 ～ 11-01（§8.3 上限 20，先看 crawl_status 的 FinMind 用量）  # 2026-12-21 第 141 輪：重建缺口 21 列，原 18
   - seed: financial_month_twse_list
     filters: {stk_code: ["2330", "2317", "1402"]}
     order_by: ["as_of_date"]
@@ -127,3 +127,4 @@ WHERE stk_code IN ('2330','2317','1402') AND latest_month_value % 1000 <> 0
 | 日期 | 結果 | run | 備註 |
 | --- | --- | --- | --- |
 | 2026-11-27 | passing（5／5） | [run](../runs/2026-11-27_Q013.md) | 補爬 FinMind 17、TWSE 9；2330 營收動能轉強；官網抽查 2 筆一致 |
+| 2026-12-21 | PASS 5／5 | [r141](../runs/2026-12-21_Q013_r141.md) | 重建缺口集中重跑（使用者 2026-12-21 決定）：補 24 列；budget `financial_month_list` 18→21 |

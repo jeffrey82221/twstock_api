@@ -19,7 +19,7 @@ crawl:                       # 母體由 crawl_card.py 自動補（§8.1）
     since: 2026-11-01
     until: 2026-11-01
     budget: 3                # TWSE STOCK_DAY 單股單月（11-30 的基準收盤＋C2 的重疊日）
-issues: []
+issues: [I058]
 last_run: 2026-12-06
 ---
 
@@ -110,7 +110,8 @@ WHERE d.open IS DISTINCT FROM c.open OR d.high IS DISTINCT FROM c.high OR d.low 
 SELECT count(*) FROM pop.ohlcv_daily d JOIN pop.ohlcv_daily_current c ON c.stk_code = d.stk_code AND c.trade_date = d.trade_date
 ```
 
-### C3 completeness — 3 檔在 11-30～12-04 的 5 個交易日都在當月表，11-30 也在歷史表（重疊日）
+### C3 completeness — 3 檔在 11-30～12-04 的 5 個交易日都拿得到：12-01～12-04 在當月表、11-30 在歷史表
+2026-12-21 改寫（[I058](../issues/I058-first-week-cards-bound-to-moving-seed-window.md)；原版要求 11-30 也在當月表）：`ohlcv_current_day_list` 的起點是「當月 1 號與 7 天前較早者」，12 月第二週起已不含 11-30，重建前 insert 的 11-30 當月列在 2026-12-20 清空、補不回來。原意（5 個交易日都拿得到、當月第一天接得上歷史表）改成「12-01 ～ 12-04 在當月表、11-30 在歷史表」。
 ```sql
 WITH e AS (
   SELECT s.stk_code, d::date AS trade_date
@@ -121,7 +122,7 @@ SELECT e.stk_code, e.trade_date, c.close AS current_close, d.close AS monthly_cl
 FROM e
 LEFT JOIN pop.ohlcv_daily_current c ON c.stk_code = e.stk_code AND c.trade_date = e.trade_date
 LEFT JOIN pop.ohlcv_daily d ON d.stk_code = e.stk_code AND d.trade_date = e.trade_date
-WHERE c.close IS NULL OR (e.trade_date = DATE '2026-11-30' AND d.close IS NULL)
+WHERE (e.trade_date >= DATE '2026-12-01' AND c.close IS NULL) OR (e.trade_date = DATE '2026-11-30' AND d.close IS NULL)
 ```
 
 ### C4 point-in-time — 當月表每根日 K 第一次被抓的時間（台北）晚於該交易日 14:30（全表；[Q065](Q065-momentum-bar-record-time.md) C1 只驗 3 檔，I021 的盤中凍結）
@@ -149,3 +150,4 @@ WHERE f.first_at AT TIME ZONE 'Asia/Taipei' < c.trade_date + TIME '14:30'
 | 2026-12-05 | 試跑（d） | — | 出題（第 94 輪）：SQL 都可執行、沒有 WARN；C1 可比對 2（2412、2886 的 12-04 已在當月表）0 違規；C2 全表重疊 3 列（2330、2317、2454 的 11-30）0 違規；C3 FAIL 13（還沒爬）；C4 全表當月 17 列 0 違規；dry-run 當月 13、月檔 3；golden STOCK_DAY 202612 2026-12-05 下載 |
 | 2026-12-05 | PASS 4／4 | [run](../runs/2026-12-05_Q096_r98.md) | 第一次執行（第 98 輪）：補爬當月 13、月檔 3 列；C1 12／12 完全相等、C2 全表重疊 6 列、C4 全表當月 30 根都在收盤後抓；2603 短線轉強 |
 | 2026-12-06 | PASS 4／4 | [run](../runs/2026-12-06_Q096_r105.md) | 修復同步 I044（第 105 輪）：C2 依方案 A 改寫（上櫃成交量差 ≤ 鉅額 + 500），重疊日 9 列（含上櫃 3 列）PASS；`blk` 對 TPEx 核對相符 |
+| 2026-12-21 | PASS 3／4（C2 INCONCLUSIVE） | [r143](../runs/2026-12-21_Q096_r143.md) | 修復同步（§11.0 第 6 條）：I058 修後（`370c698`）重跑；重建缺口集中重跑（使用者 2026-12-21 決定）：補 0 列 |

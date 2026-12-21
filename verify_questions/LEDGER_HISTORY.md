@@ -2,6 +2,279 @@
 
 > LEDGER.md 只保留最近兩輪的盤點發現；更早的依時間由新到舊附在這裡（README §6.4）。
 
+## 前次盤點發現（2026-12-21 第 146 輪，重建缺口集中重跑（`crawl: []` 題），`snapshots/2026-12-21_0854.json`）
+
+- **第 145 輪的提交**：CI run 50703299359：`test-upstream` 只有 `test_institutional_contracts` 失敗（TPEx dailyTrade Cloudflare 525），新加的 yfinance 營收列契約**通過**；`test-live-sql` 1 個（`raw_institutional_net_buy_sell` 45 秒 0 bytes）。都是 runner 連上游。
+- **盤點（指令 1）**：沒有新的全空欄位；raw 平均 usable 95.5%。
+- **PIT 稽核（指令 9）**：exit 0；K3b 0，K5 無。
+- **`crawl: []` 題改成自足（§10.7 第 6 條）**：剩下 21 題都是清空前出的題，寫 crawl 時假設資料已在庫。逐題讀決策與斷言 SQL，寫出從空資料庫也能跑的 crawl 區塊（seed、股票、`since`／`until`、budget）；Q022（決策本身是已爬母體的覆蓋率）、Q056（全表題，補齊要對 900 多家各打一次經濟部）保留 `crawl: []` 並寫明理由。
+- **重跑（11 題，補 52 列）**：Q014 6／6（補 45：FinMind 母體 3、除息事件、yfinance 股利）、Q021 5／5、Q033 4／4、Q034 5／5、Q037 4／4、Q039 4／4、Q050 4／4、Q036 5／5（補 4）、Q044 4／4（補 3）、Q055 5／5、Q022 4／4（唯讀）。資料多已由本批其他題補進，新寫的 crawl 乾跑大多 0 列。
+- **佇列**：87 題已重新確認 **77 題**；剩 10 題（Q051、Q052、Q053、Q054、Q057、Q058、Q023、Q038、Q032、Q056），crawl 區塊已寫好，下一輪跑。
+- **使用者決定（未處理）**：pg_cron 排程使用者決定先不建。
+- **挑題時跳過**：Q005、Q029、Q069（使用者保留的 FAIL）。
+
+## 前次盤點發現（2026-12-21 第 145 輪，修復同步＋重建缺口集中重跑，`snapshots/2026-12-21_0846.json`）
+
+- **第 144 輪的提交**：CI run 50702360856：只有 `test-live-sql` 失敗（runner 連 TWSE 45 秒 0 bytes，上游）。I059 修復 `3c27fb7`（`app/yfinance_source.py`、測試）隨本輪 push。
+- **盤點（指令 1）**：沒有新的全空欄位；raw 平均 usable 95.5%。`dividend.stock_ex_dividend_date` 10.2% → 7.8%：新補的除息事件只有現金股利（沒有配股，除權日本來就空）。
+- **PIT 稽核（指令 9）**：exit 0；K3b 0，K5 無。
+- **修復同步**：[I059](issues/I059-yfinance-revenue-label-renamed.md) 修後重跑 Q071 **3／3**（C3 可比對 3）→ **closed**。
+- **重跑（10 題，補 29 列）**：Q077 5／5、Q083 4／4、Q086 4／4、Q088 4／4、Q089 5／5、Q090 4／4、Q091 4／4、Q092 5／5、Q093 4／4、Q098 4／4。
+- **佇列**：87 題已重新確認 **66 題**；剩 21 題，全部是 `crawl: []`（清空前出的題，假設資料已在庫），要逐題依 §10.7 第 6 條寫自足的 crawl 區塊再跑。
+- **使用者決定（未處理）**：pg_cron 排程使用者決定先不建。
+- **挑題時跳過**：Q005、Q029、Q069（使用者保留的 FAIL）。
+
+## 前次盤點發現（2026-12-21 第 144 輪，重建缺口集中重跑＋指令 4，`snapshots/2026-12-21_0835.json`）
+
+- **第 143 輪的提交**：CI run 50701289764：`test-source` **已恢復通過**（I056 測試補 stub）；`test-live-sql`（`company_valuation`、`delisted_company_list` 45 秒 0 bytes）、`test-upstream`（`test_institutional_contracts` ReadTimeout）仍是 runner 連 TWSE／TPEx 的上游逾時。
+- **盤點（指令 1）**：沒有新的全空欄位；raw 平均 usable 95.5%。`institutional_net_buy_sell` 各欄非空率 99.3% → 98.1%：3 列全 NULL 是 2867、2884、2905 的 2025-11-05 停牌日（[Q082](questions/Q082-trading-halt-cross-table.md) C4 規定停牌日法人列存在但全欄 NULL）。`financial_analysis` 存貨週轉率等下降：新補金控（不適用，I009 類）。
+- **PIT 稽核（指令 9）**：exit 0；K3b 0，K5 無。
+- **重跑（11 題，補 26 列）**：Q011 6／6、Q019 5／5、Q046 5／5、Q047 4／4、Q048 4／4、Q062 4／4、Q066 5／5、Q074 4／4、**Q031 4／4（同輪第一次 C2 FAIL 15）**、**Q071 2／3（C3 INCONCLUSIVE）**。
+  - Q031：crawl 沒有 `company_finmind_list`（清空前已在庫），依 §10.7 第 6 條補上後 4／4（dividend budget 4 → 15）。卡片不自足，不是資料缺陷。
+  - **Q071 C3 INCONCLUSIVE → 找到缺陷**：yfinance 季財報 14 列營收 TTM、營業利益率全部 NULL（12-05 時可比對 3）。
+- **新 issue（指令 4）**：[I059](issues/I059-yfinance-revenue-label-renamed.md)（S3，完整性，L1）：Yahoo 把台股 `quarterly_financials` 的營收列從 `Total Revenue` 改名成 `Operating Revenue`（2330、2454、2882、1101、6488 全部），值與 MOPS 單季營收完全一致；adapter 只找舊名、找不到就跳過。同類掃描：年度版 `raw_yearly_financials_yfinance` 同 endpoint（目前 0 列）；其他三個標籤與股利不受影響。
+- **修復佇列**：I059 方案 A，本輪修、第 145 輪修復同步。
+- **佇列**：87 題已重新確認 58 題；剩 29 題（9 題有 crawl、20 題 `crawl: []`）。
+- **使用者決定（未處理）**：pg_cron 排程使用者決定先不建。
+- **挑題時跳過**：Q005、Q029、Q069（使用者保留的 FAIL）。
+
+## 前次盤點發現（2026-12-21 第 143 輪，修復同步＋重建缺口集中重跑，`snapshots/2026-12-21_0826.json`）
+
+- **第 142 輪的提交**：CI run 50700057214 失敗三個 job：
+  - `test-source`：**本 PR 的測試缺陷**——第 138 輪新增的 `test_otc_halted_day_walks_back_to_last_listed_day` 回溯後會取資料日的發行股數（I050），沒有 stub `fo._fetch_tpex_day`，本機打得到 TPEx 所以通過，CI runner 拿到 Cloudflare 522。已補 stub 並斷言股數用回溯後的資料日（`8deeff1`）。
+  - `test-upstream`（TPEx OpenAPI 525）、`test-live-sql`（TWSE 45 秒 0 bytes）：上游；`verify_questions/` 以外沒有程式改動（見第 142 輪）。
+- **盤點（指令 1）**：沒有新的全空欄位；raw 平均 usable 95.5%。`ohlcv_daily_current.change` 非空率 99.4% → 96.5%：7 列 NULL 全是除權息日（4735、1437、6160、2345、3701、4749、2330 12-10；I043 設計，與歷史表相同）。
+- **PIT 稽核（指令 9）**：exit 0；K3b 0，K5 無。
+- **修復同步**：[I058](issues/I058-first-week-cards-bound-to-moving-seed-window.md) 修後重跑 Q097 4／4、Q099 4／4、Q100 3／3、Q096 3／4（C2 INCONCLUSIVE：月中沒有月表 ↔ 當月表重疊日，同 Q065 C3）→ **closed**。
+- **重跑（12 題，補 66 列）**：Q081 5／5、Q076 4／4、Q085 6／6、Q060 4／4、Q072 3／3、Q080 3／3、Q082 5／5、Q095 4／4、Q035 6／6、Q063 4／4、Q073 5／5、**Q067 6／6（同輪第一次 C2 FAIL 3）**。
+  - Q067：crawl 寫死 11508 ～ 11510（出題 12-05），C2 及時性跟著今天走（12-21 應有 2026-11）；11511 在 seed 裡只是沒爬 → 依 §10.7 第 6 條改成 `since` 滾動（`ym >= 11508`、`report_month >= 2026-08-01`），決策 SQL 仍只用 2026-08 ～ 10。卡片問題，不是資料缺陷。
+- **佇列**：87 題已重新確認 47 題；剩 40 題（約 15 題有待補列、25 題乾跑 0 列，其中約 20 題 `crawl: []` 要先改成自足）。
+- **使用者決定（未處理）**：pg_cron 排程使用者決定先不建。
+- **挑題時跳過**：Q005、Q029、Q069（使用者保留的 FAIL）。
+
+## 前次盤點發現（2026-12-21 第 142 輪，重建缺口集中重跑＋指令 4，`snapshots/2026-12-21_0815.json`）
+
+- **佇列更正**：第 139 ～ 141 輪寫的「81 題」是第 139 輪重跑之後才算的；本批開始時 §10.7 第 9 條的佇列是 **87 題**（58 題有待補列＋29 題乾跑 0 列，其中 22 題 `crawl: []`）。到本輪前已重新確認 23 題。
+- **第 141 輪的提交**：CI run 50698958635 `test-live-sql` 失敗，與第 140 輪（50697312152，重跑 3 次都失敗）相同：`raw_institutional_net_buy_sell`、`raw_ohlcv_current_day`（另 `company_valuation`）`Operation timed out after 45001 milliseconds with 0 bytes received`。證據：最後一次綠燈 `e1ab558`（23:44Z）到紅燈 `c81ce96`、`9f9bb3c` 之間，`verify_questions/` 以外**沒有任何檔案改動**；本機打 TWSE T86、BWIBBU_d 都 200、0.1 ～ 0.3 秒。判定為 GitHub runner 連 TWSE 的上游問題，之後再重跑。
+- **盤點（指令 1）**：沒有新的全空欄位；raw 平均 usable 95.5%。`dividend.stock_ex_dividend_date` 非空率 25% → 10.2%：新補的除息事件多為只有現金股利（沒有配股，除權日本來就空）。
+- **PIT 稽核（指令 9）**：exit 0；K3b 0，K5 無。
+- **重跑（10 題，補 113 列）**：Q070 4／4（補 16，budget 12 → 16）、Q012 5／5（補 15）、Q017 5／5（補 15，budget 1 → 2）、Q087 4／4（補 15）、Q043 4／4、Q061 4／4（補 13，budget 12 → 13）、Q084 6／6（補 10）；**Q097 2／4（C2、C3 FAIL）**、**Q099 3／4（C4 FAIL）**、**Q100 1／3（C2、C3 FAIL）**。
+- **新 issue（指令 4）**：[I058](issues/I058-first-week-cards-bound-to-moving-seed-window.md)（S4，完整性，L7）：12 月第一週的當月日 K 題目把出題當週的 seed 窗口寫成永久條件（11-30 在當月表；`ohlcv_current_day_list` 現在從 12-01 起，重建前的列已清空、補不回來）；Q097 C2 把沒爬的日子當成前一交易日（2886 12-04 的漲跌 −0.55 = 47.45 − 12-03 收盤 48.0，正確）；Q099、Q100 沒爬 11 月月表。同類掃描：Q096 C3 同型。
+- **修復佇列**：I058 方案 A，本輪修、第 143 輪修復同步（含 Q096）。
+- **佇列**：87 題已重新確認 30 題（另 Q097、Q099、Q100 等 I058）；剩 54 題。
+- **使用者決定（未處理）**：pg_cron 排程使用者決定先不建。
+- **挑題時跳過**：Q005、Q029、Q069（使用者保留的 FAIL）。
+
+## 前次盤點發現（2026-12-21 第 141 輪，重建缺口集中重跑，`snapshots/2026-12-21_0805.json`）
+
+- **第 140 輪的提交**：CI run 50697312152 `test-live-sql` 兩次失敗：`raw_institutional_net_buy_sell`、`company_valuation`（第一次另有 `raw_ohlcv_current_day`、`institutional_net_buy_sell`）都是 `Operation timed out after 45001 milliseconds with 0 bytes received`（GitHub runner 連 TWSE 沒有回應）；同時從本機打 TWSE T86、BWIBBU_d 都 200、0.1 ～ 0.3 秒。本輪提交的改動只有題目卡與紀錄，判定為上游暫時性，第三次重跑。
+- **盤點（指令 1）**：沒有新的全空欄位；raw 平均 usable 95.5%。`company_valuation.per`、`eps_ttm` 非空率 97.3% → 95.7%：新補的 1101 2025-12 ～ 2026-11 PER 為 NULL——台泥 2025Q3 EPS −1.35、2025Q4 −0.32（MOPS），近四季虧損時 TWSE BWIBBU 不公布本益比（2026-12-04 回到 70.57，與 TWSE 官網一致）；2867 同理。L0，不開 issue。
+- **PIT 稽核（指令 9）**：exit 0；K3b 0，K5 無。
+- **重跑（8 題，補 158 列）**：Q013 5／5（補 24，budget 18 → 21）、Q068 4／4（補 34，兩個 seed 加 budget）、Q045 5／5、Q042 4／4、Q078 3／3（補 21）、Q094 4／4（補 18）、**Q065 5／6（C3 INCONCLUSIVE）**、**Q020 5／5（同輪第一次 C1 FAIL 12）**。
+  - Q065 C3（月表 ↔ 當月表重疊日量價相同）可比對 0：`ohlcv_current_day_list` 在 12-21 從 12-01 起，與只到 11 月的月表沒有重疊日（I021 設計），重建前的重疊列已清空；月初第一週重跑才可比對。不是 FAIL。
+  - Q020：crawl 的 `company_finmind_list` 只補 2454（清空前 6488、3045 已在庫），FinMind 沒有那兩檔的除息事件 → 依 §10.7 第 6 條改成三檔自足，補齊後 5／5。是卡片不自足，不是資料缺陷。
+- **佇列**：81 題已重新確認 25 題；剩 56 題。
+- **使用者決定（未處理）**：pg_cron 排程使用者決定先不建。
+- **挑題時跳過**：Q005、Q029、Q069（使用者保留的 FAIL）。
+
+## 前次盤點發現（2026-12-21 第 140 輪，修復同步＋重建缺口集中重跑，`snapshots/2026-12-21_0750.json`）
+
+- **第 139 輪的提交**：CI run 50696394577 **通過**。I057 修復 `852eb10`（只改題目卡）隨本輪 push。
+- **盤點（指令 1）**：沒有新的全空欄位；raw 平均 usable 95.5%。非空率下降兩處都查證為設計：`foreign_ownership.china_investment_limit_ratio_pct` 等 83.3% → 76.7%（第 139 輪補了上櫃 5483、3105、3264；TPEx qfii 沒有陸資上限與異動日，`app/main.py` 與 db/poc/README 已寫明，L0）；`mops_quarterly_financials` 營收 NULL 全是金控 2882、2886、2891（金融業不在 t163sb06，db/poc/README I009 已寫明）。
+- **PIT 稽核（指令 9）**：exit 0；K3b 0，K5 無。
+- **修復同步**：[I057](issues/I057-current-month-sample-joins-monthly-ohlcv-only.md) 修後重跑 Q024 5／5、Q049 4／4、Q018 4／4、Q028 4／4 → **closed**。
+- **重跑（7 題，補 210 列）**：Q025 5／5（補 52，budget 39 → 43）、Q064 5／5（補 47，39 → 42）、Q027 6／6（補 39，36 → 39）、Q075 3／3（補 36）、Q079 3／3（補 36）、Q040 4／4、Q059 4／4（缺口已由前面的題目補齊）。
+- **佇列**：§10.7 第 9 條 81 題，已重新確認 17 題（第 139 輪 6 題含 Q024、Q049 修後、本輪 11 題，含 Q018、Q028）；剩 64 題（41 題有待補列、23 題乾跑 0 列要先把 crawl 改成自足）。
+- **使用者決定（未處理）**：pg_cron 排程使用者決定先不建。
+- **挑題時跳過**：Q005、Q029、Q069（使用者保留的 FAIL）。
+
+## 前次盤點發現（2026-12-21 第 139 輪，重建缺口集中重跑＋指令 4，`snapshots/2026-12-21_0738.json`）
+
+- **節奏例外（使用者 2026-12-21 決定）**：本批（第 139 輪起）集中重跑「重建後還沒重新確認」的 passing 題目，**取代 README §10.7 第 8、9 條每 3 輪一題的節奏**；依缺口大小排序，每輪多題，補爬時 budget 不夠就改卡片並記在歷次結果。
+- **佇列重新盤點**：第 137 輪的「59 題有待補列」**低估了**。§10.7 第 9 條的佇列（passing 且最後一次執行早於 2026-12-20 清空日）是 **81 題**：58 題 crawl 乾跑有待補列（1,204 列），另 23 題 crawl 乾跑 0 列——其中 22 題是 `crawl: []`（清空前出的題，假設資料已在庫），乾跑看不到缺口。唯讀跑全部 passing 題的斷言，約 70 題目前有 FAIL，絕大多數是重建缺口；這些題重跑時依 §10.7 第 6 條把 crawl 區塊改成自足。
+- **第 138 輪的提交**：CI run 50672601419 **通過**（第一次 `test-live-sql` 因產業價值鏈 180 秒內未載入失敗，重跑通過；上游暫時性）。
+- **盤點（指令 1）**：沒有新的全空欄位；raw 平均 usable 95.5%。`mops_quarterly_financials` 營收與各項利益率非空率 84.3% → 67.5%：Q010 補了 38 列金控季報，金控的綜合損益表沒有「營業收入」（觀察，下一輪查證是否為設計）。
+- **PIT 稽核（指令 9）**：exit 0；K3b 0，K5 無。
+- **重跑（6 題，補 346 列）**：Q026 6／6（補 78）、Q016 6／6（補 30）、Q015 6／6（補 26）、Q030 5／5（補 62）；**Q024 4／5（C1 FAIL 3）**、**Q049 3／4（C4 FAIL 5）**。budget 不夠的改卡片：Q026 兩個 seed 36 → 39、Q024 估值 36 → 39、Q049 兩個 seed 10 → 39／36。
+- **新 issue（指令 4）**：[I057](issues/I057-current-month-sample-joins-monthly-ohlcv-only.md)（S3，完整性，L7）：當月取樣日（2026-12-05）只 JOIN `ohlcv_daily`；I021 起當月日 K 在 `ohlcv_daily_current`，只有 Q011 改成 UNION。同類掃描 24 題讀 `ohlcv_daily` 的卡片：另有 Q018 C1 FAIL 4、Q028 C1 FAIL 3。
+- **修復佇列**：I057 方案 A（沿用 I021 使用者決定的 UNION 約定），本輪修、第 140 輪修復同步。
+- **使用者決定（未處理）**：pg_cron 排程使用者決定先不建。
+- **挑題時跳過**：Q005、Q029、Q069（使用者保留的 FAIL）。
+
+## 前次盤點發現（2026-12-21 第 138 輪輪替＋指令 2＋7，`snapshots/2026-12-21_0348.json`）
+
+- **第 137 輪的提交**：CI run 50671260844 **通過**（第一次 `test-live-sql` 因 TPEx 下市清單 Cloudflare 520 失敗，重跑通過；上游暫時性）。
+- **盤點（指令 1）**：沒有新的全空欄位；raw 平均 usable 95.5%。
+- **PIT 稽核（指令 9）**：exit 0；K3b 0，K5 無。
+- **修復同步**：沒有 deployed 的 fixes（I055 已在第 137 輪 closed）。
+- **輪替**：Q010 重建後重跑 **7／7**，補 319 列重建缺口（11 秒，日檔快取命中）。
+- **出題（指令 2）**：Q010 補爬後 `retry_failed.py` 乾跑看到 2 列上櫃估值 404 → [Q121](questions/Q121-valuation-halted-day-cross-market.md)（上市 ↔ 上櫃停牌日估值一致性，全表 2 條）。第一次執行 **C1 FAIL 2**。
+- **新 issue（指令 4）**：[I056](issues/I056-otc-halted-day-valuation-not-backtracked.md)（S3，完整性，L1）：TPEx peQryDate 不列停止買賣的股票，endpoint 回 404 不回溯；上市停牌日會回溯。同類掃描：上市 0 列，其他上櫃 adapter 不受影響。
+- **重建缺口（第 137 輪掃描）**：116 題 passing 裡 59 題窗口內還有待補列（本輪 Q010 補掉 319 列）。
+- **修復**：I056 同輪修好（`7663cf4`）、同輪修復同步 Q121 2／2 → closed；本批開的 7 個 issue 全部 closed、0 open。
+- **使用者決定（未處理）**：pg_cron 排程使用者決定先不建；重建後重跑節奏（每 3 輪 1 題）是否加快。
+- **挑題時跳過**：Q005、Q029、Q069（使用者保留的 FAIL）。
+
+## 前次盤點發現（2026-12-21 第 137 輪修復同步＋重建缺口，`snapshots/2026-12-21_0339.json`）
+
+- **第 136 輪與修復的提交**：第 136 輪 CI run 50670257751 通過；I055 修復 `1892475`、`eab4b7d`，CI run 50670552066 通過。
+- **盤點（指令 1）**：沒有新的全空欄位；raw 平均 usable 95.5%。
+- **PIT 稽核（指令 9）**：exit 0；K3b 0，K5 無。
+- **修復同步**：I055 deployed → Q120 **4／4** → closed。
+- **Q041**（I055 回歸＋補重建缺口）：budget 10 → 15，補 15 列後 **4／4**，PER／PBR／殖利率 15／15 = TWSE。
+- **同類掃描（budget 不足以補重建缺口）**：所有 passing 卡片乾跑，**116 題裡 59 題窗口內還有待補列**（各 seed 合計 1,580 列，含重疊）。這是 README §10.7 第 8、9 條的重建後重新排隊（使用者決定每 3 輪重跑一題），不開 issue；代表「passing」裡約一半還沒在重建後的資料上驗證過。
+- **issue**：全部 55 個 closed、0 open。
+- **使用者決定（未處理）**：pg_cron 排程使用者決定先不建；重建後重跑節奏（每 3 輪 1 題）是否加快，見上面的 59 題。
+- **挑題時跳過**：Q005、Q029、Q069（使用者保留的 FAIL）。
+- **下一輪**：第 138 輪輪替重跑下一題清空前的 passing；收尾（PR 標題、結果與 Review 重點）。
+
+## 前次盤點發現（2026-12-21 第 136 輪修復同步＋指令 2＋7，`snapshots/2026-12-21_0329.json`）
+
+- **第 135 輪與修復的提交**：第 135 輪 CI run 50668763526 通過；I054 修復 `3c3e677`、`9561f55`，CI run 50669261360 通過。
+- **盤點（指令 1）**：沒有新的全空欄位；raw 平均 usable 95.5%。
+- **PIT 稽核（指令 9）**：exit 0；K3b 0，K5 無。
+- **修復同步**：I054 deployed → Q119 **4／4** → closed。
+- **出題（指令 2）**：[Q120](questions/Q120-otc-valuation-report-period.md)（上櫃估值財報基準季，全表 4 條＋TPEx golden）。第一次執行 **C1 FAIL 57、C3 FAIL 3**。
+- **新 issue（指令 4）**：[I055](issues/I055-otc-valuation-drops-tpex-report-period.md)（S3，完整性，L1）：TPEx peQryDate 2025-01-02 起多了第 8 欄「財報年/季」，adapter 固定 None。同類掃描：其他 TPEx adapter 與第 136 輪的 STOCK_DAY_ALL、TPEx 月營收比對都相符。
+- **全表探查（未成題）**：5314 殖利率 154.99% 是 TPEx 公布值（L0）；`ohlcv_daily_current` 12-18 = TWSE STOCK_DAY_ALL；6488 月營收 = TPEx OpenAPI。
+- **重建後缺口**：上櫃 4 檔 2025-01 起估值取樣月、Q041 的 2454 等月份還沒補（Q041 C1、C2 是缺列，不是錯值）。
+- **修復佇列**：I055（S3），方案 A 建議。
+- **使用者決定（未處理）**：pg_cron 排程使用者決定先不建。
+- **挑題時跳過**：Q005、Q029、Q069（使用者保留的 FAIL）。
+- **下一輪**：I055 修復同步重跑 Q120；Q041 補重建後缺口。
+
+## 前次盤點發現（2026-12-21 第 135 輪輪替＋指令 2＋7，`snapshots/2026-12-21_0317.json`）
+
+- **第 134 輪的提交**：CI run 50667560769 **通過**。
+- **盤點（指令 1）**：沒有新的全空欄位；raw 平均 usable 95.5%；24 小時 5xx 136 次（都在 2026-12-20 11 時，已重打成功）。
+- **PIT 稽核（指令 9）**：exit 0；K3b 0，K5 無。
+- **修復同步**：沒有 deployed 的 fixes。
+- **輪替**：Q009 重建後重跑；卡片 budget 6 補不完重建後缺的 18 個取樣月（C3 第一次 FAIL 12），budget 改 18 補齊後 **6／6**。
+- **出題（指令 2）**：[Q119](questions/Q119-raw-derived-consistency-availability.md)（全庫 4 條）：API 網址最後一次不是 5xx、十二組 raw ↔ 正規化表一致、TAIFEX ↔ 證交所交易日雙向一致。第一次執行 **C2 FAIL 2**，其他 PASS。
+- **新 issue（指令 4）**：[I054](issues/I054-raw-derived-diverge-on-transient-5xx.md)（S3，一致性，L3＋工具）：正規化 IMMV 把 raw 的 poc view 展開，插入時各自打 API；2317、6488 2023-03-31 季報 raw 拿到 502、正規化表拿到 200。`retry_failed.py` 只看 raw，反方向永遠找不到。同類掃描：全庫只有這 2 列。
+- **全表探查（未成題）**：`ohlcv_daily` 2325 2018-04-09 成交金額 ÷ 量低於最低價，TWSE STOCK_DAY 原始值相同（L0，上游如此）；`monthly_revenue_twse` 與 TWSE OpenAPI 一致。
+- **修復佇列**：I054（S3），方案 A 建議。
+- **提案（之後再議）**：I052 方案 B（最後結算價）、I054 方案 B（正規化表改從 raw 的 pop 表取，一次插入只打一次 API）。
+- **使用者決定（未處理）**：pg_cron 排程使用者決定先不建。
+- **挑題時跳過**：Q005、Q029、Q069（使用者保留的 FAIL）。
+- **下一輪**：指令 5 修 I054；第 136 輪修復同步重跑 Q119。
+
+## 前次盤點發現（2026-12-21 第 134 輪修復同步，`snapshots/2026-12-21_0307.json`）
+
+- **第 133 輪與修復的提交**：`9f59bea`（第 133 輪，CI run 50666149216）CI 通過；修復 `54d4315`、fixes `797e3c5`，CI run 50666829770 **8／8 通過**。
+- **盤點（指令 1）**：沒有新的全空欄位；raw 平均 usable 95.5%；24 小時 5xx 136 次（都在 2026-12-20 11 時，第 120 輪 TWSE 428）。
+- **PIT 稽核（指令 9）**：exit 0；K3b 0，K5 無。
+- **修復同步（§11.0 第 6 條）**：I052、I053 deployed → Q118 **8／8** → 兩個都 closed。
+- **issue**：全部 53 個 closed、0 open。
+- **全表探查（為下一輪出題）**：`market_valuation_summary` 116 列沒有份數回退；`company_basic_info_list` 1,995 家各欄完整、上市日不早於設立日；`sbl_history` 5,913 列借券天數 = 完成日 − 交易日 + 1、完成收盤價 = 日 K 收盤；`ohlcv_daily` 2,989 列 OHLC 次序、成交金額 ÷ 量落在高低之間（2325 2018-04-09 一列 VWAP 稍高，待查）；`monthly_revenue_twse` 2026/11 與 TWSE OpenAPI t187ap05_L 7 家完全相符。
+- **使用者決定（未處理）**：pg_cron 排程使用者決定先不建。
+- **挑題時跳過**：Q005、Q029、Q069（使用者保留的 FAIL）。
+- **下一輪**：第 135 輪輪替重跑 Q009；再出新題補其他表的空格（跨來源、golden）。
+
+## 前次盤點發現（2026-12-21 第 133 輪指令 2＋7，`snapshots/2026-12-21_0253.json`）
+
+- **第 132 輪的提交**：`3bd475c`，CI run 50665158409 **8／8 通過**。
+- **盤點（指令 1）**：沒有新的全空欄位；raw 平均 usable 95.5%；24 小時 5xx 136 次（都在 2026-12-20 11 時，第 120 輪 TWSE 428，今天 11 時後離開窗口）。另外看到 `raw_mops_quarterly_financials` 2 列 NULL（12-19 兩次 502 被凍結），之後用 `retry_failed.py` 補。
+- **PIT 稽核（指令 9）**：exit 0；K3b 0，K5 無。
+- **修復同步（§11.0 第 6 條）**：沒有 deployed 的 fixes。
+- **出題（指令 2）**：可跑的 draft 0 題 → 出 [Q118](questions/Q118-taifex-whole-table-quality.md)：`taifex_derivatives_daily` 全表 8 條斷言，補維度矩陣的唯一性、及時性、精確性、合理性四個空格。
+- **挑題**：Q118 第一次執行，**C4 FAIL 217、C6 FAIL 2、C8 FAIL 8**；C1、C2、C3、C5、C7 全表 PASS。
+- **新 issue（指令 4）**：[I052](issues/I052-taifex-settlement-price-zero.md)（S2，有效性，L1）：TAIFEX 在最後結算日把到期契約的結算價寫 0，adapter 存成價格（217 天，決策把 12-16 判成「尾盤價差異常」）；[I053](issues/I053-taifex-day-list-skips-saturday-sessions.md)（S3，完整性，L3）：day_list 只產生平日，漏 85 個週六交易日。同類掃描：`ohlcv_current_day_list` 同寫法但只產生當月（目前不受影響）。
+- **修復佇列（給修復 agent，§7.4）**：I052（S2）、I053（S3），都有建議方案；README §7.4「資料要盡量真實」適用。
+- **提案（之後再議，不是本批）**：I052 方案 B，最後結算日填 TAIFEX 最後結算價（新增資料集）。
+- **使用者決定（未處理）**：pg_cron 排程使用者決定先不建。
+- **挑題時跳過**：Q005、Q029、Q069（使用者保留的 FAIL）。
+- **下一輪**：指令 5 修 I052、I053，第 134 輪修復同步重跑 Q118。
+
+## 前次盤點發現（2026-12-21 第 132 輪，修復同步，`snapshots/2026-12-21_0243.json`）
+
+- **第 131 輪與修復的提交**：第 131 輪 CI run 50663516077 8／8；修復 `f1a0175`（程式）＋`60c6d35`（fixes 檔）CI run 50664557102 **8／8**。
+- **盤點（指令 1）**：沒有新的全空欄位；raw 平均 usable 95.5%；24 小時 5xx 136 次（`/api/market-valuation-summary`）。
+- **PIT 稽核（指令 9）**：exit 0；K3b 0，K5 無。
+- **修復同步（§11.0 第 6 條）**：[I050](issues/I050-company-valuation-shares-par-value-convention.md)、[I051](issues/I051-basic-info-html-character-references.md) deployed → 跑 found_by：[Q113](questions/Q113-valuation-shares-non10-par.md) **7／7**（新增 C6 全表估計股數 = 外資持股表發行股數 114 列、C7 股數起點後沒有退回 ÷ 10，復發防線）、[Q115](questions/Q115-otc-valuation-shares-non10-par.md) **4／4**、[Q114](questions/Q114-basic-info-names-vs-gcis.md) **5／5** → **I050（S1）、I051（S3）closed**。決策改變：2327 改判大型權值股；5904、5314、6548、8932 改判中型股以上。
+- **修復時的副作用（已量）**：股數改用當天發行股數後，面額 10 元的 6488（增資前 36 列 −10% ～ −17%）、2882（12 列 −9.5%，實收資本額含特別股）、1101、2317 的歷史市值也變了；讀 `estimated_shares`／`market_cap` 的其他題（Q006、Q023、Q038）全過。
+- **出題（指令 2）**：可跑的 draft 0 題 → 下一輪起出新題（使用者指定：補維度矩陣的空格、跨來源、golden、全表斷言）。
+- **清空前的 passing 重跑**：第 129 輪起被使用者指定的題與修復同步佔用，Q009 順延。
+- **修復佇列（給修復 agent，§7.4）**：沒有。
+- **使用者決定（未處理）**：pg_cron 排程（FinMind 股利重抓、TAIFEX 每日）使用者決定先不建。
+- **挑題時跳過**：Q005、Q029、Q069（使用者保留的 FAIL）。
+- **下一輪**：第 133 輪出新題（指令 2）並執行。
+
+## 前次盤點發現（2026-12-21 第 131 輪指令 7，`snapshots/2026-12-21_0228.json`）
+
+- **第 130 輪的提交**：CI run 50662968989 **8／8 通過**。
+- **盤點（指令 1）**：沒有新的全空欄位；raw 平均 usable 95.5%；24 小時 5xx 136 次（`/api/market-valuation-summary`）。
+- **PIT 稽核（指令 9）**：exit 0；K3b 0，K5 無。
+- **修復同步（§11.0 第 6 條）**：沒有 deployed 的 fixes。
+- **挑題**：使用者指定 [Q114](questions/Q114-basic-info-names-vs-gcis.md)，補爬 0，**C1 FAIL 1、C2 FAIL 43**：3714 董事長「彭&#21452;浪」vs 經濟部商工登記「彭双浪」；全表 43 家的董事長、總經理、全名、地址含 HTML 數字字元參照；C3（全表 1,995 家統一編號檢查碼）、C4、C5 PASS。
+- **新 issue（指令 4）**：[I051](issues/I051-basic-info-html-character-references.md)（S3，有效性，L1）：`load_basic_table` 沒有解碼。同類掃描 `pop` 全部 180 個文字／JSON 欄位：只有 `company_basic_info_list` 與它的 raw。方案 A 建議：adapter 解碼、重爬 43 家。
+- **另外看到（L0，不開 issue）**：櫃買中心 `mopsfin_t187ap03_O` 的 `Address` 903 家全是英文（上市是中文）；寫進 Q114 已知限制。
+- **出題（指令 2）**：可跑的 draft 0 題；I050、I051 修完、關單後出題（使用者指定的順序）。
+- **修復佇列（給修復 agent，§7.4）**：I050（S1，準確性）、I051（S3，有效性）。README §7.4「資料要盡量真實」適用。
+- **使用者決定（未處理）**：pg_cron 排程（FinMind 股利重抓、TAIFEX 每日）使用者決定先不建。
+- **挑題時跳過**：Q005、Q029、Q069（使用者保留的 FAIL）。
+- **下一輪**：指令 5 修 I050、I051（部署、重爬），第 132 輪修復同步重跑 Q113、Q115、Q114。
+
+## 前次盤點發現（2026-12-21 第 130 輪指令 7，`snapshots/2026-12-21_0224.json`）
+
+- **第 129 輪的提交**：`dca6479`，CI run 50662504042 **8／8 通過**；新 PR #89。
+- **盤點（指令 1）**：沒有新的全空欄位；raw 平均 usable 95.5%；24 小時 5xx 136 次（`/api/market-valuation-summary`）。
+- **PIT 稽核（指令 9）**：exit 0；K3b 0，K5 無。
+- **修復同步（§11.0 第 6 條）**：沒有 deployed 的 fixes。
+- **挑題**：使用者指定 [Q115](questions/Q115-otc-valuation-shares-non10-par.md)（Q113 的上櫃版），補爬 4 列，**C1、C2 各 FAIL 4**：5904、5314、6548、8932 股數是 GCIS 已發行股數的 1/10、1/20、1/25、1/4，真實市值 217 ～ 743 億都判成「小型股」。
+- **issue（指令 4）**：同一個根因，併入 [I050](issues/I050-company-valuation-shares-par-value-convention.md)（found_by 加 Q115）。
+- **出題（指令 2）**：可跑的 draft 1 題（Q114），使用者指定先跑完再出題。
+- **修復佇列（給修復 agent，§7.4）**：I050（S1，準確性）。
+- **使用者決定（未處理）**：pg_cron 排程（FinMind 股利重抓、TAIFEX 每日）使用者決定先不建。
+- **挑題時跳過**：Q005、Q029、Q069（使用者保留的 FAIL）。
+- **下一輪**：第 131 輪 Q114（基本資料 HTML 字元參照）。
+
+## 前次盤點發現（2026-12-21 第 129 輪指令 7，`snapshots/2026-12-21_0218.json`）
+
+- **分支**：PR #87 已合併（`de7d910`）；本輪起在新分支 `enhance/dq-20261221-r129`、新 PR。
+- **盤點（指令 1）**：沒有新的全空欄位；raw 平均 usable 95.5%；24 小時 5xx 136 次（都是 `/api/market-valuation-summary`，第 120 輪 TWSE 428 仍在窗口）。
+- **PIT 稽核（指令 9）**：exit 0；K3b 0，K5 無。
+- **修復同步（§11.0 第 6 條）**：沒有 deployed 的 fixes。
+- **挑題**：使用者 review PR #87（第 120 ～ 128 輪多半在重確認 passing，覆蓋與未結負擔的圖是平的）後指定：第 129 ～ 131 輪先跑已知會 FAIL 的 draft。本輪 [Q113](questions/Q113-valuation-shares-non10-par.md)（3 的倍數，Q009 順延），補爬 4 列，**C1、C2、C3 各 FAIL 4**：面額不是 10 元的 4 檔股數是 MI_QFIIS 的 1/4 ～ 1/10，2327 國巨* 市值 1,981 億 vs 7,922 億（應為大型權值股）。
+- **新 issue（指令 4）**：[I050](issues/I050-company-valuation-shares-par-value-convention.md)（S1，準確性，L1）：單股估值用現行實收資本額 ÷ 10；同類掃描另查出歷史列的 look-ahead（6488 36 列多 10.5% ～ 21.1%、2317 24 列多 1.3% ～ 1.5%）。方案 A 建議：改用當天的發行股數（與 I033、I034 同一個函式）。
+- **出題（指令 2）**：可跑的 draft 2 題（Q114、Q115），使用者指定先跑完再出題。
+- **修復佇列（給修復 agent，§7.4）**：I050（S1，準確性）。README §7.4「資料要盡量真實」適用，不是使用者決定。
+- **使用者決定（未處理）**：pg_cron 排程（FinMind 股利重抓、TAIFEX 每日）使用者決定先不建。
+- **挑題時跳過**：Q005、Q029、Q069（使用者保留的 FAIL）。
+- **下一輪**：第 130 輪 Q115（I050 的上櫃版）。
+
+## 前次盤點發現（2026-12-20 第 128 輪指令 7，`snapshots/2026-12-20_2356.json`）
+
+- **第 127 輪的提交**：`f08c2e9`，CI run 50646654382 **8／8 通過**。
+- **盤點（指令 1）**：沒有新的全空欄位；raw 平均 usable 95.4%；24 小時 5xx 138 次（第 120 輪 TWSE 428 仍在窗口）。
+- **PIT 稽核（指令 9）**：exit 0；K1、K2、K3b 0，K5 無。
+- **修復同步（§11.0 第 6 條）**：沒有 deployed 的 fixes。
+- **挑題**：使用者指定 [Q117](questions/Q117-taifex-history-golden-dates.md)，補爬 5 列，**7／7 PASS**：1998 ～ 2026 七個關鍵交易日的台指期行情、盤後量、P/C 比、外資未平倉都對得上 TAIFEX 網頁；optDataDown 與 pcRatioDown 全表（727 個交易日）一致；TXO 上市前選擇權欄位全空、法人欄位只在三年窗口內。三次大跌日只有 2020-03-19 賣權堆高（138%），2008-10-08、2015-08-24 的 P/C 比 37%、50%。
+- **出題（指令 2）**：可跑的 draft 3 題（Q113、Q114、Q115），不出題。
+- **TAIFEX 全歷史回補（完成）**：2026-12-20 23:57 ～ 12-21 00:24 持有 `verify` 鎖，1998-07-21 ～ 2023-12-19 共 6,626 個平日、306 個月，由近到遠、10 列一批，約 25 分鐘（約 3.4 列／秒）。第一次跑到 240 列時碰到 `Connection timed out after 15011 ms`：API 日誌沒有收到那個請求（停在 2023-01-19），是 Docker 容器到主機的連線偶發卡住，不是 API 慢；該批 rollback、沒有半套資料。回補腳本加上失敗重試後續跑，共重試 14 次（12 次連線 15 秒、2 次讀取 45 秒），都在第一次重試成功。結果：`taifex_derivatives_daily` **7,414 列（1998-07-21 ～ 2026-12-18 全部平日，0 列待補）**，6,967 個交易日有資料、447 個平日國定假日 NULL、6,129 天有 TXO（2001-12-24 起）、726 天有三大法人；`raw_taifex_derivatives` 11 MB。
+- **修復佇列（給修復 agent，§7.4）**：沒有。
+- **使用者決定（未處理）**：FinMind 股利歷史重抓的 pg_cron 排程（SETUP (9)）；**TAIFEX 每日排程**（同 SETUP (9)）：三大法人只留三年，沒有排程時每天掉出一天，要手動補爬才不會缺。
+- **回補後重跑 Q116、Q117（唯讀）**：Q116 7／7。Q117 C4（全表 optDataDown 對 pcRatioDown）從 727 天變 6,129 天後 **FAIL 16**：都是結算日，TAIFEX 公布的未平倉含當天結算的契約（2009 ～ 2011 的 12 個雙月月選結算日、2013 年 4 個 W5 週選結算日），其餘 916 個結算日不含（adapter 的規則）；兩種都不符的 0 天。**L7（來源現實）**，不開 issue：C4 列出這 16 天、要等於含結算的值，重跑 7／7；`db/poc/README.md` 補例外說明。`txo_pcr_oi`（本服務算的 P/C 比）在這 16 天與公布值不同，公布值 `txo_pc_oi_ratio_pct` 不受影響。
+- **觀察（不開 issue）**：資料庫容器呼叫主機 API 的連線偶爾 15 秒連不上（本批 TAIFEX 補爬 2 次、每次在新月份的第一列）；`custom.http_get_content` 失敗時整批 INSERT rollback，不會留下錯值。若要排程化，排程端要能重試。
+- **挑題時跳過**：Q005、Q029、Q069（使用者保留的 FAIL）。
+- **下一輪**：第 129 輪重跑 Q009（3 的倍數）；之後 draft Q113、Q114、Q115。
+
+## 前次盤點發現（2026-12-20 第 127 輪指令 7，`snapshots/2026-12-20_2352.json`）
+
+- **第 126 輪的提交**：`07cf5dd`，CI run 50578329295 **8／8 通過**。
+- **合併 main（PR #88 TAIFEX）**：`85cd37e`（merge commit，沒有衝突），CI run 50644905799 第一次 7／8（`test-live-sql` `poc.raw_institutional_net_buy_sell` 45 秒逾時，上游），rerun **8／8**。
+- **部署（持有 `fix` 鎖 23:40:36 ～ 23:43:12）**：從主目錄重啟 uvicorn（5002），`/api/market-derivatives-summary?date=2024-12-02` 回 P/C 未平倉比 106.64、TX 收盤 22,827。只對 3 個 TAIFEX 物件 `CREATE OR REPLACE VIEW poc.*` 與 `update_mat_views(names=[...])`，沒有跑 `create_views()`、沒有 DROP。`taifex_derivatives_daily` 第一次建不起來 → **[I049](issues/I049-pop-inline-breaks-on-comment-schema-ref.md)**（S1，L4）：SQL 註解寫了 `pop.raw_taifex_derivatives`，pop 內嵌上游子查詢時被貼進註解。修法只有一個（註解拿掉 schema）＋新測試 `tests/sql/test_poc_comment_upstream_refs.py`，`a2ac2fb`，CI run 50645548746 **8／8**。部署後 `pop_definition_drift` 73 ok；hidden 28、poc 73、pop 73（= SETUP v0.0.12）；PIT exit 0、K5 無。
+- **TAIFEX 補爬（持有 `verify` 鎖 23:43:49 ～ 23:52:27）**：三大法人窗口 2023-12-20 ～ 2026-12-18（TAIFEX 只留三年，每天掉出一天）**783 個平日全部進 pop**，由舊到新、一個月一批；第一批 21 列在 2024-05 碰到一次 `Connection timed out after 15012 ms`（該月交易 rollback），改 10 列一批續爬，沒有再失敗。共約 5.3 分鐘（冷快取一個月約 8 ～ 10 秒）。722 個交易日有資料、57 個平日國定假日為 NULL（設計），窗口內 `institutional_status` 全部 `ok`。
+- **盤點（指令 1）**：raw 平均 usable 95.0% → 95.4%（`raw_taifex_derivatives` 783 列、722 有值）；24 小時 5xx 138 次（第 120 輪 TWSE 428 仍在窗口）。
+- **PIT 稽核（指令 9）**：exit 0；K1、K2、K3b 0，K5 無（`taifex_derivatives_daily` 已在 `PIT_REGISTRY`）。
+- **修復同步（§11.0 第 6 條）**：沒有 deployed 的 fixes。
+- **挑題**：使用者指定 [Q116](questions/Q116-taifex-txo-pcr-oi-dec2024.md)（新表第一次驗證），補爬 0（窗口補爬已涵蓋），**7／7 PASS**：2024-12 22 個交易日都在、optDataDown 加總與 pcRatioDown 公布值每天一致、三天對 TAIFEX 網頁、外資台指期未平倉對網頁。
+- **出題（指令 2）**：可跑的 draft 4 題（Q113、Q114、Q115、Q117），不出題。
+- **修復佇列（給修復 agent，§7.4）**：沒有（I049 已修）。
+- **使用者決定（未處理）**：FinMind 股利歷史重抓的 pg_cron 排程（SETUP (9)）；**TAIFEX 每日排程**（同 SETUP (9)，三大法人窗口每天掉出一天，沒有排程要靠手動補爬）。
+- **挑題時跳過**：Q005、Q029、Q069（使用者保留的 FAIL）。
+- **下一輪**：第 128 輪 Q117（使用者指定）；之後全歷史回補（1998-07 ～ 2023-12）。
+
 ## 前次盤點發現（2026-12-20 第 126 輪指令 7，`snapshots/2026-12-20_1154.json`）
 
 - **第 125 輪的提交**：`41b794e`，CI run 50577774967 **8／8 通過**。

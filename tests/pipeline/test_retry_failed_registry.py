@@ -48,3 +48,38 @@ def test_seed_without_stock_code_is_one_batch():
     stock_keys = rf.RAW["raw_sbl_history"][2]
     assert rf.retry_filters(stock_keys, "2330", [{"stk_code": "2330", "month_start_date": "2026-11-05"}]) == {
         "stk_code": "2330", "month_start_date": ["2026-11-05"]}
+
+
+def test_derived_registry_matches_poc_sql():
+    """I054：DERIVED 的正規化表要以該 raw 為上游，且正規化欄位真的是從 raw JSON 的那個頂層鍵取出。"""
+    rf = _load()
+    for raw, (derived, dcol, jkey) in rf.DERIVED.items():
+        assert raw in rf.RAW
+        col = rf.RAW[raw][0]
+        sql = (ROOT / "db" / "poc" / f"{derived}.sql").read_text(encoding="utf-8")
+        assert re.search(r"\{\{\s*schema\s*\}\}\." + raw + r"\b", sql), f"{derived} 的上游不是 {raw}"
+        assert re.search(rf"{col}->>'{jkey}'\)?(::\w+)?\s+AS\s+{dcol}\b", sql), f"{derived}.{dcol} 不是 {col}->>'{jkey}'"
+
+
+def test_failed_keys_sql_includes_derived_mismatch():
+    rf = _load()
+
+    class Cur:
+        description = [("stk_code",), ("as_of_date",)]
+
+        def execute(self, sql):
+            self.sql = sql
+
+        def fetchall(self):
+            return []
+
+    cur = Cur()
+    rf.failed_keys(cur, "raw_mops_quarterly_financials")
+    assert 'r."quarterly_financials" IS NULL' in cur.sql
+    assert 'NOT EXISTS (SELECT 1 FROM pop."mops_quarterly_financials" d WHERE d."stk_code" = r."stk_code" AND d."as_of" = r."as_of"' in cur.sql
+    cur2 = Cur()
+    rf.failed_keys(cur2, "raw_sbl_history")          # 一對多不登記
+    assert "NOT EXISTS" not in cur2.sql
+    cur3 = Cur()
+    rf.failed_keys(cur3, "raw_ohlcv_monthly", include_not_found=True)
+    assert 'r."ohlcv"' in cur3.sql and ' "ohlcv"->' not in cur3.sql

@@ -11,12 +11,12 @@ crawl:                       # 出題時（2026-11-27）三檔在兩張表都沒
     filters: {stk_code: ["5483", "3105", "3264"]}
     order_by: ["month_start_date"]
     since: 2025-12-05
-    budget: 36               # TPEx qfii（I006）；3 檔 × 12 個月
+    budget: 39               # TPEx qfii（I006）；3 檔 × 12 個月  # 2026-12-21 第 139 輪：重建缺口 39 列，原 36
   - seed: institutional_monthly_list
     filters: {stk_code: ["5483", "3105", "3264"]}
     order_by: ["month_start_date"]
     since: 2025-12-05
-    budget: 36               # TPEx 三大法人；3 檔 × 12 個月（合計 72，§8.3 上限 120）
+    budget: 39               # TPEx 三大法人；3 檔 × 12 個月（合計 72，§8.3 上限 120）  # 2026-12-21 第 139 輪：重建缺口 39 列，原 36
 issues: []
 last_run: 2026-11-27
 ---
@@ -144,3 +144,4 @@ WHERE stk_code IN ('5483','3105','3264')
 | 日期 | 結果 | run | 備註 |
 | --- | --- | --- | --- |
 | 2026-11-27 | passing（6／6） | [run](../runs/2026-11-27_Q026.md) | 補爬 TPEx 72 列；無籌碼訊號；3105 外資持股 4 個月 26.6% → 45.5%（已查明非減資） |
+| 2026-12-21 | PASS 6／6 | [r139](../runs/2026-12-21_Q026_r139.md) | 重建缺口集中重跑（使用者 2026-12-21 決定）：補 78 列；budget `foreign_ownership_monthly_list` 36→39、`institutional_monthly_list` 36→39 |

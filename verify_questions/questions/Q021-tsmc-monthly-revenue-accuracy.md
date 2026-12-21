@@ -6,7 +6,13 @@ status: passing
 stocks: ["2330"]
 window: {since: 2026-01-01, until: 2026-10-31}
 pop_tables: [monthly_revenue_twse]
-crawl: []                    # 出題時（2026-11-27）2330 2026/01–10 每月都已在 pop（as_of 2026-02-10 ～ 11-10）
+crawl:                       # 出題時（2026-11-27）2330 2026/01–10 每月都已在 pop（as_of 2026-02-10 ～ 11-10）；2026-12-21 依 §10.7 第 6 條改成自足（清空前假設資料已在庫）
+  - seed: financial_month_twse_list
+    filters: {stk_code: ["2330"]}
+    order_by: ["as_of_date"]
+    since: 2026-02-10
+    until: 2026-11-10
+    budget: 10               # MOPS；2026/01～10 營收（取樣日每月 10 日）
 issues: []
 last_run: 2026-11-27
 ---
@@ -103,3 +109,4 @@ WHERE stk_code = '2330' AND latest_month_value IS NOT NULL
 | 日期 | 結果 | run | 備註 |
 | --- | --- | --- | --- |
 | 2026-11-27 | passing（5／5） | [run](../runs/2026-11-27_Q021.md) | 不需補爬；10 個月都年增 → 全年成長確立 |
+| 2026-12-21 | PASS 5／5 | [r146](../runs/2026-12-21_Q021_r146.md) | §10.7 第 6 條：原本 `crawl: []`（清空前資料已在庫），本輪寫成自足的 crawl 區塊後重跑；重建缺口集中重跑（使用者 2026-12-21 決定）：補 0 列 |

@@ -203,6 +203,8 @@ def test_yfinance_contract():
     assert frame is not None
     assert not frame.empty
     assert any(str(index) in {"Basic EPS", "Net Income", "Operating Income", "Total Revenue"} for index in frame.index)
+    # I059：營收列 2026-12 起叫「Operating Revenue」；兩個名字都沒有時 yfinance 營收 TTM 整欄 NULL
+    assert {"Total Revenue", "Operating Revenue"} & {str(index) for index in frame.index}
 
 # ---- TAIFEX 臺股期貨 / 臺指選擇權（app/taifex_source.py）------------------------------------
 # The adapter's own POST (retries on Cloudflare 520 / 5xx) and decoder are used, so a layout change

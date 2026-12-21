@@ -12,7 +12,7 @@ crawl:                       # 2026-12-05 資料庫清空後改成自足（READM
     order_by: ["month_start_date"]
     since: 2025-12-01
     until: yesterday         # 今天的取樣日當天還沒結束，新聞數會凍結成半天（I037 同類）
-    budget: 12               # 2025-12 ～ 2026-11 每月 5 日（FinMind 上限 20）
+    budget: 13               # 2025-12 ～ 2026-11 每月 5 日（FinMind 上限 20）  # 2026-12-21 第 142 輪：重建缺口 13 列，原 12
 issues: []
 last_run: 2026-12-05
 ---
@@ -85,3 +85,4 @@ WHERE (date_trunc('month', g) + INTERVAL '4 days')::date < (now() AT TIME ZONE '
 | --- | --- | --- | --- |
 | 2026-11-30 | PASS（d） | — | 出題試跑：C1–C4 0 違規 |
 | 2026-12-05 | PASS 4／4 | [run](../runs/2026-12-05_Q061.md) | 資料庫清空後重爬 12 個取樣日（until yesterday）；11-05 37 則 < 40 → 不判斷；C1 本次無不可用列 |
+| 2026-12-21 | PASS 4／4 | [r142](../runs/2026-12-21_Q061_r142.md) | 重建缺口集中重跑（使用者 2026-12-21 決定）：補 13 列；budget `finmind_news_monthly_list` 12→13 |

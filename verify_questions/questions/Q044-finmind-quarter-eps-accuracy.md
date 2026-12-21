@@ -6,7 +6,12 @@ status: passing
 stocks: ["2330", "2317", "2454"]
 window: {since: 2024-01-01, until: 2026-01-01}
 pop_tables: [raw_yearly_financials]
-crawl: []                    # 出題時（2026-11-29）決策與斷言要的 7 列都已爬（Q035）；FinMind 額度留給別題
+crawl:                       # 出題時（2026-11-29）決策與斷言要的 7 列都已爬（Q035）；FinMind 額度留給別題；2026-12-21 依 §10.7 第 6 條改成自足（清空前假設資料已在庫）
+  - seed: financial_year_list
+    filters: {stk_code: ["2330", "2317", "2454"]}
+    order_by: ["year_start_date"]
+    since: 2024-01-01
+    budget: 9               # FinMind；年初快照
 issues: []
 last_run: 2026-11-29
 ---
@@ -94,3 +99,4 @@ WHERE financials->'eps'->>'latest_quarter_date' IS NOT NULL
 | --- | --- | --- | --- |
 | 2026-11-29 | PASS（d） | — | 出題試跑：C1 6／6 相符，C2–C4 0 違規 |
 | 2026-11-29 | PASS | [run](../runs/2026-11-29_Q044.md) | 4／4 PASS；2317、2330 動能向上，2454 轉弱（2026 年初時點） |
+| 2026-12-21 | PASS 4／4 | [r146](../runs/2026-12-21_Q044_r146.md) | §10.7 第 6 條：原本 `crawl: []`（清空前資料已在庫），本輪寫成自足的 crawl 區塊後重跑；重建缺口集中重跑（使用者 2026-12-21 決定）：補 3 列 |

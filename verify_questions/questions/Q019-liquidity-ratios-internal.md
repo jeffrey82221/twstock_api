@@ -91,3 +91,4 @@ HAVING max(f.year) IS DISTINCT FROM extract(year FROM (now() AT TIME ZONE 'Asia/
 | 日期 | 結果 | run | 備註 |
 | --- | --- | --- | --- |
 | 2026-11-27 | passing（5／5） | [run](../runs/2026-11-27_Q019.md) | 補爬 6488 4 列；只有 2330 財務穩健；年報驗算一致 |
+| 2026-12-21 | PASS 5／5 | [r144](../runs/2026-12-21_Q019_r144.md) | 重建缺口集中重跑（使用者 2026-12-21 決定）：補 3 列 |

@@ -94,3 +94,4 @@ WHERE latest_month_label IS DISTINCT FROM to_char(as_of - INTERVAL '2 months', '
 | --- | --- | --- | --- |
 | 2026-11-29 | PASS（d） | — | 出題試跑：C1 6／6 相符，C2–C4 0 違規 |
 | 2026-11-29 | PASS | [run](../runs/2026-11-29_Q043.md) | 4／4 PASS；2317 動能持續，2330 4 月年增 17.5% → 檢查 |
+| 2026-12-21 | PASS 4／4 | [r142](../runs/2026-12-21_Q043_r142.md) | 重建缺口集中重跑（使用者 2026-12-21 決定）：補 0 列 |

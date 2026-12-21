@@ -113,3 +113,27 @@ def test_as_of_after_rights_issue_returns_previous_real_dividend(monkeypatch):
     assert out["dividend"]["reference_date"] == "2026-07-23"
     assert out["dividend"]["cash_dividend"] == 1.2
     assert service._pick_dividend(rows[1:], date(2026, 12, 20)) is None
+
+
+# I060：盈餘配發＋公積配發兩個 float 相加帶出二進位雜訊（3045 2024：3.6251＋0.6749 = 4.300000000000001）。
+ROW_3045 = {"date": "2024-07-12", "year": "112年", "CashExDividendTradingDate": "2024-07-08",
+            "CashEarningsDistribution": 3.6251, "CashStatutorySurplus": 0.6749,
+            "StockEarningsDistribution": 0.0, "StockStatutorySurplus": 0.0,
+            "CashDividendPaymentDate": "2024-07-31", "AnnouncementDate": "2024-06-21"}
+
+
+def test_component_sum_is_rounded_in_history_event():
+    assert 3.6251 + 0.6749 != 4.3                      # 前提：直接相加有雜訊
+    event = service._dividend_row_to_event(ROW_3045)
+    assert event["cash_dividend"] == 4.3
+    assert event["stock_dividend"] == 0.0
+
+
+def test_component_sum_is_rounded_in_point_in_time_pick():
+    picked = service._pick_dividend([ROW_3045], date(2024, 7, 8))
+    assert picked["cash_dividend"] == 4.3
+
+
+def test_sum_keeps_eight_decimals_and_treats_missing_as_zero():
+    assert service._sum_amounts(1.12345678, None) == 1.12345678
+    assert service._sum_amounts(None, None) == 0

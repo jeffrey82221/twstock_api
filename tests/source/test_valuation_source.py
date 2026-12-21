@@ -13,10 +13,12 @@
 """
 from __future__ import annotations
 
+import asyncio
 from datetime import date
 
 import pytest
 
+import app.foreign_ownership_source as fo
 import app.valuation_source as vs
 from app.valuation_source import (
     PAR_VALUE,
@@ -406,8 +408,14 @@ class TestGetCompanyValuation:
         async def _fake_basic_loader():
             return dict(self._fake_basic)
 
+        async def _fake_qfiis(d):
+            # 當天的發行股數日檔（I050）：與 paid_in_capital / 10 相同，舊斷言不受影響
+            return {k: {"issued_shares": v["paid_in_capital"] / 10}
+                    for k, v in self._fake_basic.items() if v["paid_in_capital"]}
+
         monkeypatch.setattr(vs, "_fetch_twse_bwibbu_day", _fake_fetch)
         monkeypatch.setattr(vs, "load_basic_table", _fake_basic_loader)
+        monkeypatch.setattr(fo, "_fetch_day", _fake_qfiis)
 
     @pytest.mark.asyncio
     async def test_found_full(self):
@@ -696,7 +704,7 @@ class TestTpexValuation:
             "per": 20.10, "pbr": 2.82, "financial_report_period": None,
         }
         assert rows["9998"]["per"] is None
-        assert vs._cache_read(self.D, "tpex") == rows
+        assert vs._cache_read(self.D, vs._TPEX_CACHE) == rows
 
     def test_quotes_failure_is_failure_and_not_cached(self, monkeypatch, tmp_path):
         import asyncio
@@ -756,6 +764,72 @@ class TestTpexValuation:
         out = asyncio.run(vs.get_company_valuation("6488", self.D))
         assert out["found"] is True and out["data_date"] == "2024-04-02"
         assert out["constituent"]["close_price"] == 450.0
+
+    def test_otc_halted_day_walks_back_to_last_listed_day(self, monkeypatch, tmp_path):
+        """I056：TPEx peQryDate 不列停止買賣的上櫃股（8932 2026-03-02 ～ 03-06）→ 往前找有列的交易日。"""
+        import asyncio
+        days = {
+            date(2024, 4, 3): {"3105": {"close_price": 90.2, "per": 30.0, "pbr": 2.0, "dividend_yield": 1.0}},
+            date(2024, 4, 2): {"3105": {"close_price": 90.0, "per": 30.0, "pbr": 2.0, "dividend_yield": 1.0}},
+            date(2024, 3, 29): {"6488": {"close_price": 448.0, "per": 19.9, "pbr": 2.7, "dividend_yield": 3.6},
+                                "3105": {"close_price": 89.0, "per": 30.0, "pbr": 2.0, "dividend_yield": 1.0}},
+        }
+
+        async def fake_pe_day(d):
+            return days.get(d, {})
+
+        async def fake_basic():
+            return dict(self.BASIC)
+
+        shares_days = []
+
+        async def fake_tpex_qfii_day(d):
+            # 發行股數（I050）：不可打到 TPEx qfii（CI runner 會拿到 Cloudflare 522）
+            shares_days.append(d)
+            return {"6488": {"issued_shares": 435_000_000.0}}
+
+        from app import foreign_ownership_source as fo
+        monkeypatch.setattr(vs, "_fetch_tpex_pe_day", fake_pe_day)
+        monkeypatch.setattr(vs, "load_basic_table", fake_basic)
+        monkeypatch.setattr(fo, "_fetch_tpex_day", fake_tpex_qfii_day)
+        out = asyncio.run(vs.get_company_valuation("6488", self.D))
+        assert out["found"] is True and out["data_date"] == "2024-03-29"
+        assert out["constituent"]["close_price"] == 448.0
+        assert shares_days == [date(2024, 3, 29)]   # 股數用回溯後的資料日
+
+    def test_otc_not_listed_in_whole_window_is_not_listed(self, monkeypatch, tmp_path):
+        import asyncio
+        calls = []
+
+        async def fake_pe_day(d):
+            calls.append(d)
+            return {"3105": {"close_price": 90.2, "per": 30.0, "pbr": 2.0, "dividend_yield": 1.0}} if d.weekday() < 5 else {}
+
+        async def fake_basic():
+            return dict(self.BASIC)
+
+        monkeypatch.setattr(vs, "_fetch_tpex_pe_day", fake_pe_day)
+        monkeypatch.setattr(vs, "load_basic_table", fake_basic)
+        out = asyncio.run(vs.get_company_valuation("6488", self.D))
+        assert out["found"] is False and out["reason"] == "stock_id_not_listed"
+        assert min(calls) >= self.D - vs.timedelta(days=vs.MAX_LOOKBACK_DAYS)
+
+    def test_twse_missing_code_does_not_walk_back(self, monkeypatch, tmp_path):
+        """上市不變：BWIBBU_d 列出全部上市股，當天沒有就是不在涵蓋範圍，不往前找。"""
+        import asyncio
+        calls = []
+
+        async def fake_bwibbu_day(d):
+            calls.append(d)
+            return {"2330": {"close_price": 900.0, "per": 20.0, "pbr": 5.0, "dividend_yield": 2.0}}
+
+        async def fake_basic():
+            return {"1234": {"market": "上市", "paid_in_capital": 1_000_000_000}}
+
+        monkeypatch.setattr(vs, "_fetch_twse_bwibbu_day", fake_bwibbu_day)
+        monkeypatch.setattr(vs, "load_basic_table", fake_basic)
+        out = asyncio.run(vs.get_company_valuation("1234", self.D))
+        assert out["reason"] == "stock_id_not_listed" and len(calls) == 1
 
     def test_no_close_column_does_not_walk_back(self, monkeypatch, tmp_path):
         """舊版 BWIBBU_d 沒有收盤價欄：不往前找（避免白打 14 天）。"""
@@ -899,3 +973,97 @@ async def test_market_summary_clears_empty_qfiis_cache_for_retry(monkeypatch, tm
     second = await vs.get_market_valuation_summary(report_date)
     assert second["found"] is True
     assert len(requested) == 1
+
+
+# =============================================================================
+# I050：單股估值的股數取當天發行股數，不用 paid_in_capital / 10（面額不是 10 元的股票）
+# =============================================================================
+
+class TestCompanyValuationIssuedShares:
+    D = date(2026, 12, 4)
+    PAYLOAD = {"2327": {"stk_code": "2327", "stock_name": "國巨*", "close_price": 384.0,
+                        "per": 20.0, "pbr": 3.0, "dividend_yield": 2.0}}
+    BASIC = {"2327": {"market": "上市", "paid_in_capital": 5_157_821_155, "short_name": "國巨*"}}
+
+    def _patch(self, monkeypatch, day_file, payload=None, basic=None, market="上市"):
+        payload = payload or self.PAYLOAD
+        basic = basic or self.BASIC
+        calls = []
+
+        async def fake_latest(d, *args, market="上市", **kwargs):
+            return d, dict(payload)
+
+        async def fake_basic():
+            return dict(basic)
+
+        async def fake_day(d):
+            calls.append(d)
+            return day_file
+
+        monkeypatch.setattr(vs, "_fetch_latest_trading_day", fake_latest)
+        monkeypatch.setattr(vs, "load_basic_table", fake_basic)
+        monkeypatch.setattr(fo, "_fetch_tpex_day" if market == "上櫃" else "_fetch_day", fake_day)
+        return calls
+
+    def test_non_ten_par_uses_issued_shares(self, monkeypatch):
+        # 國巨* 面額 2.5 元：實收資本額 / 10 = 515,782,115.5 股，MI_QFIIS 2,063,128,462 股（Q113）
+        self._patch(monkeypatch, {"2327": {"issued_shares": 2_063_128_462.0}})
+        out = asyncio.run(vs.get_company_valuation("2327", self.D))
+        c = out["constituent"]
+        assert c["estimated_shares"] == pytest.approx(2_063_128_462)
+        assert c["market_cap"] == pytest.approx(384.0 * 2_063_128_462)
+        assert "issued shares on data_date" in out["calculation_method"]
+
+    def test_otc_uses_tpex_issued_shares(self, monkeypatch):
+        # 世紀* 面額 0.5 元（Q115）：上櫃走 TPEx qfii
+        payload = {"5314": {"stk_code": "5314", "stock_name": "世紀*", "close_price": 20.4,
+                            "per": 30.0, "pbr": 2.0, "dividend_yield": 1.0}}
+        basic = {"5314": {"market": "上櫃", "paid_in_capital": 601_730_000, "short_name": "世紀*"}}
+        calls = self._patch(monkeypatch, {"5314": {"issued_shares": 1_203_460_000.0}},
+                            payload=payload, basic=basic, market="上櫃")
+        out = asyncio.run(vs.get_company_valuation("5314", self.D))
+        assert calls == [self.D]
+        assert out["constituent"]["estimated_shares"] == pytest.approx(1_203_460_000)
+
+    def test_missing_from_day_file_falls_back_to_par_convention(self, monkeypatch):
+        self._patch(monkeypatch, {"2330": {"issued_shares": 1.0}})
+        out = asyncio.run(vs.get_company_valuation("2327", self.D))
+        assert out["constituent"]["estimated_shares"] == pytest.approx(515_782_115.5)
+        assert "paid_in_capital / 10" in out["calculation_method"]
+
+    def test_before_share_source_start_does_not_call_day_file(self, monkeypatch):
+        calls = self._patch(monkeypatch, {})
+        out = asyncio.run(vs.get_company_valuation("2327", date(2003, 6, 2)))
+        assert calls == []
+        assert "paid_in_capital / 10" in out["calculation_method"]
+
+    def test_share_source_failure_propagates(self, monkeypatch):
+        from app.sources import UpstreamFetchError
+        self._patch(monkeypatch, {})          # 交易日日檔整份為空 = 上游失敗，不退回 / 10
+        with pytest.raises(UpstreamFetchError):
+            asyncio.run(vs.get_company_valuation("2327", self.D))
+
+
+# I055：TPEx peQryDate 2025-01-02 起多第 8 欄「財報年/季」
+def test_tpex_pe_payload_reads_report_period_and_normalizes_format():
+    payload = {"tables": [{"data": [
+        ["6488", "環球晶          ", "32.55", "7.70000000", 114, "1.33", "2.09", "115Q3"],
+        ["5314", "世紀*           ", "23.18", "31.61882035", 114, "154.99", "13.51", " 115q3 "],
+        ["9998", "虧損上櫃        ", "N/A", "0.00000000", 114, "0.00", "1.10", ""],
+        ["6415", "矽力*-KY        ", "32.37", "2.50", 114, "0.76", "3.15", "115/3"],
+    ]}]}
+    rows = vs._parse_tpex_pe_payload(payload)
+    assert rows["6488"]["financial_report_period"] == "115/3"
+    assert rows["5314"]["financial_report_period"] == "115/3"
+    assert rows["9998"]["financial_report_period"] is None
+    assert rows["6415"]["financial_report_period"] == "115/3"      # 認不得 Q 的格式原樣保留（已是 TWSE 格式）
+    assert rows["6488"]["per"] == 32.55 and rows["6488"]["dividend_yield"] == 1.33
+
+
+def test_tpex_pe_payload_before_2025_has_seven_columns():
+    rows = vs._parse_tpex_pe_payload(TPEX_PE)
+    assert rows["6488"]["financial_report_period"] is None
+
+
+def test_tpex_cache_key_is_versioned_so_old_parsed_rows_are_not_reused():
+    assert vs._TPEX_CACHE != "tpex"

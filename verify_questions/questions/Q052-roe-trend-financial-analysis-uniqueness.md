@@ -6,7 +6,17 @@ status: passing
 stocks: ["2330", "2317", "2454", "2882", "1101"]
 window: {since: 2023, until: 2025}
 pop_tables: [financial_analysis, mops_quarterly_financials]
-crawl: []                    # 出題時（2026-11-29）5 檔 2023–2025 年都已爬（Q003、Q012、Q019）
+crawl:                       # 出題時（2026-11-29）5 檔 2023–2025 年都已爬（Q003、Q012、Q019）；2026-12-21 依 §10.7 第 6 條改成自足（清空前假設資料已在庫）
+  - seed: financial_analysis_year_list
+    filters: {stk_code: ["2330", "2317", "2454", "2882", "1101"]}
+    order_by: ["year"]
+    since: 2023
+    budget: 15               # MOPS；2023～2025
+  - seed: mops_quarterly_financials_quarter_list
+    filters: {stk_code: ["2330", "2317", "2454", "2882", "1101"]}
+    order_by: ["quarter_end"]
+    since: 2023-01-01
+    budget: 60               # MOPS；2023Q1～2025Q4（四季 EPS 合計）
 issues: []
 last_run: 2026-12-02
 ---
@@ -95,3 +105,4 @@ WHERE available_date IS NULL OR available_date <> make_date(year + 1, 3, 31)
 | 2026-11-29 | PASS（d） | — | 出題試跑：C1–C4 0 違規，C2 可比對 84 組；只有 2330 體質強化（35.39%，2024 年 30.29%） |
 | 2026-11-29 | PASS | [run](../runs/2026-11-29_Q052.md) | 4／4 PASS；2330 體質強化（ROE 抽查 35.4% 相符） |
 | 2026-12-02 | passing（5／5） | [run](../runs/2026-12-02_Q052.md) | 指令 5 修 I032：新增 C5（available_date＝隔年 3/31）；決策加 available_date ≤ T |
+| 2026-12-21 | PASS 5／5 | [r147](../runs/2026-12-21_Q052_r147.md) | §10.7 第 6 條：原本 `crawl: []`（清空前資料已在庫），第 146 輪寫成自足的 crawl 區塊後重跑；重建缺口集中重跑（使用者 2026-12-21 決定）：補 0 列 |

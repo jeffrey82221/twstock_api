@@ -6,7 +6,12 @@ status: passing
 stocks: ["2454"]
 window: {since: 2025-01-01, until: 2026-09-30}
 pop_tables: [mops_quarterly_financials]
-crawl: []                    # 出題時（2026-11-28）2454 2023Q1–2026Q3 由 Q012 補過
+crawl:                       # 出題時（2026-11-28）2454 2023Q1–2026Q3 由 Q012 補過；2026-12-21 依 §10.7 第 6 條改成自足（清空前假設資料已在庫）
+  - seed: mops_quarterly_financials_quarter_list
+    filters: {stk_code: ["2454"]}
+    order_by: ["quarter_end"]
+    since: 2025-01-01
+    budget: 7               # MOPS；2025Q1 起
 issues: []
 last_run: 2026-11-28
 ---
@@ -82,3 +87,4 @@ GROUP BY 1, 2 HAVING count(*) > 1
 | 日期 | 結果 | run | 備註 |
 | --- | --- | --- | --- |
 | 2026-11-28 | passing（4／4） | [run](../runs/2026-11-28_Q039.md) | 不需補爬；Q3 營收年增 18.3%、EPS 年增 10.5% → 恢復成長 |
+| 2026-12-21 | PASS 4／4 | [r146](../runs/2026-12-21_Q039_r146.md) | §10.7 第 6 條：原本 `crawl: []`（清空前資料已在庫），本輪寫成自足的 crawl 區塊後重跑；重建缺口集中重跑（使用者 2026-12-21 決定）：補 0 列 |

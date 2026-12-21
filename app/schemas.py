@@ -875,7 +875,7 @@ class MarketValuationConstituent(BaseModel):
     per: Optional[float] = Field(None, description="TWSE payload 本益比（近四季 EPS 為分母）；<=0 或缺值不納入 PER 加總。")
     pbr: Optional[float] = Field(None, description="TWSE payload 股價淨值比；<=0 或缺值不納入 PBR 加總。")
     dividend_yield_pct: Optional[float] = Field(None, description="TWSE payload 殖利率（%），近四季現金股利 / 收盤價；0 亦計入。")
-    estimated_shares: Optional[float] = Field(None, description="估流通股數 = paid_in_capital / 10（面額慣例）。")
+    estimated_shares: Optional[float] = Field(None, description="估股數 = data_date 當天交易所公布的發行股數（上市 MI_QFIIS、上櫃 TPEx qfii，含庫藏股；I033、I050）；當天沒有才退回 paid_in_capital / 10（面額 10 元慣例，面額不是 10 元的股票會錯），`calculation_method` 寫明。")
     market_cap: Optional[float] = Field(None, description="估市值 = close × estimated_shares（新台幣元）。")
     eps_ttm: Optional[float] = Field(None, description="反推每股純益（近四季）= close / PER。PER <=0 或缺值為 null。")
     bvps: Optional[float] = Field(None, description="反推每股淨值 = close / PBR。PBR <=0 或缺值為 null。")
@@ -883,7 +883,7 @@ class MarketValuationConstituent(BaseModel):
     included_in_per: bool = Field(..., description="此股是否有納入市場 PER 加總。")
     included_in_pbr: bool = Field(..., description="此股是否有納入市場 PBR 加總。")
     included_in_yield: bool = Field(..., description="此股是否有納入市場殖利率加總。")
-    financial_report_period: Optional[str] = Field(None, description="TWSE BWIBBU_d「財報年/季」（民國，例 `115/2`）：PER、PBR 用的財報基準；TPEx 與 2017-04 前的舊版面沒有此欄，為 null（I025）。")
+    financial_report_period: Optional[str] = Field(None, description="TWSE BWIBBU_d「財報年/季」（民國，例 `115/2`）：PER、PBR 用的財報基準；2017-04 前的舊版面沒有此欄，為 null（I025）；TPEx peQryDate 2025-01-02 起才有（`115Q3` 正規化成 `115/3`，I055），之前為 null。")
     dividend_year: Optional[str] = Field(None, description="BWIBBU_d／peQryDate「股利年度」（民國）：殖利率用的股利年度（I025）。")
 
 
@@ -1163,7 +1163,7 @@ class TaifexFuturesSummary(BaseModel):
     low: Optional[float] = Field(None, description="近月一般時段最低價。")
     close: Optional[float] = Field(None, description="近月一般時段收盤價。")
     change: Optional[float] = Field(None, description="近月漲跌（點），相對前一交易日結算價；1998–2001 年部分日期 TAIFEX 填 `-`（null）。")
-    settlement_price: Optional[float] = Field(None, description="近月當日結算價。")
+    settlement_price: Optional[float] = Field(None, description="近月當日結算價。最後結算日 TAIFEX 不給到期契約的當日結算價（寫 0，2008-12 起），回 null（I052）；最後結算價另外公布。")
     volume: Optional[int] = Field(None, description="近月一般時段成交量（口）。")
     open_interest: Optional[int] = Field(None, description="近月未沖銷契約數（口）。")
     after_hours: Optional[TaifexAfterHoursSession] = Field(None, description="近月盤後時段；2017-05-15 前沒有盤後交易，為 null。")

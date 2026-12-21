@@ -11,7 +11,7 @@ crawl:                       # 出題時（2026-11-27）三檔都沒有借券資
     filters: {stk_code: ["5483", "3105", "3264"]}
     order_by: ["month_start_date"]
     since: 2025-12-05
-    budget: 36               # TWSE t13sa870（上市櫃都在這個 endpoint）；3 檔 × 12 個月
+    budget: 39               # TWSE t13sa870（上市櫃都在這個 endpoint）；3 檔 × 12 個月  # 2026-12-21 第 140 輪：重建缺口 39 列，原 36
 issues: []
 last_run: 2026-11-27
 ---
@@ -110,3 +110,4 @@ WHERE stk_code IN ('5483','3105','3264') AND as_of >= DATE '2025-12-05'
 | 日期 | 結果 | run | 備註 |
 | --- | --- | --- | --- |
 | 2026-11-27 | passing（6／6） | [run](../runs/2026-11-27_Q027.md) | 補爬 TWSE 36 列；3264 費率 0.22 倍 → 放空壓力解除；官網抽查 2 筆一致 |
+| 2026-12-21 | PASS 6／6 | [r140](../runs/2026-12-21_Q027_r140.md) | 重建缺口集中重跑（使用者 2026-12-21 決定）：補 39 列；budget `sbl_history_monthly_list` 36→39 |

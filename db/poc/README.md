@@ -661,7 +661,7 @@ ESTIMATE_OBSERVE_MINUTES=60 .venv/bin/python db/poc/scripts/estimate_seed_fill_a
 | `calculation_method` | TEXT | 計算方法標記 | `company_valuation.calculation_method` |
 | `stock_name` | TEXT | 股票名稱 | `company_valuation.constituent.stock_name` |
 | `close_price` … `dps` | NUMERIC | `MarketValuationConstituent` 其餘反推數值欄位 | `company_valuation.constituent.*` |
-| `financial_report_period` | TEXT | BWIBBU「財報年/季」（民國，例 `115/2`）：PER／PBR 用的財報基準；上櫃（TPEx）為 NULL（I025） | `company_valuation.constituent.financial_report_period` |
+| `financial_report_period` | TEXT | BWIBBU「財報年/季」（民國，例 `115/2`）：PER／PBR 用的財報基準；上櫃（TPEx peQryDate）2025-01-02 起才有，`115Q3` 正規化成 `115/3`，之前為 NULL（I025、I055） | `company_valuation.constituent.financial_report_period` |
 | `dividend_year` | TEXT | 「股利年度」：殖利率用的股利年度（I025） | `company_valuation.constituent.dividend_year` |
 
 - **`eps_ttm` 不一定等於公司公告的 EPS（verify_questions I020）**：`eps_ttm` = 收盤價 ÷ TWSE PER。TWSE 的 PER 分母是「近四季稅後淨利（未扣特別股股利）÷（普通股＋特別股股數，即實收資本額 ÷ 10）」，公告的基本 EPS 是「扣掉特別股股利 ÷ 普通股」。沒有特別股的公司兩者相同（2330、2886 比值 1.000），有特別股的金控偏低（2882 0.930–0.948、2881 0.926–0.936、2891 0.979–0.981）。比對 MOPS EPS 時，比值的下限是普通股 ÷（實收資本額 ÷ 10），見 Q010 C2。
@@ -920,6 +920,9 @@ ESTIMATE_OBSERVE_MINUTES=60 .venv/bin/python db/poc/scripts/estimate_seed_fill_a
 | `general_manager` | TEXT | 總經理姓名 | `basic.general_manager` |
 | `paid_in_capital` | BIGINT | 實收資本額（純數字才轉,否則 NULL） | `basic.paid_in_capital` |
 | `incorporation_date` | DATE | 公司設立日（`YYYY-MM-DD`） | `basic.incorporation_date` |
+
+- **文字欄位已解 HTML 字元參照**（verify_questions I051，2026-12-21）：TWSE `t187ap03_L`、TPEx `mopsfin_t187ap03_O` 把 Big5 以外的罕用字輸出成 `&#21452;` 這類數字字元參照（43 家的董事長、總經理、全名、地址），API 端 `load_basic_table` 用 `html.unescape` 解碼（3714 董事長「彭双浪」）。
+- **上櫃地址是英文**（L0）：TPEx `mopsfin_t187ap03_O` 的 `Address` 903／903 家都是英文地址，上市是中文；`address` 不做跨市場比對。
 
 
 
@@ -1461,7 +1464,7 @@ ESTIMATE_OBSERVE_MINUTES=60 .venv/bin/python db/poc/scripts/estimate_seed_fill_a
 - **HTTP API endpoint**：無
 - 對應 [`/api/market-derivatives-summary`](../../app/main.py)（TAIFEX 臺股期貨 TX、臺指選擇權 TXO、三大法人；市場層級，無 stock_id）。
 - **設計理念（rule 11 / 15）**：Put/Call 比、期貨未平倉是逐交易日的擇時訊號，每個交易日都是事件，格點 = 週一到週五。backend 按「資料集 × 月」抓 TAIFEX 並快取，一個月約 21 列只打上游 5 次，逐日不浪費 API。
-- **邊界（rule 13）**：`1998-07-21`（TX 第一個交易日）到 `CURRENT_DATE − 1`（當天的 Put/Call 比與三大法人下午才公布，insert 即凍結，I021 同型）。週末以 `WHERE ISODOW < 6` 排除（同 `ohlcv_current_day_list`）。國定假日仍有一列：raw 以 `max_lookback_days=0` 呼叫，回 404 → NULL，不會把前一交易日重複算一次。
+- **邊界（rule 13）**：`1998-07-21`（TX 第一個交易日）到 `CURRENT_DATE − 1`（當天的 Put/Call 比與三大法人下午才公布，insert 即凍結，I021 同型）。週末以 `WHERE ISODOW < 6` 排除（同 `ohlcv_current_day_list`），但 85 個週末交易日列在產生器的常數清單裡（verify_questions I053，2026-12-21）：1998 ～ 2000 年隔週六交易 62 天、2006 ～ 2018 年補行上班日週六交易 23 天（最後一次 2018-12-22；2019 年起補行上班日不交易）。`ohlcv_current_day_list` 同寫法但只產生當月，交易所若再開週六盤要一起改。國定假日仍有一列：raw 以 `max_lookback_days=0` 呼叫，回 404 → NULL，不會把前一交易日重複算一次。
 - **時效**：TAIFEX 三大法人只提供**交易日前三年**（窗口每天往後移）；早於窗口的列三大法人欄為 NULL、`institutional_status = 'outside_window'`。窗口內的日子要在掉出前爬進 pop，之後 pop 是唯一免費副本：補爬時 `order_by` 由近往遠。
 - **填滿估計**：母體約 7,400 列（1998-07 起的平日）。`batch_size.json` 起始 21 列 / tick（約一個月，冷快取打 5 次 TAIFEX、選擇權一個月約 13 MB、7 秒）；全量約 340 個月 × 5 次 ≈ 1,700 次上游請求，每次間隔 ≥ 1 秒，主機持續運作約 1–2 小時可填滿。每列存放推估約 3–4 KB（raw JSON 實測回應約 3.5 KB），填滿後約 25–30 MB。
 

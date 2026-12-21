@@ -84,3 +84,4 @@ WHERE per_included > constituent_count OR pbr_included > constituent_count OR yi
 | --- | --- | --- | --- |
 | 2026-11-29 | PASS（d） | — | 出題試跑：C1–C4 0 違規；最新殖利率 1.83% < 5 年中位數 2.87% → 股息偏貴 |
 | 2026-11-29 | PASS | [run](../runs/2026-11-29_Q047.md) | 4／4 PASS；殖利率 1.83% < 中位數 2.87% → 股息偏貴 |
+| 2026-12-21 | PASS 4／4 | [r144](../runs/2026-12-21_Q047_r144.md) | 重建缺口集中重跑（使用者 2026-12-21 決定）：補 0 列 |

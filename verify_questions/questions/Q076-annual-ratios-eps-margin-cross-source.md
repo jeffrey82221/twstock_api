@@ -103,3 +103,4 @@ WHERE f.roe IS NULL OR f.debt_ratio IS NULL OR f.net_profit_margin IS NULL OR f.
 | 2026-12-05 | 試跑（d） | — | 出題：SQL 都可執行；資料還沒爬，C1、C2 可比對 0（INCONCLUSIVE）、C4 FAIL（還沒爬），C3 0 違規；出題時 C1 原本含 2330 法說會 66.25（稀釋 EPS），對照 README §7.2 後拿掉 |
 | 2026-12-05 | PASS 4／4 | [run](../runs/2026-12-05_Q076.md) | 第一次執行；C2 三檔差 ≤ 0.002pp；2330 列入品質名單（ROE 35.39 抽查對法說會 35.4% 一致），2412、2603 ROE < 15% 不動作 |
 | 2026-12-07 | PASS（4／4，唯讀） | — | 第 106 輪 I041＋I046 修復同步：決策 SQL、C1（`eps_audited`）、C2（`net_profit_margin_audited`）改用查核欄，唯讀重跑 4／4；2330 列入品質名單（查核 ROE 35.06、負債比 31.16） |
+| 2026-12-21 | PASS 4／4 | [r143](../runs/2026-12-21_Q076_r143.md) | 重建缺口集中重跑（使用者 2026-12-21 決定）：補 6 列 |
