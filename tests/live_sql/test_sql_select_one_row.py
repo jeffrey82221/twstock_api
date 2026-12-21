@@ -103,6 +103,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import signal
 import subprocess
 import sys
@@ -526,6 +527,49 @@ def live_poc_schema(live_pg_dsn):
     return p
 
 
+_DEP_WARM_TIMEOUT_S = 240
+
+
+def _view_deps(view: str) -> set:
+    """poc views this view's SQL reads directly (`{{ schema }}.<name>`)."""
+    with open(os.path.join(REPO_ROOT, "db", "poc", f"{view}.sql"), "r", encoding="utf-8") as f:
+        return set(re.findall(r"\{\{\s*schema\s*\}\}\.([a-z0-9_]+)", f.read()))
+
+
+@pytest.fixture(scope="module")
+def live_group_deps_warm(live_poc_schema, live_app_server, request) -> list:
+    """When CI runs one group (`LIVE_SQL_GROUP`, tests/ci_groups.py), first query the
+    views in *other* groups that the selected views read, in DAG order, so the API
+    cache is as warm as it was when the whole suite ran in one job (where those views
+    had run earlier). Best effort: a failure here is left to that view's own group.
+    Returns [(view, "ok" | error)]."""
+    _ = live_app_server
+    if not os.environ.get("LIVE_SQL_GROUP"):
+        return []
+    selected = {
+        item.callspec.params["sql_path"][: -len(".sql")]
+        for item in request.session.items
+        if getattr(item, "callspec", None) is not None and "sql_path" in item.callspec.params
+    }
+    needed, todo = set(), list(selected)
+    while todo:
+        for dep in _view_deps(todo.pop()):
+            if dep not in needed:
+                needed.add(dep)
+                todo.append(dep)
+    order = [p[: -len(".sql")] for p in live_poc_schema.ordered_sql_paths]
+    warmed = []
+    for view in [v for v in order if v in needed - selected]:
+        where = (_VIEW_WHERE_OVERRIDES.get(view) or [None])[0]
+        try:
+            _select_one(live_poc_schema._db_tool._dsn, _select_sql(view, where), _DEP_WARM_TIMEOUT_S)
+            warmed.append((view, "ok"))
+        except Exception as exc:  # noqa: BLE001 - best effort
+            warmed.append((view, f"{type(exc).__name__}: {str(exc)[:200]}"))
+    print("dependency warm-up (other groups):", warmed)
+    return warmed
+
+
 def _select_sql(view: str, where_clause) -> str:
     sql = f"SELECT * FROM poc.{view}"
     if where_clause:
@@ -566,7 +610,7 @@ def _null_payload_columns(view: str, columns, type_oids, row) -> list:
 
 
 @pytest.fixture(scope="module")
-def live_prewarm(live_app_server) -> Iterator[dict]:
+def live_prewarm(live_app_server, request) -> Iterator[dict]:
     """Request every `_PREWARM_URLS` URL in a background thread (see the
     comment there). Yields {view: threading.Event}; an event is set once its
     URL answered 200 (or a non-retryable 4xx), or `PREWARM_DEADLINE_S` ran
@@ -597,8 +641,17 @@ def live_prewarm(live_app_server) -> Iterator[dict]:
         finally:
             done.set()
 
+    # Only the views this run selected (a CI group, see tests/ci_groups.py), so one
+    # group's job doesn't load another group's upstreams.
+    selected = {
+        item.callspec.params["sql_path"][: -len(".sql")]
+        for item in request.session.items
+        if getattr(item, "callspec", None) is not None and "sql_path" in item.callspec.params
+    }
     threads = []
     for path, views in _PREWARM_URLS.items():
+        if selected and not selected.intersection(views):
+            continue
         done = threading.Event()
         for view in views:
             events[view] = done
@@ -616,7 +669,7 @@ def live_prewarm(live_app_server) -> Iterator[dict]:
 # ---------------------------------------------------------------------------
 
 
-def test_view_select_one_row_succeeds(live_app_server, live_poc_schema, live_prewarm, sql_path):
+def test_view_select_one_row_succeeds(live_app_server, live_poc_schema, live_group_deps_warm, live_prewarm, sql_path):
     """`SELECT * FROM poc.<view> LIMIT 1` must succeed and return one real
     row -- confirming the full HTTP-backed pipeline actually works end to
     end for this view, not just that its SQL is syntactically valid. For
@@ -631,7 +684,7 @@ def test_view_select_one_row_succeeds(live_app_server, live_poc_schema, live_pre
     `DEFAULT_TIMEOUT_S` applies to every view; none need more once the
     `WHERE` overrides are in place. Slow views wait for `live_prewarm`.
     """
-    _ = live_app_server
+    _ = live_app_server, live_group_deps_warm
     view = sql_path[: -len(".sql")]
     where_clauses = _VIEW_WHERE_OVERRIDES.get(view) or [None]
     timeout_s = _VIEW_TIMEOUT_OVERRIDES_S.get(view, DEFAULT_TIMEOUT_S)

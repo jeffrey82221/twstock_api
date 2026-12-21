@@ -1,0 +1,24 @@
+{
+  "live_sql": {
+    "covered": 73,
+    "total": 73,
+    "untested": []
+  },
+  "upstream": {
+    "covered": 20,
+    "total": 31,
+    "untested": [
+      "https://mops.twse.com.tw/mops/api/redirectToOld",
+      "https://mopsov.twse.com.tw",
+      "https://mopsov.twse.com.tw/mops/web/ajax_t163sb04",
+      "https://mopsov.twse.com.tw/mops/web/ajax_t163sb06",
+      "https://mopsov.twse.com.tw/mops/web/t05st22",
+      "https://mopsov.twse.com.tw/mops/web/t163sb06",
+      "https://openapi.twse.com.tw/v1/company/suspendListingCsvAndHtml",
+      "https://www.tpex.org.tw/www/zh-tw/afterTrading/peQryDate",
+      "https://www.tpex.org.tw/www/zh-tw/company/deListed",
+      "https://www.tpex.org.tw/www/zh-tw/insti/qfii",
+      "https://www.twse.com.tw/SBL/t13sa870"
+    ]
+  }
+}

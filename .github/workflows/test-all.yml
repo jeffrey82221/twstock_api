@@ -93,8 +93,32 @@ jobs:
       - name: Test SQL suite
         run: pytest tests/sql/ -q
 
-  test-live-sql:
+  # Self-check of the per-source split below: every live-sql / upstream test runs in
+  # exactly one group (same coverage as the old single jobs), and the share of poc views
+  # and upstream endpoints with a live test never falls below tests/ci_coverage_baseline.json.
+  test-ci-coverage:
     runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: requirements-py311.txt
+      - name: Install Python dependencies
+        run: python -m pip install -r requirements-py311.txt
+      - name: Check CI split and coverage
+        run: python tools/ci_coverage.py
+
+  # One job per data-source group (tests/ci_groups.py), so a timeout at one upstream
+  # fails only its own job and only that job needs a rerun.
+  test-live-sql:
+    name: test-live-sql (${{ matrix.group }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [taifex, valuation, dividend, revenue, financials, ohlcv, institutional, news, chain, company, other]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -107,10 +131,18 @@ jobs:
       - name: Resolve host.docker.internal
         run: echo "127.0.0.1 host.docker.internal" | sudo tee -a /etc/hosts
       - name: Test live POC views
-        run: RUN_POC_VIEW_SELECT_TESTS=1 pytest tests/live_sql/ -vv
+        env:
+          LIVE_SQL_GROUP: ${{ matrix.group }}
+        # exit code 5 = this group selected no tests (e.g. "other" while every view has a group)
+        run: RUN_POC_VIEW_SELECT_TESTS=1 pytest tests/live_sql/ -vv || test $? -eq 5
 
   test-upstream:
+    name: test-upstream (${{ matrix.group }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [taifex, finmind, mops, yfinance, gcis, chain, market, twse-tpex, other]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -123,4 +155,6 @@ jobs:
       - name: Test live upstream contracts
         env:
           RUN_UPSTREAM_CONTRACT_TESTS: "1"
-        run: pytest tests/upstream/ -m upstream_contract -q
+          UPSTREAM_GROUP: ${{ matrix.group }}
+        # exit code 5 = this group selected no tests (e.g. "other" while every test has a group)
+        run: pytest tests/upstream/ -m upstream_contract -q || test $? -eq 5
