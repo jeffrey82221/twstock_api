@@ -2,6 +2,17 @@
 
 > LEDGER.md 只保留最近兩輪的盤點發現；更早的依時間由新到舊附在這裡（README §6.4）。
 
+## 前次盤點發現（2026-12-21 第 145 輪，修復同步＋重建缺口集中重跑，`snapshots/2026-12-21_0846.json`）
+
+- **第 144 輪的提交**：CI run 50702360856：只有 `test-live-sql` 失敗（runner 連 TWSE 45 秒 0 bytes，上游）。I059 修復 `3c27fb7`（`app/yfinance_source.py`、測試）隨本輪 push。
+- **盤點（指令 1）**：沒有新的全空欄位；raw 平均 usable 95.5%。`dividend.stock_ex_dividend_date` 10.2% → 7.8%：新補的除息事件只有現金股利（沒有配股，除權日本來就空）。
+- **PIT 稽核（指令 9）**：exit 0；K3b 0，K5 無。
+- **修復同步**：[I059](issues/I059-yfinance-revenue-label-renamed.md) 修後重跑 Q071 **3／3**（C3 可比對 3）→ **closed**。
+- **重跑（10 題，補 29 列）**：Q077 5／5、Q083 4／4、Q086 4／4、Q088 4／4、Q089 5／5、Q090 4／4、Q091 4／4、Q092 5／5、Q093 4／4、Q098 4／4。
+- **佇列**：87 題已重新確認 **66 題**；剩 21 題，全部是 `crawl: []`（清空前出的題，假設資料已在庫），要逐題依 §10.7 第 6 條寫自足的 crawl 區塊再跑。
+- **使用者決定（未處理）**：pg_cron 排程使用者決定先不建。
+- **挑題時跳過**：Q005、Q029、Q069（使用者保留的 FAIL）。
+
 ## 前次盤點發現（2026-12-21 第 144 輪，重建缺口集中重跑＋指令 4，`snapshots/2026-12-21_0835.json`）
 
 - **第 143 輪的提交**：CI run 50701289764：`test-source` **已恢復通過**（I056 測試補 stub）；`test-live-sql`（`company_valuation`、`delisted_company_list` 45 秒 0 bytes）、`test-upstream`（`test_institutional_contracts` ReadTimeout）仍是 runner 連 TWSE／TPEx 的上游逾時。
