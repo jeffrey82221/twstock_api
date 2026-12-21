@@ -6,7 +6,17 @@ status: passing
 stocks: ["2330", "2317", "2454", "2882", "1101"]
 window: {since: 2024-11-30, until: 2026-11-29}
 pop_tables: [dividend_yfinance, ohlcv_daily]
-crawl: []                    # 出題時（2026-11-29）5 檔 2024-12 起的 yfinance 股利事件都已爬（Q014、Q020）
+crawl:                       # 出題時（2026-11-29）5 檔 2024-12 起的 yfinance 股利事件都已爬（Q014、Q020）；2026-12-21 依 §10.7 第 6 條改成自足（清空前假設資料已在庫）
+  - seed: dividend_event_yfinance_list
+    filters: {stk_code: ["2330", "2317", "2454", "2882", "1101"]}
+    order_by: ["reference_date"]
+    since: 2024-11-29
+    budget: 40               # yfinance；兩個 12 個月窗口
+  - seed: ohlcv_monthly_list
+    filters: {stk_code: ["2330", "2317", "2454", "2882", "1101"]}
+    order_by: ["month_start_date"]
+    since: 2025-12-01
+    budget: 60               # TWSE STOCK_DAY；C 的可比對（除息日有日 K）
 issues: []
 last_run: 2026-11-30
 ---

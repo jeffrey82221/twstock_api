@@ -6,7 +6,12 @@ status: passing
 stocks: ["2330", "2454", "2317", "1101"]
 window: {since: 2024-10-01, until: 2026-09-30}
 pop_tables: [mops_quarterly_financials]
-crawl: []                    # 出題時（2026-11-29）4 檔 2024Q4–2026Q3 共 32 季都已爬（Q002、Q012、Q034、Q037、Q039）
+crawl:                       # 出題時（2026-11-29）4 檔 2024Q4–2026Q3 共 32 季都已爬（Q002、Q012、Q034、Q037、Q039）；2026-12-21 依 §10.7 第 6 條改成自足（清空前假設資料已在庫）
+  - seed: mops_quarterly_financials_quarter_list
+    filters: {stk_code: ["2330", "2454", "2317", "1101"]}
+    order_by: ["quarter_end"]
+    since: 2024-10-01
+    budget: 32               # MOPS；2024Q4 起
 issues: []
 last_run: 2026-11-29
 ---
@@ -104,3 +109,4 @@ WHERE NOT EXISTS (SELECT 1 FROM pop.mops_quarterly_financials m
 | --- | --- | --- | --- |
 | 2026-11-29 | PASS（d） | — | 出題試跑：C1 7／7 相符，C2–C4 0 違規；2330 毛利率 66.4% 比 8 季平均 62.32% 高 → 改善 |
 | 2026-11-29 | PASS | [run](../runs/2026-11-29_Q050.md) | 4／4 PASS；2330 毛利率改善 → 列入觀察 |
+| 2026-12-21 | PASS 4／4 | [r146](../runs/2026-12-21_Q050_r146.md) | §10.7 第 6 條：原本 `crawl: []`（清空前資料已在庫），本輪寫成自足的 crawl 區塊後重跑；重建缺口集中重跑（使用者 2026-12-21 決定）：補 0 列 |

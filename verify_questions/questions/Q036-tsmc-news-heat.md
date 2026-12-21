@@ -6,7 +6,13 @@ status: passing
 stocks: ["2330"]
 window: {since: 2025-08-05, until: 2026-11-27}
 pop_tables: [finmind_news, raw_finmind_news]
-crawl: []                    # 出題時（2026-11-28）2330 2021-02 ～ 2026-11 每月都已在 pop
+crawl:                       # 出題時（2026-11-28）2330 2021-02 ～ 2026-11 每月都已在 pop；2026-12-21 依 §10.7 第 6 條改成自足（清空前假設資料已在庫）
+  - seed: finmind_news_monthly_list
+    filters: {stk_code: ["2330"]}
+    order_by: ["month_start_date"]
+    since: 2025-08-01
+    until: yesterday
+    budget: 17               # FinMind；每月 5 日（當天還沒結束的不補）
 issues: []
 last_run: 2026-12-01
 ---
@@ -79,3 +85,4 @@ SELECT 'daily', stk_code, as_of, link, count(*) FROM pop.finmind_news_daily GROU
 | --- | --- | --- | --- |
 | 2026-11-28 | passing（4／4） | [run](../runs/2026-11-28_Q036.md) | 不需補爬；新聞熱度 1.14 倍，無訊號 |
 | 2026-12-01 | passing（5／5） | [run](../runs/2026-12-01_Q036.md) | 指令 5 修 I018：adapter 依 link 去重、2330 月取樣 95 列重爬（1,955 → 1,526 列），新增 C5 唯一性；逐日新聞表上線 |
+| 2026-12-21 | PASS 5／5 | [r146](../runs/2026-12-21_Q036_r146.md) | §10.7 第 6 條：原本 `crawl: []`（清空前資料已在庫），本輪寫成自足的 crawl 區塊後重跑；重建缺口集中重跑（使用者 2026-12-21 決定）：補 4 列 |

@@ -6,7 +6,12 @@ status: passing
 stocks: ["2330", "2317", "2454", "2882", "1101"]
 window: {since: 2024-12-01, until: 2026-09-30}
 pop_tables: [dividend_yfinance]
-crawl: []                    # 出題時（2026-11-30）5 檔窗口內 18 個事件都已爬
+crawl:                       # 出題時（2026-11-30）5 檔窗口內 18 個事件都已爬；2026-12-21 依 §10.7 第 6 條改成自足（清空前假設資料已在庫）
+  - seed: dividend_event_yfinance_list
+    filters: {stk_code: ["2330", "2317", "2454", "2882", "1101"]}
+    order_by: ["reference_date"]
+    since: 2024-12-01
+    budget: 20               # yfinance；窗口內 18 個事件
 issues: []
 last_run: 2026-11-30
 ---

@@ -2,6 +2,20 @@
 
 > LEDGER.md 只保留最近兩輪的盤點發現；更早的依時間由新到舊附在這裡（README §6.4）。
 
+## 前次盤點發現（2026-12-21 第 144 輪，重建缺口集中重跑＋指令 4，`snapshots/2026-12-21_0835.json`）
+
+- **第 143 輪的提交**：CI run 50701289764：`test-source` **已恢復通過**（I056 測試補 stub）；`test-live-sql`（`company_valuation`、`delisted_company_list` 45 秒 0 bytes）、`test-upstream`（`test_institutional_contracts` ReadTimeout）仍是 runner 連 TWSE／TPEx 的上游逾時。
+- **盤點（指令 1）**：沒有新的全空欄位；raw 平均 usable 95.5%。`institutional_net_buy_sell` 各欄非空率 99.3% → 98.1%：3 列全 NULL 是 2867、2884、2905 的 2025-11-05 停牌日（[Q082](questions/Q082-trading-halt-cross-table.md) C4 規定停牌日法人列存在但全欄 NULL）。`financial_analysis` 存貨週轉率等下降：新補金控（不適用，I009 類）。
+- **PIT 稽核（指令 9）**：exit 0；K3b 0，K5 無。
+- **重跑（11 題，補 26 列）**：Q011 6／6、Q019 5／5、Q046 5／5、Q047 4／4、Q048 4／4、Q062 4／4、Q066 5／5、Q074 4／4、**Q031 4／4（同輪第一次 C2 FAIL 15）**、**Q071 2／3（C3 INCONCLUSIVE）**。
+  - Q031：crawl 沒有 `company_finmind_list`（清空前已在庫），依 §10.7 第 6 條補上後 4／4（dividend budget 4 → 15）。卡片不自足，不是資料缺陷。
+  - **Q071 C3 INCONCLUSIVE → 找到缺陷**：yfinance 季財報 14 列營收 TTM、營業利益率全部 NULL（12-05 時可比對 3）。
+- **新 issue（指令 4）**：[I059](issues/I059-yfinance-revenue-label-renamed.md)（S3，完整性，L1）：Yahoo 把台股 `quarterly_financials` 的營收列從 `Total Revenue` 改名成 `Operating Revenue`（2330、2454、2882、1101、6488 全部），值與 MOPS 單季營收完全一致；adapter 只找舊名、找不到就跳過。同類掃描：年度版 `raw_yearly_financials_yfinance` 同 endpoint（目前 0 列）；其他三個標籤與股利不受影響。
+- **修復佇列**：I059 方案 A，本輪修、第 145 輪修復同步。
+- **佇列**：87 題已重新確認 58 題；剩 29 題（9 題有 crawl、20 題 `crawl: []`）。
+- **使用者決定（未處理）**：pg_cron 排程使用者決定先不建。
+- **挑題時跳過**：Q005、Q029、Q069（使用者保留的 FAIL）。
+
 ## 前次盤點發現（2026-12-21 第 143 輪，修復同步＋重建缺口集中重跑，`snapshots/2026-12-21_0826.json`）
 
 - **第 142 輪的提交**：CI run 50700057214 失敗三個 job：

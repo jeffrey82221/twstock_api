@@ -6,7 +6,17 @@ status: passing
 stocks: ["2330", "2317", "2454", "2882", "1101"]
 window: {since: 2023, until: 2025}
 pop_tables: [financial_analysis, mops_quarterly_financials]
-crawl: []                    # 出題時（2026-11-29）5 檔 2023–2025 年都已爬（Q003、Q012、Q019）
+crawl:                       # 出題時（2026-11-29）5 檔 2023–2025 年都已爬（Q003、Q012、Q019）；2026-12-21 依 §10.7 第 6 條改成自足（清空前假設資料已在庫）
+  - seed: financial_analysis_year_list
+    filters: {stk_code: ["2330", "2317", "2454", "2882", "1101"]}
+    order_by: ["year"]
+    since: 2023
+    budget: 15               # MOPS；2023～2025
+  - seed: mops_quarterly_financials_quarter_list
+    filters: {stk_code: ["2330", "2317", "2454", "2882", "1101"]}
+    order_by: ["quarter_end"]
+    since: 2023-01-01
+    budget: 60               # MOPS；2023Q1～2025Q4（四季 EPS 合計）
 issues: []
 last_run: 2026-12-02
 ---

@@ -6,7 +6,17 @@ status: passing
 stocks: ["2330", "2317", "2454", "2882", "1101"]
 window: {since: 2022-05-01, until: 2026-11-30}
 pop_tables: [company_valuation, financial_analysis]
-crawl: []                    # 出題時（2026-11-30）5 檔的估值與年度比率都已爬（Q001、Q016、Q041、Q052）
+crawl:                       # 出題時（2026-11-30）5 檔的估值與年度比率都已爬（Q001、Q016、Q041、Q052）；2026-12-21 依 §10.7 第 6 條改成自足（清空前假設資料已在庫）
+  - seed: company_valuation_monthly_list
+    filters: {stk_code: ["2330", "2317", "2454", "2882", "1101"]}
+    order_by: ["valuation_date"]
+    since: 2022-05-01
+    budget: 275               # TWSE BWIBBU_d；2022-05 起每月 5 日
+  - seed: financial_analysis_year_list
+    filters: {stk_code: ["2330", "2317", "2454", "2882", "1101"]}
+    order_by: ["year"]
+    since: 2021
+    budget: 25               # MOPS
 issues: []
 last_run: 2026-11-30
 ---

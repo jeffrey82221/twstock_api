@@ -6,7 +6,16 @@ status: passing
 stocks: ["5483", "3105", "3264", "6488"]
 window: {since: null, until: 2026-11-27}
 pop_tables: [company_basic_info_list, chain_info_list, foreign_ownership, ohlcv_daily]
-crawl: []                    # 出題時（2026-11-27）外資持股由 Q026（6488 由 Q004）補過、日 K 由 Q024 補過
+crawl:                       # 出題時（2026-11-27）外資持股由 Q026（6488 由 Q004）補過、日 K 由 Q024 補過；2026-12-21 依 §10.7 第 6 條改成自足（清空前假設資料已在庫）
+  - seed: chain_info_list
+    filters: {stk_code: ["5483", "3105", "3264", "6488"]}
+    budget: 4               # 產業價值鏈
+  - seed: foreign_ownership_monthly_list
+    filters: {stk_code: ["5483", "3105", "3264", "6488"]}
+    order_by: ["month_start_date"]
+    since: 2026-10-01
+    until: 2026-11-01
+    budget: 8               # TPEx qfii；最新發行股數
 issues: []
 last_run: 2026-11-27
 ---

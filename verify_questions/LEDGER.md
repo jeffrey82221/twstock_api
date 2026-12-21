@@ -19,15 +19,15 @@
 | [Q011](questions/Q011-technical-ma60-volatility.md) | 技術 | 2330、2317、6488 是否站上 60 日均線、20 日波動度 | passing | 2026-12-21 | —（[I021](issues/I021-ohlcv-current-month-frozen.md) 已修：當月改讀 `ohlcv_daily_current`） |
 | [Q012](questions/Q012-annual-eps-accuracy.md) | 體質 | 2330、2317、2454 年度 EPS 是否連續成長；EPS 對照公司公布值（第一個 `accuracy`） | passing | 2026-12-21 | — |
 | [Q013](questions/Q013-monthly-revenue-two-sources.md) | 成長 | 2330、2317、1402 月營收年增率是否轉強；FinMind vs TWSE／MOPS | passing | 2026-12-21 | — |
-| [Q014](questions/Q014-cash-dividend-accuracy.md) | 股利 | 2330、2317、2882、1101 現金股利是否逐年提高；股利對照 TWSE 除息結果 | passing | 2026-12-01 | — |
+| [Q014](questions/Q014-cash-dividend-accuracy.md) | 股利 | 2330、2317、2882、1101 現金股利是否逐年提高；股利對照 TWSE 除息結果 | passing | 2026-12-21 | — |
 | [Q015](questions/Q015-flow-foreign-ratio-internal.md) | 籌碼 | 2454、2882、1101 外資持股比是否上升；股數／比率／上限內部一致 | passing | 2026-12-21 | — |
 | [Q016](questions/Q016-valuation-pbr-percentile.md) | 估值 | 2454、2882、1101 PBR 在近 18 個月第幾百分位；估值收盤價 vs 日 K | passing | 2026-12-21 | — |
 | [Q017](questions/Q017-basic-info-capital-listing.md) | 產業 | 2330、2454、6488、7769、2317 掛牌年數、資本額、產業鏈；資本額 vs 發行股數 | passing | 2026-12-21 | — |
 | [Q018](questions/Q018-institutional-share-of-volume.md) | 籌碼 | 2330、2317、6488、2454 法人買賣超占成交量；買賣超 ≤ 成交量、成交均價在漲跌停內 | passing | 2026-12-21 | — |
 | [Q019](questions/Q019-liquidity-ratios-internal.md) | 體質 | 2330、2317、2454、1101、6488 流動比率 > 150% 且負債比 < 50%；年度比率內部一致 | passing | 2026-12-21 | — |
 | [Q020](questions/Q020-dividend-dates-two-sources.md) | 股利 | 2454、6488、3045 公告→除息→發放天數；FinMind vs yfinance 除息日與金額 | passing | 2026-12-21 | — |
-| [Q021](questions/Q021-tsmc-monthly-revenue-accuracy.md) | 成長 | 2330 2026 年每月營收是否都年增；月營收與累計營收對照台積電公告 | passing | 2026-11-27 | — |
-| [Q022](questions/Q022-chain-coverage-consistency.md) | 產業 | 半導體產業鏈上中下游的母體覆蓋率；產業鏈名稱 vs 基本資料簡稱 | passing | 2026-12-01 | — |
+| [Q021](questions/Q021-tsmc-monthly-revenue-accuracy.md) | 成長 | 2330 2026 年每月營收是否都年增；月營收與累計營收對照台積電公告 | passing | 2026-12-21 | — |
+| [Q022](questions/Q022-chain-coverage-consistency.md) | 產業 | 半導體產業鏈上中下游的母體覆蓋率；產業鏈名稱 vs 基本資料簡稱 | passing | 2026-12-21 | — |
 | [Q023](questions/Q023-market-cap-vs-taiex.md) | 市場 | 大盤 PBR 近 12 個月百分位；估算總市值月變動 vs 加權指數 | passing | 2026-11-27 | — |
 | [Q024](questions/Q024-otc-semis-per-tpex.md) | 估值 | 上櫃半導體 5483、3105、3264 PER 百分位；TPEx 估值收盤 vs 日 K | passing | 2026-12-21 | — |
 | [Q025](questions/Q025-otc-revenue-quarterly-vs-monthly.md) | 成長 | 上櫃 5483、3105、3264、6488 月營收年增率；季營收 vs 三個月月營收（otc 頁） | passing | 2026-12-21 | — |
@@ -38,29 +38,29 @@
 | [Q030](questions/Q030-bank-pbr-percentile.md) | 估值 | 銀行股 5880、2886、2892 PBR 近 12 個月百分位；估值收盤 vs 日 K | passing | 2026-12-21 | — |
 | [Q031](questions/Q031-otc-dividend-accuracy-tpex.md) | 股利 | 上櫃 5483、3105、3264、6488 現金股利是否逐年提高；FinMind 對照櫃買中心除息結果 | passing | 2026-12-21 | — |
 | [Q032](questions/Q032-otc-basic-info-capital.md) | 產業 | 上櫃 5483、3105、3264、6488 掛牌年數、資本額；資本額 vs TPEx 發行股數 | passing | 2026-11-27 | — |
-| [Q033](questions/Q033-otc-3264-revenue-accuracy.md) | 成長 | 上櫃 3264 2026 年每月營收是否都年增；月營收與累計營收對照公司公告 | passing | 2026-11-27 | — |
-| [Q034](questions/Q034-tsmc-quarterly-accuracy.md) | 成長 | 2330 近 4 季營收年增；季營收與季 EPS 對照台積電財報新聞稿 | passing | 2026-11-28 | — |
+| [Q033](questions/Q033-otc-3264-revenue-accuracy.md) | 成長 | 上櫃 3264 2026 年每月營收是否都年增；月營收與累計營收對照公司公告 | passing | 2026-12-21 | — |
+| [Q034](questions/Q034-tsmc-quarterly-accuracy.md) | 成長 | 2330 近 4 季營收年增；季營收與季 EPS 對照台積電財報新聞稿 | passing | 2026-12-21 | — |
 | [Q035](questions/Q035-finmind-ttm-eps-vs-mops.md) | 體質 | 2330、2317、2454 年初 TTM EPS 是否改善；FinMind 年度財報 TTM vs MOPS 四季加總 | passing | 2026-12-21 | — |
-| [Q036](questions/Q036-tsmc-news-heat.md) | 事件 | 2330 近 3 個月新聞熱度（link 去重）；新聞連結、標題、日期有效 | passing | 2026-11-28 | — |
-| [Q037](questions/Q037-foxconn-ytd-eps-accuracy.md) | 成長 | 2317 前三季 EPS 年增；季營收、季 EPS、前三季累計對照法說會 | passing | 2026-11-28 | — |
+| [Q036](questions/Q036-tsmc-news-heat.md) | 事件 | 2330 近 3 個月新聞熱度（link 去重）；新聞連結、標題、日期有效 | passing | 2026-12-21 | — |
+| [Q037](questions/Q037-foxconn-ytd-eps-accuracy.md) | 成長 | 2317 前三季 EPS 年增；季營收、季 EPS、前三季累計對照法說會 | passing | 2026-12-21 | — |
 | [Q038](questions/Q038-market-pbr-5y-vs-taiex.md) | 市場 | 大盤 PBR 近 5 年百分位；5 年估算總市值月變動 vs 加權指數 | passing | 2026-11-28 | — |
-| [Q039](questions/Q039-mediatek-q3-accuracy.md) | 成長 | 2454 2026Q3 營收與 EPS 年增；季營收、季 EPS 對照法說會 | passing | 2026-11-28 | — |
+| [Q039](questions/Q039-mediatek-q3-accuracy.md) | 成長 | 2454 2026Q3 營收與 EPS 年增；季營收、季 EPS 對照法說會 | passing | 2026-12-21 | — |
 | [Q040](questions/Q040-institutional-accuracy-twt38u.md) | 籌碼 | 2330、2317、2454、2882、1101 外資與投信是否對作；法人買賣超對照 TWSE TWT38U／TWT44U | passing | 2026-12-21 | — |
 | [Q041](questions/Q041-valuation-accuracy-bwibbu-stock.md) | 估值 | 2330、2317、2454、2882、1101 殖利率 ≥ 3% 且 PBR ≤ 1.5；PER／PBR／殖利率對照 TWSE 個股月查詢 | passing | 2026-12-21 | — |
 | [Q042](questions/Q042-ohlcv-monthly-accuracy-fmsrfk.md) | 技術 | 2330、2317、2454、2882、1101 近 3 個月是否量縮；日 K 月彙總對照 TWSE 個股月成交資訊 | passing | 2026-12-21 | — |
 | [Q043](questions/Q043-finmind-revenue-accuracy.md) | 成長 | 2330、2317 2026/04–09 月營收是否每月年增 > 20%；FinMind 月營收對照公司公告 | passing | 2026-12-21 | — |
-| [Q044](questions/Q044-finmind-quarter-eps-accuracy.md) | 體質 | 2330、2317、2454 第三季單季 EPS 是否年增；FinMind 最新一季 EPS 對照公司公布值 | passing | 2026-11-29 | — |
+| [Q044](questions/Q044-finmind-quarter-eps-accuracy.md) | 體質 | 2330、2317、2454 第三季單季 EPS 是否年增；FinMind 最新一季 EPS 對照公司公布值 | passing | 2026-12-21 | — |
 | [Q045](questions/Q045-foreign-ratio-trend-availability.md) | 籌碼 | 2330、2317、2454、2882、1101 外資持股比 6 個月加碼或減碼；raw 可取得、月變動合理、股本（含特別股）對得起來 | passing | 2026-12-21 | — |
 | [Q046](questions/Q046-basic-info-listing-isin.md) | 產業 | 上市半導體業掛牌未滿 5 年的占比；上市日、產業別對照 TWSE ISIN | passing | 2026-12-21 | — |
 | [Q047](questions/Q047-market-yield-availability.md) | 市場 | 大盤殖利率是否高於近 5 年中位數；raw 可取得、家數穩定、計數自洽 | passing | 2026-12-21 | — |
 | [Q048](questions/Q048-sbl-returns-precision.md) | 籌碼 | 2330、2317 近 3 個月完成還券張數是否減少；費率／張數／價格精度、借券天數 = 日期差 | passing | 2026-12-21 | — |
 | [Q049](questions/Q049-foreign-flow-vs-price-calendar.md) | 籌碼 | 5 檔取樣日外資買賣超方向 vs 當天漲跌；法人與日 K raw 可取得、交易日曆一致 | passing | 2026-12-21 | — |
-| [Q050](questions/Q050-gross-margin-accuracy-reasonableness.md) | 體質 | 2330、2454、2317、1101 毛利率是否高於 8 季平均；三率對照公司公布、季營收變動合理、EPS 與純益率同號 | passing | 2026-11-29 | — |
+| [Q050](questions/Q050-gross-margin-accuracy-reasonableness.md) | 體質 | 2330、2454、2317、1101 毛利率是否高於 8 季平均；三率對照公司公布、季營收變動合理、EPS 與純益率同號 | passing | 2026-12-21 | — |
 | [Q051](questions/Q051-ex-dividend-day-reference.md) | 股利 | 5 檔最近一次除息日是否當日填息；FinMind 除息日 vs TWSE X 標記、開盤在參考價 ±10% 內 | passing | 2026-11-29 | — |
 | [Q052](questions/Q052-roe-trend-financial-analysis-uniqueness.md) | 體質 | 5 檔 2025 年 ROE 是否提高且 > 15%；年度比率唯一、年度 EPS = 四季加總、比率範圍 | passing | 2026-11-29 | — |
 | [Q053](questions/Q053-revenue-mom-two-sources.md) | 成長 | 2330、2317、1402 9 月營收月增率；FinMind 可取得、有效、與 TWSE 完全相同，兩邊月變動合理 | passing | 2026-11-30 | — |
 | [Q054](questions/Q054-yfinance-dividend-ttm-ex-marker.md) | 股利 | 5 檔近 12 個月現金股利 vs 前 12 個月；yfinance 可取得、有效、除息日 X 標記、參考價合理、PIT | passing | 2026-11-30 | — |
-| [Q055](questions/Q055-finmind-operating-margin-precision.md) | 體質 | 2330、2317、2454 近四季營業利益率是否提高；FinMind 精度、範圍、季 EPS = MOPS、MOPS raw 可取得 | passing | 2026-11-30 | — |
+| [Q055](questions/Q055-finmind-operating-margin-precision.md) | 體質 | 2330、2317、2454 近四季營業利益率是否提高；FinMind 精度、範圍、季 EPS = MOPS、MOPS raw 可取得 | passing | 2026-12-21 | — |
 | [Q056](questions/Q056-business-items-design-share.md) | 產業 | 上市半導體業登記產品設計業的比例；營業項目可取得、代碼有效、敘述裡的代碼有拆出 | passing | 2026-12-01 | — |
 | [Q057](questions/Q057-valuation-implied-roe.md) | 估值 | 5 檔隱含 ROE ≥ 20% 且 PBR ≤ 10；隱含 ROE 合理、對財報 ROE | passing | 2026-11-30 | — |
 | [Q058](questions/Q058-yfinance-dividend-accuracy-twt49u.md) | 股利 | 5 檔最近一次現金股利 vs 去年同期；yfinance 金額對照 TWSE TWT49U、精度、唯一 | passing | 2026-11-30 | — |
@@ -408,8 +408,20 @@
 | 2026-12-21（第 143 輪修復同步＋重建缺口集中重跑） | 95.5（20 個有列；另 6 個 0 列） | `raw_company_info` 83.3；`raw_quarterly_financials_yfinance` 50.0（I016） | 136 | 無變化 | 關 I058；重跑 16 題全 PASS（補 66 列） |
 | 2026-12-21（第 144 輪重建缺口集中重跑） | 95.5（20 個有列；另 6 個 0 列） | `raw_company_info` 83.3；`raw_quarterly_financials_yfinance` 50.0（I016） | 136 | 無變化 | 重跑 11 題（10 PASS、Q071 C3 INCONCLUSIVE，補 26 列）；開 I059（S3） |
 | 2026-12-21（第 145 輪修復同步＋重建缺口集中重跑） | 95.5（20 個有列；另 6 個 0 列） | `raw_company_info` 83.3；`raw_quarterly_financials_yfinance` 50.0（I016） | 136 | 無變化 | 關 I059；重跑 11 題全 PASS（補 29 列） |
+| 2026-12-21（第 146 輪重建缺口集中重跑） | 95.5（20 個有列；另 6 個 0 列） | `raw_company_info` 83.3；`raw_quarterly_financials_yfinance` 50.0（I016） | 136 | 無變化 | 重跑 11 題全 PASS（`crawl: []` 改成自足，補 52 列） |
 
-## 最新盤點發現（2026-12-21 第 145 輪，修復同步＋重建缺口集中重跑，`snapshots/2026-12-21_0846.json`）
+## 最新盤點發現（2026-12-21 第 146 輪，重建缺口集中重跑（`crawl: []` 題），`snapshots/2026-12-21_0854.json`）
+
+- **第 145 輪的提交**：CI run 50703299359：`test-upstream` 只有 `test_institutional_contracts` 失敗（TPEx dailyTrade Cloudflare 525），新加的 yfinance 營收列契約**通過**；`test-live-sql` 1 個（`raw_institutional_net_buy_sell` 45 秒 0 bytes）。都是 runner 連上游。
+- **盤點（指令 1）**：沒有新的全空欄位；raw 平均 usable 95.5%。
+- **PIT 稽核（指令 9）**：exit 0；K3b 0，K5 無。
+- **`crawl: []` 題改成自足（§10.7 第 6 條）**：剩下 21 題都是清空前出的題，寫 crawl 時假設資料已在庫。逐題讀決策與斷言 SQL，寫出從空資料庫也能跑的 crawl 區塊（seed、股票、`since`／`until`、budget）；Q022（決策本身是已爬母體的覆蓋率）、Q056（全表題，補齊要對 900 多家各打一次經濟部）保留 `crawl: []` 並寫明理由。
+- **重跑（11 題，補 52 列）**：Q014 6／6（補 45：FinMind 母體 3、除息事件、yfinance 股利）、Q021 5／5、Q033 4／4、Q034 5／5、Q037 4／4、Q039 4／4、Q050 4／4、Q036 5／5（補 4）、Q044 4／4（補 3）、Q055 5／5、Q022 4／4（唯讀）。資料多已由本批其他題補進，新寫的 crawl 乾跑大多 0 列。
+- **佇列**：87 題已重新確認 **77 題**；剩 10 題（Q051、Q052、Q053、Q054、Q057、Q058、Q023、Q038、Q032、Q056），crawl 區塊已寫好，下一輪跑。
+- **使用者決定（未處理）**：pg_cron 排程使用者決定先不建。
+- **挑題時跳過**：Q005、Q029、Q069（使用者保留的 FAIL）。
+
+## 前次盤點發現（2026-12-21 第 145 輪，修復同步＋重建缺口集中重跑，`snapshots/2026-12-21_0846.json`）
 
 - **第 144 輪的提交**：CI run 50702360856：只有 `test-live-sql` 失敗（runner 連 TWSE 45 秒 0 bytes，上游）。I059 修復 `3c27fb7`（`app/yfinance_source.py`、測試）隨本輪 push。
 - **盤點（指令 1）**：沒有新的全空欄位；raw 平均 usable 95.5%。`dividend.stock_ex_dividend_date` 10.2% → 7.8%：新補的除息事件只有現金股利（沒有配股，除權日本來就空）。
@@ -417,20 +429,6 @@
 - **修復同步**：[I059](issues/I059-yfinance-revenue-label-renamed.md) 修後重跑 Q071 **3／3**（C3 可比對 3）→ **closed**。
 - **重跑（10 題，補 29 列）**：Q077 5／5、Q083 4／4、Q086 4／4、Q088 4／4、Q089 5／5、Q090 4／4、Q091 4／4、Q092 5／5、Q093 4／4、Q098 4／4。
 - **佇列**：87 題已重新確認 **66 題**；剩 21 題，全部是 `crawl: []`（清空前出的題，假設資料已在庫），要逐題依 §10.7 第 6 條寫自足的 crawl 區塊再跑。
-- **使用者決定（未處理）**：pg_cron 排程使用者決定先不建。
-- **挑題時跳過**：Q005、Q029、Q069（使用者保留的 FAIL）。
-
-## 前次盤點發現（2026-12-21 第 144 輪，重建缺口集中重跑＋指令 4，`snapshots/2026-12-21_0835.json`）
-
-- **第 143 輪的提交**：CI run 50701289764：`test-source` **已恢復通過**（I056 測試補 stub）；`test-live-sql`（`company_valuation`、`delisted_company_list` 45 秒 0 bytes）、`test-upstream`（`test_institutional_contracts` ReadTimeout）仍是 runner 連 TWSE／TPEx 的上游逾時。
-- **盤點（指令 1）**：沒有新的全空欄位；raw 平均 usable 95.5%。`institutional_net_buy_sell` 各欄非空率 99.3% → 98.1%：3 列全 NULL 是 2867、2884、2905 的 2025-11-05 停牌日（[Q082](questions/Q082-trading-halt-cross-table.md) C4 規定停牌日法人列存在但全欄 NULL）。`financial_analysis` 存貨週轉率等下降：新補金控（不適用，I009 類）。
-- **PIT 稽核（指令 9）**：exit 0；K3b 0，K5 無。
-- **重跑（11 題，補 26 列）**：Q011 6／6、Q019 5／5、Q046 5／5、Q047 4／4、Q048 4／4、Q062 4／4、Q066 5／5、Q074 4／4、**Q031 4／4（同輪第一次 C2 FAIL 15）**、**Q071 2／3（C3 INCONCLUSIVE）**。
-  - Q031：crawl 沒有 `company_finmind_list`（清空前已在庫），依 §10.7 第 6 條補上後 4／4（dividend budget 4 → 15）。卡片不自足，不是資料缺陷。
-  - **Q071 C3 INCONCLUSIVE → 找到缺陷**：yfinance 季財報 14 列營收 TTM、營業利益率全部 NULL（12-05 時可比對 3）。
-- **新 issue（指令 4）**：[I059](issues/I059-yfinance-revenue-label-renamed.md)（S3，完整性，L1）：Yahoo 把台股 `quarterly_financials` 的營收列從 `Total Revenue` 改名成 `Operating Revenue`（2330、2454、2882、1101、6488 全部），值與 MOPS 單季營收完全一致；adapter 只找舊名、找不到就跳過。同類掃描：年度版 `raw_yearly_financials_yfinance` 同 endpoint（目前 0 列）；其他三個標籤與股利不受影響。
-- **修復佇列**：I059 方案 A，本輪修、第 145 輪修復同步。
-- **佇列**：87 題已重新確認 58 題；剩 29 題（9 題有 crawl、20 題 `crawl: []`）。
 - **使用者決定（未處理）**：pg_cron 排程使用者決定先不建。
 - **挑題時跳過**：Q005、Q029、Q069（使用者保留的 FAIL）。
 

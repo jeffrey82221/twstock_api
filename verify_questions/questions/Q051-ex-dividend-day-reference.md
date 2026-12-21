@@ -6,7 +6,21 @@ status: passing
 stocks: ["2330", "2317", "2454", "2882", "1101"]
 window: {since: 2026-06-01, until: 2026-09-30}
 pop_tables: [dividend, ohlcv_daily]
-crawl: []                    # 出題時（2026-11-29）5 檔 2026 年的除息事件與 6–9 月日 K 都已爬（Q014、Q020、Q042）
+crawl:                       # 出題時（2026-11-29）5 檔 2026 年的除息事件與 6–9 月日 K 都已爬（Q014、Q020、Q042）；2026-12-21 依 §10.7 第 6 條改成自足（清空前假設資料已在庫）
+  - seed: company_finmind_list
+    filters: {stk_code: ["2330", "2317", "2454", "2882", "1101"]}
+    budget: 5               # FinMind 股利歷史
+  - seed: dividend_event_list
+    filters: {stk_code: ["2330", "2317", "2454", "2882", "1101"]}
+    order_by: ["reference_date"]
+    since: 2026-01-01
+    budget: 15               # FinMind；2026 年的除息事件
+  - seed: ohlcv_monthly_list
+    filters: {stk_code: ["2330", "2317", "2454", "2882", "1101"]}
+    order_by: ["month_start_date"]
+    since: 2026-05-01
+    until: 2026-09-01
+    budget: 25               # TWSE STOCK_DAY；6～9 月除息日與前一交易日
 issues: []
 last_run: 2026-11-29
 ---

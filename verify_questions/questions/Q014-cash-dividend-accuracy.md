@@ -6,7 +6,20 @@ status: passing
 stocks: ["2330", "2317", "2882", "1101"]
 window: {since: 2023-01-01, until: 2026-11-27}
 pop_tables: [dividend, dividend_yfinance]
-crawl: []                    # 出題時（2026-11-27）27 個除息事件兩張表都已有，不需補爬
+crawl:                       # 出題時（2026-11-27）27 個除息事件兩張表都已有，不需補爬；2026-12-21 依 §10.7 第 6 條改成自足（清空前假設資料已在庫）
+  - seed: company_finmind_list
+    filters: {stk_code: ["2330", "2317", "2882", "1101"]}
+    budget: 4               # FinMind 股利歷史（dividend_event_list 的上游）
+  - seed: dividend_event_list
+    filters: {stk_code: ["2330", "2317", "2882", "1101"]}
+    order_by: ["reference_date"]
+    since: 2023-01-01
+    budget: 30               # FinMind
+  - seed: dividend_event_yfinance_list
+    filters: {stk_code: ["2330", "2317", "2882", "1101"]}
+    order_by: ["reference_date"]
+    since: 2023-01-01
+    budget: 30               # yfinance
 issues: []
 last_run: 2026-12-01
 ---
@@ -260,3 +273,4 @@ WHERE stk_code IN ('2330','2317','2882','1101') AND cash_dividend > 0
 | 日期 | 結果 | run | 備註 |
 | --- | --- | --- | --- |
 | 2026-12-01 | passing（6／6） | [run](../runs/2026-12-01_Q014.md) | 指令 5 修 I024 後第一次正式執行：C5 1 → 0；2317 現金股利逐年提高 |
+| 2026-12-21 | PASS 6／6 | [r146](../runs/2026-12-21_Q014_r146.md) | §10.7 第 6 條：原本 `crawl: []`（清空前資料已在庫），本輪寫成自足的 crawl 區塊後重跑；重建缺口集中重跑（使用者 2026-12-21 決定）：補 45 列 |

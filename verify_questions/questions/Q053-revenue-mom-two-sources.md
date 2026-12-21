@@ -6,7 +6,19 @@ status: passing
 stocks: ["2330", "2317", "1402"]
 window: {since: 2026-04-01, until: 2026-09-30}
 pop_tables: [monthly_revenue, monthly_revenue_twse]
-crawl: []                    # 出題時（2026-11-29）FinMind 3 檔 18 列、TWSE 同期都已爬（Q013、Q043）；FinMind 額度留給別題
+crawl:                       # 出題時（2026-11-29）FinMind 3 檔 18 列、TWSE 同期都已爬（Q013、Q043）；FinMind 額度留給別題；2026-12-21 依 §10.7 第 6 條改成自足（清空前假設資料已在庫）
+  - seed: financial_month_list
+    filters: {stk_code: ["2330", "2317", "1402"]}
+    order_by: ["month_start_date"]
+    since: 2026-04-01
+    until: 2026-10-01
+    budget: 21               # FinMind
+  - seed: financial_month_twse_list
+    filters: {stk_code: ["2330", "2317", "1402"]}
+    order_by: ["as_of_date"]
+    since: 2026-05-10
+    until: 2026-10-10
+    budget: 18               # MOPS
 issues: []
 last_run: 2026-11-30
 ---

@@ -6,7 +6,13 @@ status: passing
 stocks: []                   # 市場層級
 window: {since: 2025-11-05, until: 2026-11-27}
 pop_tables: [market_valuation_summary]
-crawl: []                    # 出題時（2026-11-27）2017-05 起每月都已在 pop（Q006 C1）
+crawl:                       # 出題時（2026-11-27）2017-05 起每月都已在 pop（Q006 C1）；2026-12-21 依 §10.7 第 6 條改成自足（清空前假設資料已在庫）
+  - seed: market_valuation_date_list
+    filters: {}
+    order_by: ["valuation_date"]
+    since: 2025-11-05
+    until: 2026-11-27
+    budget: 13               # TWSE BWIBBU_d＋MI_QFIIS
 issues: []
 last_run: 2026-11-27
 ---

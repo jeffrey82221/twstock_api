@@ -6,7 +6,7 @@ status: passing
 stocks: []
 window: {since: null, until: 2026-11-30}
 pop_tables: [company_business_items, raw_company_info, company_basic_info_list]
-crawl: []                    # 出題時（2026-11-30）company_basic_info_list 915 家的經濟部營業項目都已爬
+crawl: []                    # 出題時（2026-11-30）company_basic_info_list 915 家的經濟部營業項目都已爬；2026-12-21 重跑時保留不補爬（§10.7 第 6 條的例外）：全表題，補齊要對 900 多家各打一次經濟部（§8.3），斷言只看已在庫的列
 issues: []
 last_run: 2026-12-01
 ---
