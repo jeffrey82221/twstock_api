@@ -96,3 +96,12 @@ def test_live_switch_outside_registered_suites_fails(cc):
 def test_registered_live_suites_pass(cc):
     _write(cc.REPO, "tests/upstream/test_c.py", 'import os\nLIVE = os.getenv("RUN_UPSTREAM_CONTRACT_TESTS") == "1"\n')
     assert cc.check_suites_registered() == []
+
+
+def test_run_switch_inside_a_string_literal_is_not_a_live_test(cc):
+    _write(cc.REPO, "tests/other/test_text.py", "SAMPLE = 'os.getenv(\"RUN_NOT_REAL\")'\n")
+    assert cc.check_suites_registered() == []
+
+
+def test_environ_subscript_and_get_are_detected(cc):
+    assert cc.live_switches('import os\nos.environ["RUN_A"]\nos.environ.get("RUN_B")\n') == {"RUN_A", "RUN_B"}

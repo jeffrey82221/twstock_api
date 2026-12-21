@@ -678,6 +678,18 @@ class TestTpexValuation:
     D = date(2024, 4, 3)
     BASIC = {"6488": {"market": "上櫃", "paid_in_capital": 4_350_000_000, "short_name": "環球晶"}}
 
+    @pytest.fixture(autouse=True)
+    def _no_live_tpex_qfii(self, monkeypatch):
+        """Since I050 an OTC valuation reads issued shares from TPEx qfii. tests/source must
+        never reach upstream (the CI runner gets Cloudflare 52x / timeouts: PR #90 run
+        50832212158 failed test_company_valuation_routes_otc_to_tpex this way), so every test
+        in this class gets a stub; a test that needs other shares sets its own."""
+
+        async def fake_tpex_qfii_day(d):
+            return {"6488": {"issued_shares": 435_000_000.0}}
+
+        monkeypatch.setattr(fo, "_fetch_tpex_day", fake_tpex_qfii_day)
+
     def _patch(self, monkeypatch, tmp_path, pe=TPEX_PE, quotes=None):
         monkeypatch.setattr(vs, "CACHE_ROOT", tmp_path)
 

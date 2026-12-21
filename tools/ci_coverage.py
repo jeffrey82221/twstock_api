@@ -78,7 +78,25 @@ SUITES = {
 # import name -> substring a contract test's name must contain.
 DATA_LIBRARIES = {"yfinance": "yfinance", "FinMind": "finmind", "twstock": "twstock"}
 URL_RE = re.compile(r"^https?://")
-LIVE_SWITCH_RE = re.compile(r"""(?:getenv|environ\.get|environ\[)\(?\s*["'](RUN_[A-Z0-9_]+)""")
+LIVE_SWITCH_RE = re.compile(r"^RUN_[A-Z0-9_]+$")
+
+
+def live_switches(src: str) -> set[str]:
+    """RUN_* names read through os.getenv / os.environ.get / os.environ[...] in real code
+    (parsed, so the same text inside a string literal doesn't count)."""
+    found = set()
+    for node in ast.walk(ast.parse(src)):
+        arg = None
+        if isinstance(node, ast.Call) and node.args:
+            func = node.func
+            name = func.attr if isinstance(func, ast.Attribute) else getattr(func, "id", None)
+            if name in ("getenv", "get"):
+                arg = node.args[0]
+        elif isinstance(node, ast.Subscript) and isinstance(node.value, ast.Attribute) and node.value.attr == "environ":
+            arg = node.slice
+        if isinstance(arg, ast.Constant) and isinstance(arg.value, str) and LIVE_SWITCH_RE.match(arg.value):
+            found.add(arg.value)
+    return found
 
 
 # ------------------------------------------------------------- 1. live suites registered
@@ -87,7 +105,7 @@ def check_suites_registered() -> list[str]:
     suite_dirs = [REPO / s["dir"] for s in SUITES.values()]
     errors = []
     for path in sorted((REPO / "tests").rglob("*.py")):
-        for switch in LIVE_SWITCH_RE.findall(path.read_text(encoding="utf-8")):
+        for switch in sorted(live_switches(path.read_text(encoding="utf-8"))):
             in_suite = any(d in path.parents for d in suite_dirs)
             if switch not in registered or not in_suite:
                 errors.append(
