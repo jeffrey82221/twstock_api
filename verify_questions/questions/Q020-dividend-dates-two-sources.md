@@ -8,8 +8,8 @@ window: {since: 2023-01-01, until: 2026-11-27}
 pop_tables: [dividend, dividend_yfinance]
 crawl:                       # 出題時（2026-11-27）三檔在兩張股利表都沒有列；2454 的 FinMind 股利歷史也還沒爬
   - seed: company_finmind_list
-    filters: {stk_code: ["2454"]}
-    budget: 1                # FinMind；2454 的股利歷史（dividend_event_list 的上游）
+    filters: {stk_code: ["2454", "6488", "3045"]}
+    budget: 3                # FinMind；三檔的股利歷史（dividend_event_list 的上游）；2026-12-21 §10.7 第 6 條改成自足（原本只補 2454，6488、3045 假設已在庫）
   - seed: dividend_event_list
     filters: {stk_code: ["2454", "6488", "3045"]}
     order_by: ["reference_date"]
@@ -109,3 +109,4 @@ JOIN (SELECT DISTINCT stk_code, reference_date FROM pop.dividend_yfinance WHERE 
 | 日期 | 結果 | run | 備註 |
 | --- | --- | --- | --- |
 | 2026-11-27 | passing（5／5） | [run](../runs/2026-11-27_Q020.md) | 補爬 FinMind 20、yfinance 16；決策情境依欄位語意改寫（L7）；三檔現金回流都 ≤ 45 天 |
+| 2026-12-21 | PASS 5／5 | [r141](../runs/2026-12-21_Q020_r141.md) | 同輪第一次執行 C1 FAIL 12（補 27 列）：crawl 的 `company_finmind_list` 只補 2454（6488、3045 假設已在庫），FinMind 沒有這兩檔的除息事件；依 §10.7 第 6 條改成三檔自足，補 FinMind 母體與除息事件後重跑（不是資料缺陷）；重建缺口集中重跑（使用者 2026-12-21 決定）：補 0 列 |

@@ -19,12 +19,12 @@ crawl:                       # 母體由 crawl_card.py 自動補（§8.1）
     filters: {stk_code: ["2330", "2412", "2886"]}
     order_by: ["reference_date"]
     since: 2025-06-01
-    budget: 10
+    budget: 11  # 2026-12-21 第 141 輪：重建缺口 11 列，原 10
   - seed: ohlcv_current_day_list
     filters: {stk_code: ["2330", "2412", "2886"]}
     order_by: ["trade_date"]
     since: 2026-12-04
-    budget: 3                # 決策用 12-04 收盤價（2330 已在 Q065 補過）
+    budget: 11                # 決策用 12-04 收盤價（2330 已在 Q065 補過）  # 2026-12-21 第 141 輪：重建缺口 11 列，原 3
 issues: []
 last_run: 2026-12-05
 ---
@@ -115,3 +115,4 @@ WHERE stk_code IN ('2330','2412','2886') AND reference_date >= DATE '2025-06-01'
 | --- | --- | --- | --- |
 | 2026-12-05 | 試跑（d） | — | 出題：SQL 都可執行；資料還沒爬，C1、C2 FAIL（還沒爬）、C4 可比對 0（INCONCLUSIVE），C3 0 違規 |
 | 2026-12-05 | PASS 4／4 | [run](../runs/2026-12-05_Q068.md) | 第一次執行；三檔殖利率 1.06％／3.23％／3.69％ → 不動作；C4 可比對 10；抽查 2886 1.75 元相符 |
+| 2026-12-21 | PASS 4／4 | [r141](../runs/2026-12-21_Q068_r141.md) | 重建缺口集中重跑（使用者 2026-12-21 決定）：補 34 列；budget `dividend_event_yfinance_list` 10→11、`ohlcv_current_day_list` 3→11 |
