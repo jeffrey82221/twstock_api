@@ -19,7 +19,13 @@
 - EPS                  → "Basic EPS"；沒有時取 `Ticker.earnings_history` 的 `epsActual`（I039，見下）
 - IncomeAfterTaxes     → "Net Income"
 - OperatingIncome      → "Operating Income"
-- Revenue              → "Total Revenue"
+- Revenue              → "Total Revenue"；沒有時取 "Operating Revenue"（I059，見下）
+
+營收列改名（I059，2026-12-21）
+==============================
+- Yahoo 把台股 `quarterly_financials` 的營收列從「Total Revenue」改名成「Operating Revenue」（2330、2454、2882、
+  1101、6488 都是），值與 MOPS 單季營收相同。舊名不存在時 Revenue 0 列，營收 TTM、營業利益率整欄 NULL。
+- 每個 type 依序找標籤清單、取第一個存在的；兩個都在時用「Total Revenue」（舊資料相容）。
 
 EPS 第二來源（I039，2026-12-05）
 ================================
@@ -61,10 +67,10 @@ _yf_cache: TTLCache = TTLCache(maxsize=256, ttl=3600)
 
 # FinMind type → yfinance row label 對應表
 _TYPE_MAP = {
-    "EPS": "Basic EPS",
-    "IncomeAfterTaxes": "Net Income",
-    "OperatingIncome": "Operating Income",
-    "Revenue": "Total Revenue",
+    "EPS": ("Basic EPS",),
+    "IncomeAfterTaxes": ("Net Income",),
+    "OperatingIncome": ("Operating Income",),
+    "Revenue": ("Total Revenue", "Operating Revenue"),   # I059：Yahoo 2026-12 改名
 }
 
 
@@ -105,8 +111,9 @@ def _fetch_yfinance_sync(ticker_sym: str) -> list[dict[str, Any]]:
         return []
 
     rows: list[dict[str, Any]] = []
-    for fm_type, yf_label in _TYPE_MAP.items():
-        if yf_label not in qf.index:
+    for fm_type, yf_labels in _TYPE_MAP.items():
+        yf_label = next((label for label in yf_labels if label in qf.index), None)
+        if yf_label is None:
             continue
         series = qf.loc[yf_label]  # columns are timestamps
         values_by_date: dict[str, Any] = {}

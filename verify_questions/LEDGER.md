@@ -129,7 +129,7 @@
 | [Q121](questions/Q121-valuation-halted-day-cross-market.md) | 估值 | 智通、寶雅停止買賣那幾天的估值是否偏貴；上市 ↔ 上櫃停牌日估值處理一致（現行掛牌股沒有空的估值列、回溯在 14 天內） | passing | 2026-12-21 | [I056](issues/I056-otc-halted-day-valuation-not-backtracked.md) |
 | [I057](issues/I057-current-month-sample-joins-monthly-ohlcv-only.md) | S3 | 完整性 | L7 | 當月取樣日只 JOIN `ohlcv_daily`（只有已結束的月份，I021），當月日 K 一律 NULL：Q024、Q049、Q018、Q028 | closed（方案 A：4 題 25 處改讀 `ohlcv_daily UNION ohlcv_daily_current`、補當月日 K 84 列；第 140 輪修復同步 4 題全過） | [Q024](questions/Q024-otc-semis-per-tpex.md)、[Q049](questions/Q049-foreign-flow-vs-price-calendar.md) | `852eb10` |
 | [I058](issues/I058-first-week-cards-bound-to-moving-seed-window.md) | S4 | 完整性 | L7 | 12 月第一週當月日 K 題目的斷言綁死出題當週的 seed 窗口（11-30 在當月表）；Q097 C2 把沒爬的日子當成前一交易日；Q099、Q100 沒爬歷史月份 | closed（方案 A：4 題改寫完整性斷言、Q097 C2 用市場前一交易日、補 11 月月表 15 列；第 143 輪修復同步全過） | [Q097](questions/Q097-otc-current-month-ohlcv-vs-trading-stock.md)、[Q099](questions/Q099-current-month-ex-day-change.md)、[Q100](questions/Q100-otc-current-month-ex-day-change.md) | `370c698` |
-| [I059](issues/I059-yfinance-revenue-label-renamed.md) | S3 | 完整性 | L1 | Yahoo 把台股季報營收列從「Total Revenue」改名「Operating Revenue」，adapter 只找舊名 → yfinance 營收 TTM、營業利益率全表 NULL | diagnosed（方案 A 建議：依序找兩個標籤，重爬 14 列） | [Q071](questions/Q071-yfinance-net-income-vs-company-reports.md) | — |
+| [I059](issues/I059-yfinance-revenue-label-renamed.md) | S3 | 完整性 | L1 | Yahoo 把台股季報營收列從「Total Revenue」改名「Operating Revenue」，adapter 只找舊名 → yfinance 營收 TTM、營業利益率全表 NULL | deployed（方案 A：依序找兩個標籤；14 列重爬；唯讀重跑 Q071 3／3）→ 第 145 輪修復同步 | [Q071](questions/Q071-yfinance-net-income-vs-company-reports.md) | — |
 
 ## Issues
 

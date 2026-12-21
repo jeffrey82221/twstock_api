@@ -4,7 +4,7 @@ title: Yahoo 把台股季報的營收列從「Total Revenue」改名成「Operat
 severity: S3                 # 一個來源的兩個欄位整欄缺值（MOPS 有營收）；不是錯值
 dimension: 完整性
 layer: L1（app/yfinance_source.py `_TYPE_MAP`；上游 L0 改名）
-status: diagnosed
+status: fixed
 pop_tables: [raw_quarterly_financials_yfinance, financial_quarterly_yfinance, raw_yearly_financials_yfinance, financial_yearly_yfinance]
 seeds: [financial_quarter_yfinance_list, financial_year_yfinance_list]
 found_by: [Q071（第 144 輪）]
@@ -49,6 +49,10 @@ FROM pop.financial_quarterly_yfinance
 
 ## 修復紀錄
 
+方案 A（[fixes/I059.md](../fixes/I059.md)）：Revenue 依序找 `Total Revenue`、`Operating Revenue`；補單元測試與上游契約。
+
 ## 重爬與驗證
+
+- 14 列刪除重爬：營收 TTM 9 列有值（例：2317 2026-11-14 = MOPS 四季合計），5 列 NULL 是 I016 既有的 Yahoo 缺季。修復 agent 唯讀重跑 Q071 3／3（C3 可比對 3）。第 145 輪修復同步後關單。
 
 ## 修復驗證失敗

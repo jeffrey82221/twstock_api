@@ -104,3 +104,30 @@ def test_query_financials_yfinance_found_again_with_fallback(monkeypatch):
     assert out["eps"]["latest_quarter_value"] == 29.43
     assert out["eps"]["latest_quarter_date"] == "2026-09-30"
     yfs._yf_cache.clear()
+
+
+# I059：Yahoo 2026-12 把台股營收列「Total Revenue」改名成「Operating Revenue」
+QF_OPERATING_REVENUE = _quarterly({
+    "Net Income": [77.5e9, 60.0e9, 49.9e9, 45.2e9, 57.7e9],
+    "Operating Income": [115.4e9, 94.8e9, 75.6e9, 85.6e9, 70.5e9],
+    "Operating Revenue": [3015.6e9, 2525.9e9, 2119.5e9, 2606.4e9, 2058.9e9],
+})
+
+
+def _revenue(rows):
+    return {r["date"]: r["value"] for r in rows if r["type"] == "Revenue"}
+
+
+def test_operating_revenue_label_is_used_when_total_revenue_missing(monkeypatch):
+    _use(monkeypatch, FakeTicker(QF_OPERATING_REVENUE, EH_2330))
+    rows = yfs._fetch_yfinance_sync("2317.TW")
+    assert _revenue(rows) == dict(zip(QUARTERS, [3015.6e9, 2525.9e9, 2119.5e9, 2606.4e9, 2058.9e9]))
+
+
+def test_total_revenue_wins_when_both_labels_exist(monkeypatch):
+    both = _quarterly({
+        "Total Revenue": [990e9, 930e9, 840e9, 870e9, 760e9],
+        "Operating Revenue": [1.0, 1.0, 1.0, 1.0, 1.0],
+    })
+    _use(monkeypatch, FakeTicker(both, EH_2330))
+    assert _revenue(yfs._fetch_yfinance_sync("2330.TW"))["2026-09-30"] == 990e9

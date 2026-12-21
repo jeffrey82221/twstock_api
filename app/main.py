@@ -553,7 +553,7 @@ async def api_company_finmind_news(
         "- `ticker.quarterly_financials` 取得 income statement DataFrame（columns=財報日、"
         "index=欄位名）。\n"
         "- 欄位對應：`Basic EPS` → EPS、`Net Income` → 稅後淨利、"
-        "`Operating Income` → 營業淨利、`Total Revenue` → 營收。\n"
+        "`Operating Income` → 營業淨利、`Total Revenue` → 營收（Yahoo 2026-12 起改名 `Operating Revenue`，舊名不存在時取新名，I059）。\n"
         "- EPS 第二來源（I039）：Yahoo 2026-12 起對台股拿掉 `Basic EPS` 列；某季沒有 Basic EPS 時改取 "
         "`ticker.earnings_history` 的 `epsActual`（最近 4 季，含 Q4）。**epsActual 不一定等於公司公布的 EPS**"
         "（2026-12-05 對 MOPS 42 季：21 季相同、12 季差 0.01、3 季差 30% 以上），需要公告值請用 MOPS／FinMind。\n\n"
