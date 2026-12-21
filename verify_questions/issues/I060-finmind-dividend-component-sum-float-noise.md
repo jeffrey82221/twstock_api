@@ -4,7 +4,7 @@ title: FinMind 現金股利是「盈餘配息＋公積配息」兩個 float 直�
 severity: S4                 # 顯示與精確比對問題，數值誤差 < 1e-15，不影響殖利率門檻
 dimension: 精確性
 layer: L1（app/service.py `_is_non_dividend_row`、`_pick_dividend`、`_dividend_row_to_event` 的 `+`）
-status: fixed
+status: closed
 pop_tables: [dividend]
 seeds: [dividend_event_list]
 found_by: [Q068（第 147 輪，批次收尾的全 passing 唯讀掃描）]
@@ -56,4 +56,4 @@ WHERE cash_dividend::numeric <> round(cash_dividend::numeric, 8)
 
 ## 重爬與驗證
 
-- 1 列刪除重爬：`pop.dividend` 3045 2024-07-08 = 4.3。修復 agent 唯讀重跑 Q068 4／4（C3 0 違規）。第 148 輪修復同步後關單。
+- 1 列刪除重爬：`pop.dividend` 3045 2024-07-08 = 4.3。修復 agent 唯讀重跑 Q068 4／4（C3 0 違規）。第 148 輪修復同步 Q068 **4／4** → **closed**。

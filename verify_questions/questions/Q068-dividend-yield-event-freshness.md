@@ -2,7 +2,7 @@
 id: Q068
 title: 2330、2412、2886 近 12 個月現金股利殖利率是否超過 4%？兩條股利路徑的最新除息事件夠新、金額位數沒有被換算、公告早於除息嗎？
 strategy: dividend           # §5.1 股利
-status: failing
+status: passing
 stocks: ["2330", "2412", "2886"]
 window: {since: 2025-06-01, until: 2026-12-04}
 pop_tables: [dividend, dividend_yfinance, ohlcv_daily_current]
@@ -117,3 +117,4 @@ WHERE stk_code IN ('2330','2412','2886') AND reference_date >= DATE '2025-06-01'
 | 2026-12-05 | PASS 4／4 | [run](../runs/2026-12-05_Q068.md) | 第一次執行；三檔殖利率 1.06％／3.23％／3.69％ → 不動作；C4 可比對 10；抽查 2886 1.75 元相符 |
 | 2026-12-21 | PASS 4／4 | [r141](../runs/2026-12-21_Q068_r141.md) | 重建缺口集中重跑（使用者 2026-12-21 決定）：補 34 列；budget `dividend_event_yfinance_list` 10→11、`ohlcv_current_day_list` 3→11 |
 | 2026-12-21 | FAIL 3／4 | [r147](../runs/2026-12-21_Q068_r147.md) | 第 147 輪批次收尾的全 passing 唯讀掃描發現全表斷言 FAIL，重跑確認；重建缺口集中重跑（使用者 2026-12-21 決定）：補 0 列 |
+| 2026-12-21 | PASS 4／4 | [r148](../runs/2026-12-21_Q068_r148.md) | 修復同步（§11.0 第 6 條）：I060、I061 修後（`4e64afd`）重跑；重建缺口集中重跑（使用者 2026-12-21 決定）：補 0 列 |

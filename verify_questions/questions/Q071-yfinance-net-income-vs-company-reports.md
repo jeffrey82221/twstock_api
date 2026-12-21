@@ -15,7 +15,7 @@ crawl:                       # 母體由 crawl_card.py 自動補（§8.1）
     order_by: ["quarter_end"]
     since: 2025-10-01        # 2025Q4 ～ 2026Q3（C3 的 4 季）
     budget: 12
-issues: []
+issues: [I059]
 last_run: 2026-12-05
 ---
 
