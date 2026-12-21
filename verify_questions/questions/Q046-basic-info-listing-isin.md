@@ -118,3 +118,4 @@ WHERE NOT EXISTS (SELECT 1 FROM pop.company_basic_info_list b WHERE b.stk_code =
 | 2026-11-29 | PASS（d） | — | 出題試跑：C1 12／12 相符，C2–C4 0 違規；決策 43 家半導體中 8 家未滿 5 年（18.6%） |
 | 2026-11-29 | FAIL（C5） | [run](../runs/2026-11-29_Q046.md) | 補爬 43 家上市半導體業後 C1–C4 PASS；新增 C5，缺 10 家不在產業鏈上的公司（[I028](../issues/I028-company-list-only-ic-chain-members.md)）；決策 19.8% vs ISIN 全體 21.9%，結論不可信 |
 | 2026-12-01 | passing（5／5） | [run](../runs/2026-12-01_Q046.md) | 指令 5 修 I028：不在產業鏈上的 132 家上市櫃公司進母體（含 10 家缺的半導體業），C5 10 → 0；C3 曾抓到 TDR（統編 00000000），endpoint 改成排除 TDR 後 0；決策 96 家、21.9%「擴張」（與 ISIN 全體一致） |
+| 2026-12-21 | PASS 5／5 | [r144](../runs/2026-12-21_Q046_r144.md) | 重建缺口集中重跑（使用者 2026-12-21 決定）：補 0 列 |

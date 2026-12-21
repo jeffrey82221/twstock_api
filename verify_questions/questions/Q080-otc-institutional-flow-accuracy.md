@@ -108,3 +108,4 @@ WHERE i.foreign_investors_net_buy_sell IS NULL OR i.trade_date > d.as_of
 | --- | --- | --- | --- |
 | 2026-12-05 | 試跑（d） | — | 出題：SQL 都可執行；還沒爬，C1、C2 可比對 0（INCONCLUSIVE）、C3 12 列 FAIL（還沒爬）；沒有 WARN §5.2；dry-run 12 |
 | 2026-12-05 | PASS 3／3 | [run](../runs/2026-12-05_Q080.md) | 第一次執行；C1 8 列 × 7 欄全同；5347、8069 降低權重，6488 列入觀察 |
+| 2026-12-21 | PASS 3／3 | [r143](../runs/2026-12-21_Q080_r143.md) | 重建缺口集中重跑（使用者 2026-12-21 決定）：補 6 列 |

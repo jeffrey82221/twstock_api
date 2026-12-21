@@ -124,3 +124,4 @@ HAVING max(o.trade_date) < exp.expected
 | --- | --- | --- | --- |
 | 2026-11-27 | passing（6／6） | [run](../runs/2026-11-27_Q011.md) | 先刪當月再重爬（[I021](../issues/I021-ohlcv-current-month-frozen.md)）；三檔都跌破 MA60 → 不加碼；官網抽查 2 筆一致 |
 | 2026-12-01 | passing（6／6） | [run](../runs/2026-12-01_Q011.md) | 指令 5 修 I021（方案 B）：SQL 改讀 `ohlcv_daily UNION ohlcv_daily_current`；11 月 15 列重爬到 11-30；三檔仍在 MA60 之下 |
+| 2026-12-21 | PASS 6／6 | [r144](../runs/2026-12-21_Q011_r144.md) | 重建缺口集中重跑（使用者 2026-12-21 決定）：補 0 列 |

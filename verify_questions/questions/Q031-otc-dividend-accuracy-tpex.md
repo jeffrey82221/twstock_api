@@ -6,12 +6,15 @@ status: passing
 stocks: ["5483", "3105", "3264", "6488"]
 window: {since: 2023-01-01, until: 2026-11-27}
 pop_tables: [dividend]
-crawl:                       # 出題時（2026-11-27）5483、3105、3264 由 Q029、6488 由 Q020 補過
+crawl:                       # 出題時（2026-11-27）5483、3105、3264 由 Q029、6488 由 Q020 補過；2026-12-21 依 §10.7 第 6 條改成自足
+  - seed: company_finmind_list
+    filters: {stk_code: ["5483", "3105", "3264", "6488"]}
+    budget: 4                # FinMind 股利歷史（dividend_event_list 的上游）
   - seed: dividend_event_list
     filters: {stk_code: ["5483", "3105", "3264", "6488"]}
     order_by: ["reference_date"]
     since: 2023-01-01
-    budget: 4                # FinMind；只補缺的
+    budget: 11                # FinMind；只補缺的  # 2026-12-21 第 144 輪（第 2 次）：重建缺口 11 列，原 4
 issues: []
 last_run: 2026-11-27
 ---
@@ -160,3 +163,4 @@ WHERE stk_code IN ('5483','3105','3264','6488') AND reference_date >= DATE '2023
 | 日期 | 結果 | run | 備註 |
 | --- | --- | --- | --- |
 | 2026-11-27 | passing（4／4） | [run](../runs/2026-11-27_Q031.md) | 不需補爬；FinMind 對 TPEx 23／23 一致；無股利成長股 |
+| 2026-12-21 | PASS 4／4 | [r144](../runs/2026-12-21_Q031_r144.md) | 同輪第一次執行 C2 FAIL 15：crawl 沒有 `company_finmind_list`（清空前四檔已在庫），FinMind 沒有除息事件；依 §10.7 第 6 條補 FinMind 母體後重跑（不是資料缺陷）；重建缺口集中重跑（使用者 2026-12-21 決定）：補 18 列；budget `dividend_event_list` 4→15 |

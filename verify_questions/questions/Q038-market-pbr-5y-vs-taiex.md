@@ -6,7 +6,13 @@ status: passing
 stocks: []                   # 市場層級
 window: {since: 2021-11-05, until: 2026-11-27}
 pop_tables: [market_valuation_summary]
-crawl: []                    # 2017-05 起每月都已在 pop（Q006 C1）
+crawl:                       # 2017-05 起每月都已在 pop（Q006 C1）；2026-12-21 依 §10.7 第 6 條改成自足（清空前假設資料已在庫）
+  - seed: market_valuation_date_list
+    filters: {}
+    order_by: ["valuation_date"]
+    since: 2021-11-05
+    until: 2026-11-27
+    budget: 61               # TWSE；§8.3 一次上限見 Q006
 issues: []
 last_run: 2026-11-28
 ---
@@ -197,3 +203,4 @@ WHERE data_date >= DATE '2021-11-01' AND (market_pbr NOT BETWEEN 0.5 AND 10 OR m
 | 日期 | 結果 | run | 備註 |
 | --- | --- | --- | --- |
 | 2026-11-28 | passing（3／3） | [run](../runs/2026-11-28_Q038.md) | 大盤 PBR 近 5 年第 90.2 百分位 → 減碼一成；PBR 本身準確性 INCONCLUSIVE |
+| 2026-12-21 | PASS 3／3 | [r147](../runs/2026-12-21_Q038_r147.md) | §10.7 第 6 條：原本 `crawl: []`（清空前資料已在庫），第 146 輪寫成自足的 crawl 區塊後重跑；重建缺口集中重跑（使用者 2026-12-21 決定）：補 0 列 |

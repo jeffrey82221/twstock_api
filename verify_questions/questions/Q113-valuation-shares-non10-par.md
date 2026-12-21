@@ -2,7 +2,7 @@
 id: Q113
 title: 台積電、國巨*、矽力*-KY、長華*、愛普* 2026-12-05 的市值有沒有超過 5,000 億（大型權值股）？個股估值的估計股數、市值對得上證交所 MI_QFIIS 當天的發行股數嗎？股數是整數、市值 = 收盤 × 股數、五檔都有估值嗎？
 strategy: valuation          # §5.1 估值（面額非 10 元的邊界）
-status: draft
+status: passing
 stocks: ["2330", "2327", "6415", "8070", "6531"]
 window: {since: 2026-12-05, until: 2026-12-05}
 pop_tables: [company_valuation]
@@ -10,8 +10,8 @@ crawl:                       # 母體由 crawl_card.py 自動補（§8.1）
   - seed: company_valuation_monthly_list
     filters: {stk_code: ["2330", "2327", "6415", "8070", "6531"], valuation_date: ["2026-12-05"]}
     budget: 5                # TWSE BWIBBU_d 2026-12-04 日檔（已快取）；2330 已在庫
-issues: []
-last_run: null
+issues: [I050]
+last_run: 2026-12-21
 ---
 
 ## 決策情境
@@ -93,7 +93,31 @@ SELECT s.stk_code FROM unnest(ARRAY['2330','2327','6415','8070','6531']) s(stk_c
 WHERE NOT EXISTS (SELECT 1 FROM pop.company_valuation v WHERE v.stk_code = s.stk_code AND v.as_of = DATE '2026-12-05' AND v.close_price IS NOT NULL)
 ```
 
+### C6 cross-source — 全表：估計股數 = 外資持股表同一天的發行股數（MI_QFIIS／TPEx qfii，容許 1%；I050 復發防線）
+兩張表都是交易所公布的當天發行股數，但 `company_valuation` 走估值 endpoint、`foreign_ownership` 走外資持股 endpoint；修前 114 列可比對裡 60 列差 > 1%（6488 增資前多 10 ～ 21%）。
+```sql
+SELECT v.stk_code, v.data_date, v.estimated_shares, f.issued_shares
+FROM (SELECT DISTINCT stk_code, data_date, estimated_shares FROM pop.company_valuation) v
+JOIN (SELECT DISTINCT stk_code, data_date, issued_shares FROM pop.foreign_ownership WHERE issued_shares > 0) f USING (stk_code, data_date)
+WHERE abs(v.estimated_shares / f.issued_shares - 1) > 0.01
+```
+可比對列數：
+```sql
+SELECT count(*) FROM (SELECT DISTINCT stk_code, data_date, estimated_shares FROM pop.company_valuation) v
+JOIN (SELECT DISTINCT stk_code, data_date, issued_shares FROM pop.foreign_ownership WHERE issued_shares > 0) f USING (stk_code, data_date)
+```
+
+### C7 validity — 全表：股數資料起點（上市 2004-02-11、上櫃 2007-05-02）以後的估值列，股數都取自當天發行股數，沒有退回「實收資本額 ÷ 10」
+```sql
+SELECT DISTINCT v.stk_code, v.data_date, v.calculation_method
+FROM pop.company_valuation v JOIN pop.company_basic_info_list b USING (stk_code)
+WHERE v.calculation_method LIKE '%paid_in_capital / 10%'
+  AND v.data_date >= CASE WHEN b.market = '上櫃' THEN DATE '2007-05-02' ELSE DATE '2004-02-11' END
+```
+
 ## 已知限制
+- C7：當天 MI_QFIIS／TPEx qfii 日檔真的沒有某檔時，API 會合法退回 ÷ 10；C7 出現違規時先查那天的日檔，日檔有該股才是 I050 復發。
+- C6 只能比對 `foreign_ownership` 也有取樣的（股票, 資料日）。
 - 容許 1%：MI_QFIIS 的發行股數含庫藏股；有增減資時 MI_QFIIS 與實收資本額可能差幾天。面額錯是 2 ～ 10 倍的差，不會被 1% 吸收。
 - 只驗上市；上櫃的面額（`mopsfin_t187ap03_O`）沒有面額欄，要從別的介面查。
 - 外幣面額的 DR（9103、910322、9105）與無面額股（6969、7812）不在本題。
@@ -102,3 +126,5 @@ WHERE NOT EXISTS (SELECT 1 FROM pop.company_valuation v WHERE v.stk_code = s.stk
 | 日期 | 結果 | run | 備註 |
 | --- | --- | --- | --- |
 | 2026-12-20 | 試跑（d） | — | 出題（第 122 輪）：SQL 都可執行、沒有 WARN §5.2；2327、6415、8070、6531 的 12-05 估值還沒爬：C5 FAIL 4、C1、C2 可比對 1／5 0 違規（2330 面額 10 元）、C3、C4 全表 0 違規；dry-run company_valuation_monthly_list 4；golden MI_QFIIS 2026-12-04、t187ap03_L 面額，2026-12-20 下載；出題時直接呼叫 API，四檔估計股數是發行股數的 1/4、1/4、1/10、1/2（見品質目的） |
+| 2026-12-21 | FAIL（C1 4、C2 4、C3 4） | [r129](../runs/2026-12-21_Q113_r129.md) | 第一次正式執行（第 129 輪，使用者指定）：補爬 4 列；股數是 MI_QFIIS 的 1/4、1/4、1/10、1/2，2327 市值 1,981 億 vs 7,922 億（應為大型權值股）；開 [I050](../issues/I050-company-valuation-shares-par-value-convention.md)（S1） |
+| 2026-12-21 | PASS（7／7） | [r132](../runs/2026-12-21_Q113_r132.md) | 修復同步（第 132 輪）：I050 修後 C1 ～ C3 PASS；新增 C6（全表估計股數 = 外資持股表發行股數，114 列）、C7（股數起點後沒有退回 ÷ 10）復發防線；2327 改判大型權值股；I050 closed |

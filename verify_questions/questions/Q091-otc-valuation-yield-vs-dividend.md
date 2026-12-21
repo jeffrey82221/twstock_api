@@ -119,3 +119,4 @@ WHERE d.announcement_date IS NULL OR d.announcement_date > DATE '2026-11-05'
 | --- | --- | --- | --- |
 | 2026-12-05 | 試跑（d） | — | 出題：SQL 都可執行；沒有 WARN；估值、股利都還沒爬：C1、C2 INCONCLUSIVE，C3 3 列 FAIL，C4 0 列（空集合）；dry-run 估值 3、FinMind 股利歷史 3（股利事件要等歷史進來才算得出，第一次 dry-run 漏了 company_finmind_list） |
 | 2026-12-05 | PASS 4／4 | [run](../runs/2026-12-05_Q091_r91.md) | 第一次執行（第 91 輪）：補爬估值 2、FinMind 股利歷史 3、股利事件 7 列；C1 3／3 可比對、C2 7／7；5347 殖利率 3.55% → 列入高殖利率名單 |
+| 2026-12-21 | PASS 4／4 | [r145](../runs/2026-12-21_Q091_r145.md) | 重建缺口集中重跑（使用者 2026-12-21 決定）：補 4 列 |

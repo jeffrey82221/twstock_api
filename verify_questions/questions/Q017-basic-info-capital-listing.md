@@ -11,7 +11,7 @@ crawl:                       # 出題時（2026-11-27）7769 沒有外資持股�
     filters: {stk_code: ["7769"]}
     order_by: ["month_start_date"]
     since: 2026-11-05
-    budget: 1                # TWSE MI_QFIIS；只要最新一期（C2）
+    budget: 2                # TWSE MI_QFIIS；只要最新一期（C2）  # 2026-12-21 第 142 輪：重建缺口 2 列，原 1
   - seed: ohlcv_monthly_list
     filters: {stk_code: ["7769"]}
     order_by: ["month_start_date"]
@@ -107,3 +107,4 @@ WHERE b.stk_code IN ('2330','2454','6488','7769','2317')
 | 日期 | 結果 | run | 備註 |
 | --- | --- | --- | --- |
 | 2026-11-27 | passing（5／5） | [run](../runs/2026-11-27_Q017.md) | 補爬 7769 14 列；7769 歷史不足、6488／7769 中小型 |
+| 2026-12-21 | PASS 5／5 | [r142](../runs/2026-12-21_Q017_r142.md) | 重建缺口集中重跑（使用者 2026-12-21 決定）：補 15 列；budget `foreign_ownership_monthly_list` 1→2 |

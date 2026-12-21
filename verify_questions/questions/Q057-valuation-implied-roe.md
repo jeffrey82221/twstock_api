@@ -6,7 +6,17 @@ status: passing
 stocks: ["2330", "2317", "2454", "2882", "1101"]
 window: {since: 2022-05-01, until: 2026-11-30}
 pop_tables: [company_valuation, financial_analysis]
-crawl: []                    # 出題時（2026-11-30）5 檔的估值與年度比率都已爬（Q001、Q016、Q041、Q052）
+crawl:                       # 出題時（2026-11-30）5 檔的估值與年度比率都已爬（Q001、Q016、Q041、Q052）；2026-12-21 依 §10.7 第 6 條改成自足（清空前假設資料已在庫）
+  - seed: company_valuation_monthly_list
+    filters: {stk_code: ["2330", "2317", "2454", "2882", "1101"]}
+    order_by: ["valuation_date"]
+    since: 2022-05-01
+    budget: 275               # TWSE BWIBBU_d；2022-05 起每月 5 日
+  - seed: financial_analysis_year_list
+    filters: {stk_code: ["2330", "2317", "2454", "2882", "1101"]}
+    order_by: ["year"]
+    since: 2021
+    budget: 25               # MOPS
 issues: []
 last_run: 2026-11-30
 ---
@@ -90,3 +100,4 @@ HAVING max(v.as_of) IS DISTINCT FROM (date_trunc('month', (now() AT TIME ZONE 'A
 | --- | --- | --- | --- |
 | 2026-11-30 | PASS（d） | — | 出題試跑：C1–C4 0 違規，C2 可比對 14 組；2330 品質合理價（隱含 ROE 34.8%、PBR 9.03） |
 | 2026-11-30 | PASS | [run](../runs/2026-11-30_Q057.md) | 4／4 PASS；2330 品質合理價、2454 品質好但貴 |
+| 2026-12-21 | PASS 4／4 | [r147](../runs/2026-12-21_Q057_r147.md) | §10.7 第 6 條：原本 `crawl: []`（清空前資料已在庫），第 146 輪寫成自足的 crawl 區塊後重跑；重建缺口集中重跑（使用者 2026-12-21 決定）：補 130 列 |

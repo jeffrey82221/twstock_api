@@ -97,3 +97,4 @@ WHERE m.latest_month_value IS NULL OR m.latest_month_yoy_pct IS NULL OR m.latest
 | --- | --- | --- | --- |
 | 2026-12-05 | 試跑（d） | — | 出題（第 92 輪）：SQL 都可執行、沒有 WARN；`monthly_revenue` 清空後 0 列：C1 可比對 0（INCONCLUSIVE），C2、C3 是 0 列的空檢查（PASS 不算數，執行後才有列），C4 FAIL 8；dry-run FinMind 8；golden t21sc03_115_9 2026-12-05 下載 |
 | 2026-12-05 | PASS 4／4（C1 改寫後） | [run](../runs/2026-12-05_Q095_r97.md) | 第一次執行（第 97 輪）：補爬月營收 8 列（FinMind 8 次）；C1 原版 ERROR（`value_k * 1000` int4 溢位，試跑時 0 列沒算到），改 `::bigint` 後 8／8 完全相等；C2 差 < 0.01（彙總表截斷）；2002 列入成長觀察 |
+| 2026-12-21 | PASS 4／4 | [r143](../runs/2026-12-21_Q095_r143.md) | 重建缺口集中重跑（使用者 2026-12-21 決定）：補 8 列 |

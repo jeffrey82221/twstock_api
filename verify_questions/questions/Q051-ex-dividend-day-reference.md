@@ -6,7 +6,21 @@ status: passing
 stocks: ["2330", "2317", "2454", "2882", "1101"]
 window: {since: 2026-06-01, until: 2026-09-30}
 pop_tables: [dividend, ohlcv_daily]
-crawl: []                    # 出題時（2026-11-29）5 檔 2026 年的除息事件與 6–9 月日 K 都已爬（Q014、Q020、Q042）
+crawl:                       # 出題時（2026-11-29）5 檔 2026 年的除息事件與 6–9 月日 K 都已爬（Q014、Q020、Q042）；2026-12-21 依 §10.7 第 6 條改成自足（清空前假設資料已在庫）
+  - seed: company_finmind_list
+    filters: {stk_code: ["2330", "2317", "2454", "2882", "1101"]}
+    budget: 5               # FinMind 股利歷史
+  - seed: dividend_event_list
+    filters: {stk_code: ["2330", "2317", "2454", "2882", "1101"]}
+    order_by: ["reference_date"]
+    since: 2026-01-01
+    budget: 15               # FinMind；2026 年的除息事件
+  - seed: ohlcv_monthly_list
+    filters: {stk_code: ["2330", "2317", "2454", "2882", "1101"]}
+    order_by: ["month_start_date"]
+    since: 2026-05-01
+    until: 2026-09-01
+    budget: 25               # TWSE STOCK_DAY；6～9 月除息日與前一交易日
 issues: []
 last_run: 2026-11-29
 ---
@@ -97,3 +111,4 @@ WHERE cash_dividend < 0 OR stock_dividend < 0 OR cash_dividend > 100 OR stock_di
 | --- | --- | --- | --- |
 | 2026-11-29 | PASS（d） | — | 出題試跑：C1–C4 0 違規，C1 可比對 59 個事件；2330、2882 當日填息 |
 | 2026-11-29 | PASS | [run](../runs/2026-11-29_Q051.md) | 4／4 PASS；2330、2882 當日填息（TWT49U 抽查相符） |
+| 2026-12-21 | PASS 4／4 | [r147](../runs/2026-12-21_Q051_r147.md) | §10.7 第 6 條：原本 `crawl: []`（清空前資料已在庫），第 146 輪寫成自足的 crawl 區塊後重跑；重建缺口集中重跑（使用者 2026-12-21 決定）：補 0 列 |

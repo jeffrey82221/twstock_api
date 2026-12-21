@@ -831,10 +831,16 @@ async def query_dividend_yfinance(stock_id: str, as_of_str: Optional[str] = None
     }
 
 
+def _sum_amounts(a: Optional[float], b: Optional[float]) -> float:
+    """股利的盈餘配發＋公積配發。捨入到 8 位小數（TWSE 公告股利的位數）：兩個 float 直接相加會帶出
+    二進位雜訊，例：3045 2024 現金 3.6251＋0.6749 = 4.300000000000001（I060，I040 同類）。"""
+    return round((a or 0) + (b or 0), 8)
+
+
 def _is_non_dividend_row(r: dict) -> bool:
     """現金與股票股利都是 0 的 FinMind 列：現金增資／減資除權（year「不適用」），不是股利事件（I024、I048）。"""
-    cash = (r.get("CashEarningsDistribution", 0) or 0) + (r.get("CashStatutorySurplus", 0) or 0)
-    stock = (r.get("StockEarningsDistribution", 0) or 0) + (r.get("StockStatutorySurplus", 0) or 0)
+    cash = _sum_amounts(r.get("CashEarningsDistribution"), r.get("CashStatutorySurplus"))
+    stock = _sum_amounts(r.get("StockEarningsDistribution"), r.get("StockStatutorySurplus"))
     return not cash and not stock
 
 
@@ -857,8 +863,8 @@ def _pick_dividend(rows: list[dict], as_of: date) -> Optional[dict]:
     return {
         "year": r.get("year"),
         "reference_date": ref_date.isoformat(),
-        "cash_dividend": r.get("CashEarningsDistribution", 0) + r.get("CashStatutorySurplus", 0),
-        "stock_dividend": r.get("StockEarningsDistribution", 0) + r.get("StockStatutorySurplus", 0),
+        "cash_dividend": _sum_amounts(r.get("CashEarningsDistribution"), r.get("CashStatutorySurplus")),
+        "stock_dividend": _sum_amounts(r.get("StockEarningsDistribution"), r.get("StockStatutorySurplus")),
         "cash_ex_dividend_date": r.get("CashExDividendTradingDate"),
         "cash_payment_date": r.get("CashDividendPaymentDate"),
         "stock_ex_dividend_date": r.get("StockExDividendTradingDate"),
@@ -937,8 +943,8 @@ def _dividend_row_to_event(r: dict) -> Optional[dict]:
     ex_stock = r.get("StockExDividendTradingDate") or None
     if not ex_cash and not ex_stock:
         return None
-    cash = (r.get("CashEarningsDistribution", 0) or 0) + (r.get("CashStatutorySurplus", 0) or 0)
-    stock = (r.get("StockEarningsDistribution", 0) or 0) + (r.get("StockStatutorySurplus", 0) or 0)
+    cash = _sum_amounts(r.get("CashEarningsDistribution"), r.get("CashStatutorySurplus"))
+    stock = _sum_amounts(r.get("StockEarningsDistribution"), r.get("StockStatutorySurplus"))
     # 現金與股票股利都是 0：FinMind 把現金增資／減資除權也列成一筆（year「不適用」），不是股利事件（I024）
     if _is_non_dividend_row(r):
         return None

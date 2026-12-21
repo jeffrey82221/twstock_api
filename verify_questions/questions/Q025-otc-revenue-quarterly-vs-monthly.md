@@ -11,7 +11,7 @@ crawl:                       # 出題時（2026-11-27）6488 已由 Q002 補過�
     filters: {stk_code: ["5483", "3105", "3264", "6488"]}
     order_by: ["as_of_date"]
     since: 2025-11-10
-    budget: 39               # TPEx t187ap05_O＋MOPS otc t21sc03；3 檔 × 13 個月（2025/10 起，讓 2025Q4 有三個月）
+    budget: 43               # TPEx t187ap05_O＋MOPS otc t21sc03；3 檔 × 13 個月（2025/10 起，讓 2025Q4 有三個月）  # 2026-12-21 第 140 輪：重建缺口 43 列，原 39
   - seed: mops_quarterly_financials_quarter_list
     filters: {stk_code: ["5483", "3105", "3264", "6488"]}
     order_by: ["quarter_end"]
@@ -125,3 +125,4 @@ WHERE stk_code IN ('5483','3105','3264','6488') AND latest_month_value % 1000 <>
 | 日期 | 結果 | run | 備註 |
 | --- | --- | --- | --- |
 | 2026-11-27 | passing（5／5） | [run](../runs/2026-11-27_Q025.md) | 補爬 MOPS 51 列；3105、3264 成長動能強；3264 營收抽查一致 |
+| 2026-12-21 | PASS 5／5 | [r140](../runs/2026-12-21_Q025_r140.md) | 重建缺口集中重跑（使用者 2026-12-21 決定）：補 52 列；budget `financial_month_twse_list` 39→43 |
