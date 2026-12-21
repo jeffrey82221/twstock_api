@@ -1,0 +1,72 @@
+"""CI groups for the live test suites (tests/live_sql and tests/upstream).
+
+Both suites call real upstreams (TWSE, TPEx, MOPS, FinMind, TAIFEX ...). Run as one
+job, a timeout at any single source failed the whole suite. CI now runs one job per
+group (the matrix in `.github/workflows/test-all.yml`), so a failing source fails only
+its own job, and only that job needs a rerun.
+
+How it works:
+- `live_sql_group(view)` and `upstream_group(test_name)` map a test to a group: the
+  first matching rule wins, and anything unmatched falls into "other", so a new view or
+  contract test is never silently left out of CI.
+- `tests/conftest.py` deselects tests whose group differs from the env var
+  `LIVE_SQL_GROUP` / `UPSTREAM_GROUP` (unset = run everything, the local default).
+- `tests/pipeline/test_ci_groups.py` checks the workflow matrices list exactly these
+  groups.
+
+To add a source: add a rule here and the group name to the matching matrix.
+"""
+from __future__ import annotations
+
+import re
+
+# (group, regex on the view name, i.e. the db/poc file name without ".sql")
+LIVE_SQL_RULES: list[tuple[str, str]] = [
+    ("taifex", r"taifex"),
+    ("valuation", r"valuation"),
+    ("dividend", r"dividend"),
+    ("revenue", r"revenue"),
+    ("financials", r"financial|mops_quarterly"),
+    ("ohlcv", r"ohlcv"),
+    ("institutional", r"institutional|foreign_ownership|sbl"),
+    ("news", r"news"),
+    ("chain", r"chain"),
+    ("company", r"company|listed"),
+]
+
+# (group, regex on the test function name)
+UPSTREAM_RULES: list[tuple[str, str]] = [
+    ("taifex", r"taifex"),
+    ("finmind", r"finmind"),
+    ("mops", r"mops"),
+    ("yfinance", r"yfinance"),
+    ("gcis", r"gcis"),
+    ("chain", r"ic_chain"),
+    ("market", r"ohlcv|institutional|foreign_ownership|valuation"),
+    ("twse-tpex", r"twse|tpex"),
+]
+
+OTHER = "other"
+
+
+def _match(rules: list[tuple[str, str]], name: str) -> str:
+    for group, pattern in rules:
+        if re.search(pattern, name):
+            return group
+    return OTHER
+
+
+def live_sql_group(view: str) -> str:
+    return _match(LIVE_SQL_RULES, view.removesuffix(".sql"))
+
+
+def upstream_group(test_name: str) -> str:
+    return _match(UPSTREAM_RULES, test_name.split("[", 1)[0])
+
+
+def live_sql_groups() -> list[str]:
+    return [g for g, _ in LIVE_SQL_RULES] + [OTHER]
+
+
+def upstream_groups() -> list[str]:
+    return [g for g, _ in UPSTREAM_RULES] + [OTHER]

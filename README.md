@@ -66,6 +66,8 @@ Live contract 應驗證 HTTP status、JSON／CSV／HTML 類型、頂層結構、
 
 可在本機執行全部 SQL 檢查：`pytest tests/sql/ -v`。`tests/live_sql/test_sql_select_one_row.py` 則逐一對 `poc.*` view 執行 `SELECT ... LIMIT 1`，驗證 HTTP 呼叫鏈能取得真實資料；此測試需要 pgsql-http、`host.docker.internal` 指向本機，以及可啟動的 `app/main.py`。workflow 的 `test-live-sql` job 會執行它。
 
+`test-live-sql` 與 `test-upstream` 在 CI 依資料來源分成多個獨立 job（`test-live-sql (valuation)`、`test-upstream (taifex)` …），規則在 `tests/ci_groups.py`：某個來源逾時只會讓自己那個 job 失敗，rerun 也只需重跑那一個 job。本機要只跑某一組：`LIVE_SQL_GROUP=valuation RUN_POC_VIEW_SELECT_TESTS=1 pytest tests/live_sql/`、`UPSTREAM_GROUP=taifex RUN_UPSTREAM_CONTRACT_TESTS=1 pytest tests/upstream/ -m upstream_contract`（不設環境變數就是全部）。新增 view 或上游 contract 測試時，若檔名／函式名對不到任何規則，`tests/pipeline/test_ci_groups.py` 會失敗，請在 `tests/ci_groups.py` 加規則；新增分組時同步更新 workflow 的 matrix。
+
 ```bash
 RUN_POC_VIEW_SELECT_TESTS=1 pytest -m poc_view_select tests/live_sql/ -v
 ```

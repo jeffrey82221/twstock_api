@@ -566,7 +566,7 @@ def _null_payload_columns(view: str, columns, type_oids, row) -> list:
 
 
 @pytest.fixture(scope="module")
-def live_prewarm(live_app_server) -> Iterator[dict]:
+def live_prewarm(live_app_server, request) -> Iterator[dict]:
     """Request every `_PREWARM_URLS` URL in a background thread (see the
     comment there). Yields {view: threading.Event}; an event is set once its
     URL answered 200 (or a non-retryable 4xx), or `PREWARM_DEADLINE_S` ran
@@ -597,8 +597,17 @@ def live_prewarm(live_app_server) -> Iterator[dict]:
         finally:
             done.set()
 
+    # Only the views this run selected (a CI group, see tests/ci_groups.py), so one
+    # group's job doesn't load another group's upstreams.
+    selected = {
+        item.callspec.params["sql_path"][: -len(".sql")]
+        for item in request.session.items
+        if getattr(item, "callspec", None) is not None and "sql_path" in item.callspec.params
+    }
     threads = []
     for path, views in _PREWARM_URLS.items():
+        if selected and not selected.intersection(views):
+            continue
         done = threading.Event()
         for view in views:
             events[view] = done

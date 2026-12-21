@@ -151,3 +151,33 @@ def pytest_generate_tests(metafunc):
     ordered_paths = pipeline_module.Pipeline(setup_db=False).ordered_sql_paths
 
     metafunc.parametrize("sql_path", ordered_paths, ids=ordered_paths)
+
+
+def pytest_collection_modifyitems(config, items):
+    """Keep only one CI group of the live suites when CI asks for it.
+
+    CI runs tests/live_sql and tests/upstream as one job per group (matrix in
+    `.github/workflows/test-all.yml`, rules in `tests/ci_groups.py`), so one slow
+    upstream fails only its own job. `LIVE_SQL_GROUP` / `UPSTREAM_GROUP` unset means
+    every test runs, as before.
+    """
+    from tests.ci_groups import live_sql_group, upstream_group
+
+    live_sql_wanted = os.environ.get("LIVE_SQL_GROUP")
+    upstream_wanted = os.environ.get("UPSTREAM_GROUP")
+    if not (live_sql_wanted or upstream_wanted):
+        return
+    keep, drop = [], []
+    for item in items:
+        path = str(item.fspath).replace(os.sep, "/")
+        group, wanted = None, None
+        if live_sql_wanted and "/tests/live_sql/" in path:
+            callspec = getattr(item, "callspec", None)
+            if callspec is not None and "sql_path" in callspec.params:
+                group, wanted = live_sql_group(callspec.params["sql_path"]), live_sql_wanted
+        elif upstream_wanted and "/tests/upstream/" in path:
+            group, wanted = upstream_group(item.name), upstream_wanted
+        (drop if group is not None and group != wanted else keep).append(item)
+    if drop:
+        config.hook.pytest_deselected(items=drop)
+        items[:] = keep
