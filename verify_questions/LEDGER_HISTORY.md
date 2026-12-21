@@ -2,6 +2,19 @@
 
 > LEDGER.md 只保留最近兩輪的盤點發現；更早的依時間由新到舊附在這裡（README §6.4）。
 
+## 前次盤點發現（2026-12-21 第 142 輪，重建缺口集中重跑＋指令 4，`snapshots/2026-12-21_0815.json`）
+
+- **佇列更正**：第 139 ～ 141 輪寫的「81 題」是第 139 輪重跑之後才算的；本批開始時 §10.7 第 9 條的佇列是 **87 題**（58 題有待補列＋29 題乾跑 0 列，其中 22 題 `crawl: []`）。到本輪前已重新確認 23 題。
+- **第 141 輪的提交**：CI run 50698958635 `test-live-sql` 失敗，與第 140 輪（50697312152，重跑 3 次都失敗）相同：`raw_institutional_net_buy_sell`、`raw_ohlcv_current_day`（另 `company_valuation`）`Operation timed out after 45001 milliseconds with 0 bytes received`。證據：最後一次綠燈 `e1ab558`（23:44Z）到紅燈 `c81ce96`、`9f9bb3c` 之間，`verify_questions/` 以外**沒有任何檔案改動**；本機打 TWSE T86、BWIBBU_d 都 200、0.1 ～ 0.3 秒。判定為 GitHub runner 連 TWSE 的上游問題，之後再重跑。
+- **盤點（指令 1）**：沒有新的全空欄位；raw 平均 usable 95.5%。`dividend.stock_ex_dividend_date` 非空率 25% → 10.2%：新補的除息事件多為只有現金股利（沒有配股，除權日本來就空）。
+- **PIT 稽核（指令 9）**：exit 0；K3b 0，K5 無。
+- **重跑（10 題，補 113 列）**：Q070 4／4（補 16，budget 12 → 16）、Q012 5／5（補 15）、Q017 5／5（補 15，budget 1 → 2）、Q087 4／4（補 15）、Q043 4／4、Q061 4／4（補 13，budget 12 → 13）、Q084 6／6（補 10）；**Q097 2／4（C2、C3 FAIL）**、**Q099 3／4（C4 FAIL）**、**Q100 1／3（C2、C3 FAIL）**。
+- **新 issue（指令 4）**：[I058](issues/I058-first-week-cards-bound-to-moving-seed-window.md)（S4，完整性，L7）：12 月第一週的當月日 K 題目把出題當週的 seed 窗口寫成永久條件（11-30 在當月表；`ohlcv_current_day_list` 現在從 12-01 起，重建前的列已清空、補不回來）；Q097 C2 把沒爬的日子當成前一交易日（2886 12-04 的漲跌 −0.55 = 47.45 − 12-03 收盤 48.0，正確）；Q099、Q100 沒爬 11 月月表。同類掃描：Q096 C3 同型。
+- **修復佇列**：I058 方案 A，本輪修、第 143 輪修復同步（含 Q096）。
+- **佇列**：87 題已重新確認 30 題（另 Q097、Q099、Q100 等 I058）；剩 54 題。
+- **使用者決定（未處理）**：pg_cron 排程使用者決定先不建。
+- **挑題時跳過**：Q005、Q029、Q069（使用者保留的 FAIL）。
+
 ## 前次盤點發現（2026-12-21 第 141 輪，重建缺口集中重跑，`snapshots/2026-12-21_0805.json`）
 
 - **第 140 輪的提交**：CI run 50697312152 `test-live-sql` 兩次失敗：`raw_institutional_net_buy_sell`、`company_valuation`（第一次另有 `raw_ohlcv_current_day`、`institutional_net_buy_sell`）都是 `Operation timed out after 45001 milliseconds with 0 bytes received`（GitHub runner 連 TWSE 沒有回應）；同時從本機打 TWSE T86、BWIBBU_d 都 200、0.1 ～ 0.3 秒。本輪提交的改動只有題目卡與紀錄，判定為上游暫時性，第三次重跑。
