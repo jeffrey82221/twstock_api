@@ -12,7 +12,7 @@ crawl:                       # 母體由 crawl_card.py 自動補（§8.1）
     order_by: ["month_start_date"]
     since: 2026-09-05
     until: yesterday         # 今天的取樣日不補（I037）
-    budget: 12               # 09-05、10-05、11-05 × 4 檔（MI_QFIIS 日檔跨股共用，約 3 次）
+    budget: 16               # 09-05、10-05、11-05 × 4 檔（MI_QFIIS 日檔跨股共用，約 3 次）  # 2026-12-21 第 142 輪：重建缺口 16 列，原 12
 issues: []
 last_run: 2026-12-05
 ---
@@ -96,3 +96,4 @@ WHERE foreign_investment_ratio_pct < 0 OR foreign_investment_ratio_pct > foreign
 | --- | --- | --- | --- |
 | 2026-12-05 | 試跑（d） | — | 出題：SQL 都可執行；資料還沒爬，C1 可比對 0（INCONCLUSIVE），C2–C4 0 違規 |
 | 2026-12-05 | PASS 4／4 | [run](../runs/2026-12-05_Q070.md) | 第一次執行；C1 12／12 對上 TWSE 前二十名；1590 −2.29pp → 降低權重 |
+| 2026-12-21 | PASS 4／4 | [r142](../runs/2026-12-21_Q070_r142.md) | 重建缺口集中重跑（使用者 2026-12-21 決定）：補 16 列；budget `foreign_ownership_monthly_list` 12→16 |
