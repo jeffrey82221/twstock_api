@@ -103,16 +103,22 @@ FROM pop.mops_quarterly_financials WHERE fiscal_year IS NOT NULL
 GROUP BY 1, 2, 3 HAVING count(*) > 1
 ```
 
-### C5 reasonableness — 全表：EPS 與純益率同號（EPS 為 0 或純益率為 0 時不判斷）
-EPS 和純益率來自兩個 MOPS 頁面（t163sb04 損益表、t163sb06 營益分析），單季值又各自相減。一正一負代表其中一頁抓錯公司、期別或正負號。用純益率不用營益率：1301 前三季營業利益為負、淨利為正，業外收益可以讓兩者異號。
+### C5 reasonableness — 全表：單季 EPS 與純益率同號（|EPS| ≥ 0.05 且 |純益率| ≥ 1 才比，同 Q050 C3）
+EPS 和純益率來自兩個 MOPS 頁面（t163sb04 損益表、t163sb06 營益分析），單季值又各自相減；兩者明顯異號代表其中一頁抓錯公司、期別或正負號。用純益率不用營益率：1301 前三季營業利益為負、稅後淨利為正。門檻理由（2026-12-21 [I061](../issues/I061-eps-vs-consolidated-margin-sign-nci.md) 改）：EPS 只算歸屬母公司、純益率是合併（含非控制權益），兩者接近 0 時可以真實異號——MOPS 原頁 3105 2025Q1 合併虧 63.3 百萬、母公司賺 15.6 百萬（EPS 0.04、純益率 −1.77%）；2002 2025Q4 單季合併賺 886.8 百萬、母公司虧 210.2 百萬（EPS −0.02、純益率 1.17%）。
 ```sql
 SELECT stk_code, fiscal_year, quarter, eps, net_margin_pct, operating_margin_pct
 FROM pop.mops_quarterly_financials
-WHERE eps IS NOT NULL AND net_margin_pct IS NOT NULL AND eps <> 0 AND net_margin_pct <> 0
-  AND sign(eps) <> sign(net_margin_pct)
+WHERE eps IS NOT NULL AND net_margin_pct IS NOT NULL
+  AND sign(eps) <> sign(net_margin_pct) AND abs(eps) >= 0.05 AND abs(net_margin_pct) >= 1
+```
+可比對列數（必須 > 0，否則 INCONCLUSIVE）：
+```sql
+SELECT count(*) FROM pop.mops_quarterly_financials
+WHERE eps IS NOT NULL AND net_margin_pct IS NOT NULL AND abs(eps) >= 0.05 AND abs(net_margin_pct) >= 1
 ```
 
 ## 已知限制
+- C5 的門檻會漏掉「接近 0 的真錯誤」（例：抓錯公司但兩家都微利）；那類錯由 C1（對證交所 OpenAPI）抓。EPS 與母公司淨利率的直接比對要管線多存 t163sb04 的歸屬母公司淨利（I061 方案 B，未做）。
 - t187ap14_L 只給「最新一季」：2027-05 Q1 公告後，golden 換成 2027Q1，本題的 C1 要改用存下來的值（寫在 SQL 的 VALUES）。
 - t187ap14_L 和 MOPS 都由公司申報的同一份財報產生；兩個介面一致只代表管線沒有抓錯、算錯，抓不到公司自己申報錯（README §7.1 accuracy 第 1 類的限制）。
 - 營收 golden 是千元、DB 是百萬元，C1 的 0.5 百萬元容差在 2002 的量級（2,566 億）是 0.0002%，抓不到很小的錯。

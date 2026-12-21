@@ -4,7 +4,7 @@ title: Q102 C5 假設「EPS 與純益率同號」，但 EPS 只算母公司、�
 severity: S4                 # 斷言前提錯，資料正確；沒有錯值進庫
 dimension: 合理性
 layer: L7（Q102 C5 斷言）
-status: diagnosed
+status: fixed
 pop_tables: [mops_quarterly_financials]
 seeds: [mops_quarterly_financials_quarter_list]
 found_by: [Q102（第 147 輪，批次收尾的全 passing 唯讀掃描）]
@@ -55,4 +55,8 @@ WHERE eps IS NOT NULL AND net_margin_pct IS NOT NULL AND eps <> 0 AND net_margin
 
 ## 修復紀錄
 
+方案 A（[fixes/I061.md](../fixes/I061.md)）：Q102 C5 沿用 Q050 C3 的門檻（|EPS| ≥ 0.05 且 |純益率| ≥ 1），說明改成真正原因；不動資料。
+
 ## 重爬與驗證
+
+- 修復 agent 唯讀重跑 Q102 5／5（C5 可比對 169、0 違規）。第 148 輪修復同步後關單。

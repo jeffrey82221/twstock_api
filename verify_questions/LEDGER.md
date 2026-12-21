@@ -193,8 +193,8 @@
 | [I057](issues/I057-current-month-sample-joins-monthly-ohlcv-only.md) | S3 | 完整性 | L7 | 當月取樣日只 JOIN `ohlcv_daily`（只有已結束的月份，I021），當月日 K 一律 NULL：Q024、Q049、Q018、Q028 | closed（方案 A：4 題 25 處改讀 `ohlcv_daily UNION ohlcv_daily_current`、補當月日 K 84 列；第 140 輪修復同步 4 題全過） | [Q024](questions/Q024-otc-semis-per-tpex.md)、[Q049](questions/Q049-foreign-flow-vs-price-calendar.md) | `852eb10` |
 | [I058](issues/I058-first-week-cards-bound-to-moving-seed-window.md) | S4 | 完整性 | L7 | 12 月第一週當月日 K 題目的斷言綁死出題當週的 seed 窗口（11-30 在當月表）；Q097 C2 把沒爬的日子當成前一交易日；Q099、Q100 沒爬歷史月份 | closed（方案 A：4 題改寫完整性斷言、Q097 C2 用市場前一交易日、補 11 月月表 15 列；第 143 輪修復同步全過） | [Q097](questions/Q097-otc-current-month-ohlcv-vs-trading-stock.md)、[Q099](questions/Q099-current-month-ex-day-change.md)、[Q100](questions/Q100-otc-current-month-ex-day-change.md) | `370c698` |
 | [I059](issues/I059-yfinance-revenue-label-renamed.md) | S3 | 完整性 | L1 | Yahoo 把台股季報營收列從「Total Revenue」改名「Operating Revenue」，adapter 只找舊名 → yfinance 營收 TTM、營業利益率全表 NULL | closed（方案 A：依序找 `Total Revenue`、`Operating Revenue`；14 列重爬；第 145 輪修復同步 Q071 3／3） | [Q071](questions/Q071-yfinance-net-income-vs-company-reports.md) | `3c27fb7` |
-| [I060](issues/I060-finmind-dividend-component-sum-float-noise.md) | S4 | 精確性 | L1 | FinMind 現金股利是盈餘配息＋公積配息兩個 float 直接相加、沒有捨入 → 3045 2024-07-08 現金股利 4.300000000000001（I040 同類） | diagnosed（方案 A 建議：相加後捨入到 8 位，重爬 1 列） | Q068（第 147 輪） | — |
-| [I061](issues/I061-eps-vs-consolidated-margin-sign-nci.md) | S4 | 合理性 | L7 | Q102 C5 假設 EPS 與純益率同號，但 EPS 只算母公司、純益率含非控制權益 → 2002 2025Q4、3105 2025Q1 異號是 MOPS 原頁真實值 | diagnosed（方案 A 建議：沿用 Q050 C3 的門檻） | Q102（第 147 輪） | — |
+| [I060](issues/I060-finmind-dividend-component-sum-float-noise.md) | S4 | 精確性 | L1 | FinMind 現金股利是盈餘配息＋公積配息兩個 float 直接相加、沒有捨入 → 3045 2024-07-08 現金股利 4.300000000000001（I040 同類） | deployed（方案 A：相加後捨入到 8 位；1 列重爬；唯讀重跑 Q068 4／4）→ 第 148 輪修復同步 | Q068（第 147 輪） | — |
+| [I061](issues/I061-eps-vs-consolidated-margin-sign-nci.md) | S4 | 合理性 | L7 | Q102 C5 假設 EPS 與純益率同號，但 EPS 只算母公司、純益率含非控制權益 → 2002 2025Q4、3105 2025Q1 異號是 MOPS 原頁真實值 | deployed（方案 A：沿用 Q050 C3 的門檻；唯讀重跑 Q102 5／5）→ 第 148 輪修復同步 | Q102（第 147 輪） | — |
 
 ## 維度矩陣（pop 表 × DAMA 維度）
 
@@ -500,3 +500,4 @@
 | 2026-12-21 | `company_valuation_monthly_list` | `{stk_code: 8932, valuation_date: 2026-03-05}`、`{stk_code: 5904, valuation_date: 2026-08-05}` | 2 | 2 | 上櫃停牌日 404 → 回溯最近交易日（I056） | 修復 agent（`7663cf4`） |
 | 2026-12-21 | `ohlcv_current_day_list` | `{stk_code: [5483, 3105, 3264, 2454, 2882, 6488]}`，2026-12-01 ～ 12-18 | 0 | 84 | 當月日 K 沒爬，當月取樣日 JOIN 不到（I057；不刪列，只補） | 修復 agent（`852eb10`） |
 | 2026-12-21 | `financial_quarter_yfinance_list` | `{stk_code: [2317, 2330, 2412, 2454, 2882, 6488, 7769]}`（全表） | 14 | 14 | Yahoo 營收列改名，營收 TTM、營業利益率 NULL（I059） | 修復 agent（`3c27fb7`） |
+| 2026-12-21 | `dividend_event_list` | `{stk_code: [3045], reference_date: [2024-07-08]}` | 1 | 1 | 現金股利浮點雜訊 4.300000000000001（I060） | 修復 agent |
