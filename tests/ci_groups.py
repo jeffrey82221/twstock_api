@@ -48,6 +48,12 @@ UPSTREAM_RULES: list[tuple[str, str]] = [
 
 OTHER = "other"
 
+# Most tests one CI job may hold. A group past its cap fails test-ci-coverage
+# (tools/ci_coverage.py): split it into two rules, so one slow upstream never again
+# fails (and reruns) a large share of the suite.
+LIVE_SQL_MAX_PER_GROUP = 20
+UPSTREAM_MAX_PER_GROUP = 8
+
 
 def _match(rules: list[tuple[str, str]], name: str) -> str:
     for group, pattern in rules:

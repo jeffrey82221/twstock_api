@@ -1,24 +1,35 @@
 """Self-check for the per-source CI split of the live suites (CI job `test-ci-coverage`).
 
-Two checks, both must pass:
+Every check must pass; each failure says what to add.
 
-1. **The split loses nothing.** For tests/live_sql and tests/upstream, pytest collects the
-   whole suite once without a group (as the single job did before the split) and once
-   per CI group (`tests/ci_groups.py`, the workflow matrix). Every test must land in
-   exactly one group: none missing, none in two groups, no group outside the matrix.
+1. **Every live suite is registered.** A test module that is switched on by a
+   `RUN_*` environment variable (the convention for tests that reach real upstreams)
+   must belong to a suite in `SUITES` below, so a new live suite can't run outside this
+   check (or not at all).
 
-2. **Coverage does not fall as data sources grow.**
-   - live-sql: share of `db/poc/*.sql` views that have a live `SELECT ... LIMIT 1` test.
-   - upstream: share of upstream endpoints (module-level `*_URL` / `*_BASE` constants in
-     `app/*.py`) that the contract tests reach, directly (the test imports the constant
-     or writes its URL) or through a function of that module that uses it.
-   Each share is compared with `tests/ci_coverage_baseline.json`. A lower share fails
-   (a new source or view came without a test: add one). A higher share passes and asks
-   you to raise the baseline (`--update-baseline`), so the gain is locked in.
+2. **The split loses nothing.** Each suite is collected whole (as the single job ran it
+   before the split) and once per CI group (`tests/ci_groups.py`, the workflow matrix).
+   Every test lands in exactly one group, and the matrix equals the group rules.
+
+3. **No group grows back into one big job.** A group with more tests than its cap
+   (`*_MAX_PER_GROUP` in `tests/ci_groups.py`) fails: split it into two rules.
+
+4. **No new untested data source (ratchet).**
+   - live-sql: `db/poc/*.sql` views without a live `SELECT ... LIMIT 1` test.
+   - upstream: data-source endpoints in `app/` (any depth) without a contract test:
+     * every `http(s)://` URL written in the code (module constants, function bodies,
+       f-strings), keyed by scheme + host + path (no query, no `{placeholder}`);
+     * every data library in `DATA_LIBRARIES` that `app/` imports (yfinance today).
+     An endpoint counts as tested when a contract test writes its URL, imports its
+     constant, or calls a function of its module that (within the module) reaches it;
+     a library counts when a contract test's name contains the library.
+   `tests/ci_coverage_baseline.json` lists today's untested items. Any untested item not
+   in that list fails, whatever the shares do. Items that got a test are reported, and
+   `--update-baseline` removes them so they can't regress.
 
 Usage:
-    python tools/ci_coverage.py                    # both checks; exit 1 on failure
-    python tools/ci_coverage.py --update-baseline  # write the current shares as baseline
+    python tools/ci_coverage.py                    # all checks; exit 1 on failure
+    python tools/ci_coverage.py --update-baseline  # rewrite the baseline from today
 """
 from __future__ import annotations
 
@@ -26,6 +37,7 @@ import argparse
 import ast
 import json
 import os
+import re
 import subprocess
 import sys
 from collections import defaultdict
@@ -34,33 +46,60 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO))
 
-from tests.ci_groups import live_sql_groups, upstream_groups  # noqa: E402
+from tests.ci_groups import (  # noqa: E402
+    LIVE_SQL_MAX_PER_GROUP,
+    UPSTREAM_MAX_PER_GROUP,
+    live_sql_groups,
+    upstream_groups,
+)
 
 BASELINE = REPO / "tests" / "ci_coverage_baseline.json"
 SUITES = {
     "live_sql": {
+        "dir": "tests/live_sql",
         "args": ["tests/live_sql/"],
         "env": {"RUN_POC_VIEW_SELECT_TESTS": "1"},
         "group_env": "LIVE_SQL_GROUP",
         "groups": live_sql_groups,
+        "max_per_group": LIVE_SQL_MAX_PER_GROUP,
         "workflow_job": "test-live-sql",
     },
     "upstream": {
+        "dir": "tests/upstream",
         "args": ["tests/upstream/", "-m", "upstream_contract"],
         "env": {"RUN_UPSTREAM_CONTRACT_TESTS": "1"},
         "group_env": "UPSTREAM_GROUP",
         "groups": upstream_groups,
+        "max_per_group": UPSTREAM_MAX_PER_GROUP,
         "workflow_job": "test-upstream",
     },
 }
-URL_SUFFIXES = ("_URL", "_BASE")
+# Data sources reached through a Python library instead of a URL in our code:
+# import name -> substring a contract test's name must contain.
+DATA_LIBRARIES = {"yfinance": "yfinance", "FinMind": "finmind", "twstock": "twstock"}
+URL_RE = re.compile(r"^https?://")
+LIVE_SWITCH_RE = re.compile(r"""(?:getenv|environ\.get|environ\[)\(?\s*["'](RUN_[A-Z0-9_]+)""")
 
 
-# ---------------------------------------------------------------- 1. split loses nothing
+# ------------------------------------------------------------- 1. live suites registered
+def check_suites_registered() -> list[str]:
+    registered = {env for s in SUITES.values() for env in s["env"]}
+    suite_dirs = [REPO / s["dir"] for s in SUITES.values()]
+    errors = []
+    for path in sorted((REPO / "tests").rglob("*.py")):
+        for switch in LIVE_SWITCH_RE.findall(path.read_text(encoding="utf-8")):
+            in_suite = any(d in path.parents for d in suite_dirs)
+            if switch not in registered or not in_suite:
+                errors.append(
+                    f"{path.relative_to(REPO)} is a live test ({switch}) outside the registered suites: "
+                    "add it to SUITES in tools/ci_coverage.py, a group rule and a workflow matrix job"
+                )
+    return errors
+
+
+# ------------------------------------------------------------- 2+3. split loses nothing
 def collect(args: list[str], env: dict[str, str]) -> set[str]:
-    full_env = {**os.environ, **env}
-    full_env.pop("LIVE_SQL_GROUP", None)
-    full_env.pop("UPSTREAM_GROUP", None)
+    full_env = {k: v for k, v in os.environ.items() if k not in ("LIVE_SQL_GROUP", "UPSTREAM_GROUP")}
     full_env.update(env)
     out = subprocess.run(
         [sys.executable, "-m", "pytest", "--collect-only", "-q", "-p", "no:cacheprovider", *args],
@@ -78,17 +117,17 @@ def workflow_matrix(job: str) -> list[str]:
     return list(wf["jobs"][job]["strategy"]["matrix"]["group"])
 
 
-def check_split() -> tuple[list[str], dict]:
+def check_split() -> tuple[list[str], dict, dict]:
     errors: list[str] = []
     report: dict = {}
+    whole_ids: dict = {}
     for name, suite in SUITES.items():
         groups = suite["groups"]()
         matrix = workflow_matrix(suite["workflow_job"])
         if sorted(matrix) != sorted(groups):
-            errors.append(
-                f"{name}: workflow matrix {sorted(matrix)} != groups in tests/ci_groups.py {sorted(groups)}"
-            )
+            errors.append(f"{name}: workflow matrix {sorted(matrix)} != groups in tests/ci_groups.py {sorted(groups)}")
         whole = collect(suite["args"], suite["env"])
+        whole_ids[name] = whole
         seen: dict[str, list[str]] = defaultdict(list)
         per_group = {}
         for group in matrix:
@@ -96,6 +135,11 @@ def check_split() -> tuple[list[str], dict]:
             per_group[group] = len(ids)
             for test_id in ids:
                 seen[test_id].append(group)
+            if len(ids) > suite["max_per_group"]:
+                errors.append(
+                    f"{name}: group {group!r} has {len(ids)} tests, cap {suite['max_per_group']}: "
+                    "split it into two rules in tests/ci_groups.py and add both to the matrix"
+                )
         missing = sorted(whole - set(seen))
         extra = sorted(set(seen) - whole)
         doubled = sorted(t for t, gs in seen.items() if len(gs) > 1)
@@ -105,73 +149,109 @@ def check_split() -> tuple[list[str], dict]:
             errors.append(f"{name}: {len(extra)} test(s) only exist in a group run: {extra[:10]}")
         if doubled:
             errors.append(f"{name}: {len(doubled)} test(s) run by two groups: {doubled[:10]}")
-        report[name] = {"whole": len(whole), "groups": per_group, "sum": sum(per_group.values())}
-    return errors, report
+        report[name] = {"whole": len(whole), "groups": per_group, "sum": sum(per_group.values()),
+                        "cap": suite["max_per_group"]}
+    return errors, report, whole_ids
 
 
-# ------------------------------------------------------------- 2. coverage vs data sources
-def _module_name(path: Path) -> str:
-    return "app." + path.stem
+# ---------------------------------------------------------- 4. data sources vs tests
+def url_key(url: str) -> str:
+    """scheme://host/path without query or {placeholders}."""
+    return url.split("?", 1)[0].split("{", 1)[0].rstrip("/")
 
 
-def upstream_endpoints() -> dict[str, dict]:
-    """{"app.mod.CONST": {"module": "app.mod", "name": CONST, "value": str|None,
-    "functions": {functions of the module that (transitively) use it}}}"""
-    endpoints: dict[str, dict] = {}
-    for path in sorted((REPO / "app").glob("*.py")):
+def _leading_text(node: ast.AST) -> str | None:
+    if isinstance(node, ast.Constant) and isinstance(node.value, str):
+        return node.value
+    if isinstance(node, ast.JoinedStr) and node.values:
+        first = node.values[0]
+        if isinstance(first, ast.Constant) and isinstance(first.value, str):
+            return first.value
+    return None
+
+
+def scan_app() -> tuple[dict, dict]:
+    """Returns (endpoints, libraries).
+    endpoints: {url_key: {"modules": {module: set(top-level defs that reach it)}, "names": {(module, CONST)}}}
+    libraries: {library: {module: set(top-level defs that use it)}}"""
+    endpoints: dict = {}
+    libraries: dict = defaultdict(dict)
+    for path in sorted((REPO / "app").rglob("*.py")):
+        module = ".".join(path.relative_to(REPO).with_suffix("").parts)
         tree = ast.parse(path.read_text(encoding="utf-8"))
-        module = _module_name(path)
-        consts: dict[str, str | None] = {}
-        for node in tree.body:
-            targets = []
-            if isinstance(node, ast.Assign):
-                targets = [t.id for t in node.targets if isinstance(t, ast.Name)]
-            elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
-                targets = [node.target.id]
-            for target in targets:
-                if target.isupper() and target.endswith(URL_SUFFIXES):
-                    value = getattr(node, "value", None)
-                    text = value.value if isinstance(value, ast.Constant) and isinstance(value.value, str) else None
-                    if text is None or text.startswith("http"):
-                        consts[target] = text
-        if not consts:
-            continue
-        # which names each top-level function/class uses
-        uses: dict[str, set[str]] = {}
-        for node in tree.body:
-            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
-                uses[node.name] = {n.id for n in ast.walk(node) if isinstance(n, ast.Name)}
-        # transitive: a function using another function of the module inherits its constants
-        reach: dict[str, set[str]] = {}
-        for fn in uses:
-            todo, done = [fn], set()
+        tops = {n.name: n for n in tree.body if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))}
+        uses = {name: {x.id for x in ast.walk(n) if isinstance(x, ast.Name)} for name, n in tops.items()}
+
+        def reach(start: str) -> set[str]:
+            todo, done = [start], set()
             while todo:
                 cur = todo.pop()
-                if cur in done:
-                    continue
-                done.add(cur)
-                todo.extend(n for n in uses.get(cur, ()) if n in uses)
-            reach[fn] = {n for f in done for n in uses.get(f, ()) if n in consts}
-        for const, value in consts.items():
-            endpoints[f"{module}.{const}"] = {
-                "module": module,
-                "name": const,
-                "value": value,
-                "functions": sorted(fn for fn, cs in reach.items() if const in cs),
-            }
-    return endpoints
+                if cur not in done:
+                    done.add(cur)
+                    todo.extend(u for u in uses.get(cur, ()) if u in tops)
+            return done
+
+        # which top-level def each node lives in (None = module level)
+        owner: dict[int, str | None] = {}
+        for node in tree.body:
+            name = node.name if node in tops.values() else None
+            for sub in ast.walk(node):
+                owner[id(sub)] = name
+
+        # module-level constants holding a URL
+        const_url: dict[str, str] = {}
+        for node in tree.body:
+            targets, value = [], None
+            if isinstance(node, ast.Assign):
+                targets, value = [t.id for t in node.targets if isinstance(t, ast.Name)], node.value
+            elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
+                targets, value = [node.target.id], node.value
+            text = _leading_text(value) if value is not None else None
+            if text and URL_RE.match(text):
+                for t in targets:
+                    const_url[t] = url_key(text)
+
+        def add(key: str, defs: set[str], const: str | None = None) -> None:
+            ep = endpoints.setdefault(key, {"modules": defaultdict(set), "names": set()})
+            ep["modules"][module] |= defs
+            if const:
+                ep["names"].add((module, const))
+
+        for const, key in const_url.items():
+            users = {d for d in tops if const in uses[d]}
+            add(key, {d for u in users for d in tops if u in reach(d)} | users, const)
+        for node in ast.walk(tree):
+            text = _leading_text(node)
+            fn = owner.get(id(node))
+            if not text or not URL_RE.match(text) or fn is None:
+                continue  # module-level URLs are handled as constants above
+            add(url_key(text), {d for d in tops if fn in reach(d)})
+        for node in ast.walk(tree):
+            names = []
+            if isinstance(node, ast.Import):
+                names = [a.name.split(".")[0] for a in node.names]
+            elif isinstance(node, ast.ImportFrom) and node.module and node.level == 0:
+                names = [node.module.split(".")[0]]
+            for lib in names:
+                if lib in DATA_LIBRARIES:
+                    fn = owner.get(id(node))
+                    defs = {d for d in tops if fn in reach(d)} if fn else set(tops)
+                    libraries[lib].setdefault(module, set()).update(defs)
+    return endpoints, dict(libraries)
 
 
-def upstream_references() -> tuple[set[tuple[str, str]], str]:
-    """(module, name) pairs the contract tests import or access, plus their source text."""
+def test_references() -> tuple[set[tuple[str, str]], str, list[str]]:
+    """(module, name) pairs the contract tests import or access, their source, test names."""
     refs: set[tuple[str, str]] = set()
-    text = ""
-    for path in sorted((REPO / "tests" / "upstream").glob("test_*.py")):
+    text, names = "", []
+    for path in sorted((REPO / "tests" / "upstream").rglob("test_*.py")):
         src = path.read_text(encoding="utf-8")
         text += src
         tree = ast.parse(src)
         aliases: dict[str, str] = {}
         for node in ast.walk(tree):
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name.startswith("test_"):
+                names.append(node.name)
             if isinstance(node, ast.ImportFrom) and node.module:
                 for alias in node.names:
                     if node.module.startswith("app."):
@@ -185,92 +265,80 @@ def upstream_references() -> tuple[set[tuple[str, str]], str]:
         for node in ast.walk(tree):
             if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name) and node.value.id in aliases:
                 refs.add((aliases[node.value.id], node.attr))
-    return refs, text
+    return refs, text, names
 
 
-def coverage() -> dict:
+def coverage(live_ids: set[str]) -> dict:
     views = sorted(p.stem for p in (REPO / "db" / "poc").glob("*.sql"))
-    live_ids = collect(SUITES["live_sql"]["args"], SUITES["live_sql"]["env"])
-    tested_views = {
-        i.split("[", 1)[1].rstrip("]").removesuffix(".sql") for i in live_ids if "[" in i
-    }
-    untested_views = [v for v in views if v not in tested_views]
+    tested_views = {i.split("[", 1)[1].rstrip("]").removesuffix(".sql") for i in live_ids if "[" in i}
+    untested_views = sorted(v for v in views if v not in tested_views)
 
-    endpoints = upstream_endpoints()
-    refs, text = upstream_references()
-    def base(url):  # the endpoint without query string or {placeholders}
-        return url.split("?", 1)[0].split("{", 1)[0] if url else None
-
-    covered_urls = set()
-    status = {}
+    endpoints, libraries = scan_app()
+    refs, text, test_names = test_references()
+    untested = []
     for key, ep in endpoints.items():
-        direct = (ep["module"], ep["name"]) in refs or bool(ep["value"] and base(ep["value"]) in text)
-        via_function = any((ep["module"], fn) in refs for fn in ep["functions"])
-        status[key] = direct or via_function
-        if status[key] and ep["value"]:
-            covered_urls.add(base(ep["value"]))
-    # the same URL under another constant (e.g. FinMind's API in two modules) counts once tested
-    uncovered = [
-        key for key, ep in endpoints.items()
-        if not status[key] and not (ep["value"] and base(ep["value"]) in covered_urls)
-    ]
+        tested = (
+            key in text
+            or any(r in refs for r in ep["names"])
+            or any((mod, d) in refs for mod, defs in ep["modules"].items() for d in defs)
+        )
+        if not tested:
+            untested.append(key)
+    for lib, mods in libraries.items():
+        word = DATA_LIBRARIES[lib]
+        if not any(word in n.lower() for n in test_names):
+            untested.append(f"library:{lib}")
+    total = len(endpoints) + len(libraries)
     return {
-        "live_sql": {
-            "covered": len(views) - len(untested_views),
-            "total": len(views),
-            "share": round((len(views) - len(untested_views)) / len(views), 4) if views else 1.0,
-            "uncovered": untested_views,
-        },
-        "upstream": {
-            "covered": len(endpoints) - len(uncovered),
-            "total": len(endpoints),
-            "share": round((len(endpoints) - len(uncovered)) / len(endpoints), 4) if endpoints else 1.0,
-            "uncovered": sorted(uncovered),
-        },
+        "live_sql": {"covered": len(views) - len(untested_views), "total": len(views), "untested": untested_views},
+        "upstream": {"covered": total - len(untested), "total": total, "untested": sorted(untested)},
     }
 
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("--update-baseline", action="store_true", help="write current shares to the baseline")
+    ap.add_argument("--update-baseline", action="store_true", help="rewrite the baseline from today")
     a = ap.parse_args()
 
-    split_errors, split_report = check_split()
-    cov = coverage()
-    lines = ["## CI coverage self-check", "", "### 1. Per-source split vs whole suite", ""]
-    lines += ["| Suite | Whole suite | Sum of groups | Per group |", "|---|---|---|---|"]
+    errors = check_suites_registered()
+    split_errors, split_report, whole = check_split()
+    errors += split_errors
+    cov = coverage(whole["live_sql"])
+
+    lines = ["## CI coverage self-check", "", "### Split per data source vs whole suite", "",
+             "| Suite | Whole suite | Sum of groups | Largest group / cap | Per group |", "|---|---|---|---|---|"]
     for name, r in split_report.items():
         per = ", ".join(f"{g} {n}" for g, n in r["groups"].items())
-        lines.append(f"| {name} | {r['whole']} | {r['sum']} | {per} |")
-    lines += ["", "### 2. Coverage vs data sources", "", "| Suite | Covered | Total | Share | Baseline | Uncovered |",
-              "|---|---|---|---|---|---|"]
+        lines.append(f"| {name} | {r['whole']} | {r['sum']} | {max(r['groups'].values())} / {r['cap']} | {per} |")
+    lines += ["", "### Data sources with a live test", "",
+              "| Suite | Tested | Total | Share | Untested (baseline) | New untested | Newly tested |",
+              "|---|---|---|---|---|---|---|"]
 
     baseline = json.loads(BASELINE.read_text(encoding="utf-8")) if BASELINE.exists() else {}
-    cov_errors, raised = [], []
+    gained = []
     for name, c in cov.items():
-        base = baseline.get(name, {}).get("share")
+        allowed = set(baseline.get(name, {}).get("untested", []))
+        new = sorted(set(c["untested"]) - allowed)
+        fixed = sorted(allowed - set(c["untested"]))
+        share = c["covered"] / c["total"] if c["total"] else 1.0
         lines.append(
-            f"| {name} | {c['covered']} | {c['total']} | {c['share']:.1%} | "
-            f"{'—' if base is None else f'{base:.1%}'} | {', '.join(c['uncovered']) or '—'} |"
+            f"| {name} | {c['covered']} | {c['total']} | {share:.1%} | {len(allowed)} | "
+            f"{', '.join(new) or '—'} | {', '.join(fixed) or '—'} |"
         )
-        if base is not None and c["share"] < base:
-            cov_errors.append(
-                f"{name}: coverage fell to {c['share']:.1%} ({c['covered']}/{c['total']}), baseline {base:.1%}. "
-                f"Add tests for: {', '.join(c['uncovered'])}"
-            )
-        elif base is not None and c["share"] > base:
-            raised.append(f"{name}: {base:.1%} → {c['share']:.1%}")
+        if new and not a.update_baseline:
+            errors.append(f"{name}: new data source(s) without a live test: {', '.join(new)}. Add a test.")
+        if fixed:
+            gained.append(f"{name}: {', '.join(fixed)}")
 
     if a.update_baseline:
         BASELINE.write_text(json.dumps(
-            {n: {"share": c["share"], "covered": c["covered"], "total": c["total"]} for n, c in cov.items()},
+            {n: {"covered": c["covered"], "total": c["total"], "untested": c["untested"]} for n, c in cov.items()},
             indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
         lines += ["", f"Baseline written to {BASELINE.relative_to(REPO)}."]
-    elif raised:
-        lines += ["", "Coverage went up (" + "; ".join(raised) + "): run "
-                  "`python tools/ci_coverage.py --update-baseline` and commit the baseline to lock it in."]
+    elif gained:
+        lines += ["", "Now tested (" + "; ".join(gained) + "): run "
+                  "`python tools/ci_coverage.py --update-baseline` and commit, so they can't regress."]
 
-    errors = split_errors + ([] if a.update_baseline else cov_errors)
     if errors:
         lines += ["", "### Failures", ""] + [f"- {e}" for e in errors]
     report = "\n".join(lines) + "\n"
