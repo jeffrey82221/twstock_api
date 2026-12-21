@@ -781,11 +781,21 @@ class TestTpexValuation:
         async def fake_basic():
             return dict(self.BASIC)
 
+        shares_days = []
+
+        async def fake_tpex_qfii_day(d):
+            # 發行股數（I050）：不可打到 TPEx qfii（CI runner 會拿到 Cloudflare 522）
+            shares_days.append(d)
+            return {"6488": {"issued_shares": 435_000_000.0}}
+
+        from app import foreign_ownership_source as fo
         monkeypatch.setattr(vs, "_fetch_tpex_pe_day", fake_pe_day)
         monkeypatch.setattr(vs, "load_basic_table", fake_basic)
+        monkeypatch.setattr(fo, "_fetch_tpex_day", fake_tpex_qfii_day)
         out = asyncio.run(vs.get_company_valuation("6488", self.D))
         assert out["found"] is True and out["data_date"] == "2024-03-29"
         assert out["constituent"]["close_price"] == 448.0
+        assert shares_days == [date(2024, 3, 29)]   # 股數用回溯後的資料日
 
     def test_otc_not_listed_in_whole_window_is_not_listed(self, monkeypatch, tmp_path):
         import asyncio
