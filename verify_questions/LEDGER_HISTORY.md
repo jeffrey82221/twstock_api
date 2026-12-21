@@ -2,6 +2,18 @@
 
 > LEDGER.md 只保留最近兩輪的盤點發現；更早的依時間由新到舊附在這裡（README §6.4）。
 
+## 前次盤點發現（2026-12-21 第 141 輪，重建缺口集中重跑，`snapshots/2026-12-21_0805.json`）
+
+- **第 140 輪的提交**：CI run 50697312152 `test-live-sql` 兩次失敗：`raw_institutional_net_buy_sell`、`company_valuation`（第一次另有 `raw_ohlcv_current_day`、`institutional_net_buy_sell`）都是 `Operation timed out after 45001 milliseconds with 0 bytes received`（GitHub runner 連 TWSE 沒有回應）；同時從本機打 TWSE T86、BWIBBU_d 都 200、0.1 ～ 0.3 秒。本輪提交的改動只有題目卡與紀錄，判定為上游暫時性，第三次重跑。
+- **盤點（指令 1）**：沒有新的全空欄位；raw 平均 usable 95.5%。`company_valuation.per`、`eps_ttm` 非空率 97.3% → 95.7%：新補的 1101 2025-12 ～ 2026-11 PER 為 NULL——台泥 2025Q3 EPS −1.35、2025Q4 −0.32（MOPS），近四季虧損時 TWSE BWIBBU 不公布本益比（2026-12-04 回到 70.57，與 TWSE 官網一致）；2867 同理。L0，不開 issue。
+- **PIT 稽核（指令 9）**：exit 0；K3b 0，K5 無。
+- **重跑（8 題，補 158 列）**：Q013 5／5（補 24，budget 18 → 21）、Q068 4／4（補 34，兩個 seed 加 budget）、Q045 5／5、Q042 4／4、Q078 3／3（補 21）、Q094 4／4（補 18）、**Q065 5／6（C3 INCONCLUSIVE）**、**Q020 5／5（同輪第一次 C1 FAIL 12）**。
+  - Q065 C3（月表 ↔ 當月表重疊日量價相同）可比對 0：`ohlcv_current_day_list` 在 12-21 從 12-01 起，與只到 11 月的月表沒有重疊日（I021 設計），重建前的重疊列已清空；月初第一週重跑才可比對。不是 FAIL。
+  - Q020：crawl 的 `company_finmind_list` 只補 2454（清空前 6488、3045 已在庫），FinMind 沒有那兩檔的除息事件 → 依 §10.7 第 6 條改成三檔自足，補齊後 5／5。是卡片不自足，不是資料缺陷。
+- **佇列**：81 題已重新確認 25 題；剩 56 題。
+- **使用者決定（未處理）**：pg_cron 排程使用者決定先不建。
+- **挑題時跳過**：Q005、Q029、Q069（使用者保留的 FAIL）。
+
 ## 前次盤點發現（2026-12-21 第 140 輪，修復同步＋重建缺口集中重跑，`snapshots/2026-12-21_0750.json`）
 
 - **第 139 輪的提交**：CI run 50696394577 **通過**。I057 修復 `852eb10`（只改題目卡）隨本輪 push。

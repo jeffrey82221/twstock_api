@@ -8,12 +8,15 @@ window: {since: 2026-08-01, until: 2026-11-10}
 pop_tables: [product_revenue, raw_product_revenue, raw_product_revenue_filers, product_revenue_filer_scope_list]
 crawl:                       # 母體由 crawl_card.py 自動補（§8.1）
   - seed: product_revenue_filer_scope_list
-    filters: {ym: ["11508", "11509", "11510"], market: ["sii"]}
-    budget: 3                # MOPS ajax_t05st08_all 申報清單，一個月一市場一次；只補期限（次月 10 日）已過的月份（I038）
+    filters: {market: ["sii"]}
+    since: "11508"           # 2026-12-21 §10.7 第 6 條：原本寫死 11508～11510，C2（及時性）跟著今天走，要補到最新已過期限的月份
+    since_column: ym
+    budget: 6                # MOPS ajax_t05st08_all 申報清單，一個月一市場一次；hidden 只列期限（次月 10 日）已過的月份（I038）
   - seed: product_revenue_filer_list
-    filters: {stk_code: ["2303", "2412", "3711"], ym: ["11508", "11509", "11510"]}
+    filters: {stk_code: ["2303", "2412", "3711"]}
     order_by: ["report_month"]
-    budget: 9                # MOPS t05st08；3 月 × 3 檔
+    since: 2026-08-01        # 同上；決策 SQL 仍只用 2026-08～10（T = 2026-12-05）
+    budget: 18               # MOPS t05st08；6 月 × 3 檔
 issues: []
 last_run: 2026-12-05
 ---
@@ -132,3 +135,4 @@ WHERE (make_date(substr(ym, 1, 3)::int + 1911, substr(ym, 4, 2)::int, 1) + INTER
 | 2026-12-05 | 試跑（d） | — | 出題：SQL 都可執行；資料還沒爬，C1、C3 可比對 0（INCONCLUSIVE）、C2 FAIL（還沒爬），C4、C5 0 違規 |
 | 2026-12-05 | PASS 5／5 | [run](../runs/2026-12-05_Q067.md) | 第一次執行；2412 個人家庭 +7.26pp → 業務結構在變；C1 可比對 3、C3 9；抽查 2412 10 月營收 237.48 億相符 |
 | 2026-12-05 | PASS 6／6 | [run](../runs/2026-12-05_Q067_r85.md) | 第 85 輪修復同步：I038 修後重跑並關單；新增 C6（掃描範圍不含期限未過的月份，hidden＋pop；把今天換成 11-01 時會抓到 11510）；C1 可比對 10、C3 9 |
+| 2026-12-21 | PASS 6／6 | [r143](../runs/2026-12-21_Q067_r143.md) | 同輪第一次執行 C2 FAIL 3（補 7 列）：crawl 寫死 11508～11510，C2 的「最新已過期限月份」今天是 2026-11；依 §10.7 第 6 條改成 `since` 滾動後重跑（決策仍只用 2026-08～10）。不是資料缺陷：11511 在 seed 裡，只是沒爬；重建缺口集中重跑（使用者 2026-12-21 決定）：補 4 列 |
