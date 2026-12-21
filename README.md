@@ -68,6 +68,10 @@ Live contract 應驗證 HTTP status、JSON／CSV／HTML 類型、頂層結構、
 
 `test-live-sql` 與 `test-upstream` 在 CI 依資料來源分成多個獨立 job（`test-live-sql (valuation)`、`test-upstream (taifex)` …），規則在 `tests/ci_groups.py`：某個來源逾時只會讓自己那個 job 失敗，rerun 也只需重跑那一個 job。本機要只跑某一組：`LIVE_SQL_GROUP=valuation RUN_POC_VIEW_SELECT_TESTS=1 pytest tests/live_sql/`、`UPSTREAM_GROUP=taifex RUN_UPSTREAM_CONTRACT_TESTS=1 pytest tests/upstream/ -m upstream_contract`（不設環境變數就是全部）。新增 view 或上游 contract 測試時，若檔名／函式名對不到任何規則，`tests/pipeline/test_ci_groups.py` 會失敗，請在 `tests/ci_groups.py` 加規則；新增分組時同步更新 workflow 的 matrix。
 
+CI 的 `test-ci-coverage` job（`python tools/ci_coverage.py`）自我檢核這個拆分：
+1. **拆分後覆蓋不變**：整包收集一次、每組各收集一次，每個測試要剛好落在一組（不漏、不重複、不在 matrix 之外）。
+2. **資料源增加時覆蓋不下降**：live-sql 是有測試的 `db/poc` view 比例；upstream 是 `app/*.py` 裡上游端點（`*_URL`／`*_BASE` 常數）被 contract 測試直接或經由該模組函式用到的比例。低於 `tests/ci_coverage_baseline.json` 就失敗，並列出缺測試的 view 或端點；高於基準時提示執行 `python tools/ci_coverage.py --update-baseline` 鎖住新基準。結果也寫進 job summary。
+
 ```bash
 RUN_POC_VIEW_SELECT_TESTS=1 pytest -m poc_view_select tests/live_sql/ -v
 ```
