@@ -19,7 +19,7 @@ crawl:                       # 母體由 crawl_card.py 自動補（§8.1）
     since: 2026-11-01
     until: 2026-11-01
     budget: 3                # TPEx tradingStock 單股單月（11-30 基準收盤）
-issues: []
+issues: [I058]
 last_run: 2026-12-06
 ---
 
@@ -88,14 +88,16 @@ SELECT count(*) FROM pop.ohlcv_daily_current
 WHERE stk_code IN ('6488','5347','3105') AND trade_date BETWEEN DATE '2026-12-01' AND DATE '2026-12-04'
 ```
 
-### C2 temporal — 當月表每天的漲跌 = 當日收盤 − 前一個交易日收盤（前一日可以在歷史表或當月表；誤差 0.005；全表當月表，有前一日的列）
+### C2 temporal — 當月表每天的漲跌 = 當日收盤 − 前一個交易日收盤（前一日可以在歷史表或當月表；誤差 0.005；全表當月表，該股有「市場前一交易日」那一列的才比）
+2026-12-21 改寫（[I058](../issues/I058-first-week-cards-bound-to-moving-seed-window.md)；原版用 `trade_date − prev_date ≤ 4`）：當月表不一定連續爬（2886 只從 12-04 爬起），原版把 11-30 當成 12-04 的前一日、誤報 FAIL 1。改成前一日必須等於兩張表所有股票交易日曆裡、早於該日的最大日期。
 ```sql
 WITH allk AS (
   SELECT stk_code, trade_date, close FROM pop.ohlcv_daily WHERE close IS NOT NULL
   UNION
   SELECT stk_code, trade_date, close FROM pop.ohlcv_daily_current WHERE close IS NOT NULL
-), prev AS (
+), cal AS (SELECT DISTINCT trade_date FROM allk), prev AS (
   SELECT c.stk_code, c.trade_date, c.close, c.change,
+         (SELECT max(cal.trade_date) FROM cal WHERE cal.trade_date < c.trade_date) AS mkt_prev,
          (SELECT a.close FROM allk a WHERE a.stk_code = c.stk_code AND a.trade_date < c.trade_date
           ORDER BY a.trade_date DESC LIMIT 1) AS prev_close,
          (SELECT max(a.trade_date) FROM allk a WHERE a.stk_code = c.stk_code AND a.trade_date < c.trade_date) AS prev_date
@@ -104,10 +106,11 @@ WITH allk AS (
 )
 SELECT stk_code, trade_date, close, change, prev_date, prev_close
 FROM prev
-WHERE prev_close IS NOT NULL AND trade_date - prev_date <= 4 AND abs(change - (close - prev_close)) > 0.005
+WHERE prev_close IS NOT NULL AND prev_date = mkt_prev AND abs(change - (close - prev_close)) > 0.005
 ```
 
-### C3 completeness — 3 檔在 11-30～12-04 的 5 個交易日都在當月表，11-30 也在歷史表
+### C3 completeness — 3 檔在 11-30～12-04 的 5 個交易日都拿得到：12-01～12-04 在當月表、11-30 在歷史表
+2026-12-21 改寫（[I058](../issues/I058-first-week-cards-bound-to-moving-seed-window.md)；原版要求 11-30 也在當月表）：`ohlcv_current_day_list` 的起點是「當月 1 號與 7 天前較早者」，12 月第二週起已不含 11-30，重建前 insert 的 11-30 當月列在 2026-12-20 清空、補不回來。原意（5 個交易日都拿得到、當月第一天接得上歷史表）改成「12-01 ～ 12-04 在當月表、11-30 在歷史表」。
 ```sql
 WITH e AS (
   SELECT s.stk_code, d::date AS trade_date
@@ -118,7 +121,7 @@ SELECT e.stk_code, e.trade_date, c.close AS current_close, d.close AS monthly_cl
 FROM e
 LEFT JOIN pop.ohlcv_daily_current c ON c.stk_code = e.stk_code AND c.trade_date = e.trade_date
 LEFT JOIN pop.ohlcv_daily d ON d.stk_code = e.stk_code AND d.trade_date = e.trade_date
-WHERE c.close IS NULL OR (e.trade_date = DATE '2026-11-30' AND d.close IS NULL)
+WHERE (e.trade_date >= DATE '2026-12-01' AND c.close IS NULL) OR (e.trade_date = DATE '2026-11-30' AND d.close IS NULL)
 ```
 
 ### C4 validity — 當月表價格欄位內部合理：最低 ≤ 開、收 ≤ 最高，價格 > 0，成交量 ≥ 0（全表，有成交的列）

@@ -19,7 +19,7 @@ crawl:                       # 母體由 crawl_card.py 自動補（§8.1）
     since: 2026-11-01
     until: 2026-11-01
     budget: 3                # TWSE STOCK_DAY 單股單月（11-30 的基準收盤＋C2 的重疊日）
-issues: []
+issues: [I058]
 last_run: 2026-12-06
 ---
 
@@ -110,7 +110,8 @@ WHERE d.open IS DISTINCT FROM c.open OR d.high IS DISTINCT FROM c.high OR d.low 
 SELECT count(*) FROM pop.ohlcv_daily d JOIN pop.ohlcv_daily_current c ON c.stk_code = d.stk_code AND c.trade_date = d.trade_date
 ```
 
-### C3 completeness — 3 檔在 11-30～12-04 的 5 個交易日都在當月表，11-30 也在歷史表（重疊日）
+### C3 completeness — 3 檔在 11-30～12-04 的 5 個交易日都拿得到：12-01～12-04 在當月表、11-30 在歷史表
+2026-12-21 改寫（[I058](../issues/I058-first-week-cards-bound-to-moving-seed-window.md)；原版要求 11-30 也在當月表）：`ohlcv_current_day_list` 的起點是「當月 1 號與 7 天前較早者」，12 月第二週起已不含 11-30，重建前 insert 的 11-30 當月列在 2026-12-20 清空、補不回來。原意（5 個交易日都拿得到、當月第一天接得上歷史表）改成「12-01 ～ 12-04 在當月表、11-30 在歷史表」。
 ```sql
 WITH e AS (
   SELECT s.stk_code, d::date AS trade_date
@@ -121,7 +122,7 @@ SELECT e.stk_code, e.trade_date, c.close AS current_close, d.close AS monthly_cl
 FROM e
 LEFT JOIN pop.ohlcv_daily_current c ON c.stk_code = e.stk_code AND c.trade_date = e.trade_date
 LEFT JOIN pop.ohlcv_daily d ON d.stk_code = e.stk_code AND d.trade_date = e.trade_date
-WHERE c.close IS NULL OR (e.trade_date = DATE '2026-11-30' AND d.close IS NULL)
+WHERE (e.trade_date >= DATE '2026-12-01' AND c.close IS NULL) OR (e.trade_date = DATE '2026-11-30' AND d.close IS NULL)
 ```
 
 ### C4 point-in-time — 當月表每根日 K 第一次被抓的時間（台北）晚於該交易日 14:30（全表；[Q065](Q065-momentum-bar-record-time.md) C1 只驗 3 檔，I021 的盤中凍結）

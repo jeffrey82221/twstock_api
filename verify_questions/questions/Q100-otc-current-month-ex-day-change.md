@@ -13,7 +13,13 @@ crawl:                       # 母體由 crawl_card.py 自動補（§8.1）
     since: 2026-11-30
     until: 2026-12-04
     budget: 15               # 5 個交易日 × 3 檔；TPEx dailyQuotes 全市場日檔磁碟快取跨股共用（Q097 已抓過），上游約 0 次
-issues: []
+  - seed: ohlcv_monthly_list
+    filters: {stk_code: ["4735", "6160", "4749"]}
+    order_by: ["month_start_date"]
+    since: 2026-11-01
+    until: 2026-11-01
+    budget: 3                # I058、§10.7 第 6 條：11-30 的基準收盤在歷史表（當月 seed 已不含 11-30）
+issues: [I058]
 last_run: 2026-12-05
 ---
 
@@ -91,13 +97,19 @@ WHERE (SELECT a.close FROM allk a WHERE a.stk_code = g.stk_code AND a.trade_date
       IS DISTINCT FROM g.pre_close
 ```
 
-### C3 completeness — 3 檔在 11-30～12-04 的 5 個交易日都在當月表
+### C3 completeness — 3 檔在 11-30～12-04 的 5 個交易日都拿得到：12-01～12-04 在當月表、11-30 在歷史表
+2026-12-21 改寫（[I058](../issues/I058-first-week-cards-bound-to-moving-seed-window.md)；原版要求 11-30 也在當月表）：`ohlcv_current_day_list` 的起點是「當月 1 號與 7 天前較早者」，12 月第二週起已不含 11-30，重建前 insert 的 11-30 當月列在 2026-12-20 清空、補不回來。原意（5 個交易日都拿得到、當月第一天接得上歷史表）改成「12-01 ～ 12-04 在當月表、11-30 在歷史表」。
 ```sql
-SELECT s.stk_code, d::date AS trade_date
-FROM unnest(ARRAY['4735','6160','4749']) AS s(stk_code)
-CROSS JOIN generate_series(DATE '2026-11-30', DATE '2026-12-04', INTERVAL '1 day') AS d
-LEFT JOIN pop.ohlcv_daily_current c ON c.stk_code = s.stk_code AND c.trade_date = d::date
-WHERE c.close IS NULL
+WITH e AS (
+  SELECT s.stk_code, d::date AS trade_date
+  FROM unnest(ARRAY['4735','6160','4749']) AS s(stk_code)
+  CROSS JOIN generate_series(DATE '2026-11-30', DATE '2026-12-04', INTERVAL '1 day') AS d
+)
+SELECT e.stk_code, e.trade_date, c.close AS current_close, d.close AS monthly_close
+FROM e
+LEFT JOIN pop.ohlcv_daily_current c ON c.stk_code = e.stk_code AND c.trade_date = e.trade_date
+LEFT JOIN pop.ohlcv_daily d ON d.stk_code = e.stk_code AND d.trade_date = e.trade_date
+WHERE (e.trade_date >= DATE '2026-12-01' AND c.close IS NULL) OR (e.trade_date = DATE '2026-11-30' AND d.close IS NULL)
 ```
 
 ## 已知限制

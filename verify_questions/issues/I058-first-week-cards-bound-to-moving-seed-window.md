@@ -4,7 +4,7 @@ title: 12 月第一週的當月日 K 題目（Q096、Q097、Q099、Q100）斷言
 severity: S4                 # 斷言誤報 FAIL；資料本身正確、決策不受影響
 dimension: 完整性（另含一致性：Q097 C2 的前一交易日判斷）
 layer: L7（questions/Q096、Q097、Q099、Q100 的斷言與 crawl 區塊）
-status: diagnosed
+status: fixed
 pop_tables: [ohlcv_daily_current, ohlcv_daily]
 seeds: [ohlcv_current_day_list, ohlcv_monthly_list]
 found_by: [Q097（第 142 輪）, Q099（第 142 輪）, Q100（第 142 輪）]
@@ -47,6 +47,10 @@ found_by: [Q097（第 142 輪）, Q099（第 142 輪）, Q100（第 142 輪）]
 
 ## 修復紀錄
 
+方案 A（[fixes/I058.md](../fixes/I058.md)）：四題的完整性斷言改成「12-01 ～ 12-04 在當月表、11-30 在歷史表」；Q097 C2 用市場前一交易日；Q099、Q100 補 11 月月表。
+
 ## 重爬與驗證
+
+- 補 15 列（不刪列）。修復 agent 唯讀重跑：Q097 4／4、Q099 4／4、Q100 3／3、Q096 3／4＋C2 INCONCLUSIVE。第 143 輪修復同步後關單。
 
 ## 修復驗證失敗
