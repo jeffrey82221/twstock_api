@@ -75,6 +75,8 @@ RAW = {
     # raw 存 NULL；沒有登記在這裡就永遠不會重打。
     # 國定假日正常回 404（NULL），重試時命中 job_control.http_cache 的 4xx，不打 TAIFEX；真正要救的是 502（Cloudflare 520）。
     "raw_taifex_derivatives": ("taifex_derivatives", "taifex_derivatives_day_list", {"trade_date": "trade_date"}),
+    # 沒有公告的日子是 200 + items=[]（不是 NULL），所以 NULL 一定是上游失敗（502）。
+    "raw_market_material_info": ("material_info", "market_material_info_day_list", {"spoke_date": "spoke_date"}),
     "raw_market_valuation_summary": ("market_valuation_summary", "market_valuation_date_list",
                                      {"valuation_date": "valuation_date"}),
 }
@@ -95,6 +97,7 @@ NOT_RETRIED = {
 # 正規化表與「從 raw JSON 頂層取出的欄位」，raw 的 JSON 有值而正規化表沒有值的鍵也算失敗。
 # raw view -> (正規化表, 正規化欄位, raw JSON 頂層鍵)；一對多（unnest）的表不登記：空清單本來就沒有列。
 DERIVED = {
+    "raw_market_material_info": ("material_info", "data_date", "data_date"),
     "raw_company_valuation": ("company_valuation", "data_date", "data_date"),
     "raw_financial_analysis": ("financial_analysis", "stock_id", "stock_id"),
     "raw_finmind_news": ("finmind_news", "stock_id", "stock_id"),
