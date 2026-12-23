@@ -48,7 +48,7 @@ pytest tests/ -m "not upstream_contract and not poc_view_select" -q
 
 ## 上游 contract 測試
 
-`tests/upstream/test_upstream_contracts.py` 驗證 TWSE、TPEx、FinMind、GCIS、MOPS、IC Chain、yfinance、外資持股、法人買賣、OHLCV、valuation 與 TAIFEX（期貨／選擇權行情、Put/Call 比、三大法人，含 OpenAPI 交叉比對）的官方 response shape。此測試會連線至上游服務，可能受 rate limit、暫時 outage 或上游資料變動影響；`test-upstream` workflow job 會在每次 PR 自動執行。本機執行方式：
+`tests/upstream/test_upstream_contracts.py` 驗證 TWSE、TPEx、FinMind、GCIS、MOPS、IC Chain、yfinance、外資持股、法人買賣、OHLCV、valuation 、TAIFEX（期貨／選擇權行情、Put/Call 比、三大法人，含 OpenAPI 交叉比對）與 MOPS 重大訊息（單日頁 vs 個股清單 vs OpenAPI）的官方 response shape。此測試會連線至上游服務，可能受 rate limit、暫時 outage 或上游資料變動影響；`test-upstream` workflow job 會在每次 PR 自動執行。本機執行方式：
 
 ```bash
 RUN_UPSTREAM_CONTRACT_TESTS=1 pytest tests/upstream/ -m upstream_contract -q
@@ -93,7 +93,7 @@ RUN_POC_VIEW_SELECT_TESTS=1 pytest -m poc_view_select tests/live_sql/ -v
 
 # TWStock Query · 台灣上市櫃公司查詢平台
 
-> **Version: v0.0.12**
+> **Version: v0.0.13**
 
 整合免費公開資料源（TWSE OpenAPI、TPEx OpenAPI、FinMind v4、經濟部商工 API），
 提供任一上市/上櫃公司的基本資料、主要營業項目、EPS、營收、淨利、股利、營業利潤率、營收成長率、總經理等資訊。
@@ -164,6 +164,8 @@ uvicorn app.main:app --host 0.0.0.0 --port 5000
 - `GET /api/market-valuation-summary?date=YYYY-MM-DD` 全市場市值加權本益比 / 殖利率 / 股價淨值比（TWSE BWIBBU_d）；回溯規則同上
 - `GET /api/company/{stock_id}/sbl-history?as_of=YYYY-MM-DD` 借券歷史還券明細（TWSE SBL t13sa870）；以完成還券日期為基準，回溯至最近有事件的 `data_date`
 - `GET /api/company/{stock_id}/product-revenue?as_of=YYYY-MM-DD` 主要產品比重（MOPS）
+- `GET /api/company/{stock_id}/material-information?as_of=YYYY-MM-DD` 個股當日重大訊息全文，含發言時間、符合條款、事實發生日（MOPS t05st02）；最早 `1992-12-29`，不補值、不回溯：當日沒有公告回 404，上游失敗回 502
+- `GET /api/market-material-information?date=YYYY-MM-DD` 全市場單日重大訊息；當日沒有公告回 200 與空陣列（`found=false`），上游失敗回 502
 - `GET /api/market-derivatives-summary?date=YYYY-MM-DD` 臺股期貨（TX）近月行情與全市場未平倉、臺指選擇權（TXO）買賣權成交量／未平倉與 Put/Call 比（TAIFEX 公布值＋本服務由逐履約價行情計算的 `pcr_volume`／`pcr_oi`）、三大法人期貨／選擇權未平倉（TAIFEX）；最早 `date=1998-07-21`，非交易日回溯最多 14 天並以 `data_date` 標示
 - `GET /api/ohlcv?stk_code=XXXX&from=YYYY-MM-DD&to=YYYY-MM-DD` 日 K OHLCV 行情（上市 + 上櫃整合，智能切換）：≤ 7 天範圍逐日拉全市場 payload（MI_INDEX / dailyQuotes）+ 磁碟 cache；> 7 天逐月拉單股整月 payload（STOCK_DAY / tradingStock）。TPEx 上游「張 / 仟元」已對齊到「股 / 元」。
 - `GET /api/chains` 列出全部 47 條產業鏈（IC 代碼 + 名稱）
@@ -187,6 +189,12 @@ Swagger UI: http://localhost:5000/docs
 - **TWSE 借券歷史還券明細（SBL t13sa870）**：官方免費、免 API key 的 JSON；以 `startDate`／`endDate` 指定完成還券日期區間，再帶 `stockNo` 查詢單一股票。服務以 31 日視窗快取並向前回溯，實測 2330 最早可得完成還券資料為 `2005-01-28`（更早的 `2005-01-13` 是借券成交日期，不是本 endpoint 的 as_of 日期），並以 `data_date` 標示實際事件日期。
 
 - **臺灣期貨交易所（TAIFEX）每日交易行情下載**：官方免費、免 API key 的 MS950 CSV（`POST https://www.taifex.com.tw/cht/3/{futDataDown|optDataDown|pcRatioDown|futContractsDateDown|callsAndPutsDateDown}`），日期區間最多一個月（更長回 `alert("日期時間錯誤")`）。實測最早：TX 期貨 `1998-07-21`、TXO 選擇權與 Put/Call 比 `2001-12-24`；**三大法人只提供交易日前三年**（TAIFEX：「本表資料自2012年5月1日起，提供交易日前三年之資料供查詢，若需歷史資料，請填寫公開資料申購表申請」），窗口每天往後移，pop 已入庫的列是唯一免費副本。卡片記載的年度 ZIP（`/file/taifex/Csv/IndexFutures/Daily/{年}.zip`）實測 302 → 404，歷史改由上述按月查詢取得。TAIFEX OpenAPI（`openapi.taifex.com.tw/v1/PutCallRatio`、`DailyMarketReportFut` 等）沒有日期參數、只有最新一日或約 30 日，不能回答 `as_of`，只用於上游 contract 測試與 verify_questions 的交叉比對。每個資料集按月抓一次並快取（已結束月份存 `/tmp/taifex_cache/`，當月記憶體 30 分鐘），請求間隔 ≥ 1 秒；TAIFEX 在 Cloudflare 後面，偶發 520 會重試 3 次，仍失敗回 502。
+- **MOPS 重大訊息（t05st02）**（2026-12-24 實測）：`POST https://mopsov.twse.com.tw/mops/web/ajax_t05st02`，`TYPEK=all` 一次回傳全市場一天的全文（UTF-8 HTML，忙碌日約 2.6 MB、約 1 秒），免費、免 API key。
+  - **日界**：頁面寫明「本日重大訊息包含前一日17:30以後之訊息」，服務只取發言日期等於查詢日的公告。
+  - **最早**：`1992-12-29`；往前連續 60 個非週日都明確回「查無」。1990 年代初部分發言時間是整點，可能是事後補登，事實發生日也多半空白。
+  - **現在的值**：公司名稱與市場別是 MOPS 現在的值，舊頁面也一樣（例：2005 年頁面的 2888 顯示 `pub`）。用市場別篩歷史會漏掉已下市公司，所以四個市場都回傳。
+  - **其他官方出口**：`t05st01`（個股、可查整年，只有主旨清單，已停止公開發行的公司查不到）、TWSE OpenAPI `/opendata/t187ap04_L` 與 TPEx OpenAPI `/mopsfin_t187ap04_O`（沒有日期參數，只有前一日）。2026-12-22 的上市 163 則、上櫃 69 則與 t05st02 完全相同；兩者用於 contract 測試。
+  - **使用限制**：`mopsov.twse.com.tw/robots.txt` 對一般 user agent 是 `Disallow: /`，證交所網站條款也限制未經同意的自動下載；OpenAPI 的每日資料則列在政府資料開放平臺（資料集 18415、18418）。大量回補歷史前請先確認授權。服務每次請求間隔 ≥ 3 秒、已結束的日子只抓一次、遇封鎖頁不重試。
 
 ## 結構
 
@@ -206,6 +214,15 @@ twstock_api/
 ```
 
 ## 版本紀錄
+
+### v0.0.13 — 2026-12-24
+
+**Milestone：新增事件面資料源 MOPS 重大訊息**
+
+- 新增 `GET /api/company/{stock_id}/material-information?as_of=` 與 `GET /api/market-material-information?date=`（`app/mops_material_info_source.py`），保留發言時間與說明全文。
+- PIT：公開時間是 `announced_at`（發言日期＋發言時間）；`event_date`（事實發生日）只是事件日。`session` 標示開盤前／盤中／收盤後。更正與補充公告各自成列，原公告保留；讀過的日子不會被後來的頁面覆蓋。
+- db/poc：`market_material_info_day_list`（1992-12-29 起每天，含週末）→ `raw_market_material_info` → `material_info`（每則公告一列）。
+- 測試：`tests/source/test_mops_material_info_source.py`（真實頁面 fixture）、`tests/endpoint/test_mops_material_info_endpoint.py`、`tests/upstream/` 的 material-info contract；題目草稿 Q122、Q123。
 
 ### v0.0.12 — 2026-12-20
 

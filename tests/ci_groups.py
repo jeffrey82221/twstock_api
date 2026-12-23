@@ -22,6 +22,7 @@ import re
 
 # (group, regex on the view name, i.e. the db/poc file name without ".sql")
 LIVE_SQL_RULES: list[tuple[str, str]] = [
+    ("material-info", r"material_info"),
     ("taifex", r"taifex"),
     ("valuation", r"valuation"),
     ("dividend", r"dividend"),
@@ -36,6 +37,7 @@ LIVE_SQL_RULES: list[tuple[str, str]] = [
 
 # (group, regex on the test function name)
 UPSTREAM_RULES: list[tuple[str, str]] = [
+    ("material-info", r"material_info"),
     ("taifex", r"taifex"),
     ("finmind", r"finmind"),
     ("mops", r"mops"),

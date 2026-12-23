@@ -1171,6 +1171,61 @@ resultEl.addEventListener('click', (e) => {
 })();
 
 // ============================================================================
+// MOPS 個股重大訊息（GET /api/company/{stock_id}/material-information）
+// ============================================================================
+(function initMaterialInfo() {
+  const form = document.getElementById("materialInfoForm");
+  const stk = document.getElementById("materialInfoStk");
+  const day = document.getElementById("materialInfoDate");
+  const result = document.getElementById("materialInfoResult");
+  if (!form || !stk || !day || !result) return;
+
+  const SESSIONS = { before_open: "開盤前", trading_hours: "盤中", after_close: "收盤後" };
+  const message = (text) => `<div class="inst-card"><div class="inst-empty">${escapeHtml(text)}</div></div>`;
+
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const code = stk.value.trim();
+    if (!code || !day.value) return;
+    const button = form.querySelector("button");
+    button.disabled = true;
+    result.innerHTML = `<div class="inst-empty">查詢中 ...</div>`;
+    try {
+      const response = await fetch(api(`/api/company/${encodeURIComponent(code)}/material-information?as_of=${encodeURIComponent(day.value)}`));
+      const body = await response.json().catch(() => ({}));
+      if (response.status === 404) {
+        result.innerHTML = message(`${code} 在 ${day.value} 沒有發布重大訊息。`);
+        return;
+      }
+      if (!response.ok) {
+        const detail = typeof body.detail === "string" ? body.detail : `HTTP ${response.status}`;
+        result.innerHTML = message(`錯誤：${detail}`);
+        return;
+      }
+      const rows = body.items.map((item) => `
+        <tr>
+          <td>${escapeHtml(item.spoke_time || "—")}<br />${escapeHtml(SESSIONS[item.session] || "")}</td>
+          <td><details><summary>${escapeHtml(item.subject)}</summary><pre style="white-space:pre-wrap">${escapeHtml(item.description)}</pre></details></td>
+          <td>${item.clause == null ? "—" : `第 ${escapeHtml(String(item.clause))} 款`}</td>
+          <td>${escapeHtml(item.event_date || "—")}</td>
+          <td>${escapeHtml(item.correction_type || "")}</td>
+        </tr>`).join("");
+      result.innerHTML = `
+        <div class="inst-card">
+          <div class="head"><span class="name">${escapeHtml(body.items[0].company_name)}</span><span class="code">${escapeHtml(body.stock_id)}</span><span class="meta">${escapeHtml(body.as_of)} 發布 ${body.count} 則</span></div>
+          ${body.is_complete ? "" : `<div class="fo-notice">今天還沒結束，之後可能還有新公告。</div>`}
+          <div class="mv-table-wrap"><table class="mv-table"><thead><tr><th>發言時間</th><th>主旨（點開看全文）</th><th>符合條款</th><th>事實發生日</th><th>更正／補充</th></tr></thead><tbody>${rows}</tbody></table></div>
+          <div class="inst-source">資料來源：${escapeHtml(body.source)}</div>
+        </div>`;
+    } catch (error) {
+      result.innerHTML = message(`請求失敗：${error.message}`);
+    } finally {
+      button.disabled = false;
+    }
+  });
+})();
+
+// ============================================================================
 // TAIFEX 臺股期貨 / 臺指選擇權每日摘要（GET /api/market-derivatives-summary）
 // ============================================================================
 (function initTaifexSummary() {
