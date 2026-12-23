@@ -133,7 +133,8 @@ jobs:
       # The material-info views read this server's archive; fill it with today's OpenAPI files (two requests).
       - name: Collect the current material-information files
         if: matrix.group == 'material-info'
-        run: python tools/collect_material_info.py
+        # exit code 2 = read and stored, but the upstream has not published yesterday's file yet
+        run: python tools/collect_material_info.py || test $? -eq 2
         env:
           MATERIAL_INFO_ARCHIVE_DIR: ${{ runner.temp }}/material_info
       - name: Test live POC views

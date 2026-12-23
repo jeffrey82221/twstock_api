@@ -7,7 +7,10 @@ the OpenAPI serves only the previous day. A rerun without new announcements writ
     python tools/collect_material_info.py --status # only show what is stored and what is missing
 
 The archive is MATERIAL_INFO_ARCHIVE_DIR (default ~/.local/share/twstock_api/material_info). The API must read the
-same directory. Exit code 1: a market could not be read, or its latest expected day is still missing.
+same directory.
+
+Exit codes: 0 everything expected is stored; 1 a market could not be read; 2 the read worked, but the latest expected
+day is still missing (the OpenAPI has not replaced its file yet: run again later the same day).
 """
 from __future__ import annotations
 
@@ -40,8 +43,9 @@ def main() -> int:
     for m in coverage["markets"]:
         missed, pending = (" ".join(map(str, m[k])) or "-" for k in ("missed_dates", "pending_dates"))
         print(f"{m['market']}: {m['collected_days']} days {m['first_date']}..{m['last_date']} missed: {missed} pending: {pending}")
-        ok = ok and not m["pending_dates"]
-    return 0 if ok else 1
+    if not ok:
+        return 1
+    return 2 if any(m["pending_dates"] for m in coverage["markets"]) else 0
 
 
 if __name__ == "__main__":

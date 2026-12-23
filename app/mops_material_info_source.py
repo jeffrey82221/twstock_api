@@ -266,4 +266,3 @@ async def load_day(day: date) -> tuple[list[dict[str, Any]], bool]:
             _today_cache.clear()
             _today_cache[day] = (time.monotonic(), items)
         return items, complete
-

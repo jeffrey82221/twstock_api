@@ -279,3 +279,4 @@ def test_status_command_reports_gaps_without_network(tmp_path):
     run = subprocess.run([sys.executable, "tools/collect_material_info.py", "--status"], cwd=ROOT,
                          capture_output=True, text=True)
     assert "start=2026-12-22" in run.stdout and "sii: 1 days" in run.stdout and "otc: 0 days" in run.stdout, run.stderr
+    assert run.returncode == 2                                                   # nothing failed, but days are missing
