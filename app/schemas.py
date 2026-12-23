@@ -538,24 +538,24 @@ class FinMindNewsResponse(BaseModel):
 
 
 class MaterialInfoItem(BaseModel):
-    """MOPS 重大訊息的單則公告。"""
+    """重大訊息的單則公告（TWSE／TPEx OpenAPI）。"""
 
+    announcement_id: str = Field(..., description=(
+        "公告識別碼：市場、代號、發言時間與全文的雜湊。OpenAPI 沒有發言序號，用它分辨同一時間的不同公告。"))
     stock_id: str = Field(..., description="公司代號。")
-    company_name: str = Field(..., description="公司簡稱。**MOPS 現在的名稱**，不是公告當時的名稱。")
-    market: str | None = Field(None, description=(
-        "市場別：`sii` 上市、`otc` 上櫃、`rotc` 興櫃、`pub` 公開發行。**MOPS 現在的歸類**：已下市公司顯示 `pub`，"
-        "用它篩歷史會有存活者偏差。"))
-    market_name: str | None = Field(None, description="市場別中文。")
+    company_name: str = Field(..., description="公司簡稱（出表當時的名稱）。")
+    market: str = Field(..., description="市場別（出表當時）：`sii` 上市、`otc` 上櫃。")
+    market_name: str = Field(..., description="市場別中文。")
     spoke_date: date = Field(..., description="發言日期（公開日）。")
     spoke_time: str | None = Field(None, description="發言時間 `HH:MM:SS`（台北時間）。")
     announced_at: datetime | None = Field(None, description="發言日期＋發言時間（+08:00）：市場得知的時間。")
+    fetched_at: datetime | None = Field(None, description="本系統第一次存下這則公告的時間（+08:00）。")
+    snapshot_no: int | None = Field(None, description="第幾份快照首次出現這則公告；MOPS 歷史頁的資料為 null。")
     session: str | None = Field(None, description=(
-        "發言時間相對於現行一般交易時段（09:00–13:30）：`before_open`／`trading_hours`／`after_close`。"
-        "只看時鐘，不判斷假日，也不處理早年不同的交易時段。"))
-    seq_no: int | None = Field(None, description="同一公司當日的發言序號。")
+        "發言時間相對於一般交易時段（09:00–13:30）：`before_open`／`trading_hours`／`after_close`。只看時鐘，不判斷假日。"))
     subject: str = Field(..., description="主旨（原文，可能含換行）。")
     correction_type: str | None = Field(None, description=(
-        "主旨含「更正」或「補充」時標示；由文字判斷，MOPS 沒有這個欄位。更正公告是另一則，原公告保留。"))
+        "主旨含「更正」或「補充」時標示；由文字判斷，上游沒有這個欄位。更正公告是另一則，原公告保留。"))
     clause: int | None = Field(None, description="符合條款（第幾款）；款次的定義隨法規修訂而變，跨年份不可直接比較。")
     event_date: date | None = Field(None, description="事實發生日；可能早於或晚於發言日期，**不是公開日**。未填為 null。")
     description: str = Field(..., description="說明全文（原文）。")
@@ -568,7 +568,6 @@ class CompanyMaterialInfoResponse(BaseModel):
     stock_id: str = Field(..., description="查詢股票代號。")
     as_of: date = Field(..., description="查詢日（發言日期）。")
     data_date: date | None = Field(None, description="資料日；成功時等於 `as_of`。")
-    is_complete: bool = Field(..., description="當日是否已結束；今天為 false，之後還可能有新公告。")
     count: int = Field(..., description="公告則數。")
     items: list[MaterialInfoItem] = Field(..., description="當日公告，依發言時間排序。")
     source: str = Field(..., description="資料來源。")
@@ -577,13 +576,48 @@ class CompanyMaterialInfoResponse(BaseModel):
 class MarketMaterialInfoResponse(BaseModel):
     """`GET /api/market-material-information` 回應。"""
 
-    found: bool = Field(..., description="當日是否有任何公司發布重大訊息；false 表示上游明確回「查無」。")
+    found: bool = Field(..., description="當日是否有公告。")
+    market: str = Field(..., description="市場別：`sii` 上市、`otc` 上櫃。")
     date: str = Field(..., description="查詢日（發言日期，`YYYY-MM-DD`）。")
-    data_date: str | None = Field(None, description="資料日；當日沒有公告時為 null。")
-    is_complete: bool = Field(..., description="當日是否已結束；今天為 false。")
+    snapshot_no: int | None = Field(None, description="查詢的快照編號；null 表示所有快照的聯集。")
+    data_date: str | None = Field(None, description="資料日；沒有公告時為 null。")
     count: int = Field(..., description="公告則數。")
-    items: list[MaterialInfoItem] = Field(..., description="全市場當日公告，依發言時間排序。")
+    items: list[MaterialInfoItem] = Field(..., description="當日公告，依發言時間排序。")
     source: str = Field(..., description="資料來源。")
+
+
+class MaterialInfoMarketCoverage(BaseModel):
+    """單一市場的收錄範圍。"""
+
+    market: str = Field(..., description="市場別：`sii`／`otc`。")
+    market_name: str = Field(..., description="市場別中文。")
+    source: str = Field(..., description="資料來源。")
+    first_date: date | None = Field(None, description="最早收錄的發言日期。")
+    last_date: date | None = Field(None, description="最近收錄的發言日期。")
+    collected_days: int = Field(..., description="已收錄天數。")
+    missed_dates: list[date] = Field(..., description="漏抓的發言日期；OpenAPI 已不再提供。")
+    pending_dates: list[date] = Field(..., description="還沒抓、OpenAPI 目前仍提供的發言日期。")
+
+
+class MaterialInfoSnapshot(BaseModel):
+    """一份已存下的快照。"""
+
+    market: str = Field(..., description="市場別。")
+    spoke_date: date = Field(..., description="發言日期（取自回應內容）。")
+    snapshot_no: int = Field(..., description="該市場該日的第幾份快照，從 1 起。")
+    published_date: date = Field(..., description="出表日期（取自回應內容）。")
+    fetched_at: datetime = Field(..., description="抓取時間（+08:00）。")
+    count: int = Field(..., description="這份快照新增的公告則數。")
+
+
+class MaterialInfoCoverageResponse(BaseModel):
+    """`GET /api/market-material-information/coverage` 回應。"""
+
+    start_date: date | None = Field(None, description="開始累積的發言日期（兩個市場較早的那個）；尚未累積為 null。")
+    expected_through: date = Field(..., description="目前應該已出表的最近發言日期（台北時間 06:00 前為前天，之後為昨天）。")
+    checked_at: datetime = Field(..., description="計算時間。")
+    markets: list[MaterialInfoMarketCoverage] = Field(..., description="各市場收錄範圍。")
+    snapshots: list[MaterialInfoSnapshot] = Field(..., description="全部快照。")
 
 
 class RevenueResponse(BaseModel):

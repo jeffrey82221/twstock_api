@@ -99,7 +99,7 @@ p.create_views()    # DROP SCHEMA poc CASCADE 後依 DAG 順序重建所有 view
 
 透過 create views 確認 SQL 語法皆正確且可運行。建立 view 不會打 API，所以不需要先啟動步驟 (5)。
 
-驗證：`poc` 的 view 數等於 `db/poc/*.sql` 的檔數（2026-12-05 為 70；2026-12-20 v0.0.12 加 TAIFEX 後為 73；2026-12-24 v0.0.13 加 MOPS 重大訊息後為 76）。
+驗證：`poc` 的 view 數等於 `db/poc/*.sql` 的檔數（2026-12-05 為 70；2026-12-20 v0.0.12 加 TAIFEX 後為 73；2026-12-24 v0.0.13 加重大訊息後為 76）。
 
 ```bash
 ls db/poc/*.sql | wc -l
@@ -115,6 +115,8 @@ uvicorn app.main:app --host 0.0.0.0 --port 5002
 ```
 
 驗證：`curl -s -o /dev/null -w '%{http_code}\n' http://localhost:5002/api/health` 回 `200`。
+
+重大訊息（`material_info`）的來源只提供前一日，要每天早上 06:00 之後執行一次 `python tools/collect_material_info.py`，漏掉的日子補不回來。收錄目錄是 `MATERIAL_INFO_ARCHIVE_DIR`（預設 `~/.local/share/twstock_api/material_info`），API 與收集程式要用同一個；本文件不建立排程。
 
 `poc` view 的 SELECT、`pop` seed 的 insert（含刪除，見 [`verify_questions/README.md` §10.3](verify_questions/README.md#103-重爬工具與實測2026-11-25指令-0)）都會從 container 內打 `http://host.docker.internal:5002`。API 沒啟動時這些操作會失敗或得到 NULL，而且 NULL 會被凍結在 `pop`。
 
@@ -227,7 +229,7 @@ SELECT n.nspname, count(*) FROM pg_class c JOIN pg_namespace n ON n.oid = c.reln
 WHERE n.nspname IN ('poc','pop','hidden') AND c.relkind IN ('r','v','m') GROUP BY 1 ORDER BY 1"
 # 2026-12-05：hidden 27（= db/poc/*_list.sql 檔數）、poc 70、pop 70（seed 27 + IMMV 43）
 # 2026-12-20（v0.0.12 TAIFEX）：hidden 28、poc 73、pop 73（seed 28 + IMMV 45）
-# 2026-12-24（v0.0.13 MOPS 重大訊息）：hidden 29、poc 76、pop 76（seed 29 + IMMV 47）
+# 2026-12-24（v0.0.13 重大訊息）：hidden 29、poc 76、pop 76（seed 29 + IMMV 47）
 
 .venv/bin/python -c "
 from collections import Counter; from pipeline import Pipeline

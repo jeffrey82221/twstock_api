@@ -102,8 +102,9 @@ PIT_REGISTRY: dict[str, dict] = {
         rule="還券／成交日收盤後", raw="raw_sbl_history", endpoint="/sbl-history"),
     "material_info": dict(kind="snapshot", as_of="as_of", event="spoke_date", known="spoke_date", known_src="column",
         rule="發言日期＋發言時間（announced_at，台北時間）；event_date（事實發生日）只是事件日，可早於或晚於公告，不能當公開日。"
-             "after_close 的公告成交用下一個交易日；company_name、market 是 MOPS 現在的值",
-        raw="raw_market_material_info", endpoint="/market-material-information"),
+             "after_close 的公告成交用下一個交易日；fetched_at 是本系統第一次存下的時間（隔日出表後）。"
+             "沒有收錄的日子是 0 列，不代表沒有公告，先查 market_material_info_day_list",
+        raw="raw_market_material_info", endpoint="/market-material-information?"),
     "finmind_news": dict(kind="snapshot", as_of="as_of", event="news_date", known="news_date", known_src="close",
         rule="新聞發布時點（只有日期，沒有時分）", raw="raw_finmind_news", endpoint="/news/finmind"),
     "finmind_news_daily": dict(kind="snapshot", as_of="as_of", event="news_date", known="news_date", known_src="close",

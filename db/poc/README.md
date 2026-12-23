@@ -253,7 +253,7 @@ ESTIMATE_OBSERVE_MINUTES=60 .venv/bin/python db/poc/scripts/estimate_seed_fill_a
 | `GET /company-valuation`（TWSE BWIBBU_d，單股展開） | [company_valuation_monthly_list](#company_valuation_monthly_list) | [raw_company_valuation](#raw_company_valuation) | [company_valuation](#company_valuation) |
 | `GET /company/{id}/news/finmind`（FinMind TaiwanStockNews） | [finmind_news_monthly_list](#finmind_news_monthly_list) | [raw_finmind_news](#raw_finmind_news) | [finmind_news](#finmind_news) |
 | `GET /market-derivatives-summary`（TAIFEX TX / TXO / 三大法人，v0.0.12） | [taifex_derivatives_day_list](#taifex_derivatives_day_list) | [raw_taifex_derivatives](#raw_taifex_derivatives) | [taifex_derivatives_daily](#taifex_derivatives_daily) |
-| `GET /market-material-information`（MOPS 重大訊息 t05st02，v0.0.13） | [market_material_info_day_list](#market_material_info_day_list) | [raw_market_material_info](#raw_market_material_info) | [material_info](#material_info) |
+| `GET /market-material-information`、`/coverage`（重大訊息，TWSE／TPEx OpenAPI 每日累積，v0.0.13） | [market_material_info_day_list](#market_material_info_day_list) | [raw_market_material_info](#raw_market_material_info) | [material_info](#material_info) |
 
 **設計取捨**：
 
@@ -1523,31 +1523,46 @@ ESTIMATE_OBSERVE_MINUTES=60 .venv/bin/python db/poc/scripts/estimate_seed_fill_a
 
 ## market_material_info_day_list
 
-- **上游 SQL**：無（最上層 `_list`，純 `generate_series`）
-- **HTTP API endpoint**：無
-- 對應 [`/api/market-material-information`](../../app/main.py)（MOPS 當日重大訊息，全市場單日全文）。
-- **設計理念（rule 11 / 15）**：上游一次請求回傳全市場一天，所以母體是「日」。約 1.2 萬天就是 1.2 萬次請求；改成公司 × 月要 50 萬次以上，還會漏掉不在現行清單的下市公司。
-- **邊界（rule 13）**：`1992-12-29`（實測最早有公告的日子）到 `CURRENT_DATE − 1`。不含今天，因為公告常到 23 時以後才發完。週末與假日也產生，公司假日照常可以發布。
-- **填滿估計**：母體 12,412 列（2026-12-24）。`batch_size.json` 起始 7 列／tick；冷快取實測 21 列 112 秒（約 5.3 秒／列，含 3 秒請求間隔），全量約 18 小時。實測 21 天、6,081 則共 10 MB（raw 3.3 MB、`material_info` 6.9 MB，約 1.7 KB／則）；全量若為 100–200 萬則，推估約 2–3 GB。補爬時 `order_by` 由近往遠。
-- 大量回補前先確認授權（README「MOPS 重大訊息」的使用限制）。
+- **上游 SQL**：無（DAG 根節點）
+- **HTTP API endpoint**：`GET http://host.docker.internal:5002/api/market-material-information/coverage`（只讀收錄目錄，不連官方網站）
+- 主鍵 `(market, spoke_date, snapshot_no)`，每份已收錄的快照一列。
+- **母體（rule 15）**：TWSE／TPEx OpenAPI 只給前一日，歷史只存在收錄目錄裡，所以母體是實際收錄到的快照，不是日期產生器。起點就是開始累積的那天。
+- **為什麼歷史放在收錄目錄而不是只放 pop**：重建 IMMV 會重新呼叫 API，而 OpenAPI 一天後就拿不到同一份資料。原始檔留在收錄目錄，pop 隨時可以重建。
+- **漏抓的日子不會有列**，也就不會變成「沒有公告」的空資料。查缺口：
 
-| 欄位 | 型別 | 中文描述 | 來源 |
+  ```sql
+  SELECT m.market, d::DATE AS missing_date
+  FROM (VALUES ('sii'), ('otc')) AS m(market)
+  CROSS JOIN generate_series((SELECT min(spoke_date) FROM pop.market_material_info_day_list),
+                             (SELECT max(spoke_date) FROM pop.market_material_info_day_list), INTERVAL '1 day') AS d
+  WHERE NOT EXISTS (SELECT 1 FROM pop.market_material_info_day_list l
+                    WHERE l.market = m.market AND l.spoke_date = d::DATE)
+  ```
+
+  兩個市場都漏掉最後幾天時，這句看不出來；要連同 coverage 的 `missed_dates`、`pending_dates` 一起看。
+- **填滿估計**：每天 2 列，`batch_size.json` 8 列／tick。2026-12-22 共 232 則，原始檔壓縮後約 0.1 MB。coverage 的回應在 `job_control.http_cache` 會快取 1 小時，收錄後最多一小時才進得了 seed。
+
+| 欄位 | 型別 | 中文描述 | 來源 JSON 路徑 |
 | --- | --- | --- | --- |
-| `spoke_date` | DATE | 發言日期（每天，含週末） | `generate_series(...)` |
+| `market` | TEXT | `sii` 上市、`otc` 上櫃 | `snapshots[].market` |
+| `spoke_date` | DATE | 發言日期（取自官方回應內容） | `snapshots[].spoke_date` |
+| `snapshot_no` | INT | 該市場該日第幾份快照；同一天再收錄且出現新公告時才會有第 2 份 | `snapshots[].snapshot_no` |
 
 ---
 
 ## raw_market_material_info
 
 - **上游 SQL**：[market_material_info_day_list](#market_material_info_day_list)
-- **HTTP API endpoint**：`GET http://host.docker.internal:5002/api/market-material-information?date={spoke_date}`
-  - 上游：MOPS `ajax_t05st02`（`TYPEK=all`）
-- **沒有公告與上游失敗分得開**：沒有公告 → `found=false`、`items=[]`；上游失敗（502）→ `material_info` 為 NULL，由 `verify_questions/retry_failed.py` 重打。
+- **HTTP API endpoint**：`GET http://host.docker.internal:5002/api/market-material-information?market={market}&date={spoke_date}&snapshot_no={snapshot_no}`
+  - 原始來源：TWSE OpenAPI `t187ap04_L`、TPEx OpenAPI `mopsfin_t187ap04_O`，由收錄目錄提供
+- `material_info` 為 NULL 只代表讀取失敗（API 或收錄目錄有問題），由 `verify_questions/retry_failed.py` 重打，不會連到官方網站。
 
 | 欄位 | 型別 | 中文描述 | 來源 |
 | --- | --- | --- | --- |
+| `market` | TEXT | 市場別 | `market_material_info_day_list.market` |
 | `spoke_date` | DATE | 發言日期 | `market_material_info_day_list.spoke_date` |
-| `material_info` | JSONB | endpoint 回傳整包 JSON（含 `items[]`） | `custom.http_get_content(url)` |
+| `snapshot_no` | INT | 快照編號 | `market_material_info_day_list.snapshot_no` |
+| `material_info` | JSONB | endpoint 回傳整包 JSON（含 `items[]`，只含這份快照新增的公告） | `custom.http_get_content(url)` |
 
 ---
 
@@ -1555,24 +1570,26 @@ ESTIMATE_OBSERVE_MINUTES=60 .venv/bin/python db/poc/scripts/estimate_seed_fill_a
 
 - **上游 SQL**：[raw_market_material_info](#raw_market_material_info)
 - **HTTP API endpoint**：無（純 JSON 攤平，每則公告一列）
-- 欄位 align `MaterialInfoItem`。主鍵 `(stk_code, spoke_date, spoke_time, seq_no)`。
-- **PIT**：`known` = `announced_at`（`verify_questions/pit_audit.py` `PIT_REGISTRY` 以日期 `spoke_date` 登記）。`after_close` 的公告最早用下一個交易日成交。`event_date` 不能當公開日。
+- 欄位 align `MaterialInfoItem`。主鍵 `(market, stk_code, spoke_date, spoke_time, announcement_id)`；OpenAPI 沒有發言序號，用內容雜湊分辨同一時間的公告。
+- **PIT**：`known` = `announced_at`（`verify_questions/pit_audit.py` `PIT_REGISTRY` 以日期 `spoke_date` 登記）。`after_close` 的公告最早用下一個交易日成交。`event_date` 不能當公開日。`fetched_at` 是本系統第一次存下的時間，最早也要到隔天出表後；要模擬「當時這個系統看得到什麼」就用它。
 - **更正**：更正、補充公告是獨立的一列，原公告保留。
-- **不要用 `market` 篩歷史母體**：它是 MOPS 現在的歸類，已下市公司顯示 `pub`。
-- 一天沒有公告時本表 0 列；要分辨「沒有公告」和「還沒爬或失敗」，看 `raw_market_material_info`。
+- **0 列有兩種意思**：那天沒有公告，或那天沒有收錄。下「沒有公告」的結論前，先確認 `market_material_info_day_list` 有那個市場的那一天。
+- **範圍**：只有上市與上櫃；從開始累積那天起。
 
 | 欄位 | 型別 | 中文描述 | 來源 JSON 路徑 |
 | --- | --- | --- | --- |
 | `stk_code` | TEXT | 公司代號 | `items[].stock_id` |
 | `as_of` | DATE | 查詢日（= seed） | `raw_market_material_info.spoke_date` |
-| `data_date` | DATE | 資料日（有公告時 = `as_of`） | `data_date` |
+| `data_date` | DATE | 資料日（= `as_of`） | `data_date` |
 | `spoke_date` | DATE | 發言日期（公開日） | `items[].spoke_date` |
 | `spoke_time` | TEXT | 發言時間 `HH:MM:SS`（台北） | `items[].spoke_time` |
 | `announced_at` | TIMESTAMP | 發言日期＋發言時間（台北時間，不帶時區） | `items[].spoke_date`、`items[].spoke_time` |
+| `fetched_at` | TIMESTAMP | 第一次存下的時間（台北時間，不帶時區） | `items[].fetched_at` |
+| `snapshot_no` | INT | 快照編號 | `raw_market_material_info.snapshot_no` |
+| `announcement_id` | TEXT | 內容雜湊（市場、代號、時間、主旨、條款、事實發生日、說明） | `items[].announcement_id` |
 | `session` | TEXT | `before_open`／`trading_hours`／`after_close`（只看時鐘） | `items[].session` |
-| `seq_no` | INT | 同公司當日發言序號（可不連續） | `items[].seq_no` |
-| `company_name` | TEXT | 公司簡稱（MOPS 現在的值） | `items[].company_name` |
-| `market` | TEXT | `sii`／`otc`／`rotc`／`pub`（MOPS 現在的值） | `items[].market` |
+| `company_name` | TEXT | 公司簡稱（出表當時） | `items[].company_name` |
+| `market` | TEXT | `sii`／`otc`（出表當時） | `raw_market_material_info.market` |
 | `subject` | TEXT | 主旨 | `items[].subject` |
 | `correction_type` | TEXT | 主旨含「更正」或「補充」時標示 | `items[].correction_type` |
 | `clause` | INT | 符合條款（第幾款；款次定義隨法規修訂而變） | `items[].clause` |

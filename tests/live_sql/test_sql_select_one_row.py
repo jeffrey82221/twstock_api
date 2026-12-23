@@ -260,10 +260,6 @@ _VIEW_WHERE_OVERRIDES = {
     # `as_of` is a pass-through of news_date, so this pushes down to one FinMind call.
     "raw_finmind_news_daily": ["stk_code = '2330' AND as_of = DATE '2026-11-26'"],
     "finmind_news_daily": ["stk_code = '2330' AND as_of = DATE '2026-11-26'"],
-    # MOPS 重大訊息: the natural first rows are 1990s days, many without any announcement, so the flattened view
-    # would walk day by day. Pin the day the contract test and Q122 use; `as_of` / `spoke_date` are pass-throughs.
-    "raw_market_material_info": ["spoke_date = DATE '2024-11-12'"],
-    "material_info": ["as_of = DATE '2024-11-12'"],
 }
 
 

@@ -1,4 +1,9 @@
-"""MOPS 重大訊息 (material information) — one full-market page per calendar day.
+"""MOPS 重大訊息 (material information) history — one full-market page per calendar day. **Off by default.**
+
+`https://mopsov.twse.com.tw/robots.txt` answers `Disallow: /` to general user agents, and the TWSE site terms do not
+allow automated downloads without consent. The regular source is therefore the OpenAPI archive
+(app/material_info_source.py). This module sends a request only when `MOPS_MATERIAL_INFO_ENABLED=1` is set by someone
+who has cleared the permission; otherwise `load_day` and `_post_day` raise `MopsDisabledError`.
 
 Upstream (free, no key, UTF-8 HTML), probed 2026-12-24:
 
@@ -30,6 +35,7 @@ import asyncio
 import gzip
 import html
 import json
+import os
 import re
 import time
 from datetime import date, datetime, timedelta
@@ -45,6 +51,7 @@ from .sources import SourceError, UpstreamFetchError, _classify_http_exc, _recor
 T05ST02_URL = "https://mopsov.twse.com.tw/mops/web/ajax_t05st02"
 SOURCE = "MOPS 公開資訊觀測站 當日重大訊息（t05st02）"
 TAIPEI = ZoneInfo("Asia/Taipei")
+ENABLE_ENV = "MOPS_MATERIAL_INFO_ENABLED"
 MIN_DATE = date(1992, 12, 29)  # first day with an announcement; the 60 earlier non-Sundays probed all answer 查無
 CACHE_ROOT = Path("/tmp/mops_material_info_cache/v1")
 TODAY_TTL_S = 10 * 60
@@ -61,6 +68,19 @@ _MARKET = re.compile(r'TYPEK\.value="(\w+)"')
 _today_cache: dict[date, tuple[float, list[dict[str, Any]]]] = {}
 _lock = asyncio.Lock()
 _last_request_at = 0.0
+
+
+class MopsDisabledError(RuntimeError):
+    """The MOPS history crawler is switched off."""
+
+
+def enabled() -> bool:
+    return os.environ.get(ENABLE_ENV) == "1"
+
+
+def _require_enabled() -> None:
+    if not enabled():
+        raise MopsDisabledError(f"MOPS material-information crawler is disabled; set {ENABLE_ENV}=1 to enable it")
 
 
 def taipei_today() -> date:
@@ -164,6 +184,14 @@ def _cache_path(day: date) -> Path:
     return CACHE_ROOT / str(day.year) / f"{day.isoformat()}.json.gz"
 
 
+def cached_at(day: date) -> Optional[str]:
+    """When the stored page of `day` was read (Taipei time)."""
+    try:
+        return datetime.fromtimestamp(_cache_path(day).stat().st_mtime, TAIPEI).isoformat(timespec="seconds")
+    except OSError:
+        return None
+
+
 def _cache_read(day: date) -> Optional[list[dict[str, Any]]]:
     try:
         with gzip.open(_cache_path(day), "rt", encoding="utf-8") as handle:
@@ -183,6 +211,7 @@ def _cache_write(day: date, items: list[dict[str, Any]]) -> None:
 
 async def _post_day(day: date) -> str:
     """One POST, at least MIN_REQUEST_INTERVAL_S after the previous one. Callers hold `_lock`."""
+    _require_enabled()
     global _last_request_at
     form = {"encodeURIComponent": "1", "step": "1", "step00": "0", "firstin": "1", "off": "1", "TYPEK": "all",
             "year": str(day.year - 1911), "month": f"{day.month:02d}", "day": f"{day.day:02d}"}
@@ -221,6 +250,7 @@ async def _fetch_day(day: date) -> list[dict[str, Any]]:
 async def load_day(day: date) -> tuple[list[dict[str, Any]], bool]:
     """(announcements of `day`, is_complete). Finished days are cached on disk and never refetched, so a later
     change on MOPS does not overwrite what was first read; today is cached for TODAY_TTL_S only."""
+    _require_enabled()
     async with _lock:
         cached = _cache_read(day)
         if cached is not None:
@@ -237,21 +267,3 @@ async def load_day(day: date) -> tuple[list[dict[str, Any]], bool]:
             _today_cache[day] = (time.monotonic(), items)
         return items, complete
 
-
-async def get_market_day(day: date) -> dict[str, Any]:
-    items, complete = await load_day(day)
-    return {
-        "date": day.isoformat(), "found": bool(items), "data_date": day.isoformat() if items else None,
-        "is_complete": complete, "count": len(items), "items": items, "source": SOURCE,
-    }
-
-
-async def get_company_day(stock_id: str, day: date) -> dict[str, Any]:
-    items, complete = await load_day(day)
-    stock_id = stock_id.strip().upper()
-    own = [item for item in items if item["stock_id"].upper() == stock_id]
-    return {
-        "stock_id": stock_id, "as_of": day.isoformat(), "found": bool(own),
-        "data_date": day.isoformat() if own else None,
-        "is_complete": complete, "count": len(own), "items": own, "source": SOURCE,
-    }

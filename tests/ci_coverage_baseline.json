@@ -9,6 +9,8 @@
     "total": 32,
     "untested": [
       "https://mops.twse.com.tw/mops/api/redirectToOld",
+      "https://mopsov.twse.com.tw",
+      "https://mopsov.twse.com.tw/mops/web/ajax_t05st02",
       "https://mopsov.twse.com.tw/mops/web/ajax_t163sb04",
       "https://mopsov.twse.com.tw/mops/web/ajax_t163sb06",
       "https://mopsov.twse.com.tw/mops/web/t05st22",

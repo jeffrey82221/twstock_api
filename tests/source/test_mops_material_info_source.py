@@ -23,6 +23,7 @@ def _page(name):
 
 @pytest.fixture(autouse=True)
 def _isolated(tmp_path, monkeypatch):
+    monkeypatch.setenv(src.ENABLE_ENV, "1")
     monkeypatch.setattr(src, "CACHE_ROOT", tmp_path)
     monkeypatch.setattr(src, "MIN_REQUEST_INTERVAL_S", 0)
     monkeypatch.setattr(src, "taipei_today", lambda: date(2026, 12, 24))
@@ -132,17 +133,6 @@ def test_correction_type_comes_from_the_subject():
     assert src.correction_type("台積公司董事會決議") is None
 
 
-def test_company_day_filters_by_stock_and_keeps_every_announcement(monkeypatch):
-    calls = _serve(monkeypatch, _page("t05st02_20241112_cut.html"))
-    tsmc = asyncio.run(src.get_company_day("2330", DAY))
-    market = asyncio.run(src.get_market_day(DAY))
-    unknown = asyncio.run(src.get_company_day("9999", DAY))
-    assert tsmc["found"] and tsmc["data_date"] == "2024-11-12" and tsmc["is_complete"]
-    assert tsmc["count"] == len(tsmc["items"]) == sum(r["stock_id"] == "2330" for r in market["items"])
-    assert not unknown["found"] and unknown["items"] == [] and unknown["data_date"] is None
-    assert calls == [DAY]                                              # one request serves the whole market
-
-
 def test_finished_day_is_never_overwritten_by_a_later_page(monkeypatch):
     first = _page("t05st02_20241112_cut.html")
     calls = _serve(monkeypatch, first, first.replace("台積公司董事會決議", "改寫後的主旨"))
@@ -154,8 +144,8 @@ def test_finished_day_is_never_overwritten_by_a_later_page(monkeypatch):
 def test_today_is_incomplete_and_not_written_to_disk(monkeypatch, tmp_path):
     monkeypatch.setattr(src, "taipei_today", lambda: DAY)
     calls = _serve(monkeypatch, _page("t05st02_20241112_cut.html"), _page("t05st02_20241112_cut.html"))
-    result = asyncio.run(src.get_market_day(DAY))
-    assert result["found"] and result["is_complete"] is False
+    items, complete = asyncio.run(src.load_day(DAY))
+    assert items and complete is False
     assert not list(tmp_path.rglob("*.gz"))
     asyncio.run(src.load_day(DAY))
     assert len(calls) == 1                                             # memory cache within the TTL
@@ -173,6 +163,16 @@ def test_transient_failure_is_retried_then_reported_and_not_cached(monkeypatch, 
     with pytest.raises(UpstreamFetchError):
         asyncio.run(src.load_day(other))
     assert src._cache_read(other) is None
+
+
+@pytest.mark.parametrize("value", [None, "", "0", "true"])
+def test_disabled_unless_the_switch_is_exactly_1(monkeypatch, value):
+    calls = _serve(monkeypatch, _page("t05st02_20241112_cut.html"))
+    asyncio.run(src.load_day(DAY))                                     # even a cached day is not served when off
+    monkeypatch.delenv(src.ENABLE_ENV) if value is None else monkeypatch.setenv(src.ENABLE_ENV, value)
+    with pytest.raises(src.MopsDisabledError, match=src.ENABLE_ENV):
+        asyncio.run(src.load_day(DAY))
+    assert len(calls) == 1
 
 
 def test_block_is_not_retried(monkeypatch):
