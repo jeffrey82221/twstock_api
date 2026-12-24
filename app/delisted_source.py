@@ -30,13 +30,27 @@ from typing import Any, Optional
 import httpx
 from cachetools import TTLCache
 
-from .sources import UpstreamFetchError, _http_get, load_basic_table
+from . import sources
+from .sources import (
+    SourceError,
+    UpstreamFetchError,
+    _classify_http_exc,
+    _http_get,
+    _record_source_error,
+    load_basic_table,
+)
 
 logger = logging.getLogger(__name__)
 
 TWSE_DELISTED_URL = "https://openapi.twse.com.tw/v1/company/suspendListingCsvAndHtml"
 TPEX_DELISTED_URL = "https://www.tpex.org.tw/www/zh-tw/company/deListed"
 TPEX_PAGE_SIZE = 5000
+# 單次等待上限（httpx 的每階段逾時：這麼久沒有收到任何資料才算卡住）。名單很小（TWSE 18 KB、TPEx 71 KB），
+# 2026-12 本機每次 0.1–0.2 秒。原本 TPEx 是 60 秒且不重試，卡住一次就超過 Postgres 的 45 秒 http.timeout_msec。
+ATTEMPT_TIMEOUT_S = 10.0
+ATTEMPTS = 3
+# `/api/companies/delisted` 整個請求的上限。只限制等待的請求；共用的載入本身會跑完並寫入快取。
+TOTAL_BUDGET_S = 35.0
 SOURCE = "TWSE OpenAPI suspendListingCsvAndHtml + TPEx company/deListed"
 
 _cache: TTLCache = TTLCache(maxsize=2, ttl=60 * 60 * 24)
@@ -142,16 +156,26 @@ def merge_delisted(events: list[dict], current_codes: set[str]) -> dict[str, dic
 
 
 async def _fetch_twse_rows() -> Any:
-    return await _http_get(TWSE_DELISTED_URL, source_name="TWSE")
+    return await _http_get(TWSE_DELISTED_URL, timeout=ATTEMPT_TIMEOUT_S, retries=ATTEMPTS, source_name="TWSE")
 
 
 async def _fetch_tpex_payload() -> Any:
     form = {"date": "ALL", "response": "json", "paging-offset": "0", "paging-size": str(TPEX_PAGE_SIZE)}
-    async with httpx.AsyncClient(timeout=60.0, follow_redirects=True,
-                                 headers={"User-Agent": "Mozilla/5.0"}) as client:
-        r = await client.post(TPEX_DELISTED_URL, data=form)
-        r.raise_for_status()
-        return r.json()
+    for attempt in range(1, ATTEMPTS + 1):
+        try:
+            async with httpx.AsyncClient(timeout=ATTEMPT_TIMEOUT_S, follow_redirects=True,
+                                         headers={"User-Agent": "Mozilla/5.0"}) as client:
+                r = await client.post(TPEX_DELISTED_URL, data=form)
+                r.raise_for_status()
+                return r.json()
+        except Exception as e:  # noqa: BLE001 - classified and recorded below
+            status, msg, rl = _classify_http_exc(e, TPEX_DELISTED_URL)
+            if attempt == ATTEMPTS:
+                _record_source_error(SourceError(
+                    source="TPEx", url=TPEX_DELISTED_URL, status_code=status, message=msg, is_rate_limited=rl))
+                raise
+            logger.warning("TPEx delisted list attempt %d/%d failed status=%s :: %s", attempt, ATTEMPTS, status, msg)
+            await asyncio.sleep(0.6 * attempt)
 
 
 async def load_delisted_table() -> dict[str, dict]:
@@ -197,6 +221,11 @@ async def load_delisted_table() -> dict[str, dict]:
             raise UpstreamFetchError(f"delisted-company list is incomplete: {short}")
         _cache["merged"] = merged
         return merged
+
+
+def loading_source() -> str:
+    """現行清單或已下市名單目前正在讀哪個上游（下市名單的載入最後也會讀現行清單，所以兩個標記都看）。"""
+    return loading_from or sources.basic_table_loading_from or "TWSE/TPEx"
 
 
 def market_on(row: dict, on: date) -> Optional[str]:
