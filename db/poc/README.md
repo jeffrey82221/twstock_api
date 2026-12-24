@@ -88,7 +88,7 @@ poc schema 的 SQL 會經 `pipeline.py` 展開成 pop schema 的 [pg_ivm](https:
 
 `mopsov.twse.com.tw` 的 robots.txt 對一般程式是 `Disallow: /`。讀它的 6 個 seed 列在 `pipeline.ON_DEMAND_SEEDS`：`financial_analysis_year_list`、`financial_month_twse_list`、`market_material_info_day_list`、`mops_quarterly_financials_quarter_list`、`product_revenue_filer_list`、`product_revenue_filer_scope_list`。
 
-- 只在研究需要特定資料時，用 `crawl_insert_filtered` 指名補爬；`setup_schedules()`、`probe_all()`、`probe_all_throughput()`、`create_mat_views(test_insert=True)`、`check_view_run_speed()` 都會跳過。**下表的填滿時間只是規模參考，這些 seed 不做全量補齊。**
+- 不排程；研究需要時才用 `crawl_insert_filtered` 指名補爬，範圍由研究決定，可以是全市場與長期歷史。控制速率，已存的不重抓。`setup_schedules()`、`probe_all()`、`probe_all_throughput()`、`create_mat_views(test_insert=True)`、`check_view_run_speed()` 都會跳過這些 seed。
 - 資料只放本機資料庫，不進 repo（測試、文件、問題卡都不放）。
 - 遇到驗證碼或封鎖就停下回報，不繞過。
 - 新增讀 mopsov 的 view 時，把上游 seed 加進 `ON_DEMAND_SEEDS`（`tests/pipeline/test_on_demand_seeds.py` 會檢查）。

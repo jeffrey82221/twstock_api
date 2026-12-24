@@ -13,9 +13,10 @@ import time
 SLEEP_FOR_DB_RECOVER = 5
 
 # Seeds whose rows make the API read mopsov.twse.com.tw, which disallows automated access (robots.txt:
-# "Disallow: /"). They are crawled only when a research question needs specific rows (MCP
-# crawl_insert_filtered) and never filled as a whole: setup_schedules(), probe_all(),
-# probe_all_throughput(), create_mat_views(test_insert=True) and check_view_run_speed() skip them.
+# "Disallow: /"). They are crawled only when research needs them, over whatever range it needs, up to the
+# whole market and full history (MCP crawl_insert_filtered; filters={} means every company). Nothing fills
+# them by itself: setup_schedules(), probe_all(), probe_all_throughput(), create_mat_views(test_insert=True)
+# and check_view_run_speed() skip them.
 # Methods that take one table name still work. tests/pipeline/test_on_demand_seeds.py checks that every
 # seed feeding a mopsov endpoint is listed here. Rules: verify_questions/README.md §8.4.
 ON_DEMAND_SEEDS = frozenset({

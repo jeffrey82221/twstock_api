@@ -1,5 +1,5 @@
-"""mopsov.twse.com.tw disallows automated access (robots.txt "Disallow: /"), so it is read only when a research
-question needs specific rows: every seed that feeds it is in pipeline.ON_DEMAND_SEEDS, nothing fills those seeds
+"""mopsov.twse.com.tw disallows automated access (robots.txt "Disallow: /"), so it is read only when research
+needs it (up to the whole market): every seed that feeds it is in pipeline.ON_DEMAND_SEEDS, nothing fills those seeds
 by itself, CI never calls the site, and naming a seed (crawl_insert_filtered) still works."""
 from __future__ import annotations
 
@@ -135,10 +135,32 @@ def test_view_speed_check_does_not_query_mopsov_views(pipe):
 
 # ---- naming a seed still works ----
 
+@pytest.fixture
+def pipe_with_columns(pipe):
+    """The INSERT builder reads column names and types from information_schema; answer without a database."""
+    class Columns:
+        def fetch_all(self, sql, params):
+            typed = "data_type" in sql
+            return [("stk_code", "text"), ("as_of", "date")] if typed else [("stk_code",), ("as_of",)]
+    pipe._db_tool = Columns()
+    return pipe
+
+
 @pytest.mark.parametrize("seed", sorted(pipeline.ON_DEMAND_SEEDS))
-def test_named_crawl_still_builds_its_insert(pipe, seed):
+def test_named_crawl_still_builds_its_insert(pipe_with_columns, seed):
+    pipe = pipe_with_columns
     sql = pipe._build_seed_insert_sql(seed, row_cnt=3)[-1]
     assert sql.startswith(f"INSERT INTO pop.{seed} ") and f"hidden.{seed}" in sql and "LIMIT 3" in sql
+
+
+@pytest.mark.parametrize("seed", sorted(pipeline.ON_DEMAND_SEEDS))
+def test_named_crawl_can_cover_the_whole_market_in_batches(pipe_with_columns, seed):
+    """filters={} restricts nothing; EXCEPT drops the rows already stored, so repeated batches walk through all."""
+    pipe = pipe_with_columns
+    sql = pipe._build_seed_insert_sql(seed, row_cnt=500, filters={}, order_by=pipe._default_seed_order_by(seed))[-1]
+    where = sql.split(" WHERE ", 1)[1].split(" EXCEPT ", 1)[0]
+    assert all(cond.endswith(" IS NOT NULL") for cond in where.split(" AND "))
+    assert f"EXCEPT SELECT * FROM pop.{seed} ORDER BY " in sql and sql.endswith(" DESC LIMIT 500;")
 
 
 # ---- CI never calls the site ----
