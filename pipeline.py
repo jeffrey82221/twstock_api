@@ -11,6 +11,10 @@ import json
 import time
 
 SLEEP_FOR_DB_RECOVER = 5
+
+# Seeds that setup_schedules() must not fill by itself: which days to crawl is decided per analysis
+# (MCP crawl_insert_filtered). schedule_seed_table_refresh() still schedules them when named explicitly.
+ON_DEMAND_SEEDS = frozenset({'market_material_info_day_list'})
 class ViewExecutor:
     def __init__(self, results: List[str]):
         self.results = results
@@ -800,7 +804,7 @@ class Pipeline:
         table_reindex: bool = False,
         restart: bool = False,
     ):
-        """Set up pg_cron jobs for all seed tables.
+        """Set up pg_cron jobs for all seed tables except ``ON_DEMAND_SEEDS``.
 
         Parameters
         ----------
@@ -863,6 +867,9 @@ class Pipeline:
                 legacy_batch = json.load(file)
 
         for table in self.seed_tables:
+            if table in ON_DEMAND_SEEDS:
+                print(f'[setup_schedules] {table}: on demand only, not scheduled')
+                continue
             resolved_period = period_seconds
             resolved_row_cnt = row_cnt
 

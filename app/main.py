@@ -20,7 +20,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pathlib import Path
 
-from . import finmind_news_source, foreign_ownership_source, icchain, institutional_source, mops_financial_analysis, mops_quarterly_financials, ohlcv_source, taifex_source, twse_sbl_source, valuation_source
+from . import finmind_news_source, foreign_ownership_source, icchain, institutional_source, mops_financial_analysis, mops_material_info_source, mops_quarterly_financials, ohlcv_source, taifex_source, twse_sbl_source, valuation_source
 from .sources import UpstreamFetchError
 from .schemas import (
     BusinessItemsResponse,
@@ -35,6 +35,8 @@ from .schemas import (
     HealthResponse,
     InstitutionalNetBuySellResponse,
     MarketDerivativesSummaryResponse,
+    MarketMaterialInfoResponse,
+    CompanyMaterialInfoResponse,
     MarketValuationSummaryResponse,
     CompanyValuationResponse,
     FinancialAnalysisResponse,
@@ -539,6 +541,75 @@ async def api_company_finmind_news(
     if not result["found"]:
         raise HTTPException(status_code=404, detail=f"no FinMind news for stock_id={stock_id!r} on {as_of.isoformat()}")
     return result
+
+
+_MATERIAL_INFO_NOTES = (
+    "**上游**：公開資訊觀測站（MOPS）「當日重大訊息」`POST https://mopsov.twse.com.tw/mops/web/ajax_t05st02`"
+    "（`step=1&step00=0&firstin=1&off=1&TYPEK=all&year=<民國年>&month=<MM>&day=<DD>`），免費、免 API key、UTF-8 HTML。"
+    "一次回傳全市場一天的全文；頁面含前一日 17:30 以後的訊息，本服務只取發言日期等於查詢日的公告，不重複也不遺漏。\n\n"
+    f"**最早日期**：`{mops_material_info_source.MIN_DATE.isoformat()}`；更早回 HTTP 400。\n\n"
+    "**PIT**：市場得知的時間是 `announced_at`（發言日期＋發言時間）。`event_date`（事實發生日）只是事件日，不能當公開日。"
+    "`session=after_close` 的公告在收盤後才發布，最早只能用下一個交易日成交。更正／補充公告是獨立的一則，原公告保留。"
+    "公司名稱與市場別是 MOPS 現在的值。\n\n"
+    "**日期行為**：事件資料不補值、不回溯。查詢日是今天（台北時間）時 `is_complete=false`，之後還可能有新公告。\n\n"
+    "**快取**：已結束的日子存於 `/tmp/mops_material_info_cache/`，讀過就不重抓；今天快取 10 分鐘。請求間隔 ≥ 3 秒。"
+)
+
+
+def _check_material_info_date(name: str, day: date) -> None:
+    if day < mops_material_info_source.MIN_DATE:
+        raise HTTPException(status_code=400, detail=f"{name} must be >= {mops_material_info_source.MIN_DATE.isoformat()}")
+    if day > mops_material_info_source.taipei_today():
+        raise HTTPException(status_code=400, detail=f"{name} must be <= today (Asia/Taipei)")
+
+
+@app.get(
+    "/api/company/{stock_id}/material-information",
+    response_model=CompanyMaterialInfoResponse,
+    tags=["Company (per-source)"],
+    summary="個股重大訊息（MOPS 公開資訊觀測站，含發言時間與全文）",
+    description=(
+        "取得指定公司在 `as_of` 當日發布的重大訊息。\n\n" + _MATERIAL_INFO_NOTES + "\n\n"
+        "**狀態碼**：該公司當日沒有公告回 HTTP 404；上游失敗（逾時、封鎖頁、頁面不完整或格式改變）回 HTTP 502，兩者不混用。"
+    ),
+)
+async def api_company_material_information(
+    stock_id: str,
+    as_of: date | None = Query(None, description="發言日期（`YYYY-MM-DD`），預設今天（台北時間）；當日沒有公告回 HTTP 404。"),
+):
+    day = as_of or mops_material_info_source.taipei_today()
+    _check_material_info_date("as_of", day)
+    try:
+        result = await mops_material_info_source.get_company_day(stock_id, day)
+    except UpstreamFetchError as exc:
+        raise HTTPException(status_code=502, detail=f"MOPS upstream error: {exc}")
+    if not result["found"]:
+        raise HTTPException(status_code=404, detail=(
+            f"no MOPS material information for stock_id={stock_id!r} on {day.isoformat()}"))
+    return result
+
+
+@app.get(
+    "/api/market-material-information",
+    response_model=MarketMaterialInfoResponse,
+    tags=["Market Data"],
+    summary="全市場單日重大訊息（MOPS 公開資訊觀測站）",
+    description=(
+        "取得全市場（上市、上櫃、興櫃、公開發行）在 `date` 當日發布的重大訊息；`db/poc` 以這個 endpoint 逐日入庫，"
+        "一天只打上游一次。\n\n" + _MATERIAL_INFO_NOTES + "\n\n"
+        "**狀態碼**：上游明確回「查無」（例如部分假日）時回 HTTP 200、`found=false`、`items=[]`，"
+        "讓資料庫分得出「當天沒有公告」（空陣列）和「上游失敗」（HTTP 502 → NULL）。"
+    ),
+)
+async def api_market_material_information(
+    day: date = Query(..., alias="date", description=(
+        f"發言日期（`YYYY-MM-DD`）；最早 {mops_material_info_source.MIN_DATE.isoformat()}。")),
+):
+    _check_material_info_date("date", day)
+    try:
+        return await mops_material_info_source.get_market_day(day)
+    except UpstreamFetchError as exc:
+        raise HTTPException(status_code=502, detail=f"MOPS upstream error: {exc}")
 
 
 @app.get(

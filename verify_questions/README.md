@@ -629,6 +629,7 @@ seed 的 INSERT 要求**所有欄位 NOT NULL**（[`pipeline.py` `_build_seed_in
 | `dividend_event_yfinance_list` | `stk_code` | `reference_date` | `raw_dividend_yfinance`、`dividend_yfinance` | yfinance |
 | `finmind_news_monthly_list` | `stk_code` | `month_start_date` | `raw_finmind_news`、`finmind_news` | FinMind |
 | `product_revenue_filer_list` | `stk_code`、`ym` | `report_month` | `raw_product_revenue`、`product_revenue` | MOPS t05st08 |
+| `market_material_info_day_list` | —（全市場一天一列，用 `since`／`until`） | `spoke_date` | `raw_market_material_info`、`material_info` | MOPS t05st02；不排程，只按需補爬 |
 
 ### 8.3 預算與護欄
 

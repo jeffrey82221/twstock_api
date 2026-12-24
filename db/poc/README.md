@@ -231,6 +231,9 @@ ESTIMATE_OBSERVE_MINUTES=60 .venv/bin/python db/poc/scripts/estimate_seed_fill_a
 64. [taifex_derivatives_day_list](#taifex_derivatives_day_list)
 65. [raw_taifex_derivatives](#raw_taifex_derivatives)
 66. [taifex_derivatives_daily](#taifex_derivatives_daily)
+67. [market_material_info_day_list](#market_material_info_day_list)
+68. [raw_market_material_info](#raw_market_material_info)
+69. [material_info](#material_info)
 
 ---
 
@@ -250,6 +253,7 @@ ESTIMATE_OBSERVE_MINUTES=60 .venv/bin/python db/poc/scripts/estimate_seed_fill_a
 | `GET /company-valuation`（TWSE BWIBBU_d，單股展開） | [company_valuation_monthly_list](#company_valuation_monthly_list) | [raw_company_valuation](#raw_company_valuation) | [company_valuation](#company_valuation) |
 | `GET /company/{id}/news/finmind`（FinMind TaiwanStockNews） | [finmind_news_monthly_list](#finmind_news_monthly_list) | [raw_finmind_news](#raw_finmind_news) | [finmind_news](#finmind_news) |
 | `GET /market-derivatives-summary`（TAIFEX TX / TXO / 三大法人，v0.0.12） | [taifex_derivatives_day_list](#taifex_derivatives_day_list) | [raw_taifex_derivatives](#raw_taifex_derivatives) | [taifex_derivatives_daily](#taifex_derivatives_daily) |
+| `GET /market-material-information`（MOPS 重大訊息 t05st02，v0.0.13） | [market_material_info_day_list](#market_material_info_day_list) | [raw_market_material_info](#raw_market_material_info) | [material_info](#material_info) |
 
 **設計取捨**：
 
@@ -1514,3 +1518,65 @@ ESTIMATE_OBSERVE_MINUTES=60 .venv/bin/python db/poc/scripts/estimate_seed_fill_a
 | `trust_tx_net_oi` / `dealer_tx_net_oi` | NUMERIC | 投信、自營商臺股期貨淨未平倉 | `institutional.futures_by_identity.{investment_trust,dealer}.net_open_interest` |
 | `foreign_txo_call_net_oi` / `foreign_txo_put_net_oi` | NUMERIC | 外資臺指買權／賣權未平倉買賣淨額 | `institutional.options_by_identity.{CALL,PUT}.foreign.net_open_interest` |
 | `dealer_txo_call_net_oi` / `dealer_txo_put_net_oi` | NUMERIC | 自營商臺指買權／賣權未平倉買賣淨額 | `institutional.options_by_identity.{CALL,PUT}.dealer.net_open_interest` |
+
+---
+
+## market_material_info_day_list
+
+- **上游 SQL**：無（最上層 `_list`，純 `generate_series`）
+- **HTTP API endpoint**：無
+- 對應 [`/api/market-material-information`](../../app/main.py)（MOPS 當日重大訊息，全市場單日全文）。
+- **設計理念（rule 11 / 15）**：上游一次請求回傳全市場一天，所以母體是「日」。約 1.2 萬天就是 1.2 萬次請求；改成公司 × 月要 50 萬次以上，還會漏掉不在現行清單的下市公司。
+- **邊界（rule 13）**：`1992-12-29`（實測最早有公告的日子）到 `CURRENT_DATE − 1`。不含今天，因為公告常到 23 時以後才發完。週末與假日也產生，公司假日照常可以發布。
+- **填滿估計**：母體 12,412 列（2026-12-24）。`batch_size.json` 起始 7 列／tick；冷快取實測 21 列 112 秒（約 5.3 秒／列，含 3 秒請求間隔），全量約 18 小時。實測 21 天、6,081 則共 10 MB（raw 3.3 MB、`material_info` 6.9 MB，約 1.7 KB／則）；全量若為 100–200 萬則，推估約 2–3 GB。補爬時 `order_by` 由近往遠。
+- **按需爬取，不排程**：`setup_schedules()` 會跳過本表（`pipeline.ON_DEMAND_SEEDS`）。做分析時依需要的日期用 MCP `crawl_insert_filtered` 補（`since`／`until`，見 [`verify_questions/README.md` §8](../../verify_questions/README.md#8-補爬規則crawl_insert_filtered)）。使用限制見 README「MOPS 重大訊息」。
+- **沒爬的日子不等於沒有公告**：下結論前先確認窗口內每一天都在 `raw_market_material_info` 且 `material_info` 不是 NULL（寫法見 Q122 的 C1）。
+
+| 欄位 | 型別 | 中文描述 | 來源 |
+| --- | --- | --- | --- |
+| `spoke_date` | DATE | 發言日期（每天，含週末） | `generate_series(...)` |
+
+---
+
+## raw_market_material_info
+
+- **上游 SQL**：[market_material_info_day_list](#market_material_info_day_list)
+- **HTTP API endpoint**：`GET http://host.docker.internal:5002/api/market-material-information?date={spoke_date}`
+  - 上游：MOPS `ajax_t05st02`（`TYPEK=all`）
+- **沒有公告與上游失敗分得開**：沒有公告 → `found=false`、`items=[]`；上游失敗（502）→ `material_info` 為 NULL，由 `verify_questions/retry_failed.py` 重打。
+
+| 欄位 | 型別 | 中文描述 | 來源 |
+| --- | --- | --- | --- |
+| `spoke_date` | DATE | 發言日期 | `market_material_info_day_list.spoke_date` |
+| `material_info` | JSONB | endpoint 回傳整包 JSON（含 `items[]`） | `custom.http_get_content(url)` |
+
+---
+
+## material_info
+
+- **上游 SQL**：[raw_market_material_info](#raw_market_material_info)
+- **HTTP API endpoint**：無（純 JSON 攤平，每則公告一列）
+- 欄位 align `MaterialInfoItem`。主鍵 `(stk_code, spoke_date, spoke_time, seq_no)`。
+- **PIT**：`known` = `announced_at`（`verify_questions/pit_audit.py` `PIT_REGISTRY` 以日期 `spoke_date` 登記）。`after_close` 的公告最早用下一個交易日成交。`event_date` 不能當公開日。
+- **更正**：更正、補充公告是獨立的一列，原公告保留。
+- **不要用 `market` 篩歷史母體**：它是 MOPS 現在的歸類，已下市公司多半顯示 `pub`，也有維持原市場的（例：9101 顯示 `sii`）。
+- **沒有發言時間**：早期少數公告的時間在 MOPS 是 `0`（例：1993-06-15 的 2015），`spoke_time`、`announced_at`、`session` 都是 NULL，不當成午夜，避免誤判為盤前已知。做分析時最早用下一個交易日。
+- 一天沒有公告時本表 0 列；要分辨「沒有公告」和「還沒爬或失敗」，看 `raw_market_material_info`。
+
+| 欄位 | 型別 | 中文描述 | 來源 JSON 路徑 |
+| --- | --- | --- | --- |
+| `stk_code` | TEXT | 公司代號 | `items[].stock_id` |
+| `as_of` | DATE | 查詢日（= seed） | `raw_market_material_info.spoke_date` |
+| `data_date` | DATE | 資料日（有公告時 = `as_of`） | `data_date` |
+| `spoke_date` | DATE | 發言日期（公開日） | `items[].spoke_date` |
+| `spoke_time` | TEXT | 發言時間 `HH:MM:SS`（台北） | `items[].spoke_time` |
+| `announced_at` | TIMESTAMP | 發言日期＋發言時間（台北時間，不帶時區） | `items[].spoke_date`、`items[].spoke_time` |
+| `session` | TEXT | `before_open`／`trading_hours`／`after_close`（只看時鐘） | `items[].session` |
+| `seq_no` | INT | 同公司當日發言序號（可不連續） | `items[].seq_no` |
+| `company_name` | TEXT | 公司簡稱（MOPS 現在的值） | `items[].company_name` |
+| `market` | TEXT | `sii`／`otc`／`rotc`／`pub`（MOPS 現在的值） | `items[].market` |
+| `subject` | TEXT | 主旨 | `items[].subject` |
+| `correction_type` | TEXT | 主旨含「更正」或「補充」時標示 | `items[].correction_type` |
+| `clause` | INT | 符合條款（第幾款；款次定義隨法規修訂而變） | `items[].clause` |
+| `event_date` | DATE | 事實發生日 | `items[].event_date` |
+| `description` | TEXT | 說明全文 | `items[].description` |
