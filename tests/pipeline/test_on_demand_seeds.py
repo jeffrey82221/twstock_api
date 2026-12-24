@@ -26,6 +26,7 @@ MOPSOV_MODULES = {
     "mops_quarterly_financials.py",  # /quarterly-financials
     "mops_tls.py",                   # TLS context only
     "mopsov_client.py",              # the only module that sends the requests
+    "schemas.py",                    # descriptions only
     "service.py",                    # /revenue/twse
     "sources.py",                    # /revenue/twse, /product-revenue
 }
