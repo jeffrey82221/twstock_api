@@ -88,7 +88,9 @@ poc schema 的 SQL 會經 `pipeline.py` 展開成 pop schema 的 [pg_ivm](https:
 
 `mopsov.twse.com.tw` 的 robots.txt 對一般程式是 `Disallow: /`。讀它的 6 個 seed 列在 `pipeline.ON_DEMAND_SEEDS`：`financial_analysis_year_list`、`financial_month_twse_list`、`market_material_info_day_list`、`mops_quarterly_financials_quarter_list`、`product_revenue_filer_list`、`product_revenue_filer_scope_list`。
 
-- 不排程；研究需要時才用 `crawl_insert_filtered` 指名補爬，範圍由研究決定，可以是全市場與長期歷史。控制速率，已存的不重抓。`setup_schedules()`、`probe_all()`、`probe_all_throughput()`、`create_mat_views(test_insert=True)`、`check_view_run_speed()` 都會跳過這些 seed。
+- 不排程；研究需要時才用 `crawl_insert_filtered` 指名補爬，範圍由研究決定，可以是全市場與長期歷史，已存的不重抓。`setup_schedules()`、`probe_all()`、`probe_all_throughput()`、`create_mat_views(test_insert=True)`、`check_view_run_speed()` 都會跳過這些 seed。
+- 所有 mopsov 請求（跨模組、跨程序）共用至少 3 秒的間隔，頁面存在 `~/.cache/twstock_api/mopsov`（`app/mopsov_client.py`）。
+- 範圍大時先下載、再寫入：`tools/mopsov_prefetch.py <種類> --from … --to … --download`，完成後才 insert seed。先 insert 的話，缺頁太多的列會得到 HTTP 503，raw 欄凍結成 NULL，要用 `retry_failed.py --apply <raw view>` 重爬。流程見 [verify_questions §8.4](../../verify_questions/README.md#84-mopsov-只按需爬取)。
 - 資料只放本機資料庫，不進 repo（測試、文件、問題卡都不放）。
 - 遇到驗證碼或封鎖就停下回報，不繞過。
 - 新增讀 mopsov 的 view 時，把上游 seed 加進 `ON_DEMAND_SEEDS`（`tests/pipeline/test_on_demand_seeds.py` 會檢查）。
@@ -145,7 +147,7 @@ poc schema 的 SQL 會經 `pipeline.py` 展開成 pop schema 的 [pg_ivm](https:
 | --- | --- | --- | --- | --- |
 | FinMind（免費層、無 token） | 300 req/hr，超過回 402 且該列被固定成 found=false | 1 小時，key 含 as_of 窗口 → 每列 1 次 | `company_finmind_list` 1/20s、`financial_year_list` 1/60s | 240/hr（留 20%） |
 | TWSE www.twse.com.tw | 非官方：約每 5 秒 3 次，超過會暫時封 IP | STOCK_DAY / tradingStock 已結束月份磁碟 cache；BWIBBU_d / T86 依日期磁碟 cache | `ohlcv_monthly_list` 3/10s、`company_valuation_monthly_list` 5/10s、`institutional_monthly_list` 3/20s、`foreign_ownership_monthly_list` 2/20s、`sbl_history_monthly_list` 1/20s | 約 10/min（日 K 每列 1 次；修正前因 IMMV 重複呼叫每列 2 次） |
-| MOPS（mopsov） | 無公開保證，過頻會回「查詢過於頻繁」 | t163sb06/04、t51sb02 依（市場, 年[, 季]）磁碟 cache；t21sc03 依（市場, 年, 月）24h | `mops_quarterly_*` 2/20s、`financial_analysis_year_list` 2/20s、`financial_month_twse_list` 5/20s、`product_revenue_filer_list` 1/30s | cache 暖後每分鐘個位數 |
+| MOPS（mopsov） | 無公開保證，過頻會回「查詢過於頻繁」 | 所有請求共用 ≥ 3 秒間隔；頁面依（市場, 期間）存磁碟，定案後長期保存 | `mops_quarterly_*` 2/20s、`financial_analysis_year_list` 2/20s、`financial_month_twse_list` 5/20s、`product_revenue_filer_list` 1/30s | cache 暖後每分鐘個位數 |
 | yfinance | 寬鬆 | 無 | `financial_year_yfinance_list` 3/10s、`financial_quarter_yfinance_list` 3/10s、`dividend_event_yfinance_list` 3/20s | 約 40/min |
 
 **刻意不排程**：

@@ -2,7 +2,10 @@
 測試不可因此打到 TWSE／TPEx。要測真的合併邏輯的測試加 `@pytest.mark.real_delisted`，自己 patch 上游。"""
 import pytest
 
-from app import delisted_source
+from app import (
+    delisted_source, mops_annual_statements, mops_financial_analysis, mops_material_info_source,
+    mops_quarterly_financials, mopsov_client, sources,
+)
 
 
 @pytest.fixture(autouse=True)
@@ -14,3 +17,17 @@ def _empty_delisted_table(request, monkeypatch):
         monkeypatch.setattr(delisted_source, "load_delisted_table", _empty)
     yield
     delisted_source._cache.clear()
+
+
+@pytest.fixture(autouse=True)
+def _isolated_mopsov(tmp_path, monkeypatch):
+    """mopsov 的快取、封鎖記錄與共用間隔不可碰到使用者真正的資料夾；間隔由 test_mopsov_client.py 用模擬時鐘測。"""
+    monkeypatch.setattr(mopsov_client, "CACHE_DIR", tmp_path / "mopsov")
+    monkeypatch.setattr(mopsov_client, "STATE_DIR", tmp_path / "mopsov_state")
+    monkeypatch.setattr(mopsov_client, "MIN_REQUEST_INTERVAL_S", 0.0)
+    for cache in (sources._mops_revenue_history_cache, sources._mops_filer_cache, sources._product_revenue_cache,
+                  sources._product_revenue_at_cache, sources._last_filed_cache, sources._last_filed_notes):
+        cache.clear()
+    for module, name in ((mops_quarterly_financials, "quarterly"), (mops_annual_statements, "annual_statements"),
+                         (mops_financial_analysis, "t51sb02"), (mops_material_info_source, "material_info")):
+        monkeypatch.setattr(module, "CACHE_ROOT", tmp_path / "mopsov" / name)

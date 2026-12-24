@@ -33,7 +33,7 @@
 金融 / 保險 / 金控業：流動比率 / 速動比率 / 存貨週轉率 / 平均售貨日數 等
 不適用欄位可能空白，統一以 `_parse_float` 解為 None。
 
-**磁碟 cache**：`/tmp/valuation_cache/mops_t51sb02/{market}_{year_tw}.json.gz`
+**磁碟 cache**：`~/.cache/twstock_api/mopsov/t51sb02/{market}_{year_tw}.json.gz`（`app/mopsov_client.py`）
 （gzip JSON, atomic 寫 tmp then rename）。key = (market, 民國年)。
 以整批市場資料為 cache 粒度（一次抓 ~1700 檔，適合放檔案），同一年重複查
 不同 stock_id 只會打上游一次。
@@ -58,18 +58,18 @@
 """
 from __future__ import annotations
 
-import asyncio
 import gzip
 import json
 import logging
+from datetime import date
 from pathlib import Path
 from typing import Any, Optional
 
 import httpx
 from bs4 import BeautifulSoup
 
-from . import mops_annual_statements
-from .mops_tls import MOPS_SSL_CONTEXT
+from . import mops_annual_statements, mopsov_client
+from .errors import UpstreamFetchError
 from .sources import (
     SourceError,
     UpstreamBudgetExceeded,
@@ -81,7 +81,7 @@ from .sources import (
 
 logger = logging.getLogger("twstock_api.mops_financial_analysis")
 
-CACHE_ROOT = Path("/tmp/valuation_cache") / "mops_t51sb02"
+CACHE_ROOT = mopsov_client.CACHE_DIR / "t51sb02"
 
 # 2025-02-23 後 mops.twse.com.tw 改為 SPA，舊 REST endpoint 保留在 mopsov.twse.com.tw
 MOPS_T51SB02_URL = "https://mopsov.twse.com.tw/mops/web/t51sb02"
@@ -218,14 +218,19 @@ def parse_t51sb02_html(html: str) -> dict[str, dict]:
 async def _fetch_mops_t51sb02(market: str, year_tw: int) -> dict[str, dict]:
     """回傳 stk_code -> row dict（該市場該民國年的全上市 / 上櫃資料）。
 
-    cache miss 時打上游、寫磁碟 cache；上游解析失敗 / 空 payload 回 {} 也 cache
-    （避免同一年反覆重打）。
+    cache miss 時打上游、寫磁碟 cache。下載失敗或頁面不完整拋 UpstreamFetchError（→ 503）：
+    回 {} 會變成 404「no_market_data」，被 DB http_cache 當成確定沒有資料。
     """
     if market not in ("sii", "otc", "rotc"):
         raise ValueError(f"invalid market: {market!r}")
+    async with mopsov_client.page_lock("t51sb02", market, year_tw):
+        return await _fetch_page(market, year_tw)
 
+
+async def _fetch_page(market: str, year_tw: int) -> dict[str, dict]:
     cached = _cache_read(market, year_tw)
-    if cached is not None:
+    final_on = mops_annual_statements.fiscal_year_final_on(year_tw)
+    if cached is not None and not mopsov_client.is_stale(_cache_path(market, year_tw), final_on):
         return cached
 
     form_data = {
@@ -250,35 +255,29 @@ async def _fetch_mops_t51sb02(market: str, year_tw: int) -> dict[str, dict]:
         "Referer": "https://mopsov.twse.com.tw/mops/web/t05st22",
     }
 
-    html: Optional[str] = None
-    last_exc: Optional[Exception] = None
     for attempt in range(3):
         try:
-            async with httpx.AsyncClient(
-                timeout=30.0, follow_redirects=True, headers=headers,
-                verify=MOPS_SSL_CONTEXT,
-            ) as client:
-                r = await client.post(MOPS_T51SB02_URL, data=form_data)
+            async with mopsov_client.new_client(timeout=30.0, headers=headers) as client:
+                r = await mopsov_client.send(client, "POST", MOPS_T51SB02_URL, data=form_data)
                 r.raise_for_status()
                 r.encoding = "utf-8"
                 html = r.text
+            parsed = parse_t51sb02_html(html)
+            # 尚未申報的年度只回查詢頁，沒有表格也沒有「查無資料」；已定案的年度沒有表格就是失敗。
+            mopsov_client.check_table_page(html, bool(parsed) or date.today() < final_on)
             break
+        except mopsov_client.MopsovStop:
+            raise
         except Exception as e:
-            last_exc = e
-            if attempt < 2:
-                # 上游有 rate limit / 5xx 建議加大 backoff
-                await asyncio.sleep(1.0 * (attempt + 1))
-    if html is None:
-        assert last_exc is not None
-        status, msg, rl = _classify_http_exc(last_exc, MOPS_T51SB02_URL)
-        _record_source_error(SourceError(
-            source="MOPS", url=MOPS_T51SB02_URL,
-            status_code=status, message=msg, is_rate_limited=rl,
-        ))
-        # 不 cache 網路失敗（下次重試）
-        return {}
+            status, msg, rl = _classify_http_exc(e, MOPS_T51SB02_URL)
+            if attempt < 2 and isinstance(e, httpx.HTTPError) and (status is None or status >= 500):
+                continue
+            _record_source_error(SourceError(
+                source="MOPS", url=MOPS_T51SB02_URL,
+                status_code=status, message=msg, is_rate_limited=rl,
+            ))
+            raise UpstreamFetchError(f"MOPS t51sb02 {market} {year_tw}: {msg}") from e
 
-    parsed = parse_t51sb02_html(html)
     _cache_write(market, year_tw, parsed)
     return parsed
 
@@ -336,10 +335,10 @@ async def get_annual_financial_analysis(
         HTTP status。
 
     Reason enum:
-        - `no_market_data`：整個市場當年度 payload 為空（上游未申報 / 網路失敗）
+        - `no_market_data`：整個市場當年度 payload 為空（上游尚未申報；下載失敗是 UpstreamFetchError → 503）
         - `stock_id_not_listed`：sii + otc 都找不到該代號
         - `upstream_timeout`：MOPS 未在 `UPSTREAM_TOTAL_BUDGET_S` 內回應
-          （背景下載會繼續並寫入 cache，下次呼叫可命中）
+          （送出中的那一頁會下載完並寫入 cache，其餘下次呼叫再抓）
     """
     year_tw = year - 1911
     stk = str(stock_id).strip()

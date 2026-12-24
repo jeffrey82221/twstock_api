@@ -18,7 +18,7 @@ Season 4 of t163sb04 is cumulative (the full year); season 4 of t163sb05 is the
 balance at year end. Each industry template has its own columns, so columns are
 matched by header text. Amounts are in thousands of NT$.
 
-Disk cache: /tmp/valuation_cache/mops_annual_statements/{kind}_{market}_{year_tw}Q4.json.gz.
+Disk cache: mopsov_client.CACHE_DIR/annual_statements/{kind}_{market}_{year_tw}Q4.json.gz.
 A failed download returns None and is not cached; an answered page with no rows is
 cached as {} (the year is not filed yet).
 """
@@ -30,13 +30,12 @@ import json
 from pathlib import Path
 from typing import Any, Callable, Optional
 
-import httpx
 from bs4 import BeautifulSoup
 
-from .mops_tls import MOPS_SSL_CONTEXT
+from . import mopsov_client, pit
 from .sources import SourceError, _classify_http_exc, _record_source_error
 
-CACHE_ROOT = Path("/tmp/valuation_cache/mops_annual_statements")
+CACHE_ROOT = mopsov_client.CACHE_DIR / "annual_statements"
 URLS = {
     "income": "https://mopsov.twse.com.tw/mops/web/ajax_t163sb04",
     "balance": "https://mopsov.twse.com.tw/mops/web/ajax_t163sb05",
@@ -138,11 +137,21 @@ def _cache_write(path: Path, payload: dict) -> None:
     temporary.replace(path)
 
 
+def fiscal_year_final_on(year_tw: int):
+    return mopsov_client.fiscal_final_on(pit.quarter_end(year_tw + 1911, 4))
+
+
 async def fetch_summary(kind: str, market: str, year_tw: int) -> Optional[dict[str, dict[str, Any]]]:
-    """Full-market Q4 table, `{}` when MOPS has no rows, `None` when the download failed."""
+    """Full-market Q4 table, `{}` when MOPS has no rows, `None` when the download failed.
+    A block or the API deadline raises `mopsov_client.MopsovStop`."""
+    async with mopsov_client.page_lock("annual", kind, market, year_tw):
+        return await _fetch_page(kind, market, year_tw)
+
+
+async def _fetch_page(kind: str, market: str, year_tw: int) -> Optional[dict[str, dict[str, Any]]]:
     path = _cache_path(kind, market, year_tw)
     cached = _cache_read(path)
-    if cached is not None:
+    if cached is not None and not mopsov_client.is_stale(path, fiscal_year_final_on(year_tw)):
         return cached
     url = URLS[kind]
     form = {"step": "1", "firstin": "1", "off": "1", "TYPEK": market, "year": str(year_tw), "season": "4"}
@@ -151,19 +160,20 @@ async def fetch_summary(kind: str, market: str, year_tw: int) -> Optional[dict[s
         "Referer": url.replace("ajax_", ""),
     }
     try:
-        async with httpx.AsyncClient(timeout=30, follow_redirects=True, headers=headers, verify=MOPS_SSL_CONTEXT) as client:
-            response = await client.post(url, data=form)
+        async with mopsov_client.new_client(timeout=30, headers=headers) as client:
+            response = await mopsov_client.send(client, "POST", url, data=form)
             response.raise_for_status()
             response.encoding = "utf-8"
             text = response.text
-        if "查詢過於頻繁" in text:  # MOPS answers 200 with a "too many queries" page; never cache it
-            raise RuntimeError("MOPS rate limit page (查詢過於頻繁)")
+        parser = parse_income_summary_html if kind == "income" else parse_balance_summary_html
+        payload = parser(text)
+        mopsov_client.check_table_page(text, bool(payload))
+    except mopsov_client.MopsovStop:
+        raise
     except Exception as exc:  # noqa: BLE001 - every failure is recorded and retried later
         status, message, rate_limited = _classify_http_exc(exc, url)
         _record_source_error(SourceError(source="MOPS", url=url, status_code=status, message=message, is_rate_limited=rate_limited))
         return None
-    parser = parse_income_summary_html if kind == "income" else parse_balance_summary_html
-    payload = parser(text)
     _cache_write(path, payload)
     return payload
 

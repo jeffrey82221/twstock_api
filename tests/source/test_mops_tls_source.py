@@ -10,6 +10,7 @@ import asyncio
 import ssl
 
 import httpx
+import pytest
 
 import app.mops_financial_analysis as financial_analysis
 import app.mops_quarterly_financials as quarterly
@@ -59,7 +60,8 @@ def test_mops_revenue_history_page_uses_mops_context(monkeypatch):
     monkeypatch.setattr(sources, "_mops_revenue_history_cache", {})
     token = sources._request_source_errors.set([])
     try:
-        assert asyncio.run(sources._fetch_mops_revenue_page("sii", 115, 9)) == {}
+        with pytest.raises(sources.UpstreamFetchError):
+            asyncio.run(sources._fetch_mops_revenue_page("sii", 115, 9))
     finally:
         sources._request_source_errors.reset(token)
     assert seen and all(v is MOPS_SSL_CONTEXT for v in seen)

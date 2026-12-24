@@ -4,7 +4,7 @@
     .venv/bin/python verify_questions/eps_source_scan.py fetch <dir> [民國年]   # 4 次 MOPS（sii／otc × 兩頁），存原始 HTML
     .venv/bin/python verify_questions/eps_source_scan.py scan  <dir> [民國年]   # 只讀 <dir> 的 HTML，印統計與不一致明細
 
-fetch 算進 §8.3 的 MOPS 預算（4 次，每次間隔 5 秒）。scan 不打網路。
+fetch 算進 §8.3 的 MOPS 預算（4 次），經過 app/mopsov_client.py 的共用間隔；遇到封鎖就停。scan 不打網路。
 兩頁都是「一個市場一年一頁」，全市場一次比完，不需要先補爬 pop。
 2026-12-06 第一次執行（114 年＝2025）的結果寫在 issues/I041 的「方案 C 全市場掃描」段。
 """
@@ -22,13 +22,10 @@ UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/
 
 
 async def fetch(out: str, year: int) -> None:
-    import httpx
-
-    from app.mops_tls import MOPS_SSL_CONTEXT
+    from app import mopsov_client
 
     os.makedirs(out, exist_ok=True)
-    async with httpx.AsyncClient(timeout=60, follow_redirects=True, verify=MOPS_SSL_CONTEXT,
-                                 headers={"User-Agent": UA}) as c:
+    async with mopsov_client.new_client(timeout=60, headers={"User-Agent": UA}) as c:
         for market in MARKETS:
             for name, url, form, ref in (
                 (f"t163sb04_{market}_{year}Q4.html", "https://mopsov.twse.com.tw/mops/web/ajax_t163sb04",
@@ -39,12 +36,12 @@ async def fetch(out: str, year: int) -> None:
                   "firstin": "1", "off": "1", "ifrs": "Y"},
                  "https://mopsov.twse.com.tw/mops/web/t51sb02"),
             ):
-                r = await c.post(url, data=form, headers={"Referer": ref})
+                r = await mopsov_client.send(c, "POST", url, data=form, headers={"Referer": ref})
+                r.raise_for_status()
                 r.encoding = "utf-8"
                 with open(os.path.join(out, name), "w") as fh:
                     fh.write(r.text)
-                print(f"{name}: HTTP {r.status_code}, {len(r.text):,} chars, 查詢過於頻繁={'查詢過於頻繁' in r.text}")
-                await asyncio.sleep(5)
+                print(f"{name}: HTTP {r.status_code}, {len(r.text):,} chars")
 
 
 def _num(x: str):

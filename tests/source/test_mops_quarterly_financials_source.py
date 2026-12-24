@@ -5,6 +5,7 @@ Every company, code and number is made up (MOPS content is not kept in the repo)
 import asyncio
 from datetime import date
 
+import httpx
 import pytest
 
 import app.mops_quarterly_financials as mqf
@@ -160,11 +161,11 @@ def test_fetch_failure_returns_none_and_is_not_cached(monkeypatch, tmp_path):
             return False
 
         async def post(self, *args, **kwargs):
-            raise mqf.httpx.ConnectTimeout("boom")
+            raise httpx.ConnectTimeout("boom")
 
-    monkeypatch.setattr(mqf.httpx, "AsyncClient", _FailingClient)
+    monkeypatch.setattr(httpx, "AsyncClient", _FailingClient)
     assert asyncio.run(mqf._fetch("operating", "sii", 113, 1)) is None
-    assert not any(tmp_path.iterdir())
+    assert not list(tmp_path.rglob("*.gz"))
 
 
 # --- I001: MOPS tables are year-to-date; `data` must be the single quarter ---
@@ -346,13 +347,19 @@ def test_non_holding_financial_keeps_45_day_q3(monkeypatch):
     assert (r["quarter"], r["available_date"]) == (3, "2026-11-14")
 
 
-def test_recent_quarter_cache_expires_but_old_quarter_cache_does_not(tmp_path):
-    import os, time
+def test_quarter_saved_before_late_filers_expires_but_settled_quarter_does_not(tmp_path):
+    import os
+    import time
     path = tmp_path / "t.json.gz"
     path.write_bytes(b"x")
-    old = time.time() - mqf.RECENT_CACHE_TTL_S - 60
-    os.utime(path, (old, old))
-    assert mqf._cache_stale(path, 115, 3, today=date(2026, 12, 1)) is True     # 2026Q3: recent
-    assert mqf._cache_stale(path, 113, 3, today=date(2026, 12, 1)) is False    # 2024Q3: settled
+
+    def saved_on(day):
+        stamp = time.mktime(day.timetuple())
+        os.utime(path, (stamp, stamp))
+
+    saved_on(date(2024, 11, 20))
+    assert mqf._cache_stale(path, 113, 3) is True      # 2024Q3 saved a week after the deadline
+    saved_on(date(2025, 4, 1))
+    assert mqf._cache_stale(path, 113, 3) is False     # saved more than 180 days after the quarter: kept for good
     os.utime(path, None)
-    assert mqf._cache_stale(path, 115, 3, today=date(2026, 12, 1)) is False    # fresh download
+    assert mqf._cache_stale(path, 189, 3) is False     # not settled, but a fresh download

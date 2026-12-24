@@ -62,6 +62,12 @@ RUN_MOPSOV_LIVE_TESTS=1 pytest tests/mopsov_local -q
 
 規則見 [`verify_questions/README.md` §8.4](verify_questions/README.md#84-mopsov-只按需爬取)。
 
+大範圍抓取前先把頁面下載到本機（不加 `--download` 只顯示頁數與時間）：
+
+```bash
+python tools/mopsov_prefetch.py revenue --from 2022-11 --to 2024-12
+```
+
 Live contract 應驗證 HTTP status、JSON／CSV／HTML 類型、頂層結構、至少一筆資料及 endpoint 必要欄位；錯誤訊息應包含 URL、dataset／參數、缺少欄位與實際 schema，且不可把 outage、空交易日或 rate limit 誤判為 spec change。
 
 ## SQL 測試
@@ -202,7 +208,7 @@ Swagger UI: http://localhost:5000/docs
   - **最早**：`1992-12-29`；往前連續 60 個非週日都明確回「查無」。1990 年代初部分發言時間是整點，可能是事後補登；少數時間是 `0`（沒有記錄），回傳 `null`；事實發生日也多半空白。
   - **現在的值**：公司名稱與市場別是 MOPS 現在的值，舊頁面也一樣（例：2005 年頁面的 2888 顯示 `pub`）。用市場別篩歷史會漏掉已下市公司，所以四個市場都回傳。
   - **其他官方出口**：`t05st01`（個股、可查整年，只有主旨清單，已停止公開發行的公司查不到）、TWSE OpenAPI `/opendata/t187ap04_L` 與 TPEx OpenAPI `/mopsfin_t187ap04_O`（沒有日期參數，只有前一日）。2026-12-22 的上市 163 則、上櫃 69 則與 t05st02 完全相同；兩者用於 contract 測試（和 t05st02 逐列比對的部分只在本機手動執行）。
-  - **使用限制**：`mopsov.twse.com.tw/robots.txt` 對一般 user agent 是 `Disallow: /`，證交所網站條款也限制未經同意的自動下載；OpenAPI 的每日資料則列在政府資料開放平臺（資料集 18415、18418）。repo 擁有者已知悉並接受（2026-12-24），資料只依分析需要逐日抓取，不做全量回補。服務每次請求間隔 ≥ 3 秒、已結束的日子只抓一次、遇封鎖頁不重試。
+  - **使用限制**：`mopsov.twse.com.tw/robots.txt` 對一般 user agent 是 `Disallow: /`，證交所網站條款也限制未經同意的自動下載；OpenAPI 的每日資料則列在政府資料開放平臺（資料集 18415、18418）。repo 擁有者已知悉並接受（2026-12-24），資料只依研究需要抓取，範圍由研究決定，不排程。所有 mopsov 請求共用 ≥ 3 秒的間隔、已結束的日子只抓一次、遇封鎖頁就停止全部 mopsov 請求，等人確認。
   - **為什麼不用 OpenAPI 當來源**：OpenAPI 只給前一日，必須每天收錄，漏抓就永久缺少。t05st02 可用日期查詢任何一天，漏掉的日子之後再補即可，不需要每日排程；代價是上一項的使用限制。
 
 ## 結構

@@ -9,9 +9,11 @@ from __future__ import annotations
 import asyncio
 from typing import Any, Optional
 
+import httpx
 import pytest
 
 import app.mops_annual_statements as mas
+from app import mopsov_client
 
 
 def _html(headers: list[str], rows: list[list[str]]) -> str:
@@ -217,7 +219,7 @@ class TestFetchSummary:
     @pytest.fixture(autouse=True)
     def _setup(self, monkeypatch, tmp_path):
         monkeypatch.setattr(mas, "CACHE_ROOT", tmp_path)
-        monkeypatch.setattr(mas.httpx, "AsyncClient", _FakeClient)
+        monkeypatch.setattr(httpx, "AsyncClient", _FakeClient)
         monkeypatch.setattr(mas, "_record_source_error", lambda err: None)
         _FakeClient.calls = 0
 
@@ -231,8 +233,18 @@ class TestFetchSummary:
 
     def test_rate_limit_page_is_a_failure_and_not_cached(self):
         _FakeClient.text = "<html>查詢過於頻繁，請稍後再試</html>"
-        assert asyncio.run(mas.fetch_summary("balance", "otc", 114)) is None
+        with pytest.raises(mopsov_client.MopsovBlocked):
+            asyncio.run(mas.fetch_summary("balance", "otc", 114))
         assert not mas._cache_path("balance", "otc", 114).exists()
+
+    @pytest.mark.parametrize("text", [
+        "<html>系統忙碌中</html>",                                  # answered, but neither rows nor "no data"
+        _html(INCOME_GENERAL_HEAD, [INCOME_0011])[: -len("</html>")],   # cut off: later companies would look unfiled
+    ], ids=["unrecognised", "truncated"])
+    def test_unrecognised_or_truncated_page_is_a_failure_and_not_cached(self, text):
+        _FakeClient.text = text
+        assert asyncio.run(mas.fetch_summary("income", "sii", 114)) is None
+        assert not mas._cache_path("income", "sii", 114).exists()
 
     def test_answered_page_without_rows_is_cached_empty(self):
         _FakeClient.text = "<html>查無資料</html>"

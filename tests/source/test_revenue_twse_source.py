@@ -3,6 +3,8 @@ from __future__ import annotations
 import asyncio
 import functools
 
+import pytest
+
 import app.service as service
 
 
@@ -152,12 +154,12 @@ def test_truncated_mops_revenue_page_is_error_and_not_cached(monkeypatch):
     monkeypatch.setattr(sources, "_mops_revenue_history_cache", {})
     token = sources._request_source_errors.set([])
     try:
-        rows = asyncio.run(sources._fetch_mops_revenue_page("sii", 115, 9))
+        with pytest.raises(sources.UpstreamFetchError, match="truncated"):
+            asyncio.run(sources._fetch_mops_revenue_page("sii", 115, 9))
         errors = sources.get_source_errors()
     finally:
         sources._request_source_errors.reset(token)
-    assert rows == {}
-    assert ("sii", 115, 9) not in sources._mops_revenue_history_cache
+    assert sources._cached_revenue_page("sii", 115, 9) is None
     assert errors and "truncated" in errors[0].message
 
 

@@ -35,6 +35,7 @@ from .sources import (
     get_product_revenue_filers,
     get_source_errors,
     UpstreamBudgetExceeded,
+    UpstreamFetchError,
     get_twse_monthly_revenue_all,
     load_basic_table,
     run_within_budget,
@@ -968,11 +969,19 @@ def _dividend_row_to_event(r: dict) -> Optional[dict]:
 #   打 as_of endpoint，會落到 last_filed_ym 產生大量重複行。改由 MOPS 官方
 #   的「該月該市場所有申報公司清單」endpoint (ajax_t05st08_all) 直接列出「真正
 #   有申報的 (co_id, ym)」作為事件母體，_list.sql 由此攤平。
+async def _mops_product_budget(work) -> Any:
+    """限制在 UPSTREAM_TOTAL_BUDGET_S 內；逾時回 503（不被 http_cache 快取），已讀到的頁面留在磁碟。"""
+    try:
+        return await run_within_budget(work)
+    except UpstreamBudgetExceeded as exc:
+        raise UpstreamFetchError(f"MOPS t05st08: {exc}; pages read so far are kept, retry later") from None
+
+
 @with_source_error_tracking
 async def query_product_revenue_filers(ym: str, market: str) -> dict[str, Any]:
     ym = (ym or "").strip()
     market = (market or "").strip().lower()
-    co_ids = await get_product_revenue_filers(ym, market)
+    co_ids = await _mops_product_budget(get_product_revenue_filers(ym, market))
     return {
         "found": True,
         "ym": ym,
@@ -1182,9 +1191,9 @@ async def query_product_revenue(stock_id: str, as_of_str: Optional[str] = None) 
 
     if as_of_str:
         # 走新流程：限定 as_of 之前（含當月）最晚申報期
-        raw = await get_product_revenue_at(stock_id, as_of.year, as_of.month)
+        raw = await _mops_product_budget(get_product_revenue_at(stock_id, as_of.year, as_of.month))
     else:
-        raw = await get_product_revenue(stock_id)
+        raw = await _mops_product_budget(get_product_revenue(stock_id))
     return {
         "found": bool(raw.get("found")),
         "stock_id": stock_id,

@@ -26,9 +26,7 @@ MARKETS = ess.MARKETS
 
 
 async def fetch(out: str, year: int) -> None:
-    import httpx
-
-    from app.mops_tls import MOPS_SSL_CONTEXT
+    from app import mopsov_client
 
     os.makedirs(out, exist_ok=True)
     jobs = []
@@ -41,18 +39,14 @@ async def fetch(out: str, year: int) -> None:
         for y in (year, year - 1):
             jobs.append((f"t163sb05_{market}_{y}Q4.html", "https://mopsov.twse.com.tw/mops/web/ajax_t163sb05",
                          {"step": "1", "firstin": "1", "off": "1", "TYPEK": market, "year": str(y), "season": "4"}))
-    async with httpx.AsyncClient(timeout=90, follow_redirects=True, verify=MOPS_SSL_CONTEXT,
-                                 headers={"User-Agent": ess.UA}) as c:
+    async with mopsov_client.new_client(timeout=90, headers={"User-Agent": ess.UA}) as c:
         for name, url, form in jobs:
-            for attempt in range(3):
-                await asyncio.sleep(8 if attempt == 0 else 20)
-                r = await c.post(url, data=form, headers={"Referer": url.replace("ajax_", "")})
-                r.encoding = "utf-8"
-                print(f"{name}: HTTP {r.status_code}, {len(r.text):,} chars, 查詢過於頻繁={'查詢過於頻繁' in r.text}")
-                if r.status_code == 200 and "查詢過於頻繁" not in r.text:
-                    with open(os.path.join(out, name), "w") as fh:
-                        fh.write(r.text)
-                    break
+            r = await mopsov_client.send(c, "POST", url, data=form, headers={"Referer": url.replace("ajax_", "")})
+            r.raise_for_status()
+            r.encoding = "utf-8"
+            print(f"{name}: HTTP {r.status_code}, {len(r.text):,} chars")
+            with open(os.path.join(out, name), "w") as fh:
+                fh.write(r.text)
 
 
 def _find(h, preds):

@@ -557,7 +557,7 @@ _MATERIAL_INFO_NOTES = (
     "`session=after_close` 的公告在收盤後才發布，最早只能用下一個交易日成交。更正／補充公告是獨立的一則，原公告保留。"
     "公司名稱與市場別是 MOPS 現在的值。\n\n"
     "**日期行為**：事件資料不補值、不回溯。查詢日是今天（台北時間）時 `is_complete=false`，之後還可能有新公告。\n\n"
-    "**快取**：已結束的日子存於 `/tmp/mops_material_info_cache/`，讀過就不重抓；今天快取 10 分鐘。請求間隔 ≥ 3 秒。"
+    "**快取**：已結束的日子存在磁碟，讀過就不重抓；今天快取 10 分鐘。所有 mopsov 請求共用 ≥ 3 秒的間隔（`app/mopsov_client.py`）。"
 )
 
 
@@ -696,7 +696,9 @@ async def api_company_revenue(
         "**處理邏輯**（與 FinMind 版 endpoint 輸出欄位 100% 一致）：\n"
         "1. 依 basic 表 `market` 決定走 `_L`或`_O`；拿不到 basic 時兩個都試。\n"
         "2. **最新月**：一次取全市場後以 `公司代號` 過濾 → `latest_month_value`、`latest_month_yoy_pct`。\n"
-        "3. **歷史**：以最新月為起點往回推 26 個月，併發抓取 MOPS t21sc03 HTML 頁並以 `公司代號` 過濾。\n"
+        "3. **歷史**：以最新月為起點往回推 26 個月，讀 MOPS t21sc03 HTML 頁並以 `公司代號` 過濾。頁面存在磁碟；"
+        "所有 mopsov 請求共用 ≥ 3 秒的間隔，缺的頁數在時限內抓不完時不送請求、直接回 HTTP 503，訊息附上 `tools/mopsov_prefetch.py` 的下載指令。"
+        "任何一頁失敗也回 503，不回傳缺月的結果。\n"
         "4. 所有「當月營收」單位為仟元，×1000 換算為元後寫入。\n"
         "5. `latest_month_yoy_pct` 取 t187ap05 「去年同月增減(%)」；若為空則由 MOPS 歷史 fallback。\n"
         "6. `ttm_value` = 最新 12 個月營收加總；`ttm_yoy_pct` = (last12 總 - prev12 總) / prev12 總 × 100。\n"
@@ -706,7 +708,7 @@ async def api_company_revenue(
         "`data_date` 為該月月底、`available_date` 為公告期限（見 `app/pit.py`）。\n\n"
         "**優點**：完全使用證交所 / 櫃買中心 + 公開資訊觀測站「官方」公開資料，免 token、免限流；\n"
         "資料沿革與《證交法》規定之「月營收公告（次月 10 日前）」同步。\n"
-        "**缺點**：MOPS 頁面為 HTML（big5 編碼）需解析，首次跳 26 個月較慢；不過併發 + 24h TTL cache，同一公司重查及他公司查詢都接近即時。"
+        "**缺點**：MOPS 頁面為 HTML（big5 編碼）需解析，首次查詢要先下載 26 個月的頁面（全市場共用）；之後同市場其他公司都讀磁碟。"
     ),
 )
 async def api_company_revenue_twse(
@@ -890,7 +892,7 @@ async def api_company_value_chain(stock_id: str):
         "**回應特性**：\n"
         "- 年/月以民國年字串表示（例 `year='113'` = 民國 113 年 = 西元 2024）。\n"
         "- 採用 IFRSs 後採自願申報之公司若無申報，回傳 `found=false` + `notes='採用IFRSs後採自願申報，該公司無申報'`。\n"
-        "- 上游連線/解析失敗時回傳 `found=false` 並於 `error` 欄位記錄錯誤型別與訊息（不丟 5xx）。\n\n"
+        "- 上游連線/解析失敗時回傳 `found=false` 並於 `error` 欄位記錄錯誤型別與訊息（不丟 5xx）；被封鎖或超過時限則回 HTTP 503。\n\n"
         "**日期參數 `as_of`**：\n"
         "- 省略時：走「單一公司」流程（`ajax_t05st08`）— MOPS 只回該公司最後一次申報期間（如 2330→民國 109/12）。\n"
         "- 提供時：「兩階段加速回溯」流程。\n"
@@ -1375,12 +1377,12 @@ async def company_valuation(
         " eps / cash_flow_ratio / ... 共 19 個財務比率欄位（欄位順序依 `t51sb02` HTML table）。\n\n"
         "**市場自動判別**：先試 `sii`（上市），找不到再試 `otc`（上櫃）；"
         "客戶端不需區分上市 / 上櫃。\n\n"
-        "**磁碟 cache**：`/tmp/valuation_cache/mops_t51sb02/{market}_{year_tw}.json.gz`；"
+        "**磁碟 cache**：`~/.cache/twstock_api/mopsov/t51sb02/{market}_{year_tw}.json.gz`；"
         "以整批市場為 cache 粒度，同一年重複查不同 `stock_id` 只會打上游一次。\n\n"
         "**錯誤 / 空值對應**：\n"
         "* `year < 2012` → HTTP 400（IFRSs 導入首年）\n"
         "* `year > 當年度` → HTTP 400\n"
-        "* 整批 payload 為空（上游未更新 / 網路失敗）→ HTTP 404，`reason=\"no_market_data\"`\n"
+        "* 整批 payload 為空（該年度尚未申報）→ HTTP 404，`reason=\"no_market_data\"`；下載失敗、封鎖或超過時限 → HTTP 503\n"
         "* sii + otc 都找不到該代號 → HTTP 404，`reason=\"stock_id_not_listed\"`\n"
         "* 查核財報（t163sb04／t163sb05）下載失敗 → HTTP 502，`reason=\"upstream_error\"`\n\n"
         "**自填值與查核值（I041、I046）**：t51sb02 的比率是公司自行申報、未經查核的值，原樣回傳。"
@@ -1453,8 +1455,8 @@ async def financial_analysis(
         "**公告期限不晚於 as_of** 的最近一季（期限：Q1 5/15、Q2 8/14（金融業 8/31）、Q3 11/14、Q4 隔年 3/31，"
         "見 `app/pit.py`），以 `data_date` 回傳季末日、`available_date` 回傳公告期限。"
         "例如 `as_of=2024-05-10` 回 2023 Q4（Q1 尚未到期限），回測不會看到當時還沒公告的財報。\n\n"
-        "**快取與限流**：同一市場／年度／季度的兩份全市場 HTML 會分別 gzip 快取於 `/tmp/valuation_cache/mops_quarterly`；"
-        "MOPS 為免費官方來源，無需 token，但 endpoint 沒有穩定公開 rate-limit 保證，服務只在 cache miss 時請求。"
+        "**快取與限流**：同一市場／年度／季度的兩份全市場 HTML 會分別 gzip 快取在磁碟；"
+        "MOPS 為免費官方來源，無需 token，但 endpoint 沒有穩定公開 rate-limit 保證，服務只在 cache miss 時請求，所有 mopsov 請求共用 ≥ 3 秒的間隔。"
     ),
 )
 async def quarterly_financials(
