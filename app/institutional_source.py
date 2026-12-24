@@ -45,7 +45,6 @@ import httpx
 from . import delisted_source, sources
 from .delisted_source import delisted_on
 from .sources import (
-    UPSTREAM_TOTAL_BUDGET_S,
     SourceError,
     UpstreamBudgetExceeded,
     UpstreamFetchError,
@@ -73,9 +72,11 @@ MAX_LOOKBACK_DAYS = 10
 
 # 一次 API 請求的整體時間上限（公司名單＋下載＋重試＋回溯全部算在內），必須明顯低於 Postgres 的
 # `http.timeout_msec`（45 秒，db/setting.sql）：DB 先放棄的話，上游的錯誤不會留下紀錄。
+# 不用共用的 UPSTREAM_TOTAL_BUDGET_S（25 秒）：這支 API 可能要依序查 11 天（例：上櫃 2014-12 以前都是空的），
+# 2026-12 在 GitHub runner 上走完 11 天要 11.2–29.1 秒，再遇到一次逾時（7 + 0.6 秒）就超過 25 秒。
 # 單次嘗試 7 秒：2026-12 實測正常回應最慢 2.7 秒（job_control.http_log 161 次）。
 # 單日三次都逾時 = 3 × 7 + 0.6 + 1.2 = 22.8 秒，仍在上限內，所以會記到真正的錯誤而不只是「時間用完」。
-TOTAL_BUDGET_S = UPSTREAM_TOTAL_BUDGET_S
+TOTAL_BUDGET_S = 35.0
 ATTEMPT_TIMEOUT_S = 7.0
 ATTEMPTS = 3
 RETRY_BACKOFF_S = 0.6
@@ -141,16 +142,26 @@ def _parse_int(s: Any) -> Optional[int]:
 # 內部：時間上限與下載
 # =============================================================================
 
-async def _get_json(source: str, url: str) -> Any:
-    """GET JSON，最多 ATTEMPTS 次、每次最多 ATTEMPT_TIMEOUT_S；全部失敗時記錄最後的原因並回 None。"""
+def _new_client() -> httpx.AsyncClient:
+    return httpx.AsyncClient(
+        timeout=ATTEMPT_TIMEOUT_S, follow_redirects=True,
+        headers={"User-Agent": "Mozilla/5.0 (twstock_api)"},
+    )
+
+
+async def _get_json(source: str, url: str, client: Optional[httpx.AsyncClient] = None) -> Any:
+    """GET JSON，最多 ATTEMPTS 次、每次最多 ATTEMPT_TIMEOUT_S；全部失敗時記錄最後的原因並回 None。
+
+    `client`：連續查多天時共用，省掉每天重新建立連線的時間；不給就自己開一個。
+    """
+    if client is None:
+        async with _new_client() as own:
+            return await _get_json(source, url, own)
+
     async def once() -> Any:
-        async with httpx.AsyncClient(
-            timeout=ATTEMPT_TIMEOUT_S, follow_redirects=True,
-            headers={"User-Agent": "Mozilla/5.0 (twstock_api)"},
-        ) as client:
-            r = await client.get(url)
-            r.raise_for_status()
-            return r.json()
+        r = await client.get(url)
+        r.raise_for_status()
+        return r.json()
 
     for attempt in range(1, ATTEMPTS + 1):
         try:
@@ -202,7 +213,7 @@ def _log_failure(stk_code: str, d: date, reason: str) -> None:
 # TWSE T86 — per-day 全市場 JSON
 # =============================================================================
 
-async def _fetch_twse_t86_day(d: date) -> Optional[dict[str, dict]]:
+async def _fetch_twse_t86_day(d: date, client: Optional[httpx.AsyncClient] = None) -> Optional[dict[str, dict]]:
     """回傳 stk_code -> row dict（該日全上市股票三大法人明細）。
 
     * 交易日 → payload（cache）
@@ -214,7 +225,7 @@ async def _fetch_twse_t86_day(d: date) -> Optional[dict[str, dict]]:
         return cached
 
     url = f"{TWSE_T86_URL}?date={d.strftime('%Y%m%d')}&selectType=ALL&response=json"
-    data = await _get_json("TWSE", url)
+    data = await _get_json("TWSE", url, client)
     if data is None:
         return None
 
@@ -282,7 +293,7 @@ def _parse_twse_t86_payload(data: dict) -> dict[str, dict]:
 # TPEx dailyTrade — per-day 全市場 JSON
 # =============================================================================
 
-async def _fetch_tpex_daily_trade(d: date) -> Optional[dict[str, dict]]:
+async def _fetch_tpex_daily_trade(d: date, client: Optional[httpx.AsyncClient] = None) -> Optional[dict[str, dict]]:
     """回傳 stk_code -> row dict（該日全上櫃股票三大法人明細）；語意同 `_fetch_twse_t86_day`。"""
     cached = _cache_read("tpex", d)
     if cached is not None:
@@ -292,7 +303,7 @@ async def _fetch_tpex_daily_trade(d: date) -> Optional[dict[str, dict]]:
         f"{TPEX_DAILY_TRADE_URL}?date={d.strftime('%Y/%m/%d')}"
         f"&type=Daily&sect=EW&id=&response=json"
     )
-    data = await _get_json("TPEx", url)
+    data = await _get_json("TPEx", url, client)
     if data is None:
         return None
 
@@ -351,16 +362,20 @@ def _parse_tpex_daily_trade_payload(data: dict) -> dict[str, dict]:
 # 對外主函式
 # =============================================================================
 
-async def _fetch_per_day_market(market: str, d: date) -> Optional[dict[str, dict]]:
+async def _fetch_per_day_market(
+    market: str, d: date, client: Optional[httpx.AsyncClient] = None,
+) -> Optional[dict[str, dict]]:
     """依市場別呼叫對應 per-day 全市場 endpoint（`None` = 上游失敗）。未來歷史補抓可直接複用。"""
     if market == "上市":
-        return await _fetch_twse_t86_day(d)
+        return await _fetch_twse_t86_day(d, client)
     if market == "上櫃":
-        return await _fetch_tpex_daily_trade(d)
+        return await _fetch_tpex_daily_trade(d, client)
     return {}
 
 
-async def _latest_trading_day(market: str, d: date, deadline: float) -> tuple[date, Optional[dict[str, dict]]]:
+async def _latest_trading_day(
+    market: str, d: date, deadline: float, client: httpx.AsyncClient,
+) -> tuple[date, Optional[dict[str, dict]]]:
     """(交易日, 全市場 payload)：查詢日或之前最近、且在 MAX_LOOKBACK_DAYS 內有資料的交易日。
 
     * 回溯範圍內都沒有交易 → `(d, {})`
@@ -372,7 +387,7 @@ async def _latest_trading_day(market: str, d: date, deadline: float) -> tuple[da
         if day < INSTITUTIONAL_MIN_DATE:
             break
         try:
-            day_map = await asyncio.wait_for(_fetch_per_day_market(market, day), _remaining(deadline))
+            day_map = await asyncio.wait_for(_fetch_per_day_market(market, day, client), _remaining(deadline))
         except asyncio.TimeoutError:
             _record_source_error(SourceError(
                 source="TWSE" if market == "上市" else "TPEx",
@@ -414,7 +429,8 @@ async def get_institutional_net_buy_sell(stk_code: str, d: date) -> dict:
         }
 
     market = info.get("market") or ""
-    data_day, day_map = await _latest_trading_day(market, d, deadline)
+    async with _new_client() as client:
+        data_day, day_map = await _latest_trading_day(market, d, deadline, client)
     row = (day_map or {}).get(stk_code)
 
     if market == "上市":

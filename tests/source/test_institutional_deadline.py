@@ -97,7 +97,7 @@ def _upstream(monkeypatch, *answers):
 
 def test_budget_leaves_a_margin_below_the_postgres_timeout():
     assert POSTGRES_TIMEOUT_S == 45
-    assert inst.TOTAL_BUDGET_S <= POSTGRES_TIMEOUT_S - 15
+    assert inst.TOTAL_BUDGET_S <= POSTGRES_TIMEOUT_S - 10
     one_day = inst.ATTEMPTS * inst.ATTEMPT_TIMEOUT_S + sum(inst.RETRY_BACKOFF_S * n for n in range(1, inst.ATTEMPTS))
     assert one_day < inst.TOTAL_BUDGET_S      # all attempts fit, so the real error is recorded, not just "budget"
 
@@ -141,7 +141,25 @@ def test_slow_holidays_stop_at_the_budget_and_are_not_reported_as_no_data(monkey
     out, elapsed = _run(lambda: inst.get_institutional_net_buy_sell("2330", DAY))
     assert elapsed == pytest.approx(inst.TOTAL_BUDGET_S, abs=0.1)
     assert out["reason"] == "upstream_error" and "TWSE" in out["error"] and "budget" in out["error"]
-    assert len(calls) == 5 and len(list(tmp_path.rglob("*.json.gz"))) == 4      # finished days are kept
+    assert len(calls) == 6 and len(list(tmp_path.rglob("*.json.gz"))) == 5      # finished days are kept
+
+
+@pytest.mark.parametrize("hang_at", [0, 7, 10])
+def test_full_walk_back_survives_one_timeout(monkeypatch, tmp_path, hang_at):
+    """CI run 51614708318: 1593 on 2012-06-05 walks back 11 empty TPEx days; with a 25s budget one timeout
+    on the way made it a 502. 2.4s per day is near the slowest full walk seen on CI (29.1s / 11 days)."""
+    day = ("slow", 2.4, {"stat": "ok", "tables": [{}, {"data": []}]})
+    answers = [day] * 12
+    answers[hang_at] = "hang"
+    calls = _upstream(monkeypatch, *answers)
+    clients = []
+    new_client = inst._new_client
+    monkeypatch.setattr(inst, "_new_client", lambda: clients.append(new_client()) or clients[-1])
+    out, elapsed = _run(lambda: inst.get_institutional_net_buy_sell("6488", date(2012, 6, 5)))
+    assert out["found"] and out["row"] is None and out["reason"] is None      # really no data, not a failure
+    assert len(calls) == inst.MAX_LOOKBACK_DAYS + 2 and len(list(tmp_path.rglob("*.json.gz"))) == 11
+    assert elapsed < inst.TOTAL_BUDGET_S
+    assert len(clients) == 1      # one connection for the whole walk
 
 
 def test_no_trading_day_keeps_the_previous_response_shape(monkeypatch):

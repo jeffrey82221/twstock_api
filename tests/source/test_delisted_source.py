@@ -186,7 +186,7 @@ def test_institutional_uses_delisted_market(monkeypatch):
     monkeypatch.setattr(inst, "load_basic_table", _no_basic)
     seen = []
 
-    async def fake_fetch(mkt, d):
+    async def fake_fetch(mkt, d, client=None):
         seen.append(mkt)
         return {"5820": {"stock_name": "日盛金", "total_institutional_net_buy_sell": 33}}
 
