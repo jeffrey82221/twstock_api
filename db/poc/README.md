@@ -84,6 +84,16 @@ poc schema 的 SQL 會經 `pipeline.py` 展開成 pop schema 的 [pg_ivm](https:
 
 > 本章數字由 [`scripts/estimate_seed_fill_and_storage.py`](scripts/estimate_seed_fill_and_storage.py) 從 live DB 實測產生（取代舊版「1,900 家 × 300 月」之類的假設值）。母體邊界見各 `_list.sql`（rule 13 對齊資料源實際覆蓋後的版本）。
 
+### mopsov 只按需爬取
+
+`mopsov.twse.com.tw` 的 robots.txt 對一般程式是 `Disallow: /`。讀它的 6 個 seed 列在 `pipeline.ON_DEMAND_SEEDS`：`financial_analysis_year_list`、`financial_month_twse_list`、`market_material_info_day_list`、`mops_quarterly_financials_quarter_list`、`product_revenue_filer_list`、`product_revenue_filer_scope_list`。
+
+- 只在研究需要特定資料時，用 `crawl_insert_filtered` 指名補爬；`setup_schedules()`、`probe_all()`、`probe_all_throughput()`、`create_mat_views(test_insert=True)`、`check_view_run_speed()` 都會跳過。**下表的填滿時間只是規模參考，這些 seed 不做全量補齊。**
+- 資料只放本機資料庫，不進 repo（測試、文件、問題卡都不放）。
+- 遇到驗證碼或封鎖就停下回報，不繞過。
+- 新增讀 mopsov 的 view 時，把上游 seed 加進 `ON_DEMAND_SEEDS`（`tests/pipeline/test_on_demand_seeds.py` 會檢查）。
+- 改這些 view 的 SQL 會讓 `update_mat_views` 對已爬的列重打 mopsov：先看 `dry_run` 的列數，只改正規化 SQL 時用 `pin_seed_responses`（[verify_questions §10.5](../../verify_questions/README.md#105-上游失敗被凍結retry_failedpy)）。
+
 ### 估算方法
 
 - **母體列數**：直接 count `hidden.<seed>`（= 目前 SQL 定義下的母體）。依賴 `company_basic_info_list` 的 seed 在 hidden 中只看得到已爬到的公司，因此乘上「估計公司數 ÷ 已爬公司數」換算全量；估計公司數 = `chain_info_list` 的 DISTINCT `stk_code`（全量 2,250 家）× 基本資料可得率（約 83%，其餘公司 TWSE/TPEx OpenAPI 查無資料）。事件型 seed（`dividend_event_*`、`financial_quarter_yfinance_list`）以「已爬上游公司數」同理換算。
@@ -1529,7 +1539,7 @@ ESTIMATE_OBSERVE_MINUTES=60 .venv/bin/python db/poc/scripts/estimate_seed_fill_a
 - **設計理念（rule 11 / 15）**：上游一次請求回傳全市場一天，所以母體是「日」。約 1.2 萬天就是 1.2 萬次請求；改成公司 × 月要 50 萬次以上，還會漏掉不在現行清單的下市公司。
 - **邊界（rule 13）**：`1992-12-29`（實測最早有公告的日子）到 `CURRENT_DATE − 1`。不含今天，因為公告常到 23 時以後才發完。週末與假日也產生，公司假日照常可以發布。
 - **填滿估計**：母體 12,412 列（2026-12-24）。`batch_size.json` 起始 7 列／tick；冷快取實測 21 列 112 秒（約 5.3 秒／列，含 3 秒請求間隔），全量約 18 小時。實測 21 天、6,081 則共 10 MB（raw 3.3 MB、`material_info` 6.9 MB，約 1.7 KB／則）；全量若為 100–200 萬則，推估約 2–3 GB。補爬時 `order_by` 由近往遠。
-- **按需爬取，不排程**：`setup_schedules()` 會跳過本表（`pipeline.ON_DEMAND_SEEDS`）。做分析時依需要的日期用 MCP `crawl_insert_filtered` 補（`since`／`until`，見 [`verify_questions/README.md` §8](../../verify_questions/README.md#8-補爬規則crawl_insert_filtered)）。使用限制見 README「MOPS 重大訊息」。
+- **按需爬取，不排程**：規則同其他讀 mopsov 的 seed，見「[mopsov 只按需爬取](#mopsov-只按需爬取)」。做分析時依需要的日期用 MCP `crawl_insert_filtered` 補（`since`／`until`，見 [`verify_questions/README.md` §8](../../verify_questions/README.md#8-補爬規則crawl_insert_filtered)）。使用限制見 README「MOPS 重大訊息」。
 - **沒爬的日子不等於沒有公告**：下結論前先確認窗口內每一天都在 `raw_market_material_info` 且 `material_info` 不是 NULL（寫法見 Q122 的 C1）。
 
 | 欄位 | 型別 | 中文描述 | 來源 |

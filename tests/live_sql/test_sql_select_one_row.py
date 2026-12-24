@@ -36,6 +36,11 @@ sanitized pgserver mock in `tests/conftest.py` does NOT provide:
    session ends -- a server already running (started manually by a
    developer) is left alone.
 
+4. **`RUN_MOPSOV_LIVE_TESTS=1` for the 12 views that read mopsov.twse.com.tw**
+   (`Pipeline.on_demand_views`). That site disallows automated access, so
+   without the switch `tests/conftest.py` leaves them out; CI never sets it.
+   Their overrides, timeouts and prewarm URLs below only matter then.
+
 Because this test walks the *entire* real dependency chain -- 61 views,
 several of which fan out through TWSE/TPEx/MOPS/FinMind/yfinance -- it is
 opt-in and excluded from the default `pytest -q` run, for the same reason

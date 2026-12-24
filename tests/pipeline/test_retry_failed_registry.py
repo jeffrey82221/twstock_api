@@ -83,3 +83,13 @@ def test_failed_keys_sql_includes_derived_mismatch():
     cur3 = Cur()
     rf.failed_keys(cur3, "raw_ohlcv_monthly", include_not_found=True)
     assert 'r."ohlcv"' in cur3.sql and ' "ohlcv"->' not in cur3.sql
+
+
+def test_retry_everything_leaves_out_on_demand_sources():
+    """mopsov 只按需爬取：不指名的 --apply 不可重打，指名才可以（README §8.4）。"""
+    rf = _load()
+    on_demand = {raw for raw, (_col, seed, _keys) in rf.RAW.items() if seed in rf.ON_DEMAND_SEEDS}
+    assert on_demand == {"raw_financial_analysis", "raw_market_material_info", "raw_monthly_revenue_twse",
+                         "raw_mops_quarterly_financials", "raw_product_revenue"}
+    assert {raw for raw in rf.RAW if rf.may_apply(raw, [])} == set(rf.RAW) - on_demand
+    assert all(rf.may_apply(raw, [raw]) for raw in rf.RAW)

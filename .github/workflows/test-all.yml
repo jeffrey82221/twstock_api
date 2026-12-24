@@ -142,7 +142,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        group: [material-info, taifex, finmind, mops, yfinance, gcis, chain, market, twse-tpex, other]
+        group: [material-info, taifex, finmind, yfinance, gcis, chain, market, twse-tpex, other]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

@@ -629,7 +629,7 @@ seed 的 INSERT 要求**所有欄位 NOT NULL**（[`pipeline.py` `_build_seed_in
 | `dividend_event_yfinance_list` | `stk_code` | `reference_date` | `raw_dividend_yfinance`、`dividend_yfinance` | yfinance |
 | `finmind_news_monthly_list` | `stk_code` | `month_start_date` | `raw_finmind_news`、`finmind_news` | FinMind |
 | `product_revenue_filer_list` | `stk_code`、`ym` | `report_month` | `raw_product_revenue`、`product_revenue` | MOPS t05st08 |
-| `market_material_info_day_list` | —（全市場一天一列，用 `since`／`until`） | `spoke_date` | `raw_market_material_info`、`material_info` | MOPS t05st02；不排程，只按需補爬 |
+| `market_material_info_day_list` | —（全市場一天一列，用 `since`／`until`） | `spoke_date` | `raw_market_material_info`、`material_info` | MOPS t05st02 |
 
 ### 8.3 預算與護欄
 
@@ -658,6 +658,19 @@ seed 的 INSERT 要求**所有欄位 NOT NULL**（[`pipeline.py` `_build_seed_in
    ```
 7. **不動排程**：除非 issue 的修復步驟需要，不呼叫 `crawl_set_schedule`／`crawl_pause`。
 8. **一列可能打上游好幾次**：上表的上限是**上游請求數**，seed 列數要乘上每列的請求數。`market_valuation_date_list` 每列打 TWSE 兩次（BWIBBU_d＋MI_QFIIS 當天股數，I033），一題 ≤ 60 列；超過就分幾輪補（每輪 `since`／`until` 切一段）。第 99 輪 Q006 一次補 102 列（約 200 次），後段 MI_QFIIS 被 TWSE 回 **428 Anti-DDoS Flood Protection**，39 列 raw 凍結成 NULL；封鎖期間不要再用 curl／API 試探（每一次都延長封鎖），等下一輪再確認。
+
+### 8.4 mopsov 只按需爬取
+
+`mopsov.twse.com.tw` 的 robots.txt 對一般程式是 `Disallow: /`。使用者決定（2026-12-25）：資料可以爬進本機資料庫，但只在研究需要時才爬，而且不放進 repo。
+
+適用的 seed（`pipeline.ON_DEMAND_SEEDS`）：`financial_analysis_year_list`、`financial_month_twse_list`、`market_material_info_day_list`、`mops_quarterly_financials_quarter_list`、`product_revenue_filer_list`、`product_revenue_filer_scope_list`。
+
+1. **只按需**：先有研究問題，再用 `crawl_insert_filtered` 或 `crawl_card.py` 補那幾檔、那段期間。不為了盤點、覆蓋率、回歸或測試去爬。
+2. **不全量補齊**：不用 `crawl_set_schedule` 排程；資料庫重建（§10.6、§10.7）時也不還原這些 seed 的舊範圍，等問題用到再補。
+3. **資料不進 repo**：測試用虛構的公司、代號與數字；新的問題卡、issue、run 紀錄只寫結論（PASS／FAIL、列數、誤差百分比），不貼 mopsov 的數值或頁面內容。
+4. **遇到驗證碼、「查詢過於頻繁」或封鎖就停**：停下回報使用者，不重試、不換 IP 或標頭、不繞過。
+5. `retry_failed.py --apply` 沒有指名時會跳過這些 view；要重爬就指名（例：`raw_monthly_revenue_twse`）。
+6. `eps_source_scan.py fetch`、`fa_ratio_scan.py fetch`、`upstream_peek.py` 與 `RUN_MOPSOV_LIVE_TESTS=1` 的測試也會連 mopsov，同樣只在需要時手動執行，輸出存在 repo 外。
 
 ## 9. 診斷手冊
 
@@ -848,7 +861,7 @@ python verify_questions/retry_failed.py raw_monthly_revenue_twse --apply --inclu
 1. 備份：`pg_dump -n pop -n hidden -Fc` 與 seed 表 data-only dump 放 `data/backup/`（已 gitignore），並把每張 `pop.*_list` 複製到 DB 內的 `seed_backup_<日期>` schema（重建不會動到）。
 2. 確認 API 是新版、上游可用（TWSE／FinMind 沒有封鎖）。快取中毒的磁碟快取先清掉（I010）。
 3. 重建後 `pop_check_definitions` 應該沒有任何 drift。
-4. 還原：依 seed 依賴順序，把 `hidden.<seed>` 中 key 與備份相同的列分批 insert（下游 IMMV 會用新版 API 重爬）；seed 的 key 規格有改時要對應（2026-11-25 例：月營收 1 日 → 10 日、季報季末 → 公告期限）。FinMind seed 放最後。
+4. 還原（讀 mopsov 的 seed 除外，見 §8.4）：依 seed 依賴順序，把 `hidden.<seed>` 中 key 與備份相同的列分批 insert（下游 IMMV 會用新版 API 重爬）；seed 的 key 規格有改時要對應（2026-11-25 例：月營收 1 日 → 10 日、季報季末 → 公告期限）。FinMind seed 放最後。
 5. 跑 §10.5 的 `retry_failed.py`，把還原過程中的上游失敗重爬。
 6. 重跑所有問題（指令 3 的斷言部分）與盤點（指令 1），記進 LEDGER。
 

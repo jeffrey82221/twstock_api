@@ -153,6 +153,27 @@ def pytest_generate_tests(metafunc):
     metafunc.parametrize("sql_path", ordered_paths, ids=ordered_paths)
 
 
+def _deselect_mopsov_views(config, items):
+    if os.environ.get("RUN_MOPSOV_LIVE_TESTS") == "1":
+        return
+    live = [i for i in items if "/tests/live_sql/" in str(i.fspath).replace(os.sep, "/")
+            and "sql_path" in getattr(getattr(i, "callspec", None), "params", {})]
+    if not live:
+        return
+
+    import contextlib
+    import io
+
+    import pipeline as pipeline_module
+
+    with contextlib.redirect_stdout(io.StringIO()):  # Pipeline() prints SQL; keep `--collect-only` output clean
+        blocked = pipeline_module.Pipeline(setup_db=False).on_demand_views
+    drop = [i for i in live if i.callspec.params["sql_path"][: -len(".sql")] in blocked]
+    if drop:
+        config.hook.pytest_deselected(items=drop)
+        items[:] = [i for i in items if i not in drop]
+
+
 def pytest_collection_modifyitems(config, items):
     """Keep only one CI group of the live suites when CI asks for it.
 
@@ -160,7 +181,13 @@ def pytest_collection_modifyitems(config, items):
     `.github/workflows/test-all.yml`, rules in `tests/ci_groups.py`), so one slow
     upstream fails only its own job. `LIVE_SQL_GROUP` / `UPSTREAM_GROUP` unset means
     every test runs, as before.
+
+    Views that read mopsov.twse.com.tw (`Pipeline.on_demand_views`) are left out of
+    tests/live_sql unless `RUN_MOPSOV_LIVE_TESTS=1`, which CI never sets: that site
+    disallows automated access. Its parsers are covered offline in tests/source.
     """
+    _deselect_mopsov_views(config, items)
+
     from tests.ci_groups import live_sql_group, upstream_group
 
     live_sql_wanted = os.environ.get("LIVE_SQL_GROUP")

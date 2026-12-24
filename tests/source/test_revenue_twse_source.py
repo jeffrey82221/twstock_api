@@ -87,11 +87,11 @@ def test_mops_revenue_parser_accepts_pre_2013_ten_column_rows():
         rows = "".join("<tr>" + "".join(f"<td>{c}</td>" for c in r) + "</tr>" for r in cells_per_row)
         return f"<html><table>{rows}</table></html>"
 
-    old = ["1103", "嘉泥", "112,508", "94,668", "84,001", "18.84", "33.93", "1,284,176", "877,339", "46.37"]
-    new = ["1103", "嘉泥", "288,455", "不適用", "355,452", "不適用", "-18.84", "288,455", "355,452", "-18.84", "-"]
-    assert _parse_mops_revenue_html(page([old]))["1103"]["當月營收"] == "112,508"
-    assert _parse_mops_revenue_html(page([old]))["1103"]["備註"] == ""
-    assert _parse_mops_revenue_html(page([new]))["1103"]["備註"] == "-"
+    old = ["0003", "虛構丙", "110,000", "90,000", "80,000", "22.22", "37.50", "1,200,000", "800,000", "50.00"]
+    new = ["0003", "虛構丙", "280,000", "不適用", "350,000", "不適用", "-20.00", "280,000", "350,000", "-20.00", "-"]
+    assert _parse_mops_revenue_html(page([old]))["0003"]["當月營收"] == "110,000"
+    assert _parse_mops_revenue_html(page([old]))["0003"]["備註"] == ""
+    assert _parse_mops_revenue_html(page([new]))["0003"]["備註"] == "-"
 
 
 # --- I027／I023: TTM must use 12 consecutive months; a missing month must not pull in a 13th ---
@@ -136,7 +136,7 @@ def test_truncated_mops_revenue_page_is_error_and_not_cached(monkeypatch):
     import httpx
     import app.sources as sources
 
-    truncated = "<html><body><table><tr><th>產業別：水泥工業</th></tr><tr><td>1101</td><td>台泥</td>".encode("big5")
+    truncated = "<html><body><table><tr><th>產業別：水泥工業</th></tr><tr><td>0001</td><td>虛構甲</td>".encode("big5")
 
     class FakeResp:
         status_code = 200
@@ -203,7 +203,7 @@ def test_mops_revenue_page_completeness_rule_covers_both_page_formats():
     from app.sources import _mops_revenue_page_complete as complete
 
     def section(name):
-        return (f"<table><tr><th>產業別：{name}</th></tr><tr><td>1101</td><td>台泥</td></tr>"
+        return (f"<table><tr><th>產業別：{name}</th></tr><tr><td>0001</td><td>虛構甲</td></tr>"
                 "<tr><th>合計</th><td>1,000</td></tr></table>")
 
     new = "<html><body>" + section("水泥工業") + section("存託憑證") + \

@@ -48,11 +48,19 @@ pytest tests/ -m "not upstream_contract and not poc_view_select" -q
 
 ## 上游 contract 測試
 
-`tests/upstream/test_upstream_contracts.py` 驗證 TWSE、TPEx、FinMind、GCIS、MOPS、IC Chain、yfinance、外資持股、法人買賣、OHLCV、valuation 、TAIFEX（期貨／選擇權行情、Put/Call 比、三大法人，含 OpenAPI 交叉比對）與 MOPS 重大訊息（單日頁 vs 個股清單 vs OpenAPI）的官方 response shape。此測試會連線至上游服務，可能受 rate limit、暫時 outage 或上游資料變動影響；`test-upstream` workflow job 會在每次 PR 自動執行。本機執行方式：
+`tests/upstream/test_upstream_contracts.py` 驗證 TWSE、TPEx、FinMind、GCIS、IC Chain、yfinance、外資持股、法人買賣、OHLCV、valuation 、TAIFEX（期貨／選擇權行情、Put/Call 比、三大法人，含 OpenAPI 交叉比對）與重大訊息 OpenAPI 的官方 response shape。此測試會連線至上游服務，可能受 rate limit、暫時 outage 或上游資料變動影響；`test-upstream` workflow job 會在每次 PR 自動執行。本機執行方式：
 
 ```bash
 RUN_UPSTREAM_CONTRACT_TESTS=1 pytest tests/upstream/ -m upstream_contract -q
 ```
+
+`mopsov.twse.com.tw` 的 robots.txt 禁止自動擷取，CI 不連線：它的 contract 測試在 `tests/mopsov_local/`，讀它的 12 個 poc view 也不進 `test-live-sql`。解析邏輯由 `tests/source/` 的離線測試（虛構資料）檢查。只有研究上需要時才手動執行（約 10 次請求）：
+
+```bash
+RUN_MOPSOV_LIVE_TESTS=1 pytest tests/mopsov_local -q
+```
+
+規則見 [`verify_questions/README.md` §8.4](verify_questions/README.md#84-mopsov-只按需爬取)。
 
 Live contract 應驗證 HTTP status、JSON／CSV／HTML 類型、頂層結構、至少一筆資料及 endpoint 必要欄位；錯誤訊息應包含 URL、dataset／參數、缺少欄位與實際 schema，且不可把 outage、空交易日或 rate limit 誤判為 spec change。
 
@@ -193,7 +201,7 @@ Swagger UI: http://localhost:5000/docs
   - **日界**：頁面寫明「本日重大訊息包含前一日17:30以後之訊息」，服務只取發言日期等於查詢日的公告。
   - **最早**：`1992-12-29`；往前連續 60 個非週日都明確回「查無」。1990 年代初部分發言時間是整點，可能是事後補登；少數時間是 `0`（沒有記錄），回傳 `null`；事實發生日也多半空白。
   - **現在的值**：公司名稱與市場別是 MOPS 現在的值，舊頁面也一樣（例：2005 年頁面的 2888 顯示 `pub`）。用市場別篩歷史會漏掉已下市公司，所以四個市場都回傳。
-  - **其他官方出口**：`t05st01`（個股、可查整年，只有主旨清單，已停止公開發行的公司查不到）、TWSE OpenAPI `/opendata/t187ap04_L` 與 TPEx OpenAPI `/mopsfin_t187ap04_O`（沒有日期參數，只有前一日）。2026-12-22 的上市 163 則、上櫃 69 則與 t05st02 完全相同；兩者用於 contract 測試。
+  - **其他官方出口**：`t05st01`（個股、可查整年，只有主旨清單，已停止公開發行的公司查不到）、TWSE OpenAPI `/opendata/t187ap04_L` 與 TPEx OpenAPI `/mopsfin_t187ap04_O`（沒有日期參數，只有前一日）。2026-12-22 的上市 163 則、上櫃 69 則與 t05st02 完全相同；兩者用於 contract 測試（和 t05st02 逐列比對的部分只在本機手動執行）。
   - **使用限制**：`mopsov.twse.com.tw/robots.txt` 對一般 user agent 是 `Disallow: /`，證交所網站條款也限制未經同意的自動下載；OpenAPI 的每日資料則列在政府資料開放平臺（資料集 18415、18418）。repo 擁有者已知悉並接受（2026-12-24），資料只依分析需要逐日抓取，不做全量回補。服務每次請求間隔 ≥ 3 秒、已結束的日子只抓一次、遇封鎖頁不重試。
   - **為什麼不用 OpenAPI 當來源**：OpenAPI 只給前一日，必須每天收錄，漏抓就永久缺少。t05st02 可用日期查詢任何一天，漏掉的日子之後再補即可，不需要每日排程；代價是上一項的使用限制。
 

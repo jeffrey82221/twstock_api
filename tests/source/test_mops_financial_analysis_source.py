@@ -5,6 +5,8 @@
   * `parse_t51sb02_html` — 21 欄完整列 / 標頭略過 / 金融業空欄 / 欄位不足略過
   * `get_annual_financial_analysis` — sii found / otc fallback / not_listed /
     no_market_data / stock_id trim
+
+公司、代號與數字都是虛構的（MOPS 的內容不放進 repo）。
 """
 from __future__ import annotations
 
@@ -95,64 +97,64 @@ class TestParseT51sb02Html:
         assert parse_t51sb02_html("") == {}
 
     def test_no_hasborder_table_returns_empty_dict(self):
-        html = "<html><body><table><tr><td>2330</td></tr></table></body></html>"
+        html = "<html><body><table><tr><td>0001</td></tr></table></body></html>"
         assert parse_t51sb02_html(html) == {}
 
     def test_full_row_parses(self):
         cells = [
-            "2330", "台積電",
-            "23.51", "35.20", "230.99", "180.10", "1234.5",
-            "12.30", "29.67", "8.20", "44.51",
-            "1.50", "0.42",
-            "22.45", "26.66", "125.30", "38.90",
-            "39.20",
-            "150.20", "1234.5", "56.78",
+            "0001", "虛構甲",
+            "31.25", "42.50", "210.40", "160.30", "1050.5",
+            "10.20", "35.78", "7.30", "50.00",
+            "1.70", "0.55",
+            "12.35", "18.45", "95.60", "21.70",
+            "11.40",
+            "88.10", "1050.5", "14.25",
         ]
         html = _table_html([_row_html(*cells)])
         result = parse_t51sb02_html(html)
-        assert "2330" in result
-        row = result["2330"]
-        assert row["stock_id"] == "2330"
-        assert row["company_name"] == "台積電"
-        assert row["debt_ratio"] == 23.51
-        assert row["current_ratio"] == 230.99
-        assert row["quick_ratio"] == 180.10
-        assert row["interest_coverage"] == 1234.5
-        assert row["ar_turnover"] == 12.30
-        assert row["avg_collection_days"] == 29.67
-        assert row["inventory_turnover"] == 8.20
-        assert row["fixed_asset_turnover"] == 1.50
-        assert row["total_asset_turnover"] == 0.42
-        assert row["roa"] == 22.45
-        assert row["roe"] == 26.66
-        assert row["net_profit_margin"] == 38.90
-        assert row["eps"] == 39.20
-        assert row["cash_reinvestment_ratio"] == 56.78
+        assert "0001" in result
+        row = result["0001"]
+        assert row["stock_id"] == "0001"
+        assert row["company_name"] == "虛構甲"
+        assert row["debt_ratio"] == 31.25
+        assert row["current_ratio"] == 210.40
+        assert row["quick_ratio"] == 160.30
+        assert row["interest_coverage"] == 1050.5
+        assert row["ar_turnover"] == 10.20
+        assert row["avg_collection_days"] == 35.78
+        assert row["inventory_turnover"] == 7.30
+        assert row["fixed_asset_turnover"] == 1.70
+        assert row["total_asset_turnover"] == 0.55
+        assert row["roa"] == 12.35
+        assert row["roe"] == 18.45
+        assert row["net_profit_margin"] == 21.70
+        assert row["eps"] == 11.40
+        assert row["cash_reinvestment_ratio"] == 14.25
 
     def test_skips_header_row_with_nondigit_stock_id(self):
         header = _row_html(
             "公司代號", "公司名稱",
             *["負債比率"] * 19,
         )
-        cells = ["2330", "台積電"] + ["1.0"] * 19
+        cells = ["0001", "虛構甲"] + ["1.0"] * 19
         html = _table_html([header, _row_html(*cells)])
         result = parse_t51sb02_html(html)
-        assert list(result.keys()) == ["2330"]
+        assert list(result.keys()) == ["0001"]
 
     def test_skips_rows_with_too_few_columns(self):
-        short = _row_html("2330", "台積電", "1.0")  # 只有 3 欄
-        cells = ["1101", "台泥"] + ["2.0"] * 19
+        short = _row_html("0001", "虛構甲", "1.0")  # 只有 3 欄
+        cells = ["0003", "虛構丙"] + ["2.0"] * 19
         html = _table_html([short, _row_html(*cells)])
         result = parse_t51sb02_html(html)
-        assert "2330" not in result
-        assert "1101" in result
+        assert "0001" not in result
+        assert "0003" in result
 
     def test_financial_industry_na_columns_become_none(self):
         """金融業 current_ratio / quick_ratio / inventory_turnover 常為空白"""
         cells = [
-            "2882", "國泰金",
-            "89.50",  # debt_ratio
-            "45.20",  # lt_fund_to_ppe_ratio
+            "0013", "虛構金",
+            "91.20",  # debt_ratio
+            "47.10",  # lt_fund_to_ppe_ratio
             "",       # current_ratio (金融業空白)
             "",       # quick_ratio (金融業空白)
             "N/A",    # interest_coverage
@@ -163,43 +165,43 @@ class TestParseT51sb02Html:
             "5.6",    # fixed_asset_turnover
             "0.05",   # total_asset_turnover
             "0.85",   # roa
-            "8.5",    # roe
+            "7.4",    # roe
             "125.0",  # pretax_profit_to_capital_ratio
             "12.5",   # net_profit_margin
-            "3.2",    # eps
+            "2.6",    # eps
             "10.5",   # cash_flow_ratio
             "80.0",   # cash_flow_adequacy_ratio
             "5.2",    # cash_reinvestment_ratio
         ]
         html = _table_html([_row_html(*cells)])
         result = parse_t51sb02_html(html)
-        assert "2882" in result
-        row = result["2882"]
-        assert row["debt_ratio"] == 89.50
+        assert "0013" in result
+        row = result["0013"]
+        assert row["debt_ratio"] == 91.20
         assert row["current_ratio"] is None
         assert row["quick_ratio"] is None
         assert row["interest_coverage"] is None
         assert row["inventory_turnover"] is None
         assert row["avg_sales_days"] is None
-        assert row["roe"] == 8.5
-        assert row["eps"] == 3.2
+        assert row["roe"] == 7.4
+        assert row["eps"] == 2.6
 
     def test_multiple_rows(self):
-        r1 = _row_html("2330", "台積電", *["1.0"] * 19)
-        r2 = _row_html("2454", "聯發科", *["2.0"] * 19)
-        r3 = _row_html("1101", "台泥", *["3.0"] * 19)
+        r1 = _row_html("0001", "虛構甲", *["1.0"] * 19)
+        r2 = _row_html("0002", "虛構乙", *["2.0"] * 19)
+        r3 = _row_html("0003", "虛構丙", *["3.0"] * 19)
         html = _table_html([r1, r2, r3])
         result = parse_t51sb02_html(html)
-        assert set(result.keys()) == {"2330", "2454", "1101"}
-        assert result["2454"]["roa"] == 2.0
-        assert result["1101"]["roe"] == 3.0
+        assert set(result.keys()) == {"0001", "0002", "0003"}
+        assert result["0002"]["roa"] == 2.0
+        assert result["0003"]["roe"] == 3.0
 
     def test_comma_number_in_interest_coverage(self):
-        cells = ["2330", "台積電", "1.0", "1.0", "1.0", "1.0",
+        cells = ["0001", "虛構甲", "1.0", "1.0", "1.0", "1.0",
                  "1,234.56"] + ["1.0"] * 14
         html = _table_html([_row_html(*cells)])
         result = parse_t51sb02_html(html)
-        assert result["2330"]["interest_coverage"] == 1234.56
+        assert result["0001"]["interest_coverage"] == 1234.56
 
 
 # =============================================================================
@@ -255,35 +257,35 @@ class TestGetAnnualFinancialAnalysis(_PatchedFetchers):
     @pytest.mark.asyncio
     async def test_found_on_sii(self):
         self._sii_payloads[112] = {
-            "2330": _make_row("2330", "台積電", roe=26.66, eps=39.20),
+            "0001": _make_row("0001", "虛構甲", roe=18.45, eps=11.40),
         }
-        result = await mfa.get_annual_financial_analysis("2330", 2023)
+        result = await mfa.get_annual_financial_analysis("0001", 2023)
         assert result["found"] is True
         assert result["year"] == 2023
-        assert result["stock_id"] == "2330"
+        assert result["stock_id"] == "0001"
         assert result["reason"] is None
         assert result["data"]["market"] == "sii"
-        assert result["data"]["stock_id"] == "2330"
-        assert result["data"]["company_name"] == "台積電"
-        assert result["data"]["roe"] == 26.66
-        assert result["data"]["eps"] == 39.20
+        assert result["data"]["stock_id"] == "0001"
+        assert result["data"]["company_name"] == "虛構甲"
+        assert result["data"]["roe"] == 18.45
+        assert result["data"]["eps"] == 11.40
 
     @pytest.mark.asyncio
     async def test_fallback_to_otc(self):
         """sii 找不到 → 試 otc"""
-        self._sii_payloads[112] = {"2330": _make_row("2330", "台積電")}
+        self._sii_payloads[112] = {"0001": _make_row("0001", "虛構甲")}
         self._otc_payloads[112] = {
-            "3008": _make_row("3008", "大立光", roe=15.5),
+            "0004": _make_row("0004", "虛構丁", roe=15.5),
         }
-        result = await mfa.get_annual_financial_analysis("3008", 2023)
+        result = await mfa.get_annual_financial_analysis("0004", 2023)
         assert result["found"] is True
         assert result["data"]["market"] == "otc"
         assert result["data"]["roe"] == 15.5
 
     @pytest.mark.asyncio
     async def test_stock_id_not_listed_in_either_market(self):
-        self._sii_payloads[112] = {"2330": _make_row("2330", "台積電")}
-        self._otc_payloads[112] = {"3008": _make_row("3008", "大立光")}
+        self._sii_payloads[112] = {"0001": _make_row("0001", "虛構甲")}
+        self._otc_payloads[112] = {"0004": _make_row("0004", "虛構丁")}
         result = await mfa.get_annual_financial_analysis("9999", 2023)
         assert result["found"] is False
         assert result["reason"] == "stock_id_not_listed"
@@ -294,47 +296,47 @@ class TestGetAnnualFinancialAnalysis(_PatchedFetchers):
     async def test_no_market_data_when_both_empty(self):
         """sii 與 otc 都空 payload → no_market_data"""
         # 不塞任何 year_tw=112 payload
-        result = await mfa.get_annual_financial_analysis("2330", 2023)
+        result = await mfa.get_annual_financial_analysis("0001", 2023)
         assert result["found"] is False
         assert result["reason"] == "no_market_data"
         assert result["data"] is None
 
     @pytest.mark.asyncio
     async def test_stock_id_trimmed(self):
-        self._sii_payloads[112] = {"2330": _make_row("2330", "台積電")}
-        result = await mfa.get_annual_financial_analysis("  2330  ", 2023)
+        self._sii_payloads[112] = {"0001": _make_row("0001", "虛構甲")}
+        result = await mfa.get_annual_financial_analysis("  0001  ", 2023)
         assert result["found"] is True
-        assert result["stock_id"] == "2330"
+        assert result["stock_id"] == "0001"
 
     @pytest.mark.asyncio
     async def test_year_conversion_western_to_minguo(self):
         """西元 2023 → 民國 112"""
-        self._sii_payloads[112] = {"2330": _make_row("2330", "台積電")}
-        result = await mfa.get_annual_financial_analysis("2330", 2023)
+        self._sii_payloads[112] = {"0001": _make_row("0001", "虛構甲")}
+        result = await mfa.get_annual_financial_analysis("0001", 2023)
         assert result["found"] is True
         # 民國 111 = 西元 2022，不該找得到
-        self._sii_payloads[111] = {"2454": _make_row("2454", "聯發科")}
-        result_2022 = await mfa.get_annual_financial_analysis("2454", 2022)
+        self._sii_payloads[111] = {"0002": _make_row("0002", "虛構乙")}
+        result_2022 = await mfa.get_annual_financial_analysis("0002", 2022)
         assert result_2022["found"] is True
         assert result_2022["year"] == 2022
 
     @pytest.mark.asyncio
     async def test_source_field_present(self):
-        self._sii_payloads[112] = {"2330": _make_row("2330", "台積電")}
-        result = await mfa.get_annual_financial_analysis("2330", 2023)
+        self._sii_payloads[112] = {"0001": _make_row("0001", "虛構甲")}
+        result = await mfa.get_annual_financial_analysis("0001", 2023)
         assert "MOPS t51sb02" in result["source"]
 
     @pytest.mark.asyncio
     async def test_all_data_fields_present_in_response(self):
         """完整資料列時 data dict 有所有 19 個數值欄位"""
         self._sii_payloads[112] = {
-            "2330": _make_row(
-                "2330", "台積電",
-                debt_ratio=23.51, current_ratio=230.99,
-                roa=22.45, roe=26.66, eps=39.20,
+            "0001": _make_row(
+                "0001", "虛構甲",
+                debt_ratio=31.25, current_ratio=210.40,
+                roa=12.35, roe=18.45, eps=11.40,
             ),
         }
-        result = await mfa.get_annual_financial_analysis("2330", 2023)
+        result = await mfa.get_annual_financial_analysis("0001", 2023)
         assert result["found"] is True
         data = result["data"]
         for col in mfa._NUMERIC_COLUMNS:
@@ -343,7 +345,7 @@ class TestGetAnnualFinancialAnalysis(_PatchedFetchers):
     @pytest.mark.asyncio
     async def test_sii_hit_does_not_query_otc(self):
         """sii 找到就不要再打 otc（減少上游 request）"""
-        self._sii_payloads[112] = {"2330": _make_row("2330", "台積電")}
+        self._sii_payloads[112] = {"0001": _make_row("0001", "虛構甲")}
         # otc 塞不同 payload 用來偵測有沒有被呼叫
         otc_called = {"count": 0}
         original_fetch = mfa._fetch_mops_t51sb02
@@ -355,7 +357,7 @@ class TestGetAnnualFinancialAnalysis(_PatchedFetchers):
 
         mfa._fetch_mops_t51sb02 = _counting_fetch  # type: ignore[assignment]
         try:
-            await mfa.get_annual_financial_analysis("2330", 2023)
+            await mfa.get_annual_financial_analysis("0001", 2023)
         finally:
             mfa._fetch_mops_t51sb02 = original_fetch  # type: ignore[assignment]
         assert otc_called["count"] == 0
@@ -364,8 +366,8 @@ class TestGetAnnualFinancialAnalysis(_PatchedFetchers):
     @pytest.mark.asyncio
     async def test_otc_listed_stock_queries_otc_first(self):
         """上櫃股先打 otc，不白打整個 sii 市場（CI 冷 cache 時多一次全市場下載會逾時）"""
-        self._basic["1593"] = {"market": "上櫃"}
-        self._otc_payloads[101] = {"1593": _make_row("1593", "測試")}
+        self._basic["0005"] = {"market": "上櫃"}
+        self._otc_payloads[101] = {"0005": _make_row("0005", "測試")}
         calls: list[str] = []
         original_fetch = mfa._fetch_mops_t51sb02
 
@@ -375,7 +377,7 @@ class TestGetAnnualFinancialAnalysis(_PatchedFetchers):
 
         mfa._fetch_mops_t51sb02 = _recording_fetch  # type: ignore[assignment]
         try:
-            result = await mfa.get_annual_financial_analysis("1593", 2012)
+            result = await mfa.get_annual_financial_analysis("0005", 2012)
         finally:
             mfa._fetch_mops_t51sb02 = original_fetch  # type: ignore[assignment]
         assert result["found"] is True
@@ -385,9 +387,9 @@ class TestGetAnnualFinancialAnalysis(_PatchedFetchers):
     @pytest.mark.asyncio
     async def test_otc_listed_stock_falls_back_to_sii(self):
         """目前上櫃、但該年度當時在上市的公司仍找得到"""
-        self._basic["1593"] = {"market": "上櫃"}
-        self._sii_payloads[101] = {"1593": _make_row("1593", "測試")}
-        result = await mfa.get_annual_financial_analysis("1593", 2012)
+        self._basic["0005"] = {"market": "上櫃"}
+        self._sii_payloads[101] = {"0005": _make_row("0005", "測試")}
+        result = await mfa.get_annual_financial_analysis("0005", 2012)
         assert result["found"] is True
         assert result["data"]["market"] == "sii"
 
@@ -402,7 +404,7 @@ class TestGetAnnualFinancialAnalysis(_PatchedFetchers):
             mfa, "run_within_budget",
             functools.partial(mfa.run_within_budget, budget_s=0.05),
         )
-        result = await mfa.get_annual_financial_analysis("2330", 2023)
+        result = await mfa.get_annual_financial_analysis("0001", 2023)
         assert result["found"] is False
         assert result["reason"] == "upstream_timeout"
 
@@ -415,7 +417,7 @@ class TestCacheRoundTrip:
     def test_cache_write_then_read(self, monkeypatch, tmp_path):
         monkeypatch.setattr(mfa, "CACHE_ROOT", tmp_path / "mops_t51sb02")
         payload = {
-            "2330": {"stock_id": "2330", "company_name": "台積電", "roe": 26.66},
+            "0001": {"stock_id": "0001", "company_name": "虛構甲", "roe": 18.45},
         }
         mfa._cache_write("sii", 112, payload)
         cached = mfa._cache_read("sii", 112)
@@ -450,49 +452,49 @@ class TestAuditedColumns(_PatchedFetchers):
         self._statements[("balance", market, year_tw - 1)] = {stk: balance_prev}
 
     @pytest.mark.asyncio
-    async def test_3711_filed_diluted_eps_is_kept_and_flagged(self):
-        """I041：3711 2025 年 t51sb02 EPS 8.89 是稀釋 EPS；損益表基本 EPS 9.37（公司公布值）。"""
-        self._sii_payloads[114] = {"3711": _make_row(
-            "3711", "日月光投控", debt_ratio=58.02, current_ratio=128.42, roe=11.64,
-            pretax_profit_to_capital_ratio=115.34, net_profit_margin=6.48, eps=8.89)}
+    async def test_filed_diluted_eps_is_kept_and_flagged(self):
+        """I041：t51sb02 的 EPS 7.90 填的是稀釋 EPS；損益表基本 EPS 是 8.25。"""
+        self._sii_payloads[114] = {"0011": _make_row(
+            "0011", "虛構科技", debt_ratio=55.17, current_ratio=124.48, roe=9.96,
+            pretax_profit_to_capital_ratio=102.44, net_profit_margin=6.64, eps=7.90)}
         self._statements_for(
-            "3711", "sii", 114,
-            {"revenue": 645_387_710, "pretax_income": 51_300_829, "net_income": 41_840_536,
-             "parent_net_income": 40_658_196, "eps_basic": 9.37},
-            {"total_assets": 889_333_354, "total_liabilities": 515_965_721, "current_assets": 313_795_092,
-             "current_liabilities": 244_348_583, "share_capital": 44_479_768, "total_equity": 373_367_633},
-            {"total_equity": 345_786_595},
+            "0011", "sii", 114,
+            {"revenue": 512_345_678, "pretax_income": 42_000_000, "net_income": 34_000_000,
+             "parent_net_income": 33_000_000, "eps_basic": 8.25},
+            {"total_assets": 803_000_000, "total_liabilities": 443_000_000, "current_assets": 300_000_000,
+             "current_liabilities": 241_000_000, "share_capital": 41_000_000, "total_equity": 360_000_000},
+            {"total_equity": 322_500_000},
         )
-        result = await mfa.get_annual_financial_analysis("3711", 2025)
+        result = await mfa.get_annual_financial_analysis("0011", 2025)
         data = result["data"]
         assert result["found"] is True
-        assert data["eps"] == 8.89  # 自填值不改
-        assert data["eps_audited"] == 9.37
+        assert data["eps"] == 7.90  # 自填值不改
+        assert data["eps_audited"] == 8.25
         assert data["eps_matches_audited"] is False
         assert data["audited_mismatch_fields"] == ["eps"]
-        assert data["roe_audited"] == 11.64 and data["debt_ratio_audited"] == 58.02
+        assert data["roe_audited"] == 9.96 and data["debt_ratio_audited"] == 55.17
         assert data["audited_status"] == "ok"
-        assert data["audited_inputs"]["net_income"] == 41_840_536
+        assert data["audited_inputs"]["net_income"] == 34_000_000
         assert "未經查核" in result["source"]
 
     @pytest.mark.asyncio
-    async def test_6870_ratios_100x_too_small_are_flagged(self):
-        """I046：6870 2025 年自填的比率全部小 100 倍（負債比 0.47，財報 47.39）。"""
-        self._otc_payloads[114] = {"6870": _make_row(
-            "6870", "騰雲", debt_ratio=0.47, current_ratio=3.02, roe=0.15,
-            pretax_profit_to_capital_ratio=0.84, net_profit_margin=0.21, eps=7.08)}
-        self._basic["6870"] = {"market": "上櫃"}
+    async def test_ratios_100x_too_small_are_flagged(self):
+        """I046：自填的比率全部小 100 倍（負債比 0.52，財報 52.08）。"""
+        self._otc_payloads[114] = {"0012": _make_row(
+            "0012", "虛構軟體", debt_ratio=0.52, current_ratio=3.06, roe=0.17,
+            pretax_profit_to_capital_ratio=0.88, net_profit_margin=0.20, eps=6.15)}
+        self._basic["0012"] = {"market": "上櫃"}
         self._statements_for(
-            "6870", "otc", 114,
-            {"revenue": 804_345, "pretax_income": 196_576, "net_income": 169_975, "eps_basic": 7.08},
-            {"total_assets": 2_291_377, "total_liabilities": 1_085_908, "current_assets": 1_079_354,
-             "current_liabilities": 356_857, "share_capital": 233_755, "total_equity": 1_205_469},
-            {"total_equity": 1_000_000},
+            "0012", "otc", 114,
+            {"revenue": 900_000, "pretax_income": 210_000, "net_income": 180_000, "eps_basic": 6.15},
+            {"total_assets": 2_400_000, "total_liabilities": 1_250_000, "current_assets": 1_100_000,
+             "current_liabilities": 360_000, "share_capital": 240_000, "total_equity": 1_150_000},
+            {"total_equity": 1_010_000},
         )
-        data = (await mfa.get_annual_financial_analysis("6870", 2025))["data"]
-        assert data["debt_ratio"] == 0.47
-        assert data["debt_ratio_audited"] == 47.39
-        assert data["current_ratio_audited"] == 302.46
+        data = (await mfa.get_annual_financial_analysis("0012", 2025))["data"]
+        assert data["debt_ratio"] == 0.52
+        assert data["debt_ratio_audited"] == 52.08
+        assert data["current_ratio_audited"] == 305.56
         assert data["audited_mismatch_fields"] == [
             "debt_ratio", "current_ratio", "roe", "pretax_profit_to_capital_ratio", "net_profit_margin"]
         assert data["eps_matches_audited"] is True
@@ -500,17 +502,17 @@ class TestAuditedColumns(_PatchedFetchers):
     @pytest.mark.asyncio
     async def test_statement_download_failure_is_upstream_error_not_blank_audited(self):
         """查核財報下載失敗時整筆回 upstream_error（502，會重試），不回一筆 _audited 空白的資料。"""
-        self._sii_payloads[114] = {"2330": _make_row("2330", "台積電")}
+        self._sii_payloads[114] = {"0001": _make_row("0001", "虛構甲")}
         self._statements[("income", "sii", 114)] = None
-        result = await mfa.get_annual_financial_analysis("2330", 2025)
+        result = await mfa.get_annual_financial_analysis("0001", 2025)
         assert result["found"] is False
         assert result["reason"] == "upstream_error"
         assert result["data"] is None
 
     @pytest.mark.asyncio
     async def test_company_missing_from_statements_is_not_filed(self):
-        self._sii_payloads[114] = {"2330": _make_row("2330", "台積電", eps=10.0)}
-        data = (await mfa.get_annual_financial_analysis("2330", 2025))["data"]
+        self._sii_payloads[114] = {"0001": _make_row("0001", "虛構甲", eps=10.0)}
+        data = (await mfa.get_annual_financial_analysis("0001", 2025))["data"]
         assert data["audited_status"] == "not_filed"
         assert data["eps_audited"] is None
         assert data["eps_matches_audited"] is None

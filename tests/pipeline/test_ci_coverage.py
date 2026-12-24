@@ -105,3 +105,11 @@ def test_run_switch_inside_a_string_literal_is_not_a_live_test(cc):
 
 def test_environ_subscript_and_get_are_detected(cc):
     assert cc.live_switches('import os\nos.environ["RUN_A"]\nos.environ.get("RUN_B")\n') == {"RUN_A", "RUN_B"}
+
+
+def test_local_only_switch_is_allowed_in_tests_but_not_in_a_workflow(cc):
+    _write(cc.REPO, "tests/mopsov_local/test_m.py", 'import os\nLIVE = os.getenv("RUN_MOPSOV_LIVE_TESTS") == "1"\n')
+    assert cc.check_suites_registered() == []
+    _write(cc.REPO, ".github/workflows/x.yml", "env:\n  RUN_MOPSOV_LIVE_TESTS: 1\n")
+    errors = cc.check_suites_registered()
+    assert len(errors) == 1 and "x.yml" in errors[0]

@@ -12,6 +12,9 @@ on orphans) and inserts the same keys again from hidden.<seed>.
     python verify_questions/retry_failed.py raw_sbl_history --apply
     python verify_questions/retry_failed.py --apply --batch 5 --pause 2
 
+Without raw view names, `--apply` leaves out the views fed by pipeline.ON_DEMAND_SEEDS (mopsov, README §8.4):
+they are only counted. Name them to retry them.
+
 Needs the API (port 5002) running. Rows are retried per stock, `--batch` keys per insert.
 """
 from __future__ import annotations
@@ -27,7 +30,7 @@ sys.path.insert(0, str(ROOT))
 
 import pop_maintenance  # noqa: E402
 from pg_tool import PostgreSQLTool  # noqa: E402
-from pipeline import Pipeline  # noqa: E402
+from pipeline import ON_DEMAND_SEEDS, Pipeline  # noqa: E402
 
 # raw view -> (json column, seed, {seed key column: raw column})
 RAW = {
@@ -171,6 +174,11 @@ def reinsert(conn, seed: str, rows: list[dict]) -> int:
     return n
 
 
+def may_apply(raw: str, named: list[str]) -> bool:
+    """按需來源（mopsov）只有明確指名時才重爬，不隨「全部重試」一起打。"""
+    return raw in named or RAW[raw][1] not in ON_DEMAND_SEEDS
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("raws", nargs="*", help=f"raw views (default: all of {', '.join(RAW)})")
@@ -190,6 +198,9 @@ def main() -> None:
         conn.commit()
         print(f"{raw}: {len(rows)} failed rows (seed {seed})", flush=True)
         if not args.apply or not rows:
+            continue
+        if not may_apply(raw, args.raws):
+            print(f"{raw}: on demand only (README §8.4), not retried; name it to retry", flush=True)
             continue
         fixed = failed = 0
         for code, group in group_by_stock(rows).items():
