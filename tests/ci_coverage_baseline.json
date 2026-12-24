@@ -1,18 +1,36 @@
 {
   "live_sql": {
-    "covered": 76,
+    "covered": 64,
     "total": 76,
-    "untested": []
+    "untested": [
+      "financial_analysis",
+      "material_info",
+      "monthly_revenue_twse",
+      "mops_quarterly_financials",
+      "product_revenue",
+      "product_revenue_filer_list",
+      "raw_financial_analysis",
+      "raw_market_material_info",
+      "raw_monthly_revenue_twse",
+      "raw_mops_quarterly_financials",
+      "raw_product_revenue",
+      "raw_product_revenue_filers"
+    ]
   },
   "upstream": {
-    "covered": 22,
+    "covered": 17,
     "total": 32,
     "untested": [
       "https://mops.twse.com.tw/mops/api/redirectToOld",
+      "https://mopsov.twse.com.tw",
+      "https://mopsov.twse.com.tw/mops/web/ajax_t05st02",
+      "https://mopsov.twse.com.tw/mops/web/ajax_t05st08",
       "https://mopsov.twse.com.tw/mops/web/ajax_t163sb04",
       "https://mopsov.twse.com.tw/mops/web/ajax_t163sb06",
       "https://mopsov.twse.com.tw/mops/web/t05st22",
       "https://mopsov.twse.com.tw/mops/web/t163sb06",
+      "https://mopsov.twse.com.tw/mops/web/t51sb02",
+      "https://mopsov.twse.com.tw/nas/t21",
       "https://openapi.twse.com.tw/v1/company/suspendListingCsvAndHtml",
       "https://www.tpex.org.tw/www/zh-tw/afterTrading/peQryDate",
       "https://www.tpex.org.tw/www/zh-tw/company/deListed",

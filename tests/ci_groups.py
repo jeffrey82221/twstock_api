@@ -1,6 +1,6 @@
 """CI groups for the live test suites (tests/live_sql and tests/upstream).
 
-Both suites call real upstreams (TWSE, TPEx, MOPS, FinMind, TAIFEX ...). Run as one
+Both suites call real upstreams (TWSE, TPEx, FinMind, TAIFEX ...; never mopsov, see tests/conftest.py). Run as one
 job, a timeout at any single source failed the whole suite. CI now runs one job per
 group (the matrix in `.github/workflows/test-all.yml`), so a failing source fails only
 its own job, and only that job needs a rerun.
@@ -40,7 +40,6 @@ UPSTREAM_RULES: list[tuple[str, str]] = [
     ("material-info", r"material_info"),
     ("taifex", r"taifex"),
     ("finmind", r"finmind"),
-    ("mops", r"mops"),
     ("yfinance", r"yfinance"),
     ("gcis", r"gcis"),
     ("chain", r"ic_chain"),

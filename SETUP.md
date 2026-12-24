@@ -241,7 +241,7 @@ print(Counter(d['status'] for d in Pipeline().pop_definition_drift()))"
 p.probe_all()
 ```
 
-`probe_all()` 會真的 insert seed 列並打上游 API（含 FinMind 額度）。只想按需補特定股票時，改用 MCP `crawl_insert_filtered`（[`verify_questions/README.md` §8](verify_questions/README.md#8-補爬規則crawl_insert_filtered)）。
+`probe_all()` 會真的 insert seed 列並打上游 API（含 FinMind 額度），但跳過 `pipeline.ON_DEMAND_SEEDS`（見步驟 (9)）。只想按需補特定股票時，改用 MCP `crawl_insert_filtered`（[`verify_questions/README.md` §8](verify_questions/README.md#8-補爬規則crawl_insert_filtered)）。
 
 ## (9) 建立資料爬取 Cronjobs
 
@@ -261,7 +261,9 @@ p.setup_schedules()
 > 排程建立後可用 `p.prune_and_report_seed_cron_jobs()` 檢查各 seed 最近一段時間的實際 insert 量，
 > 找出「已回填完畢、cron 一直 insert 0 列」的 seed 並自動 unschedule，避免空轉浪費排程資源。
 
-`market_material_info_day_list`（MOPS 重大訊息）不會被 `setup_schedules()` 排程，只按需補爬（`pipeline.ON_DEMAND_SEEDS`）。
+**讀 `mopsov.twse.com.tw` 的 6 個 seed 不排程、不測速**（`pipeline.ON_DEMAND_SEEDS`）：`financial_analysis_year_list`、`financial_month_twse_list`、`market_material_info_day_list`、`mops_quarterly_financials_quarter_list`、`product_revenue_filer_list`、`product_revenue_filer_scope_list`。該網站的 robots.txt 禁止自動擷取，所以只在研究需要時用 MCP `crawl_insert_filtered` 補，範圍由研究決定，可以是全市場與長期歷史；控制速率，已存的不重抓；資料只放本機資料庫，不進 repo；遇到驗證碼或封鎖就停下回報，不繞過。完整規則見 [`verify_questions/README.md` §8.4](verify_questions/README.md#84-mopsov-只按需爬取)。
+
+`setup_schedules()` 只是不再建立這些排程，不會移除以前建的 cron job。升級後用 MCP `crawl_status` 檢查一次，還有的話以 `crawl_pause` 停掉。
 
 排程會持續消耗 FinMind 額度（免費層 300 req/hr）。和 `verify_questions` 的按需補爬共用額度，見 [`verify_questions/README.md` §8.3](verify_questions/README.md#83-預算與護欄)。主機睡眠時 Docker 會暫停，cron 也會停。
 

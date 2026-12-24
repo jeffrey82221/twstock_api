@@ -12,9 +12,21 @@ import time
 
 SLEEP_FOR_DB_RECOVER = 5
 
-# Seeds that setup_schedules() must not fill by itself: which days to crawl is decided per analysis
-# (MCP crawl_insert_filtered). schedule_seed_table_refresh() still schedules them when named explicitly.
-ON_DEMAND_SEEDS = frozenset({'market_material_info_day_list'})
+# Seeds whose rows make the API read mopsov.twse.com.tw, which disallows automated access (robots.txt:
+# "Disallow: /"). They are crawled only when research needs them, over whatever range it needs, up to the
+# whole market and full history (MCP crawl_insert_filtered; filters={} means every company). Nothing fills
+# them by itself: setup_schedules(), probe_all(), probe_all_throughput(), create_mat_views(test_insert=True)
+# and check_view_run_speed() skip them.
+# Methods that take one table name still work. tests/pipeline/test_on_demand_seeds.py checks that every
+# seed feeding a mopsov endpoint is listed here. Rules: verify_questions/README.md §8.4.
+ON_DEMAND_SEEDS = frozenset({
+    'financial_analysis_year_list',             # t51sb02, t163sb04, t163sb05
+    'financial_month_twse_list',                # nas/t21 (every month before the latest one)
+    'market_material_info_day_list',            # t05st02
+    'mops_quarterly_financials_quarter_list',   # t163sb06, t163sb04
+    'product_revenue_filer_list',               # t05st08
+    'product_revenue_filer_scope_list',         # t05st08 filer lists
+})
 class ViewExecutor:
     def __init__(self, results: List[str]):
         self.results = results
@@ -179,6 +191,17 @@ class Pipeline:
             print('Executing SQL:\n', create_sql)
             self._db_tool.execute_query(create_sql)
     
+    @property
+    def on_demand_views(self) -> frozenset:
+        """Names of the db/poc views downstream of ``ON_DEMAND_SEEDS``: selecting from them reads mopsov."""
+        found, todo = set(), [f'{seed}.sql' for seed in ON_DEMAND_SEEDS]
+        while todo:
+            for sql_path in self.dag.successors(todo.pop()):
+                if sql_path not in found:
+                    found.add(sql_path)
+                    todo.append(sql_path)
+        return frozenset(sql_path[:-len('.sql')] for sql_path in found)
+
     def check_view_run_speed(self, timeout_seconds: int = 10):
         """
         Check the execution speed of each view in the DAG.
@@ -187,7 +210,11 @@ class Pipeline:
         """
         from psycopg.errors import QueryCanceled, InvalidParameterValue
         sqls_in_concern = []
+        on_demand = self.on_demand_views
         for sql_path in self.ordered_sql_paths:
+            if sql_path[:-len('.sql')] in on_demand:
+                print('[SKIP] on-demand source, not queried:', sql_path)
+                continue
             try:
                 table = sql_path.split('.')[0]
                 check_sql = f'SELECT * FROM poc.{table} LIMIT 1'
@@ -1024,6 +1051,9 @@ class Pipeline:
         print('seed tables:', self.seed_tables)
         for sql_path in self.ordered_sql_paths:
             table = sql_path.split('.')[0]
+            if table in ON_DEMAND_SEEDS:
+                print(f'[_insert_few_rows_to_seed_tables] {table}: on demand only, skipped')
+                continue
             if table in self.seed_tables:
                 time.sleep(sleep_time)
                 statements = self._build_seed_insert_sql(
@@ -1291,12 +1321,12 @@ class Pipeline:
         max_limit: Optional[int] = None,
         table_reindex: bool = False,
     ) -> Dict[str, int]:
-        """Probe all seed tables and return a dict of {table: safe_limit}."""
+        """Probe all seed tables except ``ON_DEMAND_SEEDS``; writes {table: safe_limit} to batch_size.json."""
         results = {}
         if os.path.exists("batch_size.json"):
             with open("batch_size.json", "r") as file:
                 results = json.load(file)
-        seed_tables = list(self.seed_tables)
+        seed_tables = [t for t in self.seed_tables if t not in ON_DEMAND_SEEDS]
         i = 0
         while i < len(seed_tables):
             table = seed_tables[i]
@@ -1564,7 +1594,7 @@ class Pipeline:
         table_reindex: bool = False,
         restart: bool = False,
     ) -> Dict[str, Dict[str, Dict[str, int]]]:
-        """Probe every seed table and persist per-table
+        """Probe every seed table except ``ON_DEMAND_SEEDS`` and persist per-table
         (period_seconds, row_cnt) profiles to ``config_path``.
 
         The output file has the shape consumed by
@@ -1595,6 +1625,9 @@ class Pipeline:
                 results = json.load(file)
 
         for table in self.seed_tables:
+            if table in ON_DEMAND_SEEDS:
+                print(f'[probe_all_throughput] {table}: on demand only, not probed')
+                continue
             if table in results and 'max_throughput' in results[table]:
                 print(f'[probe_all_throughput] skipping {table} (already probed)')
                 continue

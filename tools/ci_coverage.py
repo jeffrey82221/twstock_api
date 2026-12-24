@@ -5,7 +5,9 @@ Every check must pass; each failure says what to add.
 1. **Every live suite is registered.** A test module that is switched on by a
    `RUN_*` environment variable (the convention for tests that reach real upstreams)
    must belong to a suite in `SUITES` below, so a new live suite can't run outside this
-   check (or not at all).
+   check (or not at all). `LOCAL_ONLY_SWITCHES` are the exception: tests CI must not run,
+   because the source disallows automated access. No workflow may set them, and what only
+   they reach counts as untested in the baseline.
 
 2. **The split loses nothing.** Each suite is collected whole (as the single job ran it
    before the split) and once per CI group (`tests/ci_groups.py`, the workflow matrix).
@@ -74,6 +76,8 @@ SUITES = {
         "workflow_job": "test-upstream",
     },
 }
+# Live tests that only a developer may switch on, by hand: mopsov.twse.com.tw's robots.txt is "Disallow: /".
+LOCAL_ONLY_SWITCHES = {"RUN_MOPSOV_LIVE_TESTS"}
 # Data sources reached through a Python library instead of a URL in our code:
 # import name -> substring a contract test's name must contain.
 DATA_LIBRARIES = {"yfinance": "yfinance", "FinMind": "finmind", "twstock": "twstock"}
@@ -106,18 +110,24 @@ def check_suites_registered() -> list[str]:
     errors = []
     for path in sorted((REPO / "tests").rglob("*.py")):
         for switch in sorted(live_switches(path.read_text(encoding="utf-8"))):
+            if switch in LOCAL_ONLY_SWITCHES:
+                continue
             in_suite = any(d in path.parents for d in suite_dirs)
             if switch not in registered or not in_suite:
                 errors.append(
                     f"{path.relative_to(REPO)} is a live test ({switch}) outside the registered suites: "
                     "add it to SUITES in tools/ci_coverage.py, a group rule and a workflow matrix job"
                 )
+    for path in sorted((REPO / ".github" / "workflows").glob("*.yml")):
+        for switch in sorted(LOCAL_ONLY_SWITCHES):
+            if switch in path.read_text(encoding="utf-8"):
+                errors.append(f"{path.relative_to(REPO)} mentions {switch}: CI must not run local-only live tests")
     return errors
 
 
 # ------------------------------------------------------------- 2+3. split loses nothing
 def collect(args: list[str], env: dict[str, str]) -> set[str]:
-    full_env = {k: v for k, v in os.environ.items() if k not in ("LIVE_SQL_GROUP", "UPSTREAM_GROUP")}
+    full_env = {k: v for k, v in os.environ.items() if k not in {"LIVE_SQL_GROUP", "UPSTREAM_GROUP"} | LOCAL_ONLY_SWITCHES}
     full_env.update(env)
     out = subprocess.run(
         [sys.executable, "-m", "pytest", "--collect-only", "-q", "-p", "no:cacheprovider", *args],
