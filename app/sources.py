@@ -301,10 +301,16 @@ async def _http_get(
 
 
 # ---------- 基本資料 ----------
+# Which upstream load_basic_table() is reading right now (None = idle). Diagnostics only: a caller whose
+# own budget runs out can name the upstream it was waiting for.
+basic_table_loading_from: Optional[str] = None
+
+
 async def load_basic_table() -> dict[str, dict]:
     """回傳 stock_id -> 基本資料 dict（標準化欄位）。
     合併上市 + 上櫃，欄位名統一為中文 key。
     """
+    global basic_table_loading_from
     if "merged" in _basic_cache:
         return _basic_cache["merged"]
 
@@ -314,13 +320,18 @@ async def load_basic_table() -> dict[str, dict]:
 
         # 序列拉避免帶註並發被 TWSE 拒絕
         try:
-            twse_data = await _http_get(TWSE_BASIC_URL, source_name="TWSE")
-        except Exception as e:
-            twse_data = e
-        try:
-            tpex_data = await _http_get(TPEX_BASIC_URL, source_name="TPEx")
-        except Exception as e:
-            tpex_data = e
+            basic_table_loading_from = "TWSE"
+            try:
+                twse_data = await _http_get(TWSE_BASIC_URL, source_name="TWSE")
+            except Exception as e:
+                twse_data = e
+            basic_table_loading_from = "TPEx"
+            try:
+                tpex_data = await _http_get(TPEX_BASIC_URL, source_name="TPEx")
+            except Exception as e:
+                tpex_data = e
+        finally:
+            basic_table_loading_from = None
 
         merged: dict[str, dict] = {}
 

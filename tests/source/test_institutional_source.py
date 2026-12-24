@@ -19,7 +19,7 @@ def market(monkeypatch):
     async def fake_basic():
         return {"2330": {"market": "上市", "short_name": "台積電"}}
 
-    async def fake_fetch(mkt, d):
+    async def fake_fetch(mkt, d, client=None):
         state["calls"].append(d)
         if d in state["trading"]:
             return state["trading"][d]
