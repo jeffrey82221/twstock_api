@@ -26,7 +26,6 @@ announcements"; any other page without rows (block page, truncated page, new lay
 """
 from __future__ import annotations
 
-import asyncio
 import gzip
 import html
 import json
@@ -39,17 +38,19 @@ from zoneinfo import ZoneInfo
 
 import httpx
 
-from .mops_tls import MOPS_SSL_CONTEXT
-from .sources import SourceError, UpstreamFetchError, _classify_http_exc, _record_source_error
+from . import mopsov_client
+from .sources import (
+    SourceError, UpstreamBudgetExceeded, UpstreamFetchError, _classify_http_exc, _record_source_error,
+    run_within_budget,
+)
 
 T05ST02_URL = "https://mopsov.twse.com.tw/mops/web/ajax_t05st02"
 SOURCE = "MOPS 公開資訊觀測站 當日重大訊息（t05st02）"
 TAIPEI = ZoneInfo("Asia/Taipei")
 MIN_DATE = date(1992, 12, 29)  # first day with an announcement; the 60 earlier non-Sundays probed all answer 查無
-CACHE_ROOT = Path("/tmp/mops_material_info_cache/v2")  # v2: time `0` is null
+CACHE_ROOT = mopsov_client.CACHE_DIR / "material_info" / "v2"  # v2: time `0` is null
 TODAY_TTL_S = 10 * 60
-MIN_REQUEST_INTERVAL_S = 3.0
-REQUEST_TIMEOUT_S = 15.0  # with ATTEMPTS and the interval, stays under Postgres http.timeout_msec (45 s)
+REQUEST_TIMEOUT_S = 15.0
 ATTEMPTS = 2
 MARKET_NAMES = {"sii": "上市", "otc": "上櫃", "rotc": "興櫃", "pub": "公開發行"}
 
@@ -59,8 +60,6 @@ _ROW_START = "<form action='/mops/web/ajax_t05st02'"
 _MARKET = re.compile(r'TYPEK\.value="(\w+)"')
 
 _today_cache: dict[date, tuple[float, list[dict[str, Any]]]] = {}
-_lock = asyncio.Lock()
-_last_request_at = 0.0
 
 
 def taipei_today() -> date:
@@ -182,20 +181,13 @@ def _cache_write(day: date, items: list[dict[str, Any]]) -> None:
 
 
 async def _post_day(day: date) -> str:
-    """One POST, at least MIN_REQUEST_INTERVAL_S after the previous one. Callers hold `_lock`."""
-    global _last_request_at
     form = {"encodeURIComponent": "1", "step": "1", "step00": "0", "firstin": "1", "off": "1", "TYPEK": "all",
             "year": str(day.year - 1911), "month": f"{day.month:02d}", "day": f"{day.day:02d}"}
-    wait = _last_request_at + MIN_REQUEST_INTERVAL_S - time.monotonic()
-    if wait > 0:
-        await asyncio.sleep(wait)
-    try:
-        async with httpx.AsyncClient(timeout=REQUEST_TIMEOUT_S, verify=MOPS_SSL_CONTEXT, follow_redirects=True) as client:
-            response = await client.post(T05ST02_URL, data=form, headers={"User-Agent": "Mozilla/5.0 twstock_api"})
-            response.raise_for_status()
-            return response.content.decode("utf-8", errors="replace")
-    finally:
-        _last_request_at = time.monotonic()
+    headers = {"User-Agent": "Mozilla/5.0 twstock_api"}
+    async with mopsov_client.new_client(timeout=REQUEST_TIMEOUT_S, headers=headers) as client:
+        response = await mopsov_client.send(client, "POST", T05ST02_URL, data=form)
+        response.raise_for_status()
+        return response.content.decode("utf-8", errors="replace")
 
 
 async def _fetch_day(day: date) -> list[dict[str, Any]]:
@@ -204,6 +196,8 @@ async def _fetch_day(day: date) -> list[dict[str, Any]]:
         limited = False
         try:
             return parse_day(await _post_day(day), day)
+        except mopsov_client.MopsovStop:
+            raise
         except httpx.HTTPError as exc:
             status, message, limited = _classify_http_exc(exc, T05ST02_URL)
             # 4xx / redirects (blocked) are not retried: asking again only prolongs a block.
@@ -221,7 +215,7 @@ async def _fetch_day(day: date) -> list[dict[str, Any]]:
 async def load_day(day: date) -> tuple[list[dict[str, Any]], bool]:
     """(announcements of `day`, is_complete). Finished days are cached on disk and never refetched, so a later
     change on MOPS does not overwrite what was first read; today is cached for TODAY_TTL_S only."""
-    async with _lock:
+    async with mopsov_client.page_lock("material_info", day):
         cached = _cache_read(day)
         if cached is not None:
             return cached, True
@@ -238,8 +232,15 @@ async def load_day(day: date) -> tuple[list[dict[str, Any]], bool]:
         return items, complete
 
 
+async def _load_for_api(day: date) -> tuple[list[dict[str, Any]], bool]:
+    try:
+        return await run_within_budget(load_day(day))
+    except UpstreamBudgetExceeded as exc:
+        raise UpstreamFetchError(f"MOPS t05st02 {day}: {exc}") from None
+
+
 async def get_market_day(day: date) -> dict[str, Any]:
-    items, complete = await load_day(day)
+    items, complete = await _load_for_api(day)
     return {
         "date": day.isoformat(), "found": bool(items), "data_date": day.isoformat() if items else None,
         "is_complete": complete, "count": len(items), "items": items, "source": SOURCE,
@@ -247,7 +248,7 @@ async def get_market_day(day: date) -> dict[str, Any]:
 
 
 async def get_company_day(stock_id: str, day: date) -> dict[str, Any]:
-    items, complete = await load_day(day)
+    items, complete = await _load_for_api(day)
     stock_id = stock_id.strip().upper()
     own = [item for item in items if item["stock_id"].upper() == stock_id]
     return {

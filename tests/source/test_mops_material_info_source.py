@@ -24,7 +24,6 @@ def _page(name):
 @pytest.fixture(autouse=True)
 def _isolated(tmp_path, monkeypatch):
     monkeypatch.setattr(src, "CACHE_ROOT", tmp_path)
-    monkeypatch.setattr(src, "MIN_REQUEST_INTERVAL_S", 0)
     monkeypatch.setattr(src, "taipei_today", lambda: date(2026, 12, 24))
     src._today_cache.clear()
 

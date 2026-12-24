@@ -1118,7 +1118,7 @@ class FinancialAnalysisResponse(BaseModel):
 
     * 上游：MOPS 財務分析彙整表 `t51sb02`（每次 POST 回全市場當年度資料）
     * 資料起始年：民國 101 / 西元 2012（IFRSs 導入首年）。早於此回 400。
-    * 磁碟 cache：`/tmp/valuation_cache/mops_t51sb02/{market}_{year_tw}.json.gz`
+    * 磁碟 cache：`~/.cache/twstock_api/mopsov/t51sb02/{market}_{year_tw}.json.gz`
       （key = (market, 民國年)；一年抓一次全上市 / 上櫃 payload，後續同一年
       不同 stock_id 只會打 dict lookup）。
     * 市場自動判別：先試 `sii`（上市），找不到再試 `otc`（上櫃）；客戶端不需

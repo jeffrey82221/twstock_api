@@ -3,6 +3,7 @@ needs it (up to the whole market): every seed that feeds it is in pipeline.ON_DE
 by itself, CI never calls the site, and naming a seed (crawl_insert_filtered) still works."""
 from __future__ import annotations
 
+import ast
 import json
 import re
 from pathlib import Path
@@ -24,6 +25,8 @@ MOPSOV_MODULES = {
     "mops_material_info_source.py",  # /market-material-information, /material-information
     "mops_quarterly_financials.py",  # /quarterly-financials
     "mops_tls.py",                   # TLS context only
+    "mopsov_client.py",              # the only module that sends the requests
+    "schemas.py",                    # descriptions only
     "service.py",                    # /revenue/twse
     "sources.py",                    # /revenue/twse, /product-revenue
 }
@@ -71,6 +74,21 @@ def test_app_modules_reading_mopsov_are_known():
     found = {str(p.relative_to(ROOT / "app")) for p in (ROOT / "app").rglob("*.py")
              if "mopsov" in p.read_text(encoding="utf-8")}
     assert found == MOPSOV_MODULES
+
+
+def test_every_mopsov_request_goes_through_the_shared_interval():
+    """A module that names the site must not open its own client: that request would skip the interval and the block."""
+    files = [p for d in ("app", "tools", "verify_questions") for p in (ROOT / d).glob("*.py")
+             if re.search(r"mopsov|MOPS_HISTORY_BASE|MOPS_T05ST08_URL", p.read_text(encoding="utf-8"))]
+    own_client = {p.name: re.findall(r"MOPS_SSL_CONTEXT|httpx\.(?:get|post|Client)\(", p.read_text(encoding="utf-8"))
+                  for p in files if p.name not in ("mopsov_client.py", "mops_tls.py")}
+    assert {name for name, found in own_client.items() if found} == set()
+    # `sources.py` also reads other sites with its own client; no function may do that for a MOPS URL.
+    text = (ROOT / "app" / "sources.py").read_text(encoding="utf-8")
+    for node in ast.parse(text).body:
+        code = ast.get_source_segment(text, node) or ""
+        if "httpx.AsyncClient(" in code:
+            assert not re.search(r"MOPS_[A-Z]+_|mopsov", code), node.name
 
 
 # ---- nothing fills them by itself ----

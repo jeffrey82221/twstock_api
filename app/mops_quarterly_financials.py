@@ -4,16 +4,13 @@ from __future__ import annotations
 import asyncio
 import gzip
 import json
-import time
-from datetime import date, timedelta
+from datetime import date
 from pathlib import Path
 from typing import Any, Optional
 
-import httpx
 from bs4 import BeautifulSoup
 
-from . import pit
-from .mops_tls import MOPS_SSL_CONTEXT
+from . import mopsov_client, pit
 from .sources import (
     SourceError,
     UpstreamBudgetExceeded,
@@ -29,16 +26,15 @@ MOPS_INCOME_URL = "https://mopsov.twse.com.tw/mops/web/ajax_t163sb04"
 # quarter was public: that quarter's filing deadline (point-in-time rule, app/pit.py).
 QUARTERLY_MIN_PERIOD = date(2013, 3, 31)
 QUARTERLY_MIN_DATE = pit.quarterly_available_date(2013, 1)
-CACHE_ROOT = Path("/tmp/valuation_cache/mops_quarterly")
+CACHE_ROOT = mopsov_client.CACHE_DIR / "quarterly"
 # Quarters examined per request (the requested one + 3 earlier). Each step
 # costs two full-market MOPS downloads; a year covers the filing lag of any
 # listed company, and an unbounded walk back to 2013 turned a single miss
 # into dozens of requests.
 MAX_LOOKBACK_QUARTERS = 4
 # I019: a full-market table cached before a late filer shows up would hide that company forever.
-# Tables of recent quarters (deadline within RECENT_PERIOD_DAYS) are re-downloaded after the TTL.
-RECENT_PERIOD_DAYS = 180
-RECENT_CACHE_TTL_S = 6 * 3600
+# A table saved within 180 days of the period end is re-downloaded after the TTL (mopsov_client.is_stale).
+RECENT_CACHE_TTL_S = mopsov_client.RECENT_TTL_S
 
 _OPERATING_COLUMNS = (
     "stock_id", "company_name", "revenue_millions", "gross_margin_pct",
@@ -149,15 +145,9 @@ def _cache_read(path: Path) -> Optional[dict]:
         return None
 
 
-def _cache_stale(path: Path, year_tw: int, quarter: int, today: Optional[date] = None) -> bool:
-    """True for a recent quarter's table older than RECENT_CACHE_TTL_S (late filers, I019)."""
-    period_end = pit.quarter_end(year_tw + 1911, quarter)
-    if ((today or date.today()) - period_end) > timedelta(days=RECENT_PERIOD_DAYS):
-        return False
-    try:
-        return time.time() - path.stat().st_mtime > RECENT_CACHE_TTL_S
-    except OSError:
-        return True
+def _cache_stale(path: Path, year_tw: int, quarter: int) -> bool:
+    """True for a table saved before late filers were in (I019) and older than RECENT_CACHE_TTL_S."""
+    return mopsov_client.is_stale(path, mopsov_client.fiscal_final_on(pit.quarter_end(year_tw + 1911, quarter)))
 
 
 def _cache_write(path: Path, payload: dict) -> None:
@@ -174,7 +164,13 @@ async def _fetch(kind: str, market: str, year_tw: int, quarter: int) -> Optional
     `{}` means MOPS answered but has no rows (e.g. not filed yet) and is
     cached; `None` is a transient failure and is not cached, so callers must
     not treat it as "stock absent" and keep scanning further back.
+    A block or the API deadline raises `mopsov_client.MopsovStop`.
     """
+    async with mopsov_client.page_lock("quarterly", kind, market, year_tw, quarter):
+        return await _fetch_page(kind, market, year_tw, quarter)
+
+
+async def _fetch_page(kind: str, market: str, year_tw: int, quarter: int) -> Optional[dict[str, dict[str, Any]]]:
     path = _cache_path(kind, market, year_tw, quarter)
     cached = _cache_read(path)
     if cached is not None and not _cache_stale(path, year_tw, quarter):
@@ -186,12 +182,15 @@ async def _fetch(kind: str, market: str, year_tw: int, quarter: int) -> Optional
         "Referer": "https://mopsov.twse.com.tw/mops/web/t163sb06",
     }
     try:
-        async with httpx.AsyncClient(timeout=30, follow_redirects=True, headers=headers, verify=MOPS_SSL_CONTEXT) as client:
-            response = await client.post(url, data=form)
+        async with mopsov_client.new_client(timeout=30, headers=headers) as client:
+            response = await mopsov_client.send(client, "POST", url, data=form)
             response.raise_for_status()
             response.encoding = "utf-8"
             parser = parse_operating_analysis_html if kind == "operating" else parse_income_statement_html
             payload = parser(response.text)
+            mopsov_client.check_table_page(response.text, bool(payload))
+    except mopsov_client.MopsovStop:
+        raise
     except Exception as exc:
         status, message, rate_limited = _classify_http_exc(exc, url)
         _record_source_error(SourceError(source="MOPS", url=url, status_code=status, message=message, is_rate_limited=rate_limited))

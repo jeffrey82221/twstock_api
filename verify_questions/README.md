@@ -639,7 +639,7 @@ seed 的 INSERT 要求**所有欄位 NOT NULL**（[`pipeline.py` `_build_seed_in
 | --- | ---: | ---: | --- |
 | FinMind | 20 | ≤ 5 | 免費層 300 req/hr，cron 已用約 240。超額回 402，該列被**永久凍結**成 found=false |
 | TWSE www | 120 | ≤ 12 | 非官方限制約每 5 秒 3 次，過頻會暫時封 IP |
-| MOPS | 60 | ≤ 8 | 過頻回「查詢過於頻繁」 |
+| MOPS | 60 | ≤ 8 | 過頻回「查詢過於頻繁」；頁面已下載時不受限（§8.4） |
 | yfinance | 150 | ≤ 20 | 寬鬆 |
 | `company_list`／`company_basic_info_list` | 50 | ≤ 20 | `company_list` 每列會打經濟部；`company_basic_info_list` 每列會打 yfinance 股利歷史 |
 
@@ -667,18 +667,35 @@ seed 的 INSERT 要求**所有欄位 NOT NULL**（[`pipeline.py` `_build_seed_in
 
 1. **只按需**：先有研究問題，再用 `crawl_insert_filtered` 或 `crawl_card.py` 補。範圍由研究決定，可以是全市場與長期歷史。不為了盤點、覆蓋率、回歸或測試去爬。
 2. **不排程**：不用 `crawl_set_schedule`。資料庫重建（§10.6、§10.7）時不自動還原這些 seed 的舊範圍，等研究用到再補。
-3. **資料不進 repo**：測試用虛構的公司、代號與數字；新的問題卡、issue、run 紀錄只寫結論（PASS／FAIL、列數、誤差百分比），不貼 mopsov 的數值或頁面內容。
-4. **遇到驗證碼、「查詢過於頻繁」或封鎖就停**：停下回報使用者，不重試、不換 IP 或標頭、不繞過。
+3. **資料不進 repo**：測試用虛構的公司、代號與數字。**新的 `runs/`、`questions/`、`issues/`、`fixes/` 與 LEDGER 紀錄不寫入 mopsov 的原始數值**（EPS、營收、比率、公告內容等），改寫通過／失敗、筆數或誤差百分比；兩個來源的比對寫「相差 0.4%」，不寫兩邊的值。2026-12-25 以前的既有紀錄不改（使用者決定）。
+4. **遇到驗證碼、「查詢過於頻繁」或封鎖就停**：停下回報使用者，不重試、不換 IP 或標頭、不繞過。程式偵測到時會停止這台電腦上所有 mopsov 請求（API 回 5xx，訊息含 `clear-block`），使用者確認後才執行 `tools/mopsov_prefetch.py clear-block`；agent 不自行解除。
 5. `retry_failed.py --apply` 沒有指名時會跳過這些 view；要重爬就指名（例：`raw_monthly_revenue_twse`）。
-6. **控制速率，已存的不重抓**：`crawl_insert_filtered` 只會挑 `pop` 還沒有的列。全市場補爬的做法見下方。
+6. **控制速率，已存的不重抓**：所有 mopsov 請求共用至少 3 秒的間隔（`app/mopsov_client.py`，跨模組、跨程序），新程式一律用 `mopsov_client.send()`。`crawl_insert_filtered` 只會挑 `pop` 還沒有的列。
 7. `eps_source_scan.py fetch`、`fa_ratio_scan.py fetch`、`upstream_peek.py` 與 `RUN_MOPSOV_LIVE_TESTS=1` 的測試也會連 mopsov，同樣只在需要時手動執行，輸出存在 repo 外。
 
-**全市場補爬**：`filters` 給 `{}`（所有公司）或只給期間（例：`{"year": 2024}`），用 `row_cnt` 分批，重複執行到 `pending_after` 為 0。§8.3 的「每題 60」是一般問題的上限；研究需要全市場時可以超過，但先 dry run 算出請求數，寫進 run 紀錄。
+**大範圍補爬：先下載頁面，再寫入資料庫**
 
-- **同一期的列放在一起爬**（保留預設排序，新的先爬）。季報、財務分析、月營收的上游都是「一個市場、一期」一頁，同一期第一列下載後，其他公司讀快取，所以請求數看期數，不看公司數。
-- **產品營收例外**：明細每家每月要打 2 次以上，沒有磁碟快取，請求數和列數成正比。先補 `product_revenue_filer_scope_list`，`product_revenue_filer_list` 才會有列。
+1. 看要抓幾頁、多久（不送請求）：
+   ```bash
+   .venv/bin/python tools/mopsov_prefetch.py revenue --from 2022-11 --to 2024-12
+   ```
+2. 加 `--download` 才會下載。中斷或失敗後重跑同一個指令會從缺的頁面繼續；連續失敗 3 頁或遇到封鎖就停。
+3. 下載完再用 `crawl_insert_filtered` 寫入：`filters` 給 `{}`（所有公司）或只給期間（例：`{"year": 2024}`），用 `row_cnt` 分批，重複到 `pending_after` 為 0。這時 API 讀磁碟，不再受 3 秒間隔影響。
+
+| 種類 | 對應 seed | 請求數 | 全範圍（2026-12-25） |
+| --- | --- | --- | --- |
+| `revenue` | `financial_month_twse_list` | 每市場每月 1 | 407 次，約 27 分鐘 |
+| `quarterly` | `mops_quarterly_financials_quarter_list` | 每市場每季 2 | 220 次，約 15 分鐘 |
+| `annual` | `financial_analysis_year_list` | 每市場每年約 3 | 86 次，約 6 分鐘 |
+| `material-info` | `market_material_info_day_list` | 每天 1 | 12,414 次，約 14 小時 |
+| `product-filers` | `product_revenue_filer_scope_list` | 每市場每月 2 | 近 5 年約 240 次，約 16 分鐘 |
+| `product-detail` | `product_revenue_filer_list` | 每家每月 1 | 先跑 `product-filers` 才知道；以 2026-10 的家數（上市 142、上櫃 82）推估近 5 年約 13,400 次，約 15 小時 |
+
+- **期間是資料的期間，不是 `as_of`**：月營收的 TTM 要查詢月往前 26 個月，Q2–Q4 的單季值要前一季。範圍不夠時 API 的錯誤訊息會寫出要補的指令。
+- **先寫入、後下載會留下 NULL**：缺的頁數在 25 秒內抓不完時，API 不送請求、直接回 503，該列 raw 凍結成 NULL。補救是下載後執行 `retry_failed.py --apply <raw view>`。
+- **最近的期間會重抓**：遲交的公司還沒到齊前（月資料到申報期限後 15 天、財報到期末後 180 天）存的頁面只用 6 小時，所以最近的期間下載完要當天寫入。
+- §8.3 的「每題 60」是一般問題的上限；研究需要全市場時可以超過，但先把第 1 步的頁數寫進 run 紀錄。
 - **母體**：個股 seed 只涵蓋已在 `company_basic_info_list` 的公司，全市場補爬前先確認它已補齊。
-- **速率**：只有重大訊息的程式會自動間隔 3 秒，其他頁面沒有共用的間隔。跨期補爬時，每批只放一期，批次之間停幾秒。
 
 ## 9. 診斷手冊
 

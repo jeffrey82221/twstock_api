@@ -15,10 +15,8 @@ import os
 import re
 import sys
 
-import httpx
-
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from app import sources as s  # noqa: E402
+from app import mopsov_client, sources as s  # noqa: E402
 
 _CELL = re.compile(r"<T[DH][^>]*>(.*?)</T[DH]>", re.I | re.S)
 
@@ -28,7 +26,7 @@ def _cells(row: str) -> list[str]:
 
 
 async def t05st08(pairs: list[str]) -> None:
-    async with httpx.AsyncClient(timeout=30.0, follow_redirects=True, headers=s._MOPS_HEADERS) as c:
+    async with mopsov_client.new_client(timeout=30.0, headers=s._MOPS_HEADERS) as c:
         for pair in pairs:
             stock, ym = pair.split(":")
             for typek in ("sii", "otc"):
@@ -40,7 +38,7 @@ async def t05st08(pairs: list[str]) -> None:
                 continue
             payload = {**ff, "co_id": stock}
             payload.setdefault("encodeURIComponent", "1")
-            r = await c.post(s.MOPS_T05ST08_URL, data=payload, headers={
+            r = await mopsov_client.send(c, "POST", s.MOPS_T05ST08_URL, data=payload, headers={
                 **s._MOPS_HEADERS, "Content-Type": "application/x-www-form-urlencoded",
                 "Referer": url or s.MOPS_T05ST08_URL, "Origin": "https://mopsov.twse.com.tw"})
             r.encoding = r.encoding or "utf-8"
@@ -52,11 +50,12 @@ async def t05st08(pairs: list[str]) -> None:
                     print("  ", cells)
 
 
-def t21sc03(pages: list[str]) -> None:
+async def t21sc03(pages: list[str]) -> None:
     for page in pages:
         kind, roc_year, month = page.split(":")
         url = f"{s.MOPS_HISTORY_BASE}/{kind}/t21sc03_{roc_year}_{month}_0.html"
-        r = httpx.get(url, headers={"User-Agent": "Mozilla/5.0"}, timeout=30, follow_redirects=True)
+        async with mopsov_client.new_client(timeout=30.0, headers={"User-Agent": "Mozilla/5.0"}) as c:
+            r = await mopsov_client.send(c, "GET", url)
         text = r.content.decode("big5", errors="replace")
         rows = s._parse_mops_revenue_html(text) if r.status_code == 200 else {}
         industries = re.findall(r"產業別：([^<]+)<", text)
@@ -76,7 +75,7 @@ def main() -> None:
     if a.kind == "t05st08":
         asyncio.run(t05st08(a.args))
     else:
-        t21sc03(a.args)
+        asyncio.run(t21sc03(a.args))
 
 
 if __name__ == "__main__":

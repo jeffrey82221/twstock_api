@@ -9,34 +9,32 @@ report it; do not retry or work around it.
 """
 from __future__ import annotations
 
+import asyncio
 import os
 
 import httpx
 import pytest
 
+from app import mopsov_client
 from app.mops_financial_analysis import MOPS_T51SB02_URL
-from app.mops_tls import MOPS_SSL_CONTEXT
 from app.sources import MOPS_HISTORY_BASE, MOPS_T05ST08_URL
 
 pytestmark = pytest.mark.skipif(
     os.getenv("RUN_MOPSOV_LIVE_TESTS") != "1", reason="by hand only: set RUN_MOPSOV_LIVE_TESTS=1")
 
 
+def _send(method, url, **kwargs):
+    async def run():
+        async with mopsov_client.new_client(timeout=45.0, headers={"User-Agent": "Mozilla/5.0"}) as client:
+            return await mopsov_client.send(client, method, url, **kwargs)
+
+    return asyncio.run(run())
+
+
 def test_mops_contracts():
-    financial = httpx.post(
-        MOPS_T51SB02_URL,
-        data={"TYPEK": "sii", "year": "113", "season": "1"},
-        timeout=45.0,
-        follow_redirects=True,
-        verify=MOPS_SSL_CONTEXT,
-    )
-    product = httpx.post(
-        MOPS_T05ST08_URL,
-        data={"encodeURIComponent": "1", "step": "1", "firstin": "1", "off": "1", "TYPEK": "sii", "co_id": "2330"},
-        timeout=45.0,
-        follow_redirects=True,
-        verify=MOPS_SSL_CONTEXT,
-    )
+    financial = _send("POST", MOPS_T51SB02_URL, data={"TYPEK": "sii", "year": "113", "season": "1"})
+    product = _send("POST", MOPS_T05ST08_URL, data={
+        "encodeURIComponent": "1", "step": "1", "firstin": "1", "off": "1", "TYPEK": "sii", "co_id": "2330"})
     assert financial.status_code == 200 and len(financial.content) > 1000
     assert product.status_code == 200 and len(product.content) > 1000
 
@@ -47,11 +45,7 @@ def test_mops_mopsov_tls_and_revenue_page():
     I023 completeness check."""
     from app.sources import _mops_revenue_page_complete
 
-    response = httpx.get(
-        f"{MOPS_HISTORY_BASE}/sii/t21sc03_114_1_0.html",
-        timeout=45.0, follow_redirects=True, verify=MOPS_SSL_CONTEXT,
-        headers={"User-Agent": "Mozilla/5.0"},
-    )
+    response = _send("GET", f"{MOPS_HISTORY_BASE}/sii/t21sc03_114_1_0.html")
     assert response.status_code == 200
     assert _mops_revenue_page_complete(response.content.decode("big5", errors="replace"))
 
@@ -61,8 +55,6 @@ def test_mops_mopsov_tls_and_revenue_page():
 # OpenAPI (latest day only) are separate official outlets of the same filings and are used here as cross-checks.
 
 def _material_info_day(day):
-    import asyncio
-
     from app import mops_material_info_source as source
 
     return source.parse_day(asyncio.run(source._post_day(day)), day)
@@ -77,7 +69,7 @@ def test_material_info_day_page_matches_company_list():
     assert len(rows) >= 700, f"t05st02 2024-11-12: only {len(rows)} rows (778 on 2026-12-24)"
     day_page = {(r["spoke_time"].replace(":", ""), r["seq_no"]) for r in rows if r["stock_id"] == "2330"}
     url = "https://mopsov.twse.com.tw/mops/web/ajax_t05st01"
-    response = httpx.post(url, timeout=45.0, verify=MOPS_SSL_CONTEXT, headers={"User-Agent": "Mozilla/5.0"}, data={
+    response = _send("POST", url, data={
         "encodeURIComponent": "1", "step": "1", "firstin": "1", "off": "1", "queryName": "co_id", "inpuType": "co_id",
         "TYPEK": "all", "co_id": "2330", "year": "113", "month": "11", "b_date": "", "e_date": ""})
     response.raise_for_status()

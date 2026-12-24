@@ -19,7 +19,8 @@ from typing import Any, Optional
 import httpx
 from cachetools import TTLCache
 
-from .mops_tls import MOPS_SSL_CONTEXT
+from . import mopsov_client, pit
+from .errors import UpstreamFetchError
 
 # =====================================================================
 # Logging + 來源端錯誤訊號
@@ -109,17 +110,6 @@ class UpstreamBudgetExceeded(Exception):
     """Raised by `run_within_budget` when the total budget runs out."""
 
 
-class UpstreamFetchError(Exception):
-    """An upstream request failed (HTTP error / block page / timeout) and the
-    error has already been recorded via `_record_source_error`.
-
-    Raised instead of returning an empty result so callers can tell a
-    transient upstream failure apart from "no data": endpoints map it to a
-    5xx, which `db/setting.sql` does not cache in `job_control.http_cache`,
-    and look-back loops stop instead of hammering a blocking upstream.
-    """
-
-
 async def run_within_budget(coro, budget_s: float = UPSTREAM_TOTAL_BUDGET_S):
     """Await `coro` for at most `budget_s` seconds.
 
@@ -127,8 +117,15 @@ async def run_within_budget(coro, budget_s: float = UPSTREAM_TOTAL_BUDGET_S):
     kept referenced), so a slow-but-healthy upstream download still
     finishes and populates the disk cache; the caller gets
     `UpstreamBudgetExceeded` immediately and can answer with a 504.
+
+    mopsov requests are the exception: once the budget is over none is started
+    any more (`mopsov_client.start_deadline`); the one in flight finishes.
     """
-    task = asyncio.ensure_future(coro)
+    token = mopsov_client.start_deadline(budget_s)
+    try:
+        task = asyncio.ensure_future(coro)     # copies the context, deadline included
+    finally:
+        mopsov_client.reset_deadline(token)
     try:
         return await asyncio.wait_for(asyncio.shield(task), timeout=budget_s)
     except asyncio.TimeoutError:
@@ -249,10 +246,8 @@ _last_filed_notes: TTLCache = TTLCache(maxsize=4096, ttl=60 * 60 * 24)   # 與 _
 # TWSE/TPEx t187ap05 每月營收彙總表：每市場一次取全市場 1000+ 筆，cache 1 小時
 _twse_revenue_cache: TTLCache = TTLCache(maxsize=4, ttl=60 * 60)
 # MOPS t21sc03 歷史月營收彙總表：以 (market_code, roc_year, month) 為 key 快取整張表 (dict[stock_id] = row)
-# 歷史資料不會回頭變動 → 24 小時 TTL，最多 200 個 (kind, year, month) 切片
+# 磁碟快取（mopsov_client.CACHE_DIR/revenue）的記憶體副本，省去重複解壓；是否過期以磁碟檔為準
 _mops_revenue_history_cache: TTLCache = TTLCache(maxsize=200, ttl=60 * 60 * 24)
-# 同 (kind, roc_year, month) 併發抓取時的 lock：避免多顆協程同時 GET 同一個 MOPS 頁面
-_mops_revenue_history_locks: dict[tuple[str, int, int], asyncio.Lock] = {}
 
 _basic_lock = asyncio.Lock()
 _BASIC_MINIMUM_COUNTS = {"上市": 500, "上櫃": 300}
@@ -625,27 +620,46 @@ def _mops_revenue_page_complete(text: str) -> bool:
     return text.rfind("合計") > last_section
 
 
+# t21sc03 靜態頁的最早月份；更早的月份是 404（2026-11 實測），不必送請求。
+MOPS_REVENUE_FIRST_MONTH = {"sii": (2009, 12), "otc": (2010, 1)}
+# 月營收在次月 10 日到期；遇連假會順延，再留幾天給遲交的公司，之後的頁面才長期保存。
+_MONTHLY_GRACE_DAYS = 15
+
+
+def _monthly_final_on(year: int, month: int) -> date:
+    return pit.revenue_available_date(year, month) + timedelta(days=_MONTHLY_GRACE_DAYS)
+
+
+def _revenue_page_path(kind: str, roc_year: int, month: int):
+    return mopsov_client.CACHE_DIR / "revenue" / f"{kind}_{roc_year}_{month:02d}.json.gz"
+
+
+def _cached_revenue_page(kind: str, roc_year: int, month: int) -> Optional[dict[str, dict]]:
+    key, path = (kind, roc_year, month), _revenue_page_path(kind, roc_year, month)
+    final_on = _monthly_final_on(roc_year + 1911, month)
+    if key in _mops_revenue_history_cache and not mopsov_client.is_stale(path, final_on):
+        return _mops_revenue_history_cache[key]
+    page = mopsov_client.read_page(path, final_on)
+    if page is not None:
+        _mops_revenue_history_cache[key] = page
+    return page
+
+
 async def _fetch_mops_revenue_page(kind: str, roc_year: int, month: int) -> dict[str, dict]:
-    """抓取單一 (kind, 民國年, 月份) 的 MOPS 月營收頁，回傳 {stock_id: row}。
+    """單一 (kind, 民國年, 月份) 的 MOPS 月營收頁，回傳 {stock_id: row}；先讀磁碟快取。
 
-    - 失敗、404、解析無資料時回空 dict（並進 cache 避免反覆重抓）。
-    - 同 key 併發時用 lock 確保只發一次 GET。
+    - 404 或「查無資料」＝該月沒有頁面：回空 dict 並快取。
+    - 下載失敗、頁面不完整：記 source error、不快取、拋 UpstreamFetchError。回空 dict 會讓呼叫端
+      把少了幾個月的歷史當成完整結果。
     """
-    cache_key = (kind, roc_year, month)
-    if cache_key in _mops_revenue_history_cache:
-        return _mops_revenue_history_cache[cache_key]
-
-    lock = _mops_revenue_history_locks.setdefault(cache_key, asyncio.Lock())
-    async with lock:
-        if cache_key in _mops_revenue_history_cache:
-            return _mops_revenue_history_cache[cache_key]
+    async with mopsov_client.page_lock("revenue", kind, roc_year, month):
+        cached = _cached_revenue_page(kind, roc_year, month)
+        if cached is not None:
+            return cached
 
         # 嘗試 _0（本國公司）；同 (year, month) 對外國 KY 公司是 _1，這裡只關心本國
         # （ETF / KY 透過 5483 之類仍取得到，因為本國上櫃也以 _0 彙整）
         url = f"{MOPS_HISTORY_BASE}/{kind}/t21sc03_{roc_year}_{month}_0.html"
-        source_name = "MOPS"
-        text: Optional[str] = None
-        last_exc: Optional[Exception] = None
         headers = {
             "User-Agent": (
                 "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
@@ -655,56 +669,30 @@ async def _fetch_mops_revenue_page(kind: str, roc_year: int, month: int) -> dict
         }
         for attempt in range(3):
             try:
-                async with httpx.AsyncClient(
-                    timeout=30.0, follow_redirects=True, headers=headers,
-                    verify=MOPS_SSL_CONTEXT,
-                ) as client:
-                    r = await client.get(url)
-                    if r.status_code == 404:
-                        # 該月份尚未公告 / 不存在
-                        text = ""
+                async with mopsov_client.new_client(timeout=30.0, headers=headers) as client:
+                    r = await mopsov_client.send(client, "GET", url)
+                    if r.status_code == 404:   # 該月份尚未公告 / 不存在
+                        parsed: dict[str, dict] = {}
                         break
                     r.raise_for_status()
-                    # MOPS t21sc03 採用 big5 編碼
-                    text = r.content.decode("big5", errors="replace")
+                    text = r.content.decode("big5", errors="replace")   # MOPS t21sc03 採用 big5 編碼
+                # HTTP 200 但頁面被截斷（I023：115/9 頁只有前 133 KB）：截斷點之後的公司會被當成「該月沒資料」。
+                if not _mops_revenue_page_complete(text):
+                    raise UpstreamFetchError("truncated page (no closing </html> or grand-total row)")
+                parsed = _parse_mops_revenue_html(text)
                 break
-            except Exception as e:
-                last_exc = e
-                if attempt < 2:
-                    await asyncio.sleep(0.8 * (attempt + 1))
+            except mopsov_client.MopsovStop:
+                raise
+            except Exception as exc:
+                status, msg, rl = _classify_http_exc(exc, url)
+                if attempt < 2 and isinstance(exc, httpx.HTTPError) and (status is None or status >= 500):
+                    continue
+                _record_source_error(SourceError(
+                    source="MOPS", url=url, status_code=status, message=msg, is_rate_limited=rl))
+                raise UpstreamFetchError(f"MOPS t21sc03 {kind} {roc_year}/{month}: {msg}") from exc
 
-        if text is None:
-            assert last_exc is not None
-            status, msg, rl = _classify_http_exc(last_exc, url)
-            _record_source_error(SourceError(
-                source=source_name, url=url, status_code=status,
-                message=msg, is_rate_limited=rl,
-            ))
-            return {}
-
-        if not text:
-            # 404 → 沒資料；仍寫進 cache 避免下一次 N 個 stock 再撈同月
-            _mops_revenue_history_cache[cache_key] = {}
-            return {}
-
-        # HTTP 200 但頁面被截斷（I023：115/9 頁只有前 133 KB）：截斷點之後的公司會被當成
-        # 「該月沒資料」。完整頁以 </html> 結尾且有「全部國內上市／上櫃公司合計」列；
-        # 不完整就記 source error、不寫 cache，讓呼叫端回 source_errors、retry_failed 選得到。
-        if not _mops_revenue_page_complete(text):
-            _record_source_error(SourceError(
-                source=source_name, url=url, status_code=200,
-                message="truncated page (no closing </html> or grand-total row)",
-                is_rate_limited=False,
-            ))
-            return {}
-
-        try:
-            parsed = _parse_mops_revenue_html(text)
-        except Exception as e:
-            logger.warning("_parse_mops_revenue_html(%s) failed: %s", url, e)
-            parsed = {}
-
-        _mops_revenue_history_cache[cache_key] = parsed
+        mopsov_client.write_page(_revenue_page_path(kind, roc_year, month), parsed)
+        _mops_revenue_history_cache[(kind, roc_year, month)] = parsed
         return parsed
 
 
@@ -730,7 +718,7 @@ async def get_mops_revenue_history(
       - revenue: 當月營收（元；MOPS 仟元 ×1000）
       - date: 該月最後一日 YYYY-MM-DD（與 FinMind 同 convention：以資料月「次月 10 日」之前→這裡使用 EOM）
 
-    沒抓到的月（404 / 該公司未在表中）自動跳過。
+    該公司未在表中、或沒有頁面的月份跳過；任何一頁下載失敗就拋 UpstreamFetchError，不回傳缺月的歷史。
     """
     kind = _market_code_to_kind(market_code)
     if not kind:
@@ -752,16 +740,15 @@ async def get_mops_revenue_history(
             m = 12
             y -= 1
 
-    # 同時併發抓所有月份；以 semaphore 限制 6 個併發避免打爆 MOPS
-    sem = asyncio.Semaphore(6)
-
-    async def _fetch_one(yr: int, mo: int) -> tuple[int, int, dict[str, dict]]:
-        roc = yr - 1911
-        async with sem:
-            table = await _fetch_mops_revenue_page(kind, roc, mo)
-        return (yr, mo, table)
-
-    results = await asyncio.gather(*[_fetch_one(yr, mo) for (yr, mo) in target_months])
+    # 所有 mopsov 請求共用最小間隔，所以逐頁讀。缺的頁數超過 API 時限時，一頁都不抓就回覆原因。
+    target_months = [ym for ym in target_months if ym >= MOPS_REVENUE_FIRST_MONTH[kind]]
+    missing = [(yr, mo) for yr, mo in target_months if _cached_revenue_page(kind, yr - 1911, mo) is None]
+    if missing:
+        (y0, m0), (y1, m1) = min(missing), max(missing)
+        mopsov_client.ensure_affordable(
+            len(missing), f"monthly revenue of {stock_id}",
+            f"revenue --from {y0}-{m0:02d} --to {y1}-{m1:02d} --market {kind}")
+    results = [(yr, mo, await _fetch_mops_revenue_page(kind, yr - 1911, mo)) for yr, mo in target_months]
 
     rows: list[dict] = []
     sid = str(stock_id).strip()
@@ -1093,12 +1080,7 @@ async def get_product_revenue(stock_id: str) -> dict:
     }
 
     try:
-        async with httpx.AsyncClient(
-            timeout=30.0,
-            follow_redirects=True,
-            headers=_MOPS_HEADERS,
-            verify=MOPS_SSL_CONTEXT,
-        ) as client:
+        async with mopsov_client.new_client(timeout=30.0, headers=_MOPS_HEADERS) as client:
             # Step 1: POST redirectToOld 取得加密 URL
             redirect_payload = {
                 "apiName": "ajax_t05st08",
@@ -1111,7 +1093,7 @@ async def get_product_revenue(stock_id: str) -> dict:
                     "off": 1,
                 },
             }
-            r1 = await client.post(MOPS_REDIRECT_URL, json=redirect_payload)
+            r1 = await mopsov_client.send(client, "POST", MOPS_REDIRECT_URL, json=redirect_payload)
             r1.raise_for_status()
             data1 = r1.json()
             if data1.get("code") != 200 or not data1.get("result", {}).get("url"):
@@ -1121,7 +1103,7 @@ async def get_product_revenue(stock_id: str) -> dict:
             mopsov_url = data1["result"]["url"]
 
             # Step 2: GET mopsov 加密 URL → autoForm HTML
-            r2 = await client.get(mopsov_url)
+            r2 = await mopsov_client.send(client, "GET", mopsov_url)
             r2.raise_for_status()
             r2.encoding = r2.encoding or "utf-8"
             html2 = r2.text
@@ -1159,8 +1141,8 @@ async def get_product_revenue(stock_id: str) -> dict:
                 "month": form_fields.get("month", ""),
                 "firstin": "true",
             }
-            r3 = await client.post(
-                MOPS_T05ST08_URL,
+            r3 = await mopsov_client.send(
+                client, "POST", MOPS_T05ST08_URL,
                 data=form_payload,
                 headers={
                     **_MOPS_HEADERS,
@@ -1186,6 +1168,8 @@ async def get_product_revenue(stock_id: str) -> dict:
                 return out
             out.update(parsed)
 
+    except mopsov_client.MopsovStop:
+        raise                   # 沒有送出請求（封鎖或時限）：不可變成「查無」
     except httpx.HTTPError as e:
         status, msg, rl = _classify_http_exc(e, MOPS_REDIRECT_URL)
         _record_source_error(SourceError(
@@ -1273,13 +1257,10 @@ async def get_product_revenue_filers(ym: str, market: str) -> list[str]:
     if market not in ("sii", "otc"):
         return []
     try:
-        async with httpx.AsyncClient(
-            timeout=30.0,
-            follow_redirects=True,
-            headers=_MOPS_HEADERS,
-            verify=MOPS_SSL_CONTEXT,
-        ) as client:
+        async with mopsov_client.new_client(timeout=30.0, headers=_MOPS_HEADERS) as client:
             co_ids, _form_fields, _url2 = await _fetch_filer_list(client, ym, market)
+    except mopsov_client.MopsovStop:
+        raise                   # 沒有送出請求（封鎖或時限）：不可變成「查無」
     except Exception as e:
         status, msg, rl = _classify_http_exc(e, MOPS_REDIRECT_URL_FOR_ALL)
         _record_source_error(SourceError(
@@ -1293,22 +1274,58 @@ async def get_product_revenue_filers(ym: str, market: str) -> list[str]:
     return sorted(co_ids)
 
 
+def _filer_list_path(ym: str, typek: str):
+    return mopsov_client.CACHE_DIR / "product_filers" / f"{ym}_{typek}.json.gz"
+
+
+def _product_detail_path(ym: str, stock_id: str):
+    return mopsov_client.CACHE_DIR / "product_revenue" / ym / f"{stock_id}.json.gz"
+
+
+def _minguo_ym_final_on(ym: str) -> date:
+    return _monthly_final_on(int(ym[:-2]) + 1911, int(ym[-2:]))
+
+
+def _cached_filer_list(ym: str, typek: str) -> Optional[tuple[set[str], Optional[dict], Optional[str]]]:
+    path, final_on = _filer_list_path(ym, typek), _minguo_ym_final_on(ym)
+    if (ym, typek) in _mops_filer_cache and not mopsov_client.is_stale(path, final_on):
+        return _mops_filer_cache[(ym, typek)]
+    page = mopsov_client.read_page(path, final_on)
+    if page is None:
+        return None
+    result = (set(page[0]), page[1], page[2])
+    _mops_filer_cache[(ym, typek)] = result
+    return result
+
+
+async def _product_detail(client: httpx.AsyncClient, stock_id: str, ym: str, form_fields: dict, referer: str) -> dict:
+    """`_fetch_detail_at` 加磁碟快取；只存解析成功或明確「免申報／無申報」的結果。"""
+    path = _product_detail_path(ym, stock_id)
+    async with mopsov_client.page_lock("detail", ym, stock_id):
+        cached = mopsov_client.read_page(path, _minguo_ym_final_on(ym))
+        if cached is not None:
+            return cached
+        parsed = await _fetch_detail_at(client, stock_id, form_fields, referer)
+        if parsed.get("found") or parsed.get("no_data"):
+            mopsov_client.write_page(path, parsed)
+        return parsed
+
+
 async def _fetch_filer_list(client: httpx.AsyncClient, ym: str, typek: str) -> tuple[set[str], Optional[dict], Optional[str]]:
     """取得 (YM, TYPEK) 的申報公司清單與 form-fm 欄位。
 
     回傳：(co_ids_set, form_fields, step2_url)
-    若清單為空（該月該市場無人申報）或上游失敗，set 為空。
+    set 為空表示 MOPS 明確回「查無資料」（該月該市場無人申報）；其他拿不到清單的情況都拋例外、不快取
+    （原本把失敗當成空清單快取 6 小時，(ym, market) 會被當成無人申報）。
     form_fields 為 step2 HTML 內 <form name='fm'> 的所有 hidden input；
     step2_url 用於 step3 的 Referer。
     """
-    cache_key = (ym, typek)
-    cached = _mops_filer_cache.get(cache_key)
-    if cached is not None:
-        return cached[0], cached[1], cached[2]
-
-    try:
-        r1 = await client.post(
-            MOPS_REDIRECT_URL_FOR_ALL,
+    async with mopsov_client.page_lock("filers", ym, typek):
+        cached = _cached_filer_list(ym, typek)
+        if cached is not None:
+            return cached
+        r1 = await mopsov_client.send(
+            client, "POST", MOPS_REDIRECT_URL_FOR_ALL,
             json={
                 "apiName": "ajax_t05st08_all",
                 "parameters": {
@@ -1326,10 +1343,9 @@ async def _fetch_filer_list(client: httpx.AsyncClient, ym: str, typek: str) -> t
         data1 = r1.json()
         url2 = (data1.get("result") or {}).get("url") or data1.get("url")
         if not url2:
-            _mops_filer_cache[cache_key] = (set(), None, None)
-            return set(), None, None
+            raise UpstreamFetchError(f"redirectToOld gave no URL (code {data1.get('code')})")
 
-        r2 = await client.get(url2)
+        r2 = await mopsov_client.send(client, "GET", url2)
         r2.raise_for_status()
         r2.encoding = r2.encoding or "utf-8"
         html = r2.text
@@ -1371,15 +1387,11 @@ async def _fetch_filer_list(client: httpx.AsyncClient, ym: str, typek: str) -> t
             ):
                 co_ids.add(m.group(1))
 
+        mopsov_client.check_table_page(html, bool(co_ids))
         result = (co_ids, form_fields if form_fields else None, url2)
-        _mops_filer_cache[cache_key] = result
+        mopsov_client.write_page(_filer_list_path(ym, typek), [sorted(co_ids), result[1], url2])
+        _mops_filer_cache[(ym, typek)] = result
         return result
-    except Exception:
-        # 不快取失敗：原本把 (set(), None, None) 寫進 6 小時 TTL cache 並吞掉例外，
-        # 一次 MOPS 暫時失敗（CI IP 被擋 / timeout）就讓該 (ym, market) 6 小時內
-        # 都回「無人申報」，而且呼叫端記錄不到 source error，DB http_cache 也會
-        # 把這個空結果當成功快取。改為往上拋，由呼叫端記錄錯誤。
-        raise
 
 
 async def _fetch_detail_at(client: httpx.AsyncClient, stock_id: str, form_fields: dict, referer: str) -> dict:
@@ -1389,8 +1401,8 @@ async def _fetch_detail_at(client: httpx.AsyncClient, stock_id: str, form_fields
     # 確保有 encodeURIComponent
     payload.setdefault("encodeURIComponent", "1")
 
-    r = await client.post(
-        MOPS_T05ST08_URL,
+    r = await mopsov_client.send(
+        client, "POST", MOPS_T05ST08_URL,
         data=payload,
         headers={
             **_MOPS_HEADERS,
@@ -1452,6 +1464,7 @@ async def get_product_revenue_at(stock_id: str, as_of_year: int, as_of_month: in
     if not stock_id:
         return {"found": False, "error": "stock_id 不可為空"}
 
+    as_of_t = (as_of_year, as_of_month)
     # 快取 key：以「該月 YM」為粒度（同公司同月之結果穩定）
     start_ym = _to_minguo_ym(as_of_year, as_of_month)
     cache_key = f"{stock_id}@{start_ym}"
@@ -1470,15 +1483,20 @@ async def get_product_revenue_at(stock_id: str, as_of_year: int, as_of_month: in
         "error": None,
     }
 
+    # 步驟 0：起始月的申報名單已在磁碟而且有這家公司 → 就是答案，省去查最後申報期的 3 次請求。
+    listed_typek = next((typek for typek in ("sii", "otc")
+                         if (hit := _cached_filer_list(start_ym, typek)) and stock_id in hit[0] and hit[1]), None)
+
     # 步驟 1：取 last_filed_ym（快取加速）
     try:
-        last_filed = await _get_last_filed_ym(stock_id)
+        last_filed = as_of_t if listed_typek else await _get_last_filed_ym(stock_id)
+    except mopsov_client.MopsovStop:
+        raise
     except UpstreamFetchError as e:
         out["error"] = str(e)
         return out          # 不快取：上游恢復後重查
 
     # 步驟 2：決定回溯起點與上限步數
-    as_of_t = (as_of_year, as_of_month)
     if last_filed is None:
         # t05st08 未回傳該公司 — 代表 MOPS 根本沒有此公司任何申報記錄，直接短路。
         exempt = _last_filed_notes.get(stock_id)
@@ -1502,15 +1520,10 @@ async def get_product_revenue_at(stock_id: str, as_of_year: int, as_of_month: in
         max_steps = _MAX_LOOKBACK_MONTHS_HARD
         lower_bound = None
 
-    typek_order = await _resolve_typek_for_stock(stock_id)
+    typek_order = [listed_typek] if listed_typek else await _resolve_typek_for_stock(stock_id)
 
     try:
-        async with httpx.AsyncClient(
-            timeout=30.0,
-            follow_redirects=True,
-            headers=_MOPS_HEADERS,
-            verify=MOPS_SSL_CONTEXT,
-        ) as client:
+        async with mopsov_client.new_client(timeout=30.0, headers=_MOPS_HEADERS) as client:
             found_at: Optional[tuple[str, str, dict, str]] = None
             for y, m in _yyyy_mm_iter(start_y, start_m, max_steps):
                 # 提前終止：走到 last_filed 之前仍未命中 → 出來
@@ -1545,7 +1558,7 @@ async def get_product_revenue_at(stock_id: str, as_of_year: int, as_of_month: in
                 return out
 
             ym, typek, form_fields, step2_url = found_at
-            parsed = await _fetch_detail_at(client, stock_id, form_fields, step2_url)
+            parsed = await _product_detail(client, stock_id, ym, form_fields, step2_url)
             if parsed.pop("no_data", False):
                 out["year"] = form_fields.get("year")
                 month_v = form_fields.get("month", "")
@@ -1566,6 +1579,8 @@ async def get_product_revenue_at(stock_id: str, as_of_year: int, as_of_month: in
                 return out
 
             out.update(parsed)
+    except mopsov_client.MopsovStop:
+        raise                   # 沒有送出請求（封鎖或時限）：不可變成「查無」
     except httpx.HTTPError as e:
         status, msg, rl = _classify_http_exc(e, MOPS_REDIRECT_URL)
         _record_source_error(SourceError(
