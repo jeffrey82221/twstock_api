@@ -1171,7 +1171,7 @@ resultEl.addEventListener('click', (e) => {
 })();
 
 // ============================================================================
-// 個股重大訊息（上市／上櫃 OpenAPI 每日累積；GET /api/company/{stock_id}/material-information）
+// MOPS 個股重大訊息（GET /api/company/{stock_id}/material-information）
 // ============================================================================
 (function initMaterialInfo() {
   const form = document.getElementById("materialInfoForm");
@@ -1182,20 +1182,6 @@ resultEl.addEventListener('click', (e) => {
 
   const SESSIONS = { before_open: "開盤前", trading_hours: "盤中", after_close: "收盤後" };
   const message = (text) => `<div class="inst-card"><div class="inst-empty">${escapeHtml(text)}</div></div>`;
-  const coverage = document.getElementById("materialInfoCoverage");
-
-  // 只讀本服務已收錄的範圍，不會連到上游。
-  fetch(api("/api/market-material-information/coverage")).then((r) => (r.ok ? r.json() : null)).then((body) => {
-    if (!body || !coverage) return;
-    if (!body.start_date) {
-      coverage.textContent = "尚未開始累積，目前沒有任何日期的資料。";
-      return;
-    }
-    coverage.textContent = "收錄範圍：" + body.markets.map((m) =>
-      `${m.market_name} ${m.first_date ? `${m.first_date} ～ ${m.last_date}` : "無"}，漏抓 ${m.missed_dates.length} 天`).join("；");
-    const latest = body.markets.map((m) => m.last_date).filter(Boolean).sort().pop();
-    if (latest && !day.value) day.value = latest;
-  }).catch(() => {});
 
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
@@ -1208,11 +1194,7 @@ resultEl.addEventListener('click', (e) => {
       const response = await fetch(api(`/api/company/${encodeURIComponent(code)}/material-information?as_of=${encodeURIComponent(day.value)}`));
       const body = await response.json().catch(() => ({}));
       if (response.status === 404) {
-        result.innerHTML = message(`${code} 在 ${day.value} 沒有以上市或上櫃公司身分發布重大訊息（當日兩個市場都有收錄）。`);
-        return;
-      }
-      if (response.status === 409 && body.detail && body.detail.code === "not_collected") {
-        result.innerHTML = message(`${body.detail.message}。`);
+        result.innerHTML = message(`${code} 在 ${day.value} 沒有發布重大訊息。`);
         return;
       }
       if (!response.ok) {
@@ -1231,6 +1213,7 @@ resultEl.addEventListener('click', (e) => {
       result.innerHTML = `
         <div class="inst-card">
           <div class="head"><span class="name">${escapeHtml(body.items[0].company_name)}</span><span class="code">${escapeHtml(body.stock_id)}</span><span class="meta">${escapeHtml(body.as_of)} 發布 ${body.count} 則</span></div>
+          ${body.is_complete ? "" : `<div class="fo-notice">今天還沒結束，之後可能還有新公告。</div>`}
           <div class="mv-table-wrap"><table class="mv-table"><thead><tr><th>發言時間</th><th>主旨（點開看全文）</th><th>符合條款</th><th>事實發生日</th><th>更正／補充</th></tr></thead><tbody>${rows}</tbody></table></div>
           <div class="inst-source">資料來源：${escapeHtml(body.source)}</div>
         </div>`;

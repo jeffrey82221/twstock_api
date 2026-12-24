@@ -71,12 +71,11 @@
   </section>
 
   <section class="panel">
-    <h2>個股重大訊息（上市／上櫃）</h2>
-    <p class="sub">查詢股票代號在指定日發布的重大訊息全文。資料來自證交所與櫃買中心 OpenAPI，從開始累積那天起每日收錄，更早的日期沒有收錄。日期是發言日期（公開日），不是事實發生日。</p>
-    <p class="sub" id="materialInfoCoverage"></p>
+    <h2>個股重大訊息（MOPS 公開資訊觀測站）</h2>
+    <p class="sub">查詢股票代號在指定日發布的重大訊息全文。日期是發言日期（公開日），不是事實發生日；當日沒有公告時不會改查其他日期。最早 1992-12-29。</p>
     <form id="materialInfoForm" class="search">
       <input id="materialInfoStk" type="text" placeholder="股票代號 例如 2330" autocomplete="off" value="2330" required />
-      <input id="materialInfoDate" type="date" required />
+      <input id="materialInfoDate" type="date" min="1992-12-29" value="2024-11-12" required />
       <button type="submit">查詢</button>
     </form>
     <div id="materialInfoResult" class="inst-result"></div>

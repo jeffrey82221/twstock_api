@@ -298,25 +298,59 @@ def test_taifex_put_call_open_interest_excludes_contracts_settled_that_day():
     assert (summary["put_open_interest"], summary["call_open_interest"]) == (pcr["put_open_interest"], pcr["call_open_interest"])
 
 
-# ---- 重大訊息（app/material_info_source.py）--------------------------------------------------------
-# Only the two open-data endpoints. The MOPS history crawler is off by default and must not be called from CI.
+# ---- MOPS 重大訊息（app/mops_material_info_source.py）------------------------------------------
+# t05st02 (one day, whole market) is what the adapter reads. t05st01 (one company, by period) and the TWSE / TPEx
+# OpenAPI (latest day only) are separate official outlets of the same filings and are used here as cross-checks.
 
-@pytest.mark.parametrize("url, market", [
-    ("https://openapi.twse.com.tw/v1/opendata/t187ap04_L", "sii"),
-    ("https://www.tpex.org.tw/openapi/v1/mopsfin_t187ap04_O", "otc"),
-])
-def test_material_info_openapi_serves_one_recent_day(url, market):
-    """One 發言日期 per response, published the day after; the day is within the last few days."""
+def _material_info_day(day):
     import asyncio
 
-    from app import material_info_source as source
+    from app import mops_material_info_source as source
 
-    assert source.URLS[market] == url
-    today = source.now_taipei().date()
-    rows = asyncio.run(source.fetch_rows(market))
-    day, issued = source.snapshot_dates(rows, today)
-    assert (issued - day).days == 1, f"{url}: 發言日期 {day}, 出表日期 {issued}"
-    assert (today - day).days <= 3, f"{url}: still serving {day} on {today}"
-    items = [source._item(market, source._normalize(r), 1, "") for r in rows]
-    assert len({i["announcement_id"] for i in items}) == len(items)
-    assert all(i["subject"] and i["description"] and i["clause"] and i["event_date"] for i in items)
+    return source.parse_day(asyncio.run(source._post_day(day)), day)
+
+
+def test_material_info_day_page_matches_company_list():
+    """2330 on 2024-11-12: the day page and the company list (t05st01) name the same announcements."""
+    import re
+    from datetime import date
+
+    rows = _material_info_day(date(2024, 11, 12))
+    assert len(rows) >= 700, f"t05st02 2024-11-12: only {len(rows)} rows (778 on 2026-12-24)"
+    day_page = {(r["spoke_time"].replace(":", ""), r["seq_no"]) for r in rows if r["stock_id"] == "2330"}
+    url = "https://mopsov.twse.com.tw/mops/web/ajax_t05st01"
+    response = httpx.post(url, timeout=45.0, verify=MOPS_SSL_CONTEXT, headers={"User-Agent": "Mozilla/5.0"}, data={
+        "encodeURIComponent": "1", "step": "1", "firstin": "1", "off": "1", "queryName": "co_id", "inpuType": "co_id",
+        "TYPEK": "all", "co_id": "2330", "year": "113", "month": "11", "b_date": "", "e_date": ""})
+    response.raise_for_status()
+    listed = re.findall(
+        r"seq_no\.value='(\d+)';[^\n]*?spoke_time\.value='(\d+)';[^\n]*?spoke_date\.value='20241112'", response.text)
+    assert listed, f"{url}: no 2024-11-12 rows; {response.text[:200]!r}"
+    assert day_page == {(clock.zfill(6), int(seq)) for seq, clock in listed}
+
+
+def test_material_info_empty_day_is_recognised():
+    from datetime import date
+
+    assert _material_info_day(date(1990, 10, 15)) == []
+
+
+@pytest.mark.parametrize("url, code_field, subject_field, market", [
+    ("https://openapi.twse.com.tw/v1/opendata/t187ap04_L", "公司代號", "主旨 ", "sii"),
+    ("https://www.tpex.org.tw/openapi/v1/mopsfin_t187ap04_O", "SecuritiesCompanyCode", "主旨", "otc"),
+])
+def test_material_info_openapi_matches_day_page(url, code_field, subject_field, market):
+    """OpenAPI has no date parameter: every row of its latest day must be on the MOPS page of that day."""
+    from datetime import datetime
+
+    response = httpx.get(url, timeout=45.0, headers={"User-Agent": "Mozilla/5.0"})
+    response.raise_for_status()
+    rows = response.json()
+    assert isinstance(rows, list) and rows, f"{url}: no rows"
+    required = {code_field, subject_field, "發言日期", "發言時間", "符合條款", "事實發生日", "說明"}
+    assert required <= set(rows[0]), f"{url}: missing {required - set(rows[0])}; got {sorted(rows[0])}"
+    latest = max(r["發言日期"] for r in rows)
+    day = datetime.strptime(str(int(latest) + 19110000), "%Y%m%d").date()
+    page = {(r["stock_id"], r["spoke_time"].replace(":", "")) for r in _material_info_day(day) if r["market"] == market}
+    api = {(r[code_field], r["發言時間"].zfill(6)) for r in rows if r["發言日期"] == latest}
+    assert api <= page, f"{url} {day}: not on the MOPS day page: {sorted(api - page)[:5]}"

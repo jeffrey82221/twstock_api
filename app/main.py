@@ -11,7 +11,6 @@ import asyncio
 import logging
 
 from datetime import date, datetime, timedelta
-from typing import Literal
 
 from fastapi import FastAPI, HTTPException, Query
 
@@ -21,7 +20,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pathlib import Path
 
-from . import finmind_news_source, foreign_ownership_source, icchain, institutional_source, material_info_source, mops_financial_analysis, mops_quarterly_financials, ohlcv_source, taifex_source, twse_sbl_source, valuation_source
+from . import finmind_news_source, foreign_ownership_source, icchain, institutional_source, mops_financial_analysis, mops_material_info_source, mops_quarterly_financials, ohlcv_source, taifex_source, twse_sbl_source, valuation_source
 from .sources import UpstreamFetchError
 from .schemas import (
     BusinessItemsResponse,
@@ -38,7 +37,6 @@ from .schemas import (
     MarketDerivativesSummaryResponse,
     MarketMaterialInfoResponse,
     CompanyMaterialInfoResponse,
-    MaterialInfoCoverageResponse,
     MarketValuationSummaryResponse,
     CompanyValuationResponse,
     FinancialAnalysisResponse,
@@ -546,100 +544,72 @@ async def api_company_finmind_news(
 
 
 _MATERIAL_INFO_NOTES = (
-    "**上游**：官方開放資料，免費、免 API key。上市 `GET https://openapi.twse.com.tw/v1/opendata/t187ap04_L`，"
-    "上櫃 `GET https://www.tpex.org.tw/openapi/v1/mopsfin_t187ap04_O`。兩者沒有日期參數，只提供前一日的公告，"
-    "所以由 `python tools/collect_material_info.py` 每天收錄一次，本 endpoint 只讀已收錄的資料，不會連到上游。"
-    "興櫃與公開發行沒有同樣的開放資料，不在範圍內。\n\n"
-    "**沒有收錄 ≠ 沒有公告**：那天沒有收錄（開始累積之前、漏抓、尚未出表）回 HTTP 409，`detail.code=not_collected`。"
-    "收錄範圍見 `GET /api/market-material-information/coverage`。\n\n"
-    "**PIT**：市場得知的時間是 `announced_at`（發言日期＋發言時間）；`fetched_at` 是本系統第一次存下的時間。"
-    "`event_date`（事實發生日）只是事件日，不能當公開日。`session=after_close` 的公告最早只能用下一個交易日成交。"
-    "更正／補充公告是獨立的一則，原公告保留。不補值、不回溯。\n\n"
-    "**MOPS 歷史頁**：預設停用。設定環境變數 `MOPS_MATERIAL_INFO_ENABLED=1` 後，沒有收錄的日子才會改查 MOPS，"
-    "`source` 會標明；這些資料不進收錄目錄，也不進資料庫。"
+    "**上游**：公開資訊觀測站（MOPS）「當日重大訊息」`POST https://mopsov.twse.com.tw/mops/web/ajax_t05st02`"
+    "（`step=1&step00=0&firstin=1&off=1&TYPEK=all&year=<民國年>&month=<MM>&day=<DD>`），免費、免 API key、UTF-8 HTML。"
+    "一次回傳全市場一天的全文；頁面含前一日 17:30 以後的訊息，本服務只取發言日期等於查詢日的公告，不重複也不遺漏。\n\n"
+    f"**最早日期**：`{mops_material_info_source.MIN_DATE.isoformat()}`；更早回 HTTP 400。\n\n"
+    "**PIT**：市場得知的時間是 `announced_at`（發言日期＋發言時間）。`event_date`（事實發生日）只是事件日，不能當公開日。"
+    "`session=after_close` 的公告在收盤後才發布，最早只能用下一個交易日成交。更正／補充公告是獨立的一則，原公告保留。"
+    "公司名稱與市場別是 MOPS 現在的值。\n\n"
+    "**日期行為**：事件資料不補值、不回溯。查詢日是今天（台北時間）時 `is_complete=false`，之後還可能有新公告。\n\n"
+    "**快取**：已結束的日子存於 `/tmp/mops_material_info_cache/`，讀過就不重抓；今天快取 10 分鐘。請求間隔 ≥ 3 秒。"
 )
-_NOT_COLLECTED_RESPONSE = {409: {"description": "這一天沒有收錄（`detail.code=not_collected`）；不代表當天沒有公告。"}}
 
 
 def _check_material_info_date(name: str, day: date) -> None:
-    if day > material_info_source.now_taipei().date():
+    if day < mops_material_info_source.MIN_DATE:
+        raise HTTPException(status_code=400, detail=f"{name} must be >= {mops_material_info_source.MIN_DATE.isoformat()}")
+    if day > mops_material_info_source.taipei_today():
         raise HTTPException(status_code=400, detail=f"{name} must be <= today (Asia/Taipei)")
-
-
-def _not_collected(exc: material_info_source.NotCollectedError) -> HTTPException:
-    return HTTPException(status_code=409, detail={
-        "code": "not_collected", "reason": exc.reason, "date": exc.day.isoformat(), "markets": exc.markets,
-        "message": str(exc)})
 
 
 @app.get(
     "/api/company/{stock_id}/material-information",
     response_model=CompanyMaterialInfoResponse,
-    responses=_NOT_COLLECTED_RESPONSE,
     tags=["Company (per-source)"],
-    summary="個股重大訊息（上市／上櫃，官方 OpenAPI 每日累積，含發言時間與全文）",
+    summary="個股重大訊息（MOPS 公開資訊觀測站，含發言時間與全文）",
     description=(
-        "取得指定上市或上櫃公司在 `as_of` 當日發布的重大訊息。\n\n" + _MATERIAL_INFO_NOTES + "\n\n"
-        "**狀態碼**：上市與上櫃當日都有收錄、而且沒有這個代號的公告，才回 HTTP 404；只要有一個市場沒收錄又找不到公告，"
-        "就回 409。啟用 MOPS 後上游失敗回 502。"
+        "取得指定公司在 `as_of` 當日發布的重大訊息。\n\n" + _MATERIAL_INFO_NOTES + "\n\n"
+        "**狀態碼**：該公司當日沒有公告回 HTTP 404；上游失敗（逾時、封鎖頁、頁面不完整或格式改變）回 HTTP 502，兩者不混用。"
     ),
 )
 async def api_company_material_information(
     stock_id: str,
-    as_of: date = Query(..., description="發言日期（`YYYY-MM-DD`）。"),
+    as_of: date | None = Query(None, description="發言日期（`YYYY-MM-DD`），預設今天（台北時間）；當日沒有公告回 HTTP 404。"),
 ):
-    _check_material_info_date("as_of", as_of)
+    day = as_of or mops_material_info_source.taipei_today()
+    _check_material_info_date("as_of", day)
     try:
-        result = await material_info_source.get_company_day(stock_id, as_of)
-    except material_info_source.NotCollectedError as exc:
-        raise _not_collected(exc)
+        result = await mops_material_info_source.get_company_day(stock_id, day)
     except UpstreamFetchError as exc:
         raise HTTPException(status_code=502, detail=f"MOPS upstream error: {exc}")
     if not result["found"]:
         raise HTTPException(status_code=404, detail=(
-            f"no listed / OTC material information for stock_id={stock_id!r} on {as_of.isoformat()} "
-            "(both markets are collected for that day; 興櫃 and 公開發行 are not covered)"))
+            f"no MOPS material information for stock_id={stock_id!r} on {day.isoformat()}"))
     return result
 
 
 @app.get(
     "/api/market-material-information",
     response_model=MarketMaterialInfoResponse,
-    responses=_NOT_COLLECTED_RESPONSE,
     tags=["Market Data"],
-    summary="單一市場單日重大訊息（上市或上櫃，官方 OpenAPI 每日累積）",
+    summary="全市場單日重大訊息（MOPS 公開資訊觀測站）",
     description=(
-        "取得一個市場在 `date` 當日發布的全部重大訊息；`db/poc` 以這個 endpoint 逐日入庫。\n\n" + _MATERIAL_INFO_NOTES
+        "取得全市場（上市、上櫃、興櫃、公開發行）在 `date` 當日發布的重大訊息；`db/poc` 以這個 endpoint 逐日入庫，"
+        "一天只打上游一次。\n\n" + _MATERIAL_INFO_NOTES + "\n\n"
+        "**狀態碼**：上游明確回「查無」（例如部分假日）時回 HTTP 200、`found=false`、`items=[]`，"
+        "讓資料庫分得出「當天沒有公告」（空陣列）和「上游失敗」（HTTP 502 → NULL）。"
     ),
 )
 async def api_market_material_information(
-    market: Literal["sii", "otc"] = Query(..., description="`sii` 上市、`otc` 上櫃。兩個市場各自收錄，所以必須指定。"),
-    day: date = Query(..., alias="date", description="發言日期（`YYYY-MM-DD`）。"),
-    snapshot_no: int | None = Query(None, ge=1, description=(
-        "只取第幾份快照新增的公告；省略則回該日所有快照的聯集。同一天再次收錄時，只有出現新公告才會多一份快照。")),
+    day: date = Query(..., alias="date", description=(
+        f"發言日期（`YYYY-MM-DD`）；最早 {mops_material_info_source.MIN_DATE.isoformat()}。")),
 ):
     _check_material_info_date("date", day)
     try:
-        return await material_info_source.get_market_day(market, day, snapshot_no)
-    except material_info_source.NotCollectedError as exc:
-        raise _not_collected(exc)
+        return await mops_material_info_source.get_market_day(day)
     except UpstreamFetchError as exc:
         raise HTTPException(status_code=502, detail=f"MOPS upstream error: {exc}")
-
-
-@app.get(
-    "/api/market-material-information/coverage",
-    response_model=MaterialInfoCoverageResponse,
-    tags=["Market Data"],
-    summary="重大訊息收錄範圍：哪些日期有收錄、哪些漏抓",
-    description=(
-        "列出每個市場已收錄的快照、漏抓的日期（`missed_dates`，OpenAPI 已不再提供）與還來得及抓的日期"
-        "（`pending_dates`）。日曆日全部計入：週末與假日 OpenAPI 也會出表。`db/poc` 的 `market_material_info_day_list` "
-        "以 `snapshots` 為母體。"
-    ),
-)
-def api_market_material_information_coverage():
-    return material_info_source.coverage()
 
 
 @app.get(
