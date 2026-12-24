@@ -191,10 +191,10 @@ Swagger UI: http://localhost:5000/docs
 - **臺灣期貨交易所（TAIFEX）每日交易行情下載**：官方免費、免 API key 的 MS950 CSV（`POST https://www.taifex.com.tw/cht/3/{futDataDown|optDataDown|pcRatioDown|futContractsDateDown|callsAndPutsDateDown}`），日期區間最多一個月（更長回 `alert("日期時間錯誤")`）。實測最早：TX 期貨 `1998-07-21`、TXO 選擇權與 Put/Call 比 `2001-12-24`；**三大法人只提供交易日前三年**（TAIFEX：「本表資料自2012年5月1日起，提供交易日前三年之資料供查詢，若需歷史資料，請填寫公開資料申購表申請」），窗口每天往後移，pop 已入庫的列是唯一免費副本。卡片記載的年度 ZIP（`/file/taifex/Csv/IndexFutures/Daily/{年}.zip`）實測 302 → 404，歷史改由上述按月查詢取得。TAIFEX OpenAPI（`openapi.taifex.com.tw/v1/PutCallRatio`、`DailyMarketReportFut` 等）沒有日期參數、只有最新一日或約 30 日，不能回答 `as_of`，只用於上游 contract 測試與 verify_questions 的交叉比對。每個資料集按月抓一次並快取（已結束月份存 `/tmp/taifex_cache/`，當月記憶體 30 分鐘），請求間隔 ≥ 1 秒；TAIFEX 在 Cloudflare 後面，偶發 520 會重試 3 次，仍失敗回 502。
 - **MOPS 重大訊息（t05st02）**（2026-12-24 實測）：`POST https://mopsov.twse.com.tw/mops/web/ajax_t05st02`，`TYPEK=all` 一次回傳全市場一天的全文（UTF-8 HTML，忙碌日約 2.6 MB、約 1 秒），免費、免 API key。
   - **日界**：頁面寫明「本日重大訊息包含前一日17:30以後之訊息」，服務只取發言日期等於查詢日的公告。
-  - **最早**：`1992-12-29`；往前連續 60 個非週日都明確回「查無」。1990 年代初部分發言時間是整點，可能是事後補登，事實發生日也多半空白。
+  - **最早**：`1992-12-29`；往前連續 60 個非週日都明確回「查無」。1990 年代初部分發言時間是整點，可能是事後補登；少數時間是 `0`（沒有記錄），回傳 `null`；事實發生日也多半空白。
   - **現在的值**：公司名稱與市場別是 MOPS 現在的值，舊頁面也一樣（例：2005 年頁面的 2888 顯示 `pub`）。用市場別篩歷史會漏掉已下市公司，所以四個市場都回傳。
   - **其他官方出口**：`t05st01`（個股、可查整年，只有主旨清單，已停止公開發行的公司查不到）、TWSE OpenAPI `/opendata/t187ap04_L` 與 TPEx OpenAPI `/mopsfin_t187ap04_O`（沒有日期參數，只有前一日）。2026-12-22 的上市 163 則、上櫃 69 則與 t05st02 完全相同；兩者用於 contract 測試。
-  - **使用限制**：`mopsov.twse.com.tw/robots.txt` 對一般 user agent 是 `Disallow: /`，證交所網站條款也限制未經同意的自動下載；OpenAPI 的每日資料則列在政府資料開放平臺（資料集 18415、18418）。大量回補歷史前請先確認授權。服務每次請求間隔 ≥ 3 秒、已結束的日子只抓一次、遇封鎖頁不重試。
+  - **使用限制**：`mopsov.twse.com.tw/robots.txt` 對一般 user agent 是 `Disallow: /`，證交所網站條款也限制未經同意的自動下載；OpenAPI 的每日資料則列在政府資料開放平臺（資料集 18415、18418）。repo 擁有者已知悉並接受（2026-12-24），資料只依分析需要逐日抓取，不做全量回補。服務每次請求間隔 ≥ 3 秒、已結束的日子只抓一次、遇封鎖頁不重試。
   - **為什麼不用 OpenAPI 當來源**：OpenAPI 只給前一日，必須每天收錄，漏抓就永久缺少。t05st02 可用日期查詢任何一天，漏掉的日子之後再補即可，不需要每日排程；代價是上一項的使用限制。
 
 ## 結構

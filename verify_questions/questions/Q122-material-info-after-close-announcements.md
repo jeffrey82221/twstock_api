@@ -88,13 +88,16 @@ WHERE (stk_code, as_of) IN (('3533', DATE '2024-11-11'), ('2330', DATE '2024-11-
 ```
 
 ### C3 point-in-time — 全表：發言日期 = 抓取日、公告時間不在未來、時段標記與時鐘一致
+MOPS 早期少數公告沒有記錄時間（值為 `0`，例：1993-06-15 的 2015），三個時間欄都要是 NULL，不可變成午夜；2000 年以後缺時間一律算違規。
 ```sql
 SELECT stk_code, as_of, spoke_date, announced_at, session
 FROM pop.material_info
 WHERE spoke_date IS DISTINCT FROM as_of
-   OR announced_at IS NULL
+   OR (announced_at IS NULL) <> (spoke_time IS NULL)
+   OR (spoke_time IS NULL AND as_of >= DATE '2000-01-01')
    OR announced_at > (now() AT TIME ZONE 'Asia/Taipei')
-   OR session IS DISTINCT FROM CASE WHEN spoke_time < '09:00:00' THEN 'before_open'
+   OR session IS DISTINCT FROM CASE WHEN spoke_time IS NULL THEN NULL
+                                    WHEN spoke_time < '09:00:00' THEN 'before_open'
                                     WHEN spoke_time <= '13:30:00' THEN 'trading_hours'
                                     ELSE 'after_close' END
 ```

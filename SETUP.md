@@ -261,6 +261,8 @@ p.setup_schedules()
 > 排程建立後可用 `p.prune_and_report_seed_cron_jobs()` 檢查各 seed 最近一段時間的實際 insert 量，
 > 找出「已回填完畢、cron 一直 insert 0 列」的 seed 並自動 unschedule，避免空轉浪費排程資源。
 
+`market_material_info_day_list`（MOPS 重大訊息）不會被 `setup_schedules()` 排程，只按需補爬（`pipeline.ON_DEMAND_SEEDS`）。
+
 排程會持續消耗 FinMind 額度（免費層 300 req/hr）。和 `verify_questions` 的按需補爬共用額度，見 [`verify_questions/README.md` §8.3](verify_questions/README.md#83-預算與護欄)。主機睡眠時 Docker 會暫停，cron 也會停。
 
 ## (10) 資料爬取狀況監測網頁

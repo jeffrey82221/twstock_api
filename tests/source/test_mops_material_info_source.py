@@ -115,10 +115,17 @@ def test_blank_values_become_none():
     assert row["event_date"] is None and row["clause"] is None
 
 
+def test_unrecorded_time_has_no_announced_at():
+    """1993-06-15, 2015: MOPS holds time `0`. Midnight would make it look known before the open."""
+    page = re.sub(r"(name='h\d3' value=')\d+'", r"\g<1>0'", _page("t05st02_20241117.html"))
+    rows = src.parse_day(page, date(2024, 11, 17))
+    assert rows and all(r["spoke_time"] is None and r["announced_at"] is None and r["session"] is None for r in rows)
+
+
 @pytest.mark.parametrize("raw, clock, session", [
     ("62014", "06:20:14", "before_open"), ("85959", "08:59:59", "before_open"),
     ("90000", "09:00:00", "trading_hours"), ("133000", "13:30:00", "trading_hours"),
-    ("133001", "13:30:01", "after_close"), ("0", "00:00:00", "before_open"),
+    ("133001", "13:30:01", "after_close"), ("1", "00:00:01", "before_open"), ("0", None, None), ("000000", None, None),
     ("", None, None), ("250000", None, None), ("-", None, None),
 ])
 def test_clock_and_session(raw, clock, session):

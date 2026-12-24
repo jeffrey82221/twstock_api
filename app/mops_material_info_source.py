@@ -6,7 +6,7 @@ Upstream (free, no key, UTF-8 HTML), probed 2026-12-24:
       form: step=1 step00=0 firstin=1 off=1 TYPEK=all year=<民國年> month=<MM> day=<DD>
 
 Each row is a small form whose hidden inputs carry every field, including the full text:
-`h{i}0` company name, `h{i}1` stock id, `h{i}2` 發言日期 (YYYYMMDD), `h{i}3` 發言時間 (HMMSS, not zero padded),
+`h{i}0` company name, `h{i}1` stock id, `h{i}2` 發言日期 (YYYYMMDD), `h{i}3` 發言時間 (HMMSS, not zero padded, `0` = not given),
 `h{i}4` 主旨, `h{i}5` 序號, `h{i}6` 符合條款, `h{i}7` 事實發生日 (YYYYMMDD, `0` = not given), `h{i}8` 說明.
 
 **Day boundary**: the page of day D says "本日重大訊息包含前一日17:30以後之訊息": it holds (D-1) 17:30 – D 24:00.
@@ -46,7 +46,7 @@ T05ST02_URL = "https://mopsov.twse.com.tw/mops/web/ajax_t05st02"
 SOURCE = "MOPS 公開資訊觀測站 當日重大訊息（t05st02）"
 TAIPEI = ZoneInfo("Asia/Taipei")
 MIN_DATE = date(1992, 12, 29)  # first day with an announcement; the 60 earlier non-Sundays probed all answer 查無
-CACHE_ROOT = Path("/tmp/mops_material_info_cache/v1")
+CACHE_ROOT = Path("/tmp/mops_material_info_cache/v2")  # v2: time `0` is null
 TODAY_TTL_S = 10 * 60
 MIN_REQUEST_INTERVAL_S = 3.0
 REQUEST_TIMEOUT_S = 15.0  # with ATTEMPTS and the interval, stays under Postgres http.timeout_msec (45 s)
@@ -81,8 +81,8 @@ def _yyyymmdd(value: str) -> Optional[date]:
 
 
 def _hhmmss(value: str) -> Optional[str]:
-    if not value.strip():
-        return None
+    if not value.strip().strip("0"):
+        return None  # blank or `0`: time not recorded. 00:00:00 would date it before the open (look-ahead)
     digits = value.strip().zfill(6)
     try:
         return datetime.strptime(digits, "%H%M%S").strftime("%H:%M:%S")
