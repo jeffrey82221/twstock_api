@@ -21,6 +21,7 @@ from fastapi.staticfiles import StaticFiles
 from pathlib import Path
 
 from . import finmind_news_source, foreign_ownership_source, icchain, institutional_source, mops_financial_analysis, mops_material_info_source, mops_quarterly_financials, ohlcv_source, taifex_source, twse_sbl_source, valuation_source
+from .request_deadline import run_with_deadline, shared
 from .sources import UpstreamFetchError
 from .schemas import (
     BusinessItemsResponse,
@@ -225,11 +226,15 @@ async def api_list_listed_companies():
 )
 async def api_list_delisted_companies():
     # 筆數下限（delisted_source.MIN_COUNTS）在載入層檢查，不完整的名單不會被快取；這裡再擋一次是防線。
-    from .delisted_source import SOURCE, load_delisted_table, market_counts, short_markets
+    from .delisted_source import (
+        SOURCE, TOTAL_BUDGET_S, load_delisted_table, loading_source, market_counts, short_markets,
+    )
 
     try:
-        table = await load_delisted_table()
+        table = await run_with_deadline(
+            shared(load_delisted_table, "delisted-company list", loading_source), TOTAL_BUDGET_S)
     except UpstreamFetchError as exc:
+        logger.error("[delisted] upstream failure :: %s", exc)
         raise HTTPException(status_code=503, detail=f"delisted-company list unavailable: {exc}")
     rows = sorted(
         ({"stk_code": code, "company_name": r["company_name"], "market": r["market"],
@@ -1157,6 +1162,11 @@ async def company_foreign_ownership(
 _UPSTREAM_REASON_STATUS = {"upstream_timeout": 504, "upstream_error": 502}
 
 
+def _error_suffix(result: dict) -> str:
+    """上游失敗時附在 detail 後面的上游名稱與原因；沒有就是空字串。"""
+    return f": {result['error']}"[:600] if result.get("error") else ""
+
+
 @app.get(
     "/api/market-valuation-summary",
     response_model=MarketValuationSummaryResponse,
@@ -1215,7 +1225,7 @@ async def market_valuation_summary(
             status_code=_UPSTREAM_REASON_STATUS.get(reason, 404),
             detail=(
                 f"no market valuation data on or before {d.isoformat()} "
-                f"(reason={reason})"
+                f"(reason={reason})" + _error_suffix(result)
             ),
         )
     return result
@@ -1342,7 +1352,7 @@ async def company_valuation(
             status_code=_UPSTREAM_REASON_STATUS.get(reason, 404),
             detail=(
                 f"no valuation data for stock_id={stock_id!r} on or before {d.isoformat()} "
-                f"(reason={reason})"
+                f"(reason={reason})" + _error_suffix(result)
             ),
         )
     return result
