@@ -41,6 +41,8 @@ SOURCE = "TWSE OpenAPI suspendListingCsvAndHtml + TPEx company/deListed"
 
 _cache: TTLCache = TTLCache(maxsize=2, ttl=60 * 60 * 24)
 _lock = asyncio.Lock()
+# 目前正在讀哪個上游（None = 沒有在讀）。只供診斷：呼叫端自己的時間上限用完時，可以指出在等誰。
+loading_from: Optional[str] = None
 
 # 合併後（排除 -DR）每個市場的筆數下限（2026-12-02：不在現行清單的終止上市 263、終止上櫃 441）。
 # 在載入層檢查：非空但被截斷的名單（例：TWSE 只回 1 筆）不得回傳或快取，否則缺的公司整段 TTL 被判成查無資料。
@@ -154,6 +156,7 @@ async def _fetch_tpex_payload() -> Any:
 
 async def load_delisted_table() -> dict[str, dict]:
     """代號 → 已下市公司資料（不含現行上市櫃）；不完整來源不得回傳或快取。"""
+    global loading_from
     if "merged" in _cache:
         return _cache["merged"]
     async with _lock:
@@ -161,12 +164,16 @@ async def load_delisted_table() -> dict[str, dict]:
             return _cache["merged"]
         events: list[dict] = []
         try:
+            loading_from = "TWSE"
             twse_rows = parse_twse_delisted(await _fetch_twse_rows())
             events += twse_rows
         except Exception as e:  # noqa: BLE001 - one market failing must not hide the other
             logger.warning("TWSE delisted list failed: %s", e)
             raise UpstreamFetchError(f"TWSE delisted list failed: {e}") from e
+        finally:
+            loading_from = None
         try:
+            loading_from = "TPEx"
             payload = await _fetch_tpex_payload()
             rows = parse_tpex_delisted(payload)
             total = tpex_total_count(payload)
@@ -176,6 +183,8 @@ async def load_delisted_table() -> dict[str, dict]:
         except Exception as e:  # noqa: BLE001
             logger.warning("TPEx delisted list failed: %s", e)
             raise UpstreamFetchError(f"TPEx delisted list failed: {e}") from e
+        finally:
+            loading_from = None
         try:
             current_table = await load_basic_table()
         except Exception as e:  # noqa: BLE001

@@ -1037,7 +1037,8 @@ async def institutional_net_buy_sell(
         # 502：不被 DB http_cache 快取，下次重試；不可回 200 + row=null 被當成「當日無資料」凍結（I010）。
         raise HTTPException(
             status_code=_UPSTREAM_REASON_STATUS[result["reason"]],
-            detail=f"institutional upstream {result['reason']} for stk_code={stk_code!r} date={d.isoformat()}",
+            detail=(f"institutional upstream {result['reason']} for stk_code={stk_code!r} date={d.isoformat()}: "
+                    f"{result.get('error') or 'no detail'}")[:600],
         )
     return result
 

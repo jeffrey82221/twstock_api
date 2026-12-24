@@ -237,11 +237,13 @@ def test_institutional_upstream_failure_is_502_not_cached_200(client, monkeypatc
     in pop as an empty trading day."""
     async def failed(*args, **kwargs):
         return {"found": True, "stk_code": "2330", "market": "上市", "trade_date": "2017-06-05",
-                "row": None, "source": "test", "reason": "upstream_error"}
+                "row": None, "source": "test", "reason": "upstream_error",
+                "error": "TWSE status=None: ReadTimeout: timeout"}
 
     monkeypatch.setattr(main.institutional_source, "get_institutional_net_buy_sell", failed)
     response = client.get("/api/institutional-net-buy-sell", params={"stk_code": "2330", "date": "2017-06-05"})
     assert response.status_code == 502
+    assert "2330" in response.json()["detail"] and "TWSE status=None: ReadTimeout" in response.json()["detail"]
 
 
 def test_foreign_ownership_otc_reports_tpex_source(client, monkeypatch):
