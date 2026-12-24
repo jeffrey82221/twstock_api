@@ -61,12 +61,16 @@ from typing import Any, Iterator, Optional
 
 import httpx
 
-from .delisted_source import delisted_on
+from .delisted_source import delisted_on, loading_source
+from .request_deadline import attempt as attempt_within, run_with_deadline, shared, waiting_on
 from .sources import (
     SourceError,
+    UpstreamFetchError,
     _classify_http_exc,
     _http_get,
     _record_source_error,
+    ensure_source_errors_buffer,
+    get_source_errors,
     load_basic_table,
     record_bad_payload,
     tpex_payload_state,
@@ -92,6 +96,13 @@ TPEX_VALUATION_MIN_DATE = date(2007, 1, 2)
 
 # 回溯上限：台股最長連續休市為春節（約 9 天含週末），14 天留足餘裕
 MAX_LOOKBACK_DAYS = 14
+
+# 一次 API 請求（公司名單＋估值表＋行情＋股數＋重試＋回溯）的整體時間上限，必須明顯低於 Postgres 的
+# `http.timeout_msec`（45 秒）。2026-12 在 GitHub runner 上，上櫃單股（1593 2017-05-05，要三份 TPEx 日檔）沒有卡住時
+# 要 9–24 秒；有卡住時 34–42 秒，差的正好是一次 30 秒逾時。單次等待改成 10 秒：正常＋一次卡住（10.6 秒）是 20–35 秒。
+# 單一檔案三次都卡住 = 3 × 10 + 0.6 + 1.2 = 31.8 秒，仍在上限內。
+TOTAL_BUDGET_S = 35.0
+ATTEMPT_TIMEOUT_S = 10.0
 
 _CALCULATION_METHOD = (
     "estimated_market_cap_weighted "
@@ -194,12 +205,13 @@ async def _fetch_twse_bwibbu_day(d: date) -> Optional[dict[str, dict]]:
         f"{TWSE_BWIBBU_URL}?response=json"
         f"&date={d.strftime('%Y%m%d')}&selectType=ALL"
     )
+    waiting_on("TWSE", f"BWIBBU_d {d.isoformat()}")
     data: Optional[dict] = None
     last_exc: Optional[Exception] = None
     for attempt in range(3):
         try:
             async with httpx.AsyncClient(
-                timeout=30.0, follow_redirects=True,
+                timeout=ATTEMPT_TIMEOUT_S, follow_redirects=True,
                 verify=False,
                 headers={"User-Agent": "Mozilla/5.0 (twstock_api)"},
             ) as client:
@@ -244,8 +256,9 @@ async def _fetch_tpex_pe_day(d: date) -> Optional[dict[str, dict]]:
         return cached
 
     url = f"{TPEX_PE_URL}?date={d.strftime('%Y/%m/%d')}&response=json"
+    waiting_on("TPEx", f"peQryDate {d.isoformat()}")
     try:
-        data = await _http_get(url, timeout=30.0, retries=2, source_name="TPEx")
+        data = await _http_get(url, timeout=ATTEMPT_TIMEOUT_S, retries=2, source_name="TPEx")
     except Exception:
         return None
     if tpex_payload_state(data, d) == "error":
@@ -254,7 +267,12 @@ async def _fetch_tpex_pe_day(d: date) -> Optional[dict[str, dict]]:
     pe_rows = _parse_tpex_pe_payload(data)
     if pe_rows:
         from .ohlcv_source import fetch_tpex_daily_quotes_checked
-        quotes = await fetch_tpex_daily_quotes_checked(d)
+        try:
+            quotes = await attempt_within(
+                "TPEx", f"dailyQuotes {d.isoformat()}", lambda: fetch_tpex_daily_quotes_checked(d),
+                timeout_s=ATTEMPT_TIMEOUT_S, attempts=2)
+        except UpstreamFetchError:
+            return None         # 已記錄
         if not quotes:          # None = 失敗；{} = PE 有資料但行情沒有 → 也視為失敗，不凍結
             return None
         for code, row in pe_rows.items():
@@ -589,6 +607,38 @@ def aggregate_market_summary(
 # 對外主函式
 # =============================================================================
 
+async def _issued_shares_day(d: date, market: str) -> dict[str, dict]:
+    """`fetch_issued_shares_day`（與外資持股 API 共用、單次可等 30 秒）加上這支 API 自己的單次等待上限與重試。"""
+    from .foreign_ownership_source import fetch_issued_shares_day
+    source, what = ("TPEx", "qfii") if market == "上櫃" else ("TWSE", "MI_QFIIS")
+    return await attempt_within(source, f"{what} {d.isoformat()}", lambda: fetch_issued_shares_day(d, market),
+                                timeout_s=ATTEMPT_TIMEOUT_S, attempts=2)
+
+
+async def _within_budget(subject: str, work: Any) -> dict:
+    """整個請求最多 TOTAL_BUDGET_S 秒；上游失敗時把上游名稱與原因寫進 log 與 `error`（endpoint 的 detail）。"""
+    ensure_source_errors_buffer()
+    seen = len(get_source_errors())
+
+    def causes() -> str:
+        return "; ".join(
+            f"{e.source} status={e.status_code}{' (rate limited)' if e.is_rate_limited else ''}: {e.message}"
+            for e in get_source_errors()[seen:])
+
+    try:
+        result = await run_with_deadline(work, TOTAL_BUDGET_S)
+    except UpstreamFetchError as exc:
+        recorded = causes()
+        # 等別的請求的共用載入時，原因記在那個請求，這裡只有例外訊息；反過來例外訊息可能沒有上游名稱，要用紀錄的。
+        error = recorded if str(exc) in recorded else f"{exc} [{recorded}]" if recorded else str(exc)
+        logger.error("[valuation] upstream failure %s :: %s", subject, error)
+        raise UpstreamFetchError(error) from exc
+    if result.get("reason") == "upstream_error":
+        result["error"] = causes() or "no detail"
+        logger.error("[valuation] upstream failure %s :: %s", subject, result["error"])
+    return result
+
+
 async def _basic_with_shares_on(code: str, row: Optional[dict], d: date, market: str) -> tuple[Optional[dict], bool]:
     """用 d 當天的發行股數（上市 MI_QFIIS、上櫃 TPEx qfii）換算股數：已下市公司（I034）與現行公司（I050）都走這裡。
 
@@ -596,10 +646,10 @@ async def _basic_with_shares_on(code: str, row: Optional[dict], d: date, market:
     回原列（現行公司退回 `paid_in_capital / 10`；已下市公司沒有 paid_in_capital → no_shares）。
     上游失敗（含交易日日檔整份為空）直接傳遞，讓 endpoint 回 502。
     """
-    from .foreign_ownership_source import MIN_DATE, TPEX_MIN_DATE, fetch_issued_shares_day
+    from .foreign_ownership_source import MIN_DATE, TPEX_MIN_DATE
     if d < (TPEX_MIN_DATE if market == "上櫃" else MIN_DATE):
         return row, False
-    day = await fetch_issued_shares_day(d, market)
+    day = await _issued_shares_day(d, market)
     shares = (day.get(code) or {}).get("issued_shares")
     if not shares:
         return row, False
@@ -611,8 +661,13 @@ async def get_market_valuation_summary(d: date, sample_size: int = 5) -> dict:
 
     * d 為非交易日 / 尚未收盤 → 回溯最近交易日，`data_date` 標示實際日期
     * 回溯範圍內都沒資料 → `found=False`，`reason="no_market_data"`（endpoint 回 404）
-    * 上游失敗 → `found=False`，`reason="upstream_error"`（endpoint 回 502）
+    * 上游失敗 → `found=False`，`reason="upstream_error"`，`error` 指出上游與原因（endpoint 回 502）
+    * 超過 TOTAL_BUDGET_S 或公司名單抓不到 → `UpstreamFetchError`（endpoint 回 503）
     """
+    return await _within_budget(f"market date={d.isoformat()}", _market_valuation_summary(d, sample_size))
+
+
+async def _market_valuation_summary(d: date, sample_size: int) -> dict:
     data_date, payload = await _fetch_latest_trading_day(d)
     base = {
         "date": d.isoformat(),
@@ -629,14 +684,13 @@ async def get_market_valuation_summary(d: date, sample_size: int = 5) -> dict:
             "summary": None,
         }
 
-    basic = await load_basic_table()
+    basic = await shared(load_basic_table, "listed-company list", loading_source)
     # I033：歷史市值權重要用「當天」的發行股數。MI_QFIIS 每個交易日列出全部上市股（含之後下市的）。
     # 上游失敗時回 upstream_error（不退回現行股數，否則錯的權重會被凍結），讓 retry_failed 重試。
     # data_date 是 BWIBBU 的交易日：MI_QFIIS 整份為空也算上游失敗（否則全部成分股改用現行股數，重現 I033）；
     # 只有日檔有資料、個別股票缺股數時才走現行股數 fallback。
-    from .foreign_ownership_source import fetch_issued_shares_day
     try:
-        qfiis = await fetch_issued_shares_day(data_date)
+        qfiis = await _issued_shares_day(data_date, "上市")
     except Exception:
         return {"found": False, **base, "reason": "upstream_error", "summary": None}
     shares_on_date = {code: r.get("issued_shares") for code, r in qfiis.items() if r.get("issued_shares")}
@@ -656,7 +710,8 @@ async def get_company_valuation(stock_id: str, d: date) -> dict:
 
     * d 為非交易日 / 尚未收盤 → 回溯最近交易日，`data_date` 標示實際日期
     * 回溯範圍內都沒資料 → `found=False`，`reason="no_market_data"`（endpoint 回 404）
-    * 上游失敗 → `found=False`，`reason="upstream_error"`（endpoint 回 502）
+    * 上游失敗 → `found=False`，`reason="upstream_error"`，`error` 指出上游與原因（endpoint 回 502）
+    * 超過 TOTAL_BUDGET_S、公司名單或股數抓不到 → `UpstreamFetchError`（endpoint 回 502）
     * 股票代號不在該交易日 payload 中 → 上市：`found=False`，`reason="stock_id_not_listed"`
       （不往前找：BWIBBU_d 每個交易日都列出全部上市股，當天沒有就代表不在涵蓋範圍）；
       上櫃：TPEx peQryDate 不列停止買賣的股票，在回溯窗口內往前找有列的交易日，找不到才回 `stock_id_not_listed`（I056）
@@ -666,9 +721,14 @@ async def get_company_valuation(stock_id: str, d: date) -> dict:
     * 有完整資料 → `found=True`，`constituent` 含反推後的每股資料 + 估算股數 / 市值
     """
     code = (stock_id or "").strip()
-    basic = await load_basic_table()
+    return await _within_budget(f"stock_id={code} date={d.isoformat()}", _company_valuation(code, d))
+
+
+async def _company_valuation(code: str, d: date) -> dict:
+    basic = await shared(load_basic_table, "listed-company list", loading_source)
     # 已下市公司（I034）：現行清單沒有 → 已下市名單（終止日前）；股數改用當天的發行股數（同 I033）
-    delisted = None if (not code or code in basic) else await delisted_on(code, d)
+    delisted = None if (not code or code in basic) else await shared(
+        lambda: delisted_on(code, d), "delisted-company list", loading_source)
     market = ((basic.get(code) or delisted) or {}).get("market") or "上市"
 
     shares_from_date = False
