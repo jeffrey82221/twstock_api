@@ -537,6 +537,97 @@ class FinMindNewsResponse(BaseModel):
     source: str = Field(..., description="資料來源。")
 
 
+class FactoryCategory(BaseModel):
+    """工廠名錄的產業類別或主要產品（分類名稱，不是料號或品名）。"""
+
+    code: str | None = Field(None, description="分類代碼。")
+    name: str | None = Field(None, description="分類名稱；少數舊資料只有代碼。")
+
+
+class FactoryItem(BaseModel):
+    """登記工廠名錄的一間工廠。"""
+
+    stock_id: str = Field(..., description="股票代號（以統一編號對應）。")
+    factory_id: str = Field(..., description="工廠登記編號。")
+    factory_name: str = Field(..., description="工廠名稱。")
+    tax_id: str = Field(..., description="統一編號。")
+    address: str | None = Field(None, description="工廠地址。")
+    township: str | None = Field(None, description="工廠市鎮鄉村里。")
+    organization_type: str | None = Field(None, description="工廠組織型態。")
+    status: str | None = Field(None, description="工廠登記狀態。名錄只列現存工廠，歇業或註銷的會從下一版消失。")
+    industries: list[FactoryCategory] = Field(..., description="產業類別。")
+    products: list[FactoryCategory] = Field(..., description="主要產品：**分類名稱**，沒有產能或產值。")
+    establishment_approval_date: date | None = Field(None, description=(
+        "工廠設立核准日期；多數工廠沒有。**不是市場得知的時間**。無法解析、晚於取得日或民國 1 年的填充值為 null。"))
+    registration_approval_date: date | None = Field(None, description="工廠登記核准日期；限制同上。")
+
+
+class SnapshotFactoryItem(FactoryItem):
+    """一份快照裡的一間工廠。"""
+
+    data_month: str | None = Field(None, description="名錄檔名標示的資料月份（同一份快照都相同）。")
+
+
+class CompanyFactoriesResponse(BaseModel):
+    """`GET /api/company/{stock_id}/factories` 回應。"""
+
+    found: bool = Field(..., description="快照中是否有這家公司的工廠。")
+    reason: str | None = Field(None, description=(
+        "`found=false` 的原因：`no_registered_factory` 名錄裡沒有這個統編的工廠；`no_tax_id` 公司沒有可比對的統編（例：TDR）。"))
+    stock_id: str = Field(..., description="查詢股票代號。")
+    company_name: str = Field(..., description="公司名稱（快照當天）。")
+    tax_id: str | None = Field(None, description="統一編號（快照當天）。")
+    as_of: date = Field(..., description="查詢日。")
+    available_date: date = Field(..., description="使用的快照的取得日（台北時間），`<= as_of`。")
+    data_month: str | None = Field(None, description="名錄檔名標示的資料月份（`YYYY-MM`）。")
+    source_sha256: str = Field(..., description="名錄 CSV 的 SHA-256，用來辨識版本。")
+    count: int = Field(..., description="工廠數。")
+    items: list[FactoryItem] = Field(..., description="工廠，依登記編號排序。")
+    source: str = Field(..., description="資料來源與授權。")
+
+
+class FactorySnapshotInfo(BaseModel):
+    """一份名錄快照的摘要。"""
+
+    available_date: date = Field(..., description="取得日（台北時間）。")
+    data_month: str | None = Field(None, description="名錄檔名標示的資料月份。")
+    source_sha256: str = Field(..., description="名錄 CSV 的 SHA-256。")
+    registry_rows: int = Field(..., description="原始名錄的工廠總數（全國）。")
+    company_count: int = Field(..., description="取得日的上市櫃公司數。")
+    factory_count: int = Field(..., description="對到上市櫃公司的工廠數。")
+
+
+class FactorySnapshotsResponse(BaseModel):
+    """`GET /api/factory-registry/snapshots` 回應。"""
+
+    last_checked: date = Field(..., description="最近一次成功檢查上游的日期（台北時間）。")
+    snapshots: list[FactorySnapshotInfo] = Field(..., description="已保存的快照，由舊到新。")
+    source: str = Field(..., description="資料來源與授權。")
+
+
+class FactoryRegistryCompany(BaseModel):
+    """快照當天的一家上市櫃公司。"""
+
+    stock_id: str = Field(..., description="股票代號。")
+    company_name: str = Field(..., description="公司名稱。")
+    market: str | None = Field(None, description="上市／上櫃。")
+    tax_id: str | None = Field(None, description="統一編號；沒有可比對的統編為 null。")
+    factory_count: int | None = Field(None, description="工廠數；0 表示名錄裡沒有，null 表示沒有統編、無法判斷。")
+
+
+class ListedFactoriesResponse(BaseModel):
+    """`GET /api/factory-registry/listed-factories` 回應：一份快照的全部上市櫃公司與工廠。"""
+
+    available_date: date = Field(..., description="快照取得日。")
+    data_month: str | None = Field(None, description="名錄檔名標示的資料月份。")
+    source_sha256: str = Field(..., description="名錄 CSV 的 SHA-256。")
+    company_count: int = Field(..., description="上市櫃公司數（含沒有工廠的）。")
+    factory_count: int = Field(..., description="工廠數。")
+    companies: list[FactoryRegistryCompany] = Field(..., description="快照當天的上市櫃公司。")
+    factories: list[SnapshotFactoryItem] = Field(..., description="對到上市櫃公司的工廠。")
+    source: str = Field(..., description="資料來源與授權。")
+
+
 class MaterialInfoItem(BaseModel):
     """MOPS 重大訊息的單則公告。"""
 

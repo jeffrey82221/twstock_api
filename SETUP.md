@@ -99,7 +99,7 @@ p.create_views()    # DROP SCHEMA poc CASCADE 後依 DAG 順序重建所有 view
 
 透過 create views 確認 SQL 語法皆正確且可運行。建立 view 不會打 API，所以不需要先啟動步驟 (5)。
 
-驗證：`poc` 的 view 數等於 `db/poc/*.sql` 的檔數（2026-12-05 為 70；2026-12-20 v0.0.12 加 TAIFEX 後為 73；2026-12-24 v0.0.13 加 MOPS 重大訊息後為 76）。
+驗證：`poc` 的 view 數等於 `db/poc/*.sql` 的檔數（2026-12-05 為 70；2026-12-20 v0.0.12 加 TAIFEX 後為 73；2026-12-24 v0.0.13 加 MOPS 重大訊息後為 76；2026-12-25 v0.0.14 加登記工廠名錄後為 79）。
 
 ```bash
 ls db/poc/*.sql | wc -l
@@ -228,11 +228,12 @@ WHERE n.nspname IN ('poc','pop','hidden') AND c.relkind IN ('r','v','m') GROUP B
 # 2026-12-05：hidden 27（= db/poc/*_list.sql 檔數）、poc 70、pop 70（seed 27 + IMMV 43）
 # 2026-12-20（v0.0.12 TAIFEX）：hidden 28、poc 73、pop 73（seed 28 + IMMV 45）
 # 2026-12-24（v0.0.13 MOPS 重大訊息）：hidden 29、poc 76、pop 76（seed 29 + IMMV 47）
+# 2026-12-25（v0.0.14 登記工廠名錄）：hidden 30、poc 79、pop 79（seed 30 + IMMV 49）
 
 .venv/bin/python -c "
 from collections import Counter; from pipeline import Pipeline
 print(Counter(d['status'] for d in Pipeline().pop_definition_drift()))"
-# Counter({'ok': 70})：pop 定義與 db/poc 的 SQL 一致（v0.0.12 起 73、v0.0.13 起 76）
+# Counter({'ok': 70})：pop 定義與 db/poc 的 SQL 一致（v0.0.12 起 73、v0.0.13 起 76、v0.0.14 起 79）
 ```
 
 接著開始試著 insert 資料，量測每張 seed 一次能 insert 幾列（需要步驟 (5) 的 API）：
@@ -260,6 +261,8 @@ p.setup_schedules()
 >
 > 排程建立後可用 `p.prune_and_report_seed_cron_jobs()` 檢查各 seed 最近一段時間的實際 insert 量，
 > 找出「已回填完畢、cron 一直 insert 0 列」的 seed 並自動 unschedule，避免空轉浪費排程資源。
+
+**登記工廠名錄不排程，每月手動保存一份**（`pipeline.MANUAL_SEEDS`：`factory_registry_snapshot_list`）。上游只有現況，漏掉的月份之後補不回來；做法見 [`db/poc/README.md`](db/poc/README.md#factory_registry_snapshot_list)。快照存在 `~/.local/share/twstock_api/factory_registry`（可用 `FACTORY_REGISTRY_DIR` 改），不是快取，刪掉就無法重新下載，換電腦時要一起搬。
 
 **讀 `mopsov.twse.com.tw` 的 6 個 seed 不排程、不測速**（`pipeline.ON_DEMAND_SEEDS`）：`financial_analysis_year_list`、`financial_month_twse_list`、`market_material_info_day_list`、`mops_quarterly_financials_quarter_list`、`product_revenue_filer_list`、`product_revenue_filer_scope_list`。該網站的 robots.txt 禁止自動擷取，所以只在研究需要時用 MCP `crawl_insert_filtered` 補，範圍由研究決定，可以是全市場與長期歷史；所有 mopsov 請求共用至少 3 秒的間隔，已存的不重抓；範圍大時先用 `tools/mopsov_prefetch.py` 下載頁面，再寫入資料庫（指令見 [§8.4](verify_questions/README.md#84-mopsov-只按需爬取)；舊版放在 `/tmp` 的頁面用 `tools/mopsov_prefetch.py import-cache` 複製過來）；資料只放本機資料庫，不進 repo；遇到驗證碼或封鎖就停下回報，不繞過。完整規則見 [`verify_questions/README.md` §8.4](verify_questions/README.md#84-mopsov-只按需爬取)。
 

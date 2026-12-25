@@ -281,3 +281,24 @@ def test_material_info_openapi_contract(url, code_field, subject_field):
     required = {code_field, subject_field, "發言日期", "發言時間", "符合條款", "事實發生日", "說明"}
     assert required <= set(rows[0]), f"{url}: missing {required - set(rows[0])}; got {sorted(rows[0])}"
     datetime.strptime(str(int(max(r["發言日期"] for r in rows)) + 19110000), "%Y%m%d")
+
+
+# ---- 登記工廠名錄（app/factory_registry_source.py）------------------------------------------------
+
+def test_factory_registry_zip_contract():
+    """One ZIP, one CSV, the columns the adapter needs, about 100,000 factories. Default headers, one request."""
+    import csv
+    import io
+
+    from app import factory_registry_source as source
+
+    response = httpx.get(source.ZIP_URL, timeout=45.0, follow_redirects=True)
+    response.raise_for_status()
+    filename, content = source.unzip_csv(response.content)
+    assert source.data_month(filename), f"{source.ZIP_URL}: file name changed: {filename}"
+    header, *rows = csv.reader(io.StringIO(content.decode("utf-8-sig"), newline=""))
+    assert set(source.COLUMNS) <= set(header), f"{source.ZIP_URL}: missing {set(source.COLUMNS) - set(header)}; got {header}"
+    assert len(rows) >= source.MIN_ROWS, f"{source.ZIP_URL}: only {len(rows)} rows"
+    assert {len(r) for r in rows} == {len(header)}
+    tax_id = header.index("統一編號")
+    assert any(r[tax_id] == "22099131" for r in rows), "no factory of 2330 (tax id 22099131)"

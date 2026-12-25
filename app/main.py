@@ -20,7 +20,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pathlib import Path
 
-from . import finmind_news_source, foreign_ownership_source, icchain, institutional_source, mops_financial_analysis, mops_material_info_source, mops_quarterly_financials, ohlcv_source, taifex_source, twse_sbl_source, valuation_source
+from . import factory_registry_source, finmind_news_source, foreign_ownership_source, icchain, institutional_source, mops_financial_analysis, mops_material_info_source, mops_quarterly_financials, ohlcv_source, taifex_source, twse_sbl_source, valuation_source
 from .request_deadline import run_with_deadline, shared
 from .sources import UpstreamFetchError
 from .schemas import (
@@ -37,6 +37,9 @@ from .schemas import (
     InstitutionalNetBuySellResponse,
     MarketDerivativesSummaryResponse,
     MarketMaterialInfoResponse,
+    CompanyFactoriesResponse,
+    FactorySnapshotsResponse,
+    ListedFactoriesResponse,
     CompanyMaterialInfoResponse,
     MarketValuationSummaryResponse,
     CompanyValuationResponse,
@@ -546,6 +549,77 @@ async def api_company_finmind_news(
     if not result["found"]:
         raise HTTPException(status_code=404, detail=f"no FinMind news for stock_id={stock_id!r} on {as_of.isoformat()}")
     return result
+
+
+_FACTORY_NOTES = (
+    "**上游**：經濟部產業發展署「登記工廠名錄」（[data.gov.tw/dataset/6569](https://data.gov.tw/dataset/6569)，"
+    "政府資料開放授權條款第 1 版），免費、免 API key。以統一編號對應上市櫃公司。\n\n"
+    "**PIT**：名錄只有現況，上游直接覆蓋舊檔。本服務每次取得新版本就存一份快照，`available_date` 是取得日（台北時間）；"
+    "內容相同的版本不重複存。核准日期不是市場得知的時間。\n\n"
+    "**限制**：不含海外工廠；子公司、分公司以自己的統編登記，不算在母公司；沒有產能或產值；主要產品是分類名稱。"
+    "不提供工廠負責人姓名。"
+)
+
+
+@app.get(
+    "/api/company/{stock_id}/factories",
+    response_model=CompanyFactoriesResponse,
+    tags=["Company (per-source)"],
+    summary="個股在台灣的登記工廠（經濟部登記工廠名錄）",
+    description=(
+        "取得指定公司在台灣登記的工廠：登記編號、名稱、地址、狀態、產業類別、主要產品、設立與登記核准日期。\n\n"
+        + _FACTORY_NOTES + "\n\n"
+        "**`as_of`**：使用 `available_date <= as_of` 的最新一份快照。`as_of` 是今天時，先檢查上游有沒有新版本（每天最多一次）；"
+        "過去的日期只讀已存的快照。早於第一份快照時回 HTTP 404，不用後來的名錄回填。\n\n"
+        "**狀態碼**：查得到公司但沒有工廠 → 200、`found=false`、`reason=no_registered_factory`；"
+        "沒有可用的快照，或公司不在該快照當天的上市櫃清單 → 404；`as_of` 晚於今天 → 400；上游下載失敗或檔案不完整 → 503。"
+    ),
+)
+async def api_company_factories(
+    stock_id: str,
+    as_of: date | None = Query(None, description="查詢日（`YYYY-MM-DD`），預設今天（台北時間）。"),
+):
+    today = factory_registry_source.taipei_today()
+    day = as_of or today
+    if day > today:
+        raise HTTPException(status_code=400, detail="as_of must be <= today (Asia/Taipei)")
+    try:
+        return await factory_registry_source.get_company_factories(stock_id.strip(), day)
+    except factory_registry_source.NoSnapshot as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+
+
+@app.get(
+    "/api/factory-registry/snapshots",
+    response_model=FactorySnapshotsResponse,
+    tags=["Market Data"],
+    summary="登記工廠名錄：已保存的快照清單（並檢查有沒有新版本）",
+    description=(
+        "列出已保存的快照。**呼叫時會檢查上游**（每天最多一次），有新版本就存成一份新快照；"
+        "`db/poc/factory_registry_snapshot_list.sql` 讀它。上游失敗回 503，已保存的快照不受影響。\n\n" + _FACTORY_NOTES
+    ),
+)
+async def api_factory_registry_snapshots():
+    return await factory_registry_source.list_snapshots()
+
+
+@app.get(
+    "/api/factory-registry/listed-factories",
+    response_model=ListedFactoriesResponse,
+    tags=["Market Data"],
+    summary="登記工廠名錄：一份快照的全部上市櫃公司與工廠",
+    description=(
+        "`companies` 是快照當天的全部上市櫃公司（含工廠數 0 的），`factories` 是對到的工廠。只讀已保存的快照，不打上游；"
+        "該日沒有快照回 HTTP 404。\n\n" + _FACTORY_NOTES
+    ),
+)
+async def api_factory_registry_listed_factories(
+    available_date: date = Query(..., description="快照取得日，值取自 `/api/factory-registry/snapshots`。"),
+):
+    try:
+        return factory_registry_source.get_snapshot(available_date)
+    except factory_registry_source.NoSnapshot as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
 
 
 _MATERIAL_INFO_NOTES = (

@@ -48,7 +48,7 @@ pytest tests/ -m "not upstream_contract and not poc_view_select" -q
 
 ## 上游 contract 測試
 
-`tests/upstream/test_upstream_contracts.py` 驗證 TWSE、TPEx、FinMind、GCIS、IC Chain、yfinance、外資持股、法人買賣、OHLCV、valuation 、TAIFEX（期貨／選擇權行情、Put/Call 比、三大法人，含 OpenAPI 交叉比對）與重大訊息 OpenAPI 的官方 response shape。此測試會連線至上游服務，可能受 rate limit、暫時 outage 或上游資料變動影響；`test-upstream` workflow job 會在每次 PR 自動執行。本機執行方式：
+`tests/upstream/test_upstream_contracts.py` 驗證 TWSE、TPEx、FinMind、GCIS、IC Chain、yfinance、外資持股、法人買賣、OHLCV、valuation 、TAIFEX（期貨／選擇權行情、Put/Call 比、三大法人，含 OpenAPI 交叉比對）、登記工廠名錄與重大訊息 OpenAPI 的官方 response shape。此測試會連線至上游服務，可能受 rate limit、暫時 outage 或上游資料變動影響；`test-upstream` workflow job 會在每次 PR 自動執行。本機執行方式：
 
 ```bash
 RUN_UPSTREAM_CONTRACT_TESTS=1 pytest tests/upstream/ -m upstream_contract -q
@@ -180,6 +180,8 @@ uvicorn app.main:app --host 0.0.0.0 --port 5000
 - `GET /api/company/{stock_id}/product-revenue?as_of=YYYY-MM-DD` 主要產品比重（MOPS）
 - `GET /api/company/{stock_id}/material-information?as_of=YYYY-MM-DD` 個股當日重大訊息全文，含發言時間、符合條款、事實發生日（MOPS t05st02）；最早 `1992-12-29`，不補值、不回溯：當日沒有公告回 404，上游失敗回 502
 - `GET /api/market-material-information?date=YYYY-MM-DD` 全市場單日重大訊息；當日沒有公告回 200 與空陣列（`found=false`），上游失敗回 502
+- `GET /api/company/{stock_id}/factories?as_of=YYYY-MM-DD` 個股在台灣的登記工廠（經濟部登記工廠名錄）：登記編號、名稱、地址、狀態、產業類別、主要產品、核准日期。使用取得日 `available_date <= as_of` 的最新快照；沒有工廠回 200、`found=false`，早於第一份快照回 404，下載失敗回 503
+- `GET /api/factory-registry/snapshots` 已保存的名錄快照（呼叫時檢查上游，每天最多一次）；`GET /api/factory-registry/listed-factories?available_date=YYYY-MM-DD` 一份快照的全部上市櫃公司與工廠
 - `GET /api/market-derivatives-summary?date=YYYY-MM-DD` 臺股期貨（TX）近月行情與全市場未平倉、臺指選擇權（TXO）買賣權成交量／未平倉與 Put/Call 比（TAIFEX 公布值＋本服務由逐履約價行情計算的 `pcr_volume`／`pcr_oi`）、三大法人期貨／選擇權未平倉（TAIFEX）；最早 `date=1998-07-21`，非交易日回溯最多 14 天並以 `data_date` 標示
 - `GET /api/ohlcv?stk_code=XXXX&from=YYYY-MM-DD&to=YYYY-MM-DD` 日 K OHLCV 行情（上市 + 上櫃整合，智能切換）：≤ 7 天範圍逐日拉全市場 payload（MI_INDEX / dailyQuotes）+ 磁碟 cache；> 7 天逐月拉單股整月 payload（STOCK_DAY / tradingStock）。TPEx 上游「張 / 仟元」已對齊到「股 / 元」。
 - `GET /api/chains` 列出全部 47 條產業鏈（IC 代碼 + 名稱）
@@ -203,6 +205,11 @@ Swagger UI: http://localhost:5000/docs
 - **TWSE 借券歷史還券明細（SBL t13sa870）**：官方免費、免 API key 的 JSON；以 `startDate`／`endDate` 指定完成還券日期區間，再帶 `stockNo` 查詢單一股票。服務以 31 日視窗快取並向前回溯，實測 2330 最早可得完成還券資料為 `2005-01-28`（更早的 `2005-01-13` 是借券成交日期，不是本 endpoint 的 as_of 日期），並以 `data_date` 標示實際事件日期。
 
 - **臺灣期貨交易所（TAIFEX）每日交易行情下載**：官方免費、免 API key 的 MS950 CSV（`POST https://www.taifex.com.tw/cht/3/{futDataDown|optDataDown|pcRatioDown|futContractsDateDown|callsAndPutsDateDown}`），日期區間最多一個月（更長回 `alert("日期時間錯誤")`）。實測最早：TX 期貨 `1998-07-21`、TXO 選擇權與 Put/Call 比 `2001-12-24`；**三大法人只提供交易日前三年**（TAIFEX：「本表資料自2012年5月1日起，提供交易日前三年之資料供查詢，若需歷史資料，請填寫公開資料申購表申請」），窗口每天往後移，pop 已入庫的列是唯一免費副本。卡片記載的年度 ZIP（`/file/taifex/Csv/IndexFutures/Daily/{年}.zip`）實測 302 → 404，歷史改由上述按月查詢取得。TAIFEX OpenAPI（`openapi.taifex.com.tw/v1/PutCallRatio`、`DailyMarketReportFut` 等）沒有日期參數、只有最新一日或約 30 日，不能回答 `as_of`，只用於上游 contract 測試與 verify_questions 的交叉比對。每個資料集按月抓一次並快取（已結束月份存 `/tmp/taifex_cache/`，當月記憶體 30 分鐘），請求間隔 ≥ 1 秒；TAIFEX 在 Cloudflare 後面，偶發 520 會重試 3 次，仍失敗回 502。
+- **登記工廠名錄**（2026-12-25 實測）：經濟部產業發展署，[data.gov.tw/dataset/6569](https://data.gov.tw/dataset/6569)，政府資料開放授權條款第 1 版，免費、免 API key。`serv.gcis.nat.gov.tw` 的 ZIP（約 6 MB），內含一份 UTF-8 CSV，全國 101,674 間工廠；以統一編號對到上市櫃 1,180 家、2,873 間。
+  - **只有現況**：上游直接覆蓋舊檔，沒有歷史。服務把每個新版本存成快照，`available_date` 是取得日；每天最多下載一次，內容相同不重複存。早於第一份快照的日期沒有資料，不回填。核准日期不是市場得知的時間。
+  - **涵蓋範圍**：只列現存工廠，歇業或註銷的會從下一版消失。不含海外工廠；子公司、分公司以自己的統編登記，不算在母公司。沒有產能或產值；主要產品是分類名稱。TDR 的統編都是 `00000000`，無法比對，回 `reason=no_tax_id`。
+  - **個人資料**：工廠負責人姓名在解析時就捨棄，不進 API、資料庫或快照；原始 ZIP 不寫入磁碟。
+  - **固定網址**：資料集頁面的下載清單在 `www.ida.gov.tw`，該網站封鎖程式連線，所以不讀清單，直接用 ZIP 網址。網址若更換，下載會失敗（503），要到資料集頁面查新網址並更新 `app/factory_registry_source.py` 的 `ZIP_URL`。遇到封鎖就停下回報，不改標頭、不繞過。
 - **MOPS 重大訊息（t05st02）**（2026-12-24 實測）：`POST https://mopsov.twse.com.tw/mops/web/ajax_t05st02`，`TYPEK=all` 一次回傳全市場一天的全文（UTF-8 HTML，忙碌日約 2.6 MB、約 1 秒），免費、免 API key。
   - **日界**：頁面寫明「本日重大訊息包含前一日17:30以後之訊息」，服務只取發言日期等於查詢日的公告。
   - **最早**：`1992-12-29`；往前連續 60 個非週日都明確回「查無」。1990 年代初部分發言時間是整點，可能是事後補登；少數時間是 `0`（沒有記錄），回傳 `null`；事實發生日也多半空白。
@@ -229,6 +236,15 @@ twstock_api/
 ```
 
 ## 版本紀錄
+
+### v0.0.14 — 2026-12-25
+
+**Milestone：新增登記工廠名錄（上市櫃公司在台灣的工廠）**
+
+- 新增 `GET /api/company/{stock_id}/factories?as_of=`、`GET /api/factory-registry/snapshots`、`GET /api/factory-registry/listed-factories?available_date=`（`app/factory_registry_source.py`）。
+- PIT：名錄只有現況，每個新版本以取得日 `available_date` 存成快照，不回填。
+- db/poc：`factory_registry_snapshot_list` → `raw_factory_registry` → `listed_company_factory`（每份快照的每間工廠一列）；不排程，每月手動保存一次。
+- 測試：`tests/source/`、`tests/endpoint/`、`tests/sql/` 使用虛構資料，`tests/upstream/` 檢查官方檔案格式；題目草稿 Q124、Q125。
 
 ### v0.0.13 — 2026-12-24
 

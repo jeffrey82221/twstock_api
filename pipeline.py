@@ -27,6 +27,9 @@ ON_DEMAND_SEEDS = frozenset({
     'product_revenue_filer_list',               # t05st08
     'product_revenue_filer_scope_list',         # t05st08 filer lists
 })
+# Not scheduled either, for another reason: one row per month at most (a new registry snapshot), and whether to
+# automate it is the repo owner's decision. db/poc/README.md factory_registry_snapshot_list has the monthly step.
+MANUAL_SEEDS = frozenset({'factory_registry_snapshot_list'})
 class ViewExecutor:
     def __init__(self, results: List[str]):
         self.results = results
@@ -831,7 +834,7 @@ class Pipeline:
         table_reindex: bool = False,
         restart: bool = False,
     ):
-        """Set up pg_cron jobs for all seed tables except ``ON_DEMAND_SEEDS``.
+        """Set up pg_cron jobs for all seed tables except ``ON_DEMAND_SEEDS`` and ``MANUAL_SEEDS``.
 
         Parameters
         ----------
@@ -896,6 +899,9 @@ class Pipeline:
         for table in self.seed_tables:
             if table in ON_DEMAND_SEEDS:
                 print(f'[setup_schedules] {table}: on demand only, not scheduled')
+                continue
+            if table in MANUAL_SEEDS:
+                print(f'[setup_schedules] {table}: filled by hand once a month, not scheduled')
                 continue
             resolved_period = period_seconds
             resolved_row_cnt = row_cnt

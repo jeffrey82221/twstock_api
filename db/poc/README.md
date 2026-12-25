@@ -246,6 +246,9 @@ ESTIMATE_OBSERVE_MINUTES=60 .venv/bin/python db/poc/scripts/estimate_seed_fill_a
 67. [market_material_info_day_list](#market_material_info_day_list)
 68. [raw_market_material_info](#raw_market_material_info)
 69. [material_info](#material_info)
+70. [factory_registry_snapshot_list](#factory_registry_snapshot_list)
+71. [raw_factory_registry](#raw_factory_registry)
+72. [listed_company_factory](#listed_company_factory)
 
 ---
 
@@ -1592,3 +1595,64 @@ ESTIMATE_OBSERVE_MINUTES=60 .venv/bin/python db/poc/scripts/estimate_seed_fill_a
 | `clause` | INT | 符合條款（第幾款；款次定義隨法規修訂而變） | `items[].clause` |
 | `event_date` | DATE | 事實發生日 | `items[].event_date` |
 | `description` | TEXT | 說明全文 | `items[].description` |
+
+---
+
+## factory_registry_snapshot_list
+
+- **上游 SQL**：無（DAG 根節點 seed，rule 2 例外，同 `listed_company_list`）
+- **HTTP API endpoint**：[`/api/factory-registry/snapshots`](../../app/main.py)（經濟部登記工廠名錄，`app/factory_registry_source.py`）
+- **設計理念（rule 11）**：一次請求涵蓋全市場，所以母體是「快照」，每個新版本一列。
+- **邊界（rule 13）**：只有已取得的快照。上游只有現況，更早的版本拿不到，不產生列。
+- **每月保存一份（手動，不排程）**：用 MCP `crawl_insert_filtered`，seed 填 `factory_registry_snapshot_list`、`filters` 填 `{}`。先 `dry_run` 看 `pending_matching`，再寫入。
+  - 查這張 seed 就會讓 API 檢查上游（每天最多下載一次），有新版本才多一列；`pending_matching = 0` 表示內容沒有變。
+  - 名錄約每月更新（檔名 `11511.csv` 表示 2026-11），**漏掉的月份之後補不回來**。
+  - 只要保存快照、不寫資料庫時，呼叫 `GET /api/factory-registry/snapshots` 即可，之後再補寫資料庫。
+  - `http_cache` 會保留這個 URL 的回應 1 小時，同一小時內重查不會看到更新的清單。
+
+| 欄位 | 型別 | 中文描述 | 來源 |
+| --- | --- | --- | --- |
+| `available_date` | DATE | 本系統取得這個版本的日期（台北時間） | `snapshots[].available_date` |
+
+---
+
+## raw_factory_registry
+
+- **上游 SQL**：[factory_registry_snapshot_list](#factory_registry_snapshot_list)
+- **HTTP API endpoint**：`GET http://host.docker.internal:5002/api/factory-registry/listed-factories?available_date={available_date}`（只讀已存的快照，不打上游）
+- **沒有工廠與沒有資料分得開**：看 `companies[].factory_count`。`0` 是名錄裡沒有工廠，`null` 是公司沒有可比對的統編（TDR），公司不在陣列裡是快照當天不在上市櫃清單。
+- 整包 JSON 約 2 MB，入庫後約 0.5 MB（2026-12-25 實測）。
+
+| 欄位 | 型別 | 中文描述 | 來源 |
+| --- | --- | --- | --- |
+| `available_date` | DATE | 取得日 | `factory_registry_snapshot_list.available_date` |
+| `factory_registry` | JSONB | endpoint 回傳整包 JSON（`companies[]`、`factories[]`、`source_sha256`） | `custom.http_get_content(url)` |
+
+---
+
+## listed_company_factory
+
+- **上游 SQL**：[raw_factory_registry](#raw_factory_registry)
+- **HTTP API endpoint**：無（純 JSON 攤平）
+- 主鍵 `(available_date, stk_code, factory_id)`。2026-12-25 的快照 2,873 列、約 1.4 MB。
+- **PIT**：`known = available_date`。查詢取 `available_date <= T` 的**最新一份**快照，不要跨快照加總。核准日期是主管機關核准日，不能當公開日。
+- **限制**：不含海外工廠；子公司、分公司的工廠不算在母公司；沒有產能或產值；主要產品是分類名稱。工廠從新快照消失，可能是歇業、註銷或統編改變，名錄不說明原因。
+- 沒有工廠的公司在這張表沒有列，要分辨原因看 `raw_factory_registry` 的 `companies[]`（寫法見 Q124）。
+
+| 欄位 | 型別 | 中文描述 | 來源 JSON 路徑 |
+| --- | --- | --- | --- |
+| `stk_code` | TEXT | 股票代號（以統一編號對應） | `factories[].stock_id` |
+| `available_date` | DATE | 取得日（市場能用的時間以這天為準） | `raw_factory_registry.available_date` |
+| `data_month` | TEXT | 名錄檔名標示的資料月份 `YYYY-MM` | `factories[].data_month` |
+| `data_month_end` | DATE | 資料月份的月底（事件時間） | `factories[].data_month` |
+| `factory_id` | TEXT | 工廠登記編號 | `factories[].factory_id` |
+| `factory_name` | TEXT | 工廠名稱 | `factories[].factory_name` |
+| `tax_id` | TEXT | 統一編號 | `factories[].tax_id` |
+| `address` | TEXT | 工廠地址 | `factories[].address` |
+| `township` | TEXT | 工廠市鎮鄉村里 | `factories[].township` |
+| `organization_type` | TEXT | 工廠組織型態 | `factories[].organization_type` |
+| `status` | TEXT | 工廠登記狀態 | `factories[].status` |
+| `industries` | JSONB | 產業類別 `[{code, name}]` | `factories[].industries` |
+| `products` | JSONB | 主要產品 `[{code, name}]`（分類名稱） | `factories[].products` |
+| `establishment_approval_date` | DATE | 設立核准日期（多數沒有）；錯值為 NULL | `factories[].establishment_approval_date` |
+| `registration_approval_date` | DATE | 登記核准日期；錯值為 NULL | `factories[].registration_approval_date` |
