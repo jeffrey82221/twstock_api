@@ -98,7 +98,8 @@ def test_setup_schedules_skips_on_demand_seeds(pipe, monkeypatch, tmp_path):
     scheduled = []
     monkeypatch.setattr(pipe, "schedule_seed_table_refresh", lambda table, **_: scheduled.append(table))
     pipe.setup_schedules()
-    assert set(scheduled) == set(pipe.seed_tables) - pipeline.ON_DEMAND_SEEDS
+    assert set(scheduled) == set(pipe.seed_tables) - pipeline.ON_DEMAND_SEEDS - pipeline.MANUAL_SEEDS
+    assert pipeline.MANUAL_SEEDS <= set(pipe.seed_tables)
 
 
 def test_setup_schedules_skips_them_even_with_a_measured_config(pipe, monkeypatch, tmp_path):
@@ -109,7 +110,7 @@ def test_setup_schedules_skips_them_even_with_a_measured_config(pipe, monkeypatc
     scheduled = []
     monkeypatch.setattr(pipe, "schedule_seed_table_refresh", lambda table, **_: scheduled.append(table))
     pipe.setup_schedules()
-    assert scheduled and not set(scheduled) & pipeline.ON_DEMAND_SEEDS
+    assert scheduled and not set(scheduled) & (pipeline.ON_DEMAND_SEEDS | pipeline.MANUAL_SEEDS)
 
 
 def test_probe_all_skips_on_demand_seeds(pipe, monkeypatch, tmp_path):

@@ -125,6 +125,10 @@ PIT_REGISTRY: dict[str, dict] = {
     "financial_analysis": dict(kind="event_key", event="make_date(year::INT, 12, 31)", known="available_date",
         known_src="column", rule="available_date＝年報期限隔年 3/31（I032 起表內有欄位）；year 是事件鍵",
         raw="raw_financial_analysis", endpoint="/financial-analysis"),
+    "listed_company_factory": dict(kind="event_key", event="data_month_end", known="available_date", known_src="column",
+        rule="available_date＝本系統取得名錄的日期（上游只有現況、沒有歷史）；查詢取 available_date ≤ T 的最新一份快照。"
+             "核准日期是主管機關核准日，不是公開日，不能當 known",
+        raw="raw_factory_registry", endpoint="/factory-registry"),
     "company_basic_info_list": dict(kind="entity",
         rule="現行上市櫃清單（OpenAPI t187ap03）：沒有已下市公司（存活者偏差，K4）；產業別、公司名稱、實收資本額都是現在的值，"
              "套到歷史會有事後視角（I033、I034）"),

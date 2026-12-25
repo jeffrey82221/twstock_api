@@ -3,7 +3,7 @@
 import pytest
 
 from app import (
-    delisted_source, mops_annual_statements, mops_financial_analysis, mops_material_info_source,
+    delisted_source, factory_registry_source, mops_annual_statements, mops_financial_analysis, mops_material_info_source,
     mops_quarterly_financials, mopsov_client, sources,
 )
 
@@ -31,3 +31,10 @@ def _isolated_mopsov(tmp_path, monkeypatch):
     for module, name in ((mops_quarterly_financials, "quarterly"), (mops_annual_statements, "annual_statements"),
                          (mops_financial_analysis, "t51sb02"), (mops_material_info_source, "material_info")):
         monkeypatch.setattr(module, "CACHE_ROOT", tmp_path / "mopsov" / name)
+
+
+@pytest.fixture(autouse=True)
+def _isolated_factory_registry(tmp_path, monkeypatch):
+    """The snapshots cannot be downloaded again: tests must never touch the real folder."""
+    monkeypatch.setattr(factory_registry_source, "STORE_DIR", tmp_path / "factory_registry")
+    factory_registry_source._read.cache_clear()
