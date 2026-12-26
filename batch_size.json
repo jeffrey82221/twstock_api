@@ -8,5 +8,6 @@
     "taiwan_vix_estimate_day_list": 7,
     "market_material_info_day_list": 7,
     "openfun_material_info_day_list": 15,
-    "us_macro_change_list": 4
+    "us_macro_change_list": 4,
+    "us_trade_change_list": 8
 }

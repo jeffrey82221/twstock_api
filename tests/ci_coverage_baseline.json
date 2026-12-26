@@ -1,7 +1,7 @@
 {
   "live_sql": {
-    "covered": 77,
-    "total": 89,
+    "covered": 80,
+    "total": 92,
     "untested": [
       "financial_analysis",
       "material_info",
@@ -18,8 +18,8 @@
     ]
   },
   "upstream": {
-    "covered": 22,
-    "total": 37,
+    "covered": 23,
+    "total": 38,
     "untested": [
       "https://mops.twse.com.tw/mops/api/redirectToOld",
       "https://mopsov.twse.com.tw",

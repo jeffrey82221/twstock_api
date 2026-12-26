@@ -7,6 +7,7 @@ import pytest
 from app import (
     delisted_source, factory_registry_source, mops_annual_statements, mops_financial_analysis, mops_material_info_source,
     mops_quarterly_financials, mopsov_client, openfun_announcements_source, openfun_client, sources, us_macro_source,
+    us_trade_source,
 )
 
 
@@ -47,6 +48,16 @@ def _isolated_us_macro(tmp_path, monkeypatch):
     """Old versions cannot be downloaded again: tests must never touch the real folder."""
     monkeypatch.setattr(us_macro_source, "STORE_DIR", tmp_path / "us_macro")
     monkeypatch.setattr(us_macro_source, "_locks", {key: asyncio.Lock() for key in us_macro_source.SOURCES})
+
+
+@pytest.fixture(autouse=True)
+def _isolated_us_trade(tmp_path, monkeypatch):
+    """No test reads the real key or the real folder (old versions cannot be downloaded again)."""
+    monkeypatch.setattr(us_trade_source, "STORE_DIR", tmp_path / "us_trade")
+    monkeypatch.setattr(us_trade_source, "_lock", asyncio.Lock())
+    monkeypatch.setattr(us_trade_source, "_failed", None)
+    monkeypatch.delenv(us_trade_source.KEY_NAME, raising=False)
+    monkeypatch.setenv("TWSTOCK_ENV_FILE", str(tmp_path / "no-such.env"))
 
 
 @pytest.fixture(autouse=True)

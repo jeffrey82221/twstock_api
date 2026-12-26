@@ -408,6 +408,26 @@ def test_us_macro_file_contract(key):
         assert max(valued) >= today - timedelta(days=14), f"{url}: {series_id} stops on {max(valued)}"
 
 
+# ---- 美國 HS4 貿易（app/us_trade_source.py，需要 CENSUS_API_KEY）-------------------------------------
+
+@pytest.mark.parametrize("flow", ["imports", "exports"])
+def test_us_trade_year_contract(flow):
+    """One complete year: the adapter's checks pass (HS4 rows add up to the total) and the main items are there.
+    Two requests; the newest months are read by tests/live_sql."""
+    import asyncio
+
+    from app import us_trade_source
+    from tests.upstream_block import skip_without_census_key
+
+    skip_without_census_key()
+    assert us_trade_source.API_URL == "https://api.census.gov/data/timeseries/intltrade"
+    year = us_trade_source.taipei_today().year - 1
+    rows = asyncio.run(us_trade_source._fetch_year(flow, year))
+    values = {(month, country, hs4): value for month, country, hs4, value, _, _ in rows}
+    for hs4 in ("8542", "8471", "8473", "8517"):
+        assert values[f"{year}-06", us_trade_source.ALL_COUNTRIES, hs4] > values[f"{year}-06", us_trade_source.TAIWAN, hs4] > 0
+
+
 # ---- 歐噴 OpenFun 公告歷史庫（需要 OPENFUN_TOKEN；共 4 次請求，失敗訊息只有筆數，見 tests/openfun_live.py）--------
 
 def test_openfun_day_contract():

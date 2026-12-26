@@ -222,3 +222,50 @@ def test_publish(tmp_path, reports, exitstatus, output, warned):
     assert out.read_text() == output
     assert any(line.startswith("::warning") for line in lines) is warned
     assert (NOT_VERIFIED in summary.read_text(encoding="utf-8")) is warned
+
+
+# ---- US trade: skipped only without a key ----
+CENSUS_KEY = "made-up-key-0123456789"
+
+
+def _us_trade_contract(monkeypatch, answer):
+    """Runs the real contract test against a fake answer; returns the exception it ends with."""
+    from app import us_trade_source as src
+
+    async def send(url, params):
+        result = answer(params)
+        if isinstance(result, Exception):
+            raise result
+        return result
+
+    monkeypatch.setattr(src, "_send", send)
+    monkeypatch.setattr(src, "ATTEMPTS", 1)
+    with pytest.raises(BaseException) as caught:
+        _load("upstream/test_upstream_contracts.py").test_us_trade_year_contract("imports")
+    return caught
+
+
+def test_us_trade_without_a_key_is_not_verified(monkeypatch):
+    monkeypatch.setenv("CENSUS_API_KEY", "")             # what GitHub passes when the secret is missing
+    caught = _us_trade_contract(monkeypatch, lambda params: AssertionError("nothing may be sent"))
+    assert caught.type is Skipped and NOT_VERIFIED in str(caught.value)
+
+
+@pytest.mark.parametrize("answer", [
+    httpx.Response(302, headers={"location": f"https://x/invalid_key.html?key={CENSUS_KEY}"}),
+    httpx.Response(429), httpx.Response(500), httpx.Response(204), httpx.Response(200, json=[["MONTH"], ["01"]]),
+    httpx.ReadTimeout(f"https://x/?key={CENSUS_KEY}"), httpx.InvalidURL(f"https://x/?key={CENSUS_KEY}"),
+    RuntimeError(f"https://x/?key={CENSUS_KEY}")])
+def test_us_trade_with_a_key_fails_and_never_shows_it(monkeypatch, answer):
+    monkeypatch.setenv("CENSUS_API_KEY", CENSUS_KEY)
+    caught = _us_trade_contract(monkeypatch, lambda params: answer)
+    assert issubclass(caught.type, Exception) and caught.type is not Skipped
+    assert CENSUS_KEY not in str(caught.getrepr(style="long", funcargs=True))    # what pytest prints
+
+
+def test_only_the_us_trade_jobs_get_the_key():
+    text = (TESTS.parent / ".github" / "workflows" / "test-all.yml").read_text(encoding="utf-8")
+    lines = [line.strip() for line in text.splitlines() if "secrets.CENSUS_API_KEY" in line]
+    assert len(lines) == 2 and all(
+        line.startswith("CENSUS_API_KEY: ${{ matrix.group == 'us-trade' && secrets.CENSUS_API_KEY || '' }}") for line in lines)
+    assert "\n  pull_request:\n" in text and "pull_request_target" not in text
