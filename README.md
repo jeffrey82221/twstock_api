@@ -68,13 +68,21 @@ RUN_MOPSOV_LIVE_TESTS=1 pytest tests/mopsov_local -q
 python tools/mopsov_prefetch.py revenue --from 2022-11 --to 2024-12
 ```
 
+### 需要金鑰的即時測試
+
+`us-trade`、`comtrade`、`openfun`、`sec`、`finnhub` 五組要用 repository secret（`CENSUS_API_KEY`、`COMTRADE_API_KEY`、`OPENFUN_TOKEN`、`SEC_USER_AGENT`、`FINNHUB_API_KEY`）。
+
+- **這個 repo 自己的 PR 一定要驗**：缺少 secret 時，該組的 `test-live-sql` 與 `test-upstream` 直接失敗（workflow 設 `REQUIRE_LIVE_KEYS=1`），不會略過。
+- **fork 的 PR 與 Dependabot** 拿不到 secret，標 `NOT VERIFIED` 並略過；本機沒有金鑰也一樣。
+- **看有沒有真的驗過**：`<來源> live data verified` 是綠色才算，Skipped 就是沒驗。
+
 ### UN Comtrade 的即時測試
 
 CI 用 repo secret `COMTRADE_API_KEY` 向聯合國查很小的範圍，只傳給 `comtrade` 群組：
 
 - **請求數**：每次 CI 8 次（contract 5 次：2022 年的台灣、美國、墨西哥；live view 3 次：2022 年的台灣）。額度每天 500 次，和本機下載共用。上游出錯會重試，兩個 job 最多 7 次和 5 次，超過就失敗。
 - **不外流**：條款不允許散布資料，而 CI log 是公開的。輸出只有筆數、檢查名稱、程式行號與 HTTP 狀態碼，不含數值或回應內容；下載的資料留在該 job 的暫存目錄，不要上傳成 artifact 或存進 cache。
-- **沒驗證看得出來**：沒有金鑰（例如 fork 的 PR），或上游回 HTTP 403 說每日額度用完時，標示 `NOT VERIFIED` 並略過，`comtrade live data verified` 也會是 Skipped。金鑰無效、上游錯誤、資料不符都會失敗。
+- **沒驗證看得出來**：fork 的 PR 沒有金鑰，或上游回 HTTP 403 說每日額度用完時，標示 `NOT VERIFIED` 並略過，`comtrade live data verified` 也會是 Skipped。金鑰無效、上游錯誤、資料不符都會失敗。
 
 本機有金鑰時可以直接跑 contract：
 
@@ -84,7 +92,7 @@ UPSTREAM_GROUP=comtrade RUN_UPSTREAM_CONTRACT_TESTS=1 pytest tests/upstream/ -m 
 
 ### SEC EDGAR 的即時測試需要聯絡資訊
 
-SEC 要求程式在 User-Agent 附聯絡方式。CI 從 repository secret `SEC_USER_AGENT` 讀取，只傳給 `sec` 組；沒有設定時（來自 fork 的 PR 一定沒有），`sec` 的 contract 與 live view 測試會略過並標示 `NOT VERIFIED`，不算驗證通過。本機設定後（環境變數或 `envs/.env`）用 4 次請求：
+SEC 要求程式在 User-Agent 附聯絡方式。CI 從 repository secret `SEC_USER_AGENT` 讀取，只傳給 `sec` 組；來自 fork 的 PR 沒有這個值，`sec` 的 contract 與 live view 測試會略過並標示 `NOT VERIFIED`，不算驗證通過。本機設定後（環境變數或 `envs/.env`）用 4 次請求：
 
 ```bash
 UPSTREAM_GROUP=sec RUN_UPSTREAM_CONTRACT_TESTS=1 pytest tests/upstream/ -m upstream_contract -q
@@ -92,7 +100,7 @@ UPSTREAM_GROUP=sec RUN_UPSTREAM_CONTRACT_TESTS=1 pytest tests/upstream/ -m upstr
 
 ### Finnhub 的即時測試
 
-CI 從 repository secret `FINNHUB_API_KEY` 讀取金鑰，只傳給 `finnhub` 組，每次 CI 共 3 次請求。條款不允許散布資料，而 CI log 是公開的，所以輸出只有檢查名稱、程式行號與 HTTP 狀態碼，不含新聞內容。沒有金鑰時（來自 fork 的 PR 一定沒有）標示 `NOT VERIFIED` 並略過，`finnhub live data verified` 也會是 Skipped；金鑰無效、上游錯誤、格式改變都會失敗。
+CI 從 repository secret `FINNHUB_API_KEY` 讀取金鑰，只傳給 `finnhub` 組，每次 CI 共 3 次請求。條款不允許散布資料，而 CI log 是公開的，所以輸出只有檢查名稱、程式行號與 HTTP 狀態碼，不含新聞內容。fork 的 PR 沒有金鑰，標示 `NOT VERIFIED` 並略過，`finnhub live data verified` 也會是 Skipped；金鑰無效、上游錯誤、格式改變都會失敗。
 
 ```bash
 UPSTREAM_GROUP=finnhub RUN_UPSTREAM_CONTRACT_TESTS=1 pytest tests/upstream/ -m upstream_contract -q
@@ -106,7 +114,7 @@ UPSTREAM_GROUP=finnhub RUN_UPSTREAM_CONTRACT_TESTS=1 pytest tests/upstream/ -m u
 | `taifex-download`（upstream） | 預設關閉的 `www.taifex.com.tw` CSV 下載；2026-12-25 起對程式回驗證頁 | skip，標 `NOT VERIFIED` |
 
 - 只有同時符合 403、`cf-mitigated: challenge` 標頭與標題 "Just a moment..." 才算驗證頁。其他 403、5xx、逾時、欄位改變、0 列、API 自己出錯都是失敗。
-- **綠燈不等於驗過**：看 `taifex live data verified (skipped = NOT verified)`。兩組 `taifex` 都真的連到資料並通過才會是綠色。`taifex-download` 不計入，因為服務不依賴它。被擋的測試另列在 job summary 與 warning annotation。
+- **綠燈不等於驗過**：看 `taifex live data verified`（Skipped 就是沒驗）。兩組 `taifex` 都真的連到資料並通過才會是綠色。`taifex-download` 不計入，因為服務不依賴它。被擋的測試另列在 job summary 與 warning annotation。
 - 判斷規則在 `app/errors.py` 的 `is_cloudflare_challenge` 與 `tests/upstream_block.py`，由 `tests/source/test_upstream_block.py` 離線檢查。來源選擇、拒收、保存、冷卻與額度由 `tests/source/test_taifex_free_sources.py`（虛構資料）檢查。
 - 不繞過封鎖：不偽裝 user agent 或標頭、不用代理、不解驗證、不靠重跑換主機；遇到驗證頁後 6 小時內不再對該網站發請求。
 
@@ -119,7 +127,7 @@ Live contract 應驗證 HTTP status、JSON／CSV／HTML 類型、頂層結構、
 ### 美國普查局 HS4 貿易的即時測試
 
 - CI 用 repo secret `CENSUS_API_KEY`，只傳給 `us-trade` 分組（`test-live-sql` 與 `test-upstream`）。
-- **沒有金鑰**（例如 fork 的 PR）：skip，標 `NOT VERIFIED`，`us-trade live data verified` 不會是綠色。
+- **沒有金鑰**（fork 的 PR）：skip，標 `NOT VERIFIED`，`us-trade live data verified` 不會是綠色。
 - **有金鑰**：金鑰無效、上游錯誤、逾時或資料不符都是失敗，不略過。
 - 請求數：contract 讀去年一整年，4 次；live-sql 用空的資料夾，只讀近期年份（`US_TRADE_LOAD_FROM_YEAR`），5 次，每年約 1 到 5 月跨兩個年度時 9 到 10 次。逾時與 5xx 每個請求最多重試 2 次。
 - log 公開：金鑰只在送出請求時使用，錯誤訊息、httpx log 與 pytest 輸出都不含金鑰（`tests/source/test_upstream_block.py`、`test_us_trade_source.py` 檢查）。

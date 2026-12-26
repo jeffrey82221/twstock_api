@@ -16,7 +16,7 @@ from typing import Any, Callable, Optional
 import pytest
 
 from app import openfun_client
-from tests.upstream_block import NOT_VERIFIED
+from tests.upstream_block import key_missing
 
 # A Saturday with 6 announcements, 5 of them material information, 2 of these with the full text: one small answer.
 DAY = date(2018, 6, 16)
@@ -81,7 +81,7 @@ def skip_without_token() -> None:
     try:
         openfun_client.token()
     except openfun_client.OpenFunTokenMissing:
-        pytest.skip(f"{NOT_VERIFIED}: no {openfun_client.TOKEN_NAME}, nothing was checked")
+        key_missing(openfun_client.TOKEN_NAME)
 
 
 def error_label(exc: BaseException) -> str:

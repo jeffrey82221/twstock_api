@@ -4,7 +4,7 @@
 * **Private.** Neither the news nor anything derived from it may be shared, and CI logs of this repository are public. A
   failure names the check, or the kind of error and the HTTP status: never a headline, a link or a row. The data stays in
   a temporary folder of the job; do not upload or cache it.
-* **NOT VERIFIED** only without a key. A key that is refused, an upstream error or a changed layout fails.
+* **NOT VERIFIED** only without a key, and not in a PR from this repository, where that fails. A key that is refused, an upstream error or a changed layout fails.
 """
 from __future__ import annotations
 
@@ -18,7 +18,7 @@ from typing import Any, Callable, Optional
 import pytest
 
 from app import finnhub_client as client, finnhub_news_source as src
-from tests.upstream_block import NOT_VERIFIED
+from tests.upstream_block import NOT_VERIFIED, key_missing
 
 SYMBOL, BUSY = "TSM", "NVDA"
 MAX_REQUESTS = 6              # with every retry
@@ -26,7 +26,7 @@ MAX_REQUESTS = 6              # with every retry
 
 def skip_without_key() -> None:
     if not client.is_configured():
-        pytest.skip(f"{NOT_VERIFIED}: no {client.KEY_NAME}, nothing was checked")
+        key_missing(client.KEY_NAME)
 
 
 def error_label(exc: BaseException) -> str:
