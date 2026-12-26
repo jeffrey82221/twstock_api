@@ -2291,8 +2291,8 @@ ESTIMATE_OBSERVE_MINUTES=60 .venv/bin/python db/poc/scripts/estimate_seed_fill_a
 
 - **上游 SQL**：[raw_sec_tw_mention](#raw_sec_tw_mention)
 - **HTTP API endpoint**：無（純 JSON 攤平）
-- 申報裡提到台灣上市櫃公司的句子，主鍵 `(cik, accession_number, document, stock_id, evidence_number)`。2026-12-26 共 15,092 列，144 家美國公司提到 300 家台灣公司。
-- **提到不等於供應關係**。`relation` 只在 [`app/sec_relations.py`](../../app/sec_relations.py) 的句型規則明確成立時有值（4,639 列，31%），其餘 NULL 是未分類；不使用 AI。合約附件（EX-1、2、3、4、10）一律不分類，因為合約裡的「the Company」不一定是申報公司。
+- 申報裡提到台灣上市櫃公司的句子，主鍵 `(cik, accession_number, document, stock_id, evidence_number)`。2026-12-26 共 14,876 列，144 家美國公司提到 305 家台灣公司。
+- **提到不等於供應關係**。`relation` 只在 [`app/sec_relations.py`](../../app/sec_relations.py) 的句型規則明確成立時有值（4,584 列，31%），其餘 NULL 是未分類；不使用 AI。合約附件（EX-1、2、3、4、10）一律不分類，因為合約裡的「the Company」不一定是申報公司。
 - **準確度**（2026-12-26 隨機抽樣，由開發時的 AI 逐句閱讀，不是第三方標註）：供應商 48/50、客戶 25/25、競爭者 30/30、合資 25/25 正確；未分類抽 40 句，約 5 句其實寫了關係，規則沒抓到，所以有關係的列數是下限。誤認例子：Ambarella 的申報提到鴻海是 ODM，其實是它的客戶，卻標成供應商；美光談 Inotera 供貨的句子裡，南亞科被一起標成供應商。
 - **名稱**：見 [`sec_tw_alias_list`](#sec_tw_alias_list)。同一段文字有兩個名稱重疊時取較長的（Wistron NeWeb 是 6285，不是 3231）。
 - 每份文件、每家公司最多保留 20 句有關係的與 5 句未分類的；完整數量看 `sentence_count`、`mention_count`。
@@ -2336,7 +2336,7 @@ ESTIMATE_OBSERVE_MINUTES=60 .venv/bin/python db/poc/scripts/estimate_seed_fill_a
 
 - **上游 SQL**：[raw_sec_filing_scan](#raw_sec_filing_scan)
 - **HTTP API endpoint**：無（純 JSON 攤平）
-- 搜尋過台灣公司名稱的申報，主鍵 `(cik, accession_number)`。2026-12-26 共 53,323 列，其中 2,212 份提到至少一家。
+- 搜尋過台灣公司名稱的申報，主鍵 `(cik, accession_number)`。2026-12-26 共 53,323 列，其中 2,189 份提到至少一家。
 - 用途：`companies_named = 0` 且 `unread_documents = 0` 是「搜尋過、沒有提到」；沒有列是「沒有搜尋」。有 31 份申報含讀不到的文件（29 個 PDF 或 XML 附件，3 個 2001 年的文字檔在 SEC 網站上已是 404），不可當成沒有提到。
 - **PIT**：`available_date` 是申報的可得日；`obtained_date` 是本系統完成搜尋的日子。
 
@@ -2353,7 +2353,8 @@ ESTIMATE_OBSERVE_MINUTES=60 .venv/bin/python db/poc/scripts/estimate_seed_fill_a
 
 - **上游 SQL**：無（DAG 根節點 seed，rule 2 例外：只打一個不帶參數的 URL）
 - **HTTP API endpoint**：[`/api/sec/tw-aliases`](../../app/main.py)（`app/sec_aliases.py`；只讀 API 主機上的資料）
-- 搜尋用的公司英文名稱，主鍵 `(stock_id, alias_kind, alias)`。2026-12-26 共 2,154 列、2,012 家公司。沒有列出的公司沒有被搜尋。
+- 搜尋用的公司英文名稱，主鍵 `(stock_id, alias_kind, alias)`。2026-12-26 共 2,167 列、2,015 家公司。沒有列出的公司沒有被搜尋。
+- `valid_from`、`valid_to`：名稱指這家公司的申報日範圍（含）。只有先後指過兩家公司的名稱才有限制：`Powerchip`（2018 年底前是 5346，2020 年起是 6770，2019 年不歸屬）、`MiTAC`（2013-09-12 起是 3706，之前是 2315）、`BenQ`（2006 年底前是 2352）。
 - **來源**：法定名稱來自經濟部國際貿易署「[出進口廠商登記資料](https://data.gov.tw/dataset/79641)」（政府資料開放授權條款第 1 版），用統一編號對應，不用相似度；登記資料沒有的公司與簡稱、舊名在 [`app/tw_company_aliases.csv`](../../app/tw_company_aliases.csv)，每列有來源。
 - **避免誤中**：法定名稱後面一定要有公司字尾（Inc.、Corp.、Co., Ltd.…），前面不能緊接另一個大寫字（Rockwell Collins, Inc. 不是 Collins）；兩家公司共用的名稱不採用；容易誤認的列為 `exclude`。
 - **PIT**：名稱是現值。早期改名的公司會漏，不會提早看到。

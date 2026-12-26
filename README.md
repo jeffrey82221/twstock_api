@@ -337,7 +337,7 @@ Swagger UI: http://localhost:5000/docs
 - **SEC EDGAR 申報文字**（2026-12-26 查閱與實測）：全文搜尋、申報裡提到的台灣公司、8-K 重大合約。規範與聯絡資訊同上。
   - **全文搜尋**：[EDGAR Full-Text Search](https://www.sec.gov/edgar/search/)，涵蓋 2001 年起。使用的查詢端點 `efts.sec.gov/LATEST/search-index` 是該網頁自己用的，SEC 沒有提供文件，格式可能改變。單次最多取到 10,000 份；偶爾回 HTTP 500。
   - **失敗不當成沒有結果**：HTTP 500、逾時或只有部分索引回應，重試後仍失敗就回 503。達到上限時 `total_is_lower_bound = true`，只回一部分時 `is_truncated = true`。批次掃描要收齊每一份才算搜尋過，分頁漏件時自動對半切日期重查。
-  - **台灣公司名稱**：經濟部國際貿易署[出進口廠商登記資料](https://data.gov.tw/dataset/79641)（政府資料開放授權條款第 1 版，每日更新），用統一編號對應；不足的由 [`app/tw_company_aliases.csv`](app/tw_company_aliases.csv) 補，每列有來源。共 2,012 家有名稱可搜尋，其餘沒有搜尋。
+  - **台灣公司名稱**：經濟部國際貿易署[出進口廠商登記資料](https://data.gov.tw/dataset/79641)（政府資料開放授權條款第 1 版，每日更新），用統一編號對應；不足的由 [`app/tw_company_aliases.csv`](app/tw_company_aliases.csv) 補，每列有來源。共 2,015 家有名稱可搜尋，其餘沒有搜尋。換過公司的簡稱（例：`Powerchip` 是舊力晶 5346 還是力積電 6770）依申報日歸屬，日期不確定的不歸屬。
   - **提到不等於供應關係**：`relation` 只在句型規則（`app/sec_relations.py`）明確成立時有值，其餘是未分類；不使用 AI。每句附文件連結、段落位置與短證據句，不保存全文。
   - **搜尋範圍**：清單公司 2001 年起的 10-K、20-F、40-F、8-K 與附件。10-Q、6-K 不搜尋。
   - **8-K 事件**：由 Item 代碼決定（重大契約是 1.01），不靠關鍵字。
