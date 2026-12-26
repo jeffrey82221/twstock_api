@@ -25,7 +25,7 @@ LIVE_SQL_RULES: list[tuple[str, str]] = [
     ("us-macro", r"us_macro"),
     ("factory", r"factory"),
     ("material-info", r"material_info"),
-    ("taifex", r"taifex"),
+    ("taifex", r"taifex|taiwan_vix"),
     ("valuation", r"valuation"),
     ("dividend", r"dividend"),
     ("revenue", r"revenue"),
@@ -43,7 +43,7 @@ UPSTREAM_RULES: list[tuple[str, str]] = [
     ("factory", r"factory"),
     ("material-info", r"material_info"),
     ("taifex-download", r"taifex_download"),  # optional source, usually behind a Cloudflare challenge
-    ("taifex", r"taifex"),
+    ("taifex", r"taifex|taiwan_vix"),
     ("finmind", r"finmind"),
     ("yfinance", r"yfinance"),
     ("gcis", r"gcis"),

@@ -252,6 +252,9 @@ ESTIMATE_OBSERVE_MINUTES=60 .venv/bin/python db/poc/scripts/estimate_seed_fill_a
 73. [us_macro_change_list](#us_macro_change_list)
 74. [raw_us_macro](#raw_us_macro)
 75. [us_macro_daily](#us_macro_daily)
+76. [taiwan_vix_estimate_day_list](#taiwan_vix_estimate_day_list)
+77. [raw_taiwan_vix_estimate](#raw_taiwan_vix_estimate)
+78. [taiwan_vix_estimate](#taiwan_vix_estimate)
 
 ---
 
@@ -271,6 +274,7 @@ ESTIMATE_OBSERVE_MINUTES=60 .venv/bin/python db/poc/scripts/estimate_seed_fill_a
 | `GET /company-valuation`（TWSE BWIBBU_d，單股展開） | [company_valuation_monthly_list](#company_valuation_monthly_list) | [raw_company_valuation](#raw_company_valuation) | [company_valuation](#company_valuation) |
 | `GET /company/{id}/news/finmind`（FinMind TaiwanStockNews） | [finmind_news_monthly_list](#finmind_news_monthly_list) | [raw_finmind_news](#raw_finmind_news) | [finmind_news](#finmind_news) |
 | `GET /market-derivatives-summary`（TAIFEX TX / TXO / 三大法人，v0.0.12） | [taifex_derivatives_day_list](#taifex_derivatives_day_list) | [raw_taifex_derivatives](#raw_taifex_derivatives) | [taifex_derivatives_daily](#taifex_derivatives_daily) |
+| `GET /taiwan-vix-estimate`（臺指 VIX 試算值，非官方，v0.0.17） | [taiwan_vix_estimate_day_list](#taiwan_vix_estimate_day_list) | [raw_taiwan_vix_estimate](#raw_taiwan_vix_estimate) | [taiwan_vix_estimate](#taiwan_vix_estimate) |
 | `GET /market-material-information`（MOPS 重大訊息 t05st02，v0.0.13） | [market_material_info_day_list](#market_material_info_day_list) | [raw_market_material_info](#raw_market_material_info) | [material_info](#material_info) |
 
 **設計取捨**：
@@ -1719,3 +1723,71 @@ ESTIMATE_OBSERVE_MINUTES=60 .venv/bin/python db/poc/scripts/estimate_seed_fill_a
 | `available_basis` | TEXT | `obtained` 實際取得、`release_schedule` 依時程推算、`assumed` 推定 | `items[].available_basis` |
 | `is_estimated` | BOOLEAN | 30 年期 2002-02-19 至 2006-02-08 的推估值 | `items[].is_estimated` |
 | `obtained_date` | DATE | 本系統取得日 | `raw_us_macro.obtained_date` |
+
+---
+
+## taiwan_vix_estimate_day_list
+
+- **上游 SQL**：[taifex_derivatives_day_list](#taifex_derivatives_day_list)（同一份交易日曆；上游 seed 要先有那幾天）
+- **HTTP API endpoint**：無
+- 對應 [`/api/taiwan-vix-estimate`](../../app/main.py)：**臺指 VIX 試算值，非期交所官方 TAIWAN VIX**。
+- **邊界（rule 13）**：`2001-12-24`（TXO 上市）到昨天。
+- **不排程**（`pipeline.MANUAL_SEEDS`）：需要的範圍用 `crawl_insert_filtered` 補。冷快取一個月打 FinMind 4 次（選擇權 3、期貨 1），和 `taifex_derivatives_day_list` 共用同一份下載；全歷史約 300 個月、1,200 次，每小時上限 120 次，約 10 小時。
+
+| 欄位 | 型別 | 中文描述 | 來源 |
+| --- | --- | --- | --- |
+| `trade_date` | DATE | 平日（含 2001-12-24 以後的週六交易日） | `taifex_derivatives_day_list.trade_date` |
+
+---
+
+## raw_taiwan_vix_estimate
+
+- **上游 SQL**：[taiwan_vix_estimate_day_list](#taiwan_vix_estimate_day_list)
+- **HTTP API endpoint**：`GET http://host.docker.internal:5002/api/taiwan-vix-estimate?date={trade_date}&max_lookback_days=0`
+
+| 欄位 | 型別 | 中文描述 | 來源 |
+| --- | --- | --- | --- |
+| `trade_date` | DATE | 查詢日 | `taiwan_vix_estimate_day_list.trade_date` |
+| `taiwan_vix_estimate` | JSONB | endpoint 回傳整包 JSON；非交易日為 NULL | `custom.http_get_content(url)` |
+
+---
+
+## taiwan_vix_estimate
+
+- **上游 SQL**：[raw_taiwan_vix_estimate](#raw_taiwan_vix_estimate)
+- **HTTP API endpoint**：無（純 JSON 攤平，每日一列）
+- **試算值，非期交所官方 TAIWAN VIX**。Cboe VIX 公式，TXO 近月與次近月每日結算價；算法、與官方的差別見 `app/taiwan_vix_estimate.py` 開頭。
+- **PIT**：`known = available_date`（交易日的次一日曆日）。查詢用 `available_date <= T`，不要用 `trade_date <= T`。
+- **算不出來**：`vix_estimate` 為 NULL，原因在 `not_computable_reason`；不補 0、不沿用前一天。國定假日全欄 NULL（`data_date` 也是 NULL）。
+- **和公布值的差**（2026-12-26）：40 個 2020 ～ 2026 年的公布值（來自期貨商日報與新聞，**多數只讀到搜尋摘要**，約三分之一是由報導的漲跌點數推回的前一日值，不是期交所原檔），平均差 0.14 點，最大 0.79 點（2025-10-16）。
+- **涵蓋**：2001-12-24 ～ 2026-12-24 共 6,156 個交易日，6,137 天算得出來，19 天為 NULL（2001-12-25、12-31；2002-01-07、01-28、03-06、03-11、03-25、04-17、05-21、06-26、08-05；2004-03-22；2006-06-08；2008-01-22、10-08、10-09、10-24、10-27；2009-05-04）。原因都一樣：市場急漲急跌，遠期價格跑到所有掛牌履約價之外，少了一側的價外選擇權。
+- **`strikes_truncated = true` 時偏低**：急漲急跌後掛牌履約價不夠寬，共 928 天，其中 898 天在 2014-03 以前（當時履約價少），之後集中在恐慌的日子。把完整的履約價截到同樣程度，結果平均低 9% ～ 26%。
+- **換月日**平均比前一天高 2.2%（其他日子 0.05%），因為換到較長天期；看單日變化時留意。
+- **2002 年雜訊大**：市場剛起步，單日變動的中位數 4.5%，各年最高（其他年份 2.1% ～ 3.8%），會有隔天就反轉的尖峰；看早年的單日變化不可靠。2020 年以前沒有公布值可比對。
+- **利率**固定 1.5%：利率差 1 個百分點，結果約差 0.05%（最多 0.1%）。
+
+| 欄位 | 型別 | 中文描述 | 來源 JSON 路徑 |
+| --- | --- | --- | --- |
+| `trade_date` / `as_of` | DATE | 查詢日（= seed）；事件日，不是可得日 | `raw_taiwan_vix_estimate.trade_date` |
+| `data_date` | DATE | 實際交易日；國定假日為 NULL | `data_date` |
+| `available_date` | DATE | 可得日＝交易日的次一日曆日 | `available_date` |
+| `vix_estimate` | NUMERIC | **試算值**（年化 %，30 天）；算不出來為 NULL | `vix_estimate` |
+| `not_computable_reason` | TEXT | 算不出來的原因 | `reason` |
+| `strikes_truncated` | BOOLEAN | true＝有月份的 `edge_ratio` 超過 0.25，掛牌履約價不夠，試算值偏低 | `strikes_truncated` |
+| `is_official` | BOOLEAN | 固定 false | `is_official` |
+| `method` | TEXT | 算法簡述，含「非期交所官方」 | `method` |
+| `near_contract_month` | TEXT | 近月契約 `YYYYMM` | `near.contract_month` |
+| `near_final_settlement_date` / `near_days` | DATE / NUMERIC | 近月最後結算日、剩餘日曆天數 | `near.final_settlement_date/days` |
+| `near_strikes` | NUMERIC | 近月使用的履約價數 | `near.strikes` |
+| `near_forward` / `near_forward_source` | NUMERIC / TEXT | 近月遠期價格（點）與來源：`tx_close`、`put_call_parity`、`put_call_parity_futures_out_of_line` | `near.forward/forward_source` |
+| `near_edge_ratio` | NUMERIC | 近月最外側價外選擇權價格 ÷ 價平價格；越接近 0 涵蓋越完整 | `near.edge_ratio` |
+| `near_volatility_estimate` | NUMERIC | 近月年化波動率（%，試算） | `near.volatility` |
+| `next_contract_month` | TEXT | 次近月契約 `YYYYMM` | `next.contract_month` |
+| `next_final_settlement_date` / `next_days` | DATE / NUMERIC | 次近月最後結算日、剩餘日曆天數 | `next.final_settlement_date/days` |
+| `next_strikes` | NUMERIC | 次近月使用的履約價數 | `next.strikes` |
+| `next_forward` / `next_forward_source` | NUMERIC / TEXT | 次近月遠期價格（點）與來源：`tx_close`、`put_call_parity`、`put_call_parity_futures_out_of_line` | `next.forward/forward_source` |
+| `next_edge_ratio` | NUMERIC | 次近月最外側價外選擇權價格 ÷ 價平價格；越接近 0 涵蓋越完整 | `next.edge_ratio` |
+| `next_volatility_estimate` | NUMERIC | 次近月年化波動率（%，試算） | `next.volatility` |
+| `risk_free_rate` | NUMERIC | 固定年利率假設 | `rate` |
+| `price_basis` | TEXT | `daily_settlement` | `price_basis` |
+| `txo_source` / `tx_source` | TEXT | 行情取得管道 | `sources.txo/tx` |

@@ -221,6 +221,21 @@ def test_taifex_finmind_quotes_give_the_published_put_call_ratio():
     assert (summary["put_open_interest"], summary["call_open_interest"]) == (51755, 66304)
 
 
+def test_taiwan_vix_estimate_is_near_the_published_index():
+    """The estimate on real quotes: TAIFEX's own index closed at 13.06 on 2024-01-23 (as quoted by a futures broker)."""
+    import asyncio
+    from datetime import date
+
+    from app import taifex_finmind, taifex_source, taiwan_vix_estimate
+
+    day = date(2024, 1, 23)
+    options = taifex_source.parse_txo_settlements(asyncio.run(taifex_finmind.fetch("options", day, day)))[day.isoformat()]
+    futures = taifex_source.parse_tx_closes(asyncio.run(taifex_finmind.fetch("futures", day, day)))[day.isoformat()]
+    prices = {m: {float(k): dict(zip(("call", "put"), pair)) for k, pair in strikes.items()} for m, strikes in options.items()}
+    result = taiwan_vix_estimate.estimate(day, prices, futures)
+    assert abs(result["vix_estimate"] - 13.06) < 0.5, result
+
+
 def test_taifex_finmind_institutional_contract():
     import asyncio
     from datetime import date

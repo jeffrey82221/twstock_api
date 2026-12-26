@@ -19,7 +19,7 @@ from app.errors import CHALLENGE_MARKER
 
 NOT_VERIFIED = "NOT VERIFIED"
 _BLOCKED_ERROR = re.compile(rf"source=TAIFEX status=403 .* :: {re.escape(CHALLENGE_MARKER)}")
-_ROUTE_STATUS = re.compile(r'"GET /api/market-derivatives-summary\S* HTTP/[\d.]+" (\d{3})')
+_ROUTE_STATUS = re.compile(r'"GET /api/(?:market-derivatives-summary|taiwan-vix-estimate)\S* HTTP/[\d.]+" (\d{3})')
 
 
 def skip_not_verified(detail: str) -> None:

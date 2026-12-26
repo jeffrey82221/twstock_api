@@ -44,7 +44,7 @@ def _fm_rows(dataset, day=DAY):
                  "spread": 0.0, "volume": 3, "settlement_price": 0.0, "open_interest": 9, "trading_session": session}
                 for month, session in (("203103", "position"), ("203103", "after_market"), ("203103/203104", "position"))]
     if dataset == "options":
-        return [{"date": d, "option_id": "TXO", "contract_date": "203112", "strike_price": 100.0, "call_put": cp, "volume": v,
+        return [{"date": d, "option_id": "TXO", "contract_date": "203112", "strike_price": 100.0, "call_put": cp, "volume": v, "settlement_price": 5.0,
                  "open_interest": oi, "trading_session": "position"} for cp, v, oi in (("call", 4, 8), ("put", 2, 6))]
     row = {"date": d, "long_deal_volume": 5, "short_deal_volume": 7, "long_deal_amount": 1, "short_deal_amount": 1,
            "long_open_interest_balance_volume": 20, "short_open_interest_balance_volume": 50,

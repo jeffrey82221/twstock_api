@@ -382,10 +382,37 @@ def parse_inst_options(rows: list[dict[str, str]]) -> dict[str, list[dict[str, A
     return result
 
 
+def parse_tx_closes(rows: list[dict[str, str]]) -> dict[str, dict[str, float]]:
+    """Regular-session close of every TX contract month that traded: `{day: {"203103": 100.0}}`."""
+    result: dict[str, dict[str, float]] = {}
+    for row in rows:
+        day, month, close = _iso(row["交易日期"]), row["到期月份(週別)"].strip(), _price(row["收盤價"])
+        if day and row["契約"] == "TX" and row["交易時段"] == "一般" and _single_month(month):
+            result.setdefault(day, {}).update({month: close} if close else {})
+    return result
+
+
+def parse_txo_settlements(rows: list[dict[str, str]]) -> dict[str, dict[str, dict[str, list[Optional[float]]]]]:
+    """Settlement prices of the monthly TXO contracts: `{day: {"203103": {"100.0": [call, put]}}}`."""
+    result: dict[str, dict[str, dict[str, list[Optional[float]]]]] = {}
+    for row in rows:
+        day, month, price = _iso(row["交易日期"]), row["到期月份(週別)"].strip(), _price(row["結算價"])
+        side = {"買權": 0, "賣權": 1}.get(row["買賣權"])
+        if day and side is not None and row["契約"] == "TXO" and row["交易時段"] == "一般" and _single_month(month):
+            strikes = result.setdefault(day, {}).setdefault(month, {})
+            if price:
+                strikes.setdefault(str(_number(row["履約價"])), [None, None])[side] = price
+    return result
+
+
 PARSERS = {
     "futures": parse_futures, "options": parse_options, "pcr": parse_pcr,
     "inst_futures": parse_inst_futures, "inst_options": parse_inst_options,
+    "tx_closes": parse_tx_closes, "txo_settlements": parse_txo_settlements,
 }
+# Second reading of the same table (for `taiwan_vix_estimate`): one FinMind answer is stored under both names. The
+# download is not used for these.
+TABLE_OF = {"tx_closes": "futures", "txo_settlements": "options"}
 
 
 # ----------------------------------------------------------------------------- fetching
@@ -535,35 +562,40 @@ def _window(dataset: str, day: date) -> tuple[date, date]:
 async def finmind_days(dataset: str, day: date, today: date) -> dict[str, Any]:
     """Per-day summaries of the FinMind request `day` belongs to. On disk once every day in it is old enough to be
     final; in memory for 30 minutes before that."""
-    start, end = _window(dataset, day)
+    table = TABLE_OF.get(dataset, dataset)
+    start, end = _window(table, day)
     final = end < today - timedelta(days=RECENT_DAYS)
     end = min(end, today)
-    path = _cache_path(f"finmind_{dataset}", start, end)
     if final:
-        cached = _cache_read(path)
+        cached = _cache_read(_cache_path(f"finmind_{dataset}", start, end))
         if cached is not None:
             return cached["days"]
     key = (f"finmind_{dataset}", start, end)
     hit = _memory_cache.get(key)
     if hit and time.monotonic() - hit[0] < CURRENT_MONTH_TTL_S:
         return hit[1]
-    days = PARSERS[dataset](await taifex_finmind.fetch(dataset, start, end))
-    if final and not days and dataset != "options":  # a third of a month can be one long closure
+    rows = await taifex_finmind.fetch(table, start, end)
+    readings = {name: PARSERS[name](rows) for name in (table, *(n for n, of in TABLE_OF.items() if of == table))}
+    days = readings[dataset]
+    if final and not days and table != "options":  # a third of a month can be one long closure
         message = f"no rows for the whole of {start}..{end}"
         _record_source_error(SourceError(source="FinMind", url=taifex_finmind.FINMIND_URL, status_code=None, message=message))
         raise UpstreamFetchError(f"FinMind {dataset}: {message}")
-    if final and days:
-        _cache_write(path, {"days": days})
-    else:
-        _memory_cache[key] = (time.monotonic(), days)
+    for name, reading in readings.items():
+        if final and reading:
+            _cache_write(_cache_path(f"finmind_{name}", start, end), {"days": reading})
+        else:
+            _memory_cache[(f"finmind_{name}", start, end)] = (time.monotonic(), reading)
     return days
 
 
 async def day_record(dataset: str, day: date, today: date) -> tuple[Any, Optional[str]]:
     """(summary of `day`, source name), or (None, None) when no source has it. Raises when a source that should
     know could not be asked."""
+    table = TABLE_OF.get(dataset, dataset)
+
     def kept() -> Any:
-        rows = taifex_openapi.kept_rows(dataset, day)
+        rows = taifex_openapi.kept_rows(table, day)
         return None if rows is None else PARSERS[dataset](rows).get(day.isoformat())
 
     record = kept()
@@ -571,13 +603,13 @@ async def day_record(dataset: str, day: date, today: date) -> tuple[Any, Optiona
     failure: Optional[UpstreamFetchError] = None
     if record is None and (today - day).days <= reach:
         try:
-            await taifex_openapi.refresh(dataset)
+            await taifex_openapi.refresh(table)
             record = kept()
         except UpstreamFetchError as exc:
             failure = exc
     if record is not None:
         return record, OPENAPI
-    if dataset in taifex_finmind.DATASETS:
+    if table in taifex_finmind.DATASETS:
         try:
             record = (await finmind_days(dataset, day, today)).get(day.isoformat())
             failure = None
@@ -585,7 +617,8 @@ async def day_record(dataset: str, day: date, today: date) -> tuple[Any, Optiona
             failure = exc
         if record is not None:
             return record, FINMIND
-    if download_enabled() and (DATASETS[dataset]["min_date"] or day >= institutional_floor(today)):
+    if download_enabled() and table == dataset and (
+            DATASETS[dataset]["min_date"] or day >= institutional_floor(today)):
         try:
             record = (await fetch_month(dataset, day.year, day.month, today,
                                         end_cap=day if dataset.startswith("inst_") else None)).get(day.isoformat())

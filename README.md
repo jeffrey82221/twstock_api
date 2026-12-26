@@ -201,6 +201,7 @@ uvicorn app.main:app --host 0.0.0.0 --port 5000
 - `GET /api/us-macro/series/{series_id}?as_of=YYYY-MM-DD&start=&end=` 美國 2／10／30 年期公債殖利率（`US2Y`、`US10Y`、`US30Y`，年利率 %）與 WTI 原油現貨價（`WTI`，美元／桶，可為負值）。`as_of` 是台北日期，回傳當天已公布的最新值，以 `data_date`（美國日期）與 `available_date`（台灣可得日）標示；給 `start`／`end` 另回區間明細。沒有值的日子不回列、不補 0；早於最早可得日回 400，上游失敗回 503
 - `GET /api/us-macro/changes` 已保存的異動清單（呼叫時檢查上游，每天最多一次）；`GET /api/us-macro/changes/{series_id}?obtained_date=YYYY-MM-DD` 某一天取得的新增與修訂
 - `GET /api/market-derivatives-summary?date=YYYY-MM-DD` 臺股期貨（TX）近月行情與全市場未平倉、臺指選擇權（TXO）買賣權成交量／未平倉與 Put/Call 比（TAIFEX 公布值＋本服務由逐履約價行情計算的 `pcr_volume`／`pcr_oi`）、三大法人期貨／選擇權未平倉（TAIFEX）；最早 `date=1998-07-21`，非交易日回溯最多 14 天並以 `data_date` 標示
+- `GET /api/taiwan-vix-estimate?date=YYYY-MM-DD` 臺指 VIX **試算值，非期交所官方 TAIWAN VIX**：Cboe VIX 公式、TXO 近月與次近月每日結算價，附兩個月份、剩餘天數、履約價數、遠期價格來源；算不出來時 `vix_estimate=null` 並附原因；最早 `date=2001-12-24`；`available_date` 是交易日的次一日曆日，查今天只回前一交易日
 - `GET /api/ohlcv?stk_code=XXXX&from=YYYY-MM-DD&to=YYYY-MM-DD` 日 K OHLCV 行情（上市 + 上櫃整合，智能切換）：≤ 7 天範圍逐日拉全市場 payload（MI_INDEX / dailyQuotes）+ 磁碟 cache；> 7 天逐月拉單股整月 payload（STOCK_DAY / tradingStock）。TPEx 上游「張 / 仟元」已對齊到「股 / 元」。
 - `GET /api/chains` 列出全部 47 條產業鏈（IC 代碼 + 名稱）
 - `GET /api/chain/{ic_code}` 取得單一產業鏈完整結構（上/中/下游/子鏈 → 公司清單）
@@ -275,6 +276,12 @@ twstock_api/
 ```
 
 ## 版本紀錄
+
+### v0.0.17 — 2026-12-26
+
+**臺指 VIX 試算值（非期交所官方 TAIWAN VIX）**
+
+- 新增臺指 VIX **試算值**（非期交所官方 TAIWAN VIX）：`GET /api/taiwan-vix-estimate` 與 `taiwan_vix_estimate_day_list` → `raw_taiwan_vix_estimate` → `taiwan_vix_estimate`。可得日是交易日的次一日曆日；算不出來時為 NULL 並附原因；不排程。和 40 個轉載的公布值平均差 0.14 點、最大 0.79 點
 
 ### v0.0.16 — 2026-12-26
 

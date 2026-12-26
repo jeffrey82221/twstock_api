@@ -93,6 +93,10 @@ PIT_REGISTRY: dict[str, dict] = {
     "taifex_derivatives_daily": dict(kind="snapshot", as_of="as_of", event="data_date", known="data_date", known_src="close",
         rule="交易日收盤後（TAIFEX 行情 13:45 後、三大法人約 15:00；盤後時段歸入次一交易日）",
         raw="raw_taifex_derivatives", endpoint="/market-derivatives"),
+    "taiwan_vix_estimate": dict(kind="event_key", event="data_date", known="available_date", known_src="column",
+        rule="試算值，非期交所官方 TAIWAN VIX。available_date＝交易日的次一日曆日（結算價收盤後公布，免費來源沒有公布時刻，保守認定）；"
+             "trade_date、as_of 是事件日，查詢以 available_date ≤ T 篩選",
+        raw="raw_taiwan_vix_estimate", endpoint="/taiwan-vix-estimate"),
     "institutional_net_buy_sell": dict(kind="snapshot", as_of="as_of", event="trade_date", known="trade_date", known_src="close",
         rule="交易日收盤後（T86 約 16:00 公布）", raw="raw_institutional_net_buy_sell", endpoint="/institutional"),
     "foreign_ownership": dict(kind="snapshot", as_of="as_of", event="data_date", known="data_date", known_src="close",
