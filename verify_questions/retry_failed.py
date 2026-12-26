@@ -94,6 +94,7 @@ RAW = {
     "raw_market_material_info": ("material_info", "market_material_info_day_list", {"spoke_date": "spoke_date"}),
     # 同上：NULL 是沒有 Token、被限流或上游失敗（503）。
     "raw_openfun_material_info": ("material_info", "openfun_material_info_day_list", {"spoke_date": "spoke_date"}),
+    "raw_openfun_company": ("openfun_company", "openfun_company_list", {"stk_code": "stk_code"}),
     "raw_market_valuation_summary": ("market_valuation_summary", "market_valuation_date_list",
                                      {"valuation_date": "valuation_date"}),
 }
@@ -116,6 +117,7 @@ NOT_RETRIED = {
 DERIVED = {
     "raw_market_material_info": ("material_info", "data_date", "data_date"),
     "raw_openfun_material_info": ("openfun_material_info_day", "coverage_status", "coverage_status"),
+    "raw_openfun_company": ("openfun_company", "version_count", "count"),
     "raw_company_valuation": ("company_valuation", "data_date", "data_date"),
     "raw_financial_analysis": ("financial_analysis", "stock_id", "stock_id"),
     "raw_finmind_news": ("finmind_news", "stock_id", "stock_id"),
