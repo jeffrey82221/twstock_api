@@ -14,7 +14,7 @@ from datetime import date, datetime, timedelta
 
 from typing import Literal
 
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, HTTPException, Path as ApiPath, Query
 
 logger = logging.getLogger("twstock_api.main")
 from fastapi.middleware.cors import CORSMiddleware
@@ -22,7 +22,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pathlib import Path
 
-from . import factory_registry_source, finmind_news_source, foreign_ownership_source, icchain, institutional_source, mops_financial_analysis, mops_material_info_source, mops_quarterly_financials, ohlcv_source, taifex_source, taiwan_vix_estimate, twse_sbl_source, us_macro_source, valuation_source
+from . import factory_registry_source, finmind_news_source, foreign_ownership_source, icchain, institutional_source, mops_financial_analysis, mops_material_info_source, mops_quarterly_financials, ohlcv_source, taifex_source, taiwan_vix_estimate, twse_sbl_source, us_macro_source, us_trade_source, valuation_source
 from .request_deadline import run_with_deadline, shared
 from .errors import UpstreamQuotaError
 from .sources import UpstreamFetchError
@@ -47,6 +47,9 @@ from .schemas import (
     UsMacroChangeListResponse,
     UsMacroChangesResponse,
     UsMacroSeriesResponse,
+    UsTradeChangeListResponse,
+    UsTradeChangesResponse,
+    UsTradeSeriesResponse,
     CompanyMaterialInfoResponse,
     MarketValuationSummaryResponse,
     CompanyValuationResponse,
@@ -626,6 +629,84 @@ async def api_factory_registry_listed_factories(
     try:
         return factory_registry_source.get_snapshot(available_date)
     except factory_registry_source.NoSnapshot as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+
+
+_US_TRADE_NOTES = (
+    "**上游**：[美國普查局國際貿易 API](https://www.census.gov/data/developers/data-sets/international-trade.html)，"
+    "資料從 2010-01 開始，需要金鑰 `CENSUS_API_KEY`（環境變數或 `envs/.env`）。" + us_trade_source.NOTICE + "\n\n"
+    "**金額**：美元。進口是一般進口（`GEN_VAL_MO`，海關價格，不含國際運費與保險），另附消費進口（`CON_VAL_MO`）；"
+    "出口是總出口（`ALL_VAL_MO`，含再出口）。進口依**原產地**歸國，在墨西哥或東南亞組裝的伺服器不算台灣。\n\n"
+    "**PIT**：`available_date` 是 FT-900 報告上印的公布日，台灣時間當天 20:30 或 21:30，已收盤，下一個交易日才用得到。"
+    "上游每年 6 月修正最多前五年的資料，而且只提供現值：第一次取得前已修正過的月份標 `is_revised_history=true`，"
+    "不接受事後修正的回測改用 `vintage_date`。之後的修正會保留每個版本。"
+)
+_UsTradeFlow = Literal["imports", "exports"]
+
+
+@app.get(
+    "/api/us-trade/hs4/{hs4}",
+    response_model=UsTradeSeriesResponse,
+    tags=["Market Data"],
+    summary="美國自台灣進口／對台灣出口：HS4 品項每月金額與台灣占比",
+    description=(
+        "取得 `as_of` 當天已公布的最新月份；給 `start` 或 `end` 時，另外在 `items` 回傳區間內每個月當時已知的版本。"
+        "常用品項：`8542` 積體電路、`8471` 電腦與伺服器、`8473` 電腦零件、`8517` 網通。\n\n" + _US_TRADE_NOTES + "\n\n"
+        f"**最早 `as_of`**：`{us_trade_source.earliest_as_of().isoformat()}`（2010 年 1 月資料的公布日）；更早回 HTTP 400。\n\n"
+        "**狀態碼**：`as_of` 太早或晚於今天、`start > end` → 400；沒有這個 HS4 → 404；格式錯誤 → 422；"
+        "沒有金鑰或上游失敗，而且本機沒有已保存的資料 → 503。已有資料時回 200，錯誤在 `source_errors`。"
+    ),
+)
+async def api_us_trade_hs4(
+    hs4: str = ApiPath(..., pattern=r"^\d{4}$", description="HS 4 位碼，例如 `8542`。"),
+    flow: _UsTradeFlow = Query("imports", description="`imports` 美國進口、`exports` 美國出口。"),
+    as_of: date | None = Query(None, description="查詢日（`YYYY-MM-DD`，台北時間），預設今天。"),
+    start: date | None = Query(None, description="區間起日（資料月份的 1 日，含）。"),
+    end: date | None = Query(None, description="區間迄日（資料月份的 1 日，含）。"),
+):
+    today, earliest = us_trade_source.taipei_today(), us_trade_source.earliest_as_of()
+    day = as_of or today
+    if not earliest <= day <= today:
+        raise HTTPException(status_code=400, detail=(
+            f"as_of must be between {earliest.isoformat()} (first month public) and today (Asia/Taipei)"))
+    if start and end and start > end:
+        raise HTTPException(status_code=400, detail="start must be <= end")
+    try:
+        return await us_trade_source.get_series(flow, hs4, day, start, end)
+    except us_trade_source.NoData as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+
+
+@app.get(
+    "/api/us-trade/changes",
+    response_model=UsTradeChangeListResponse,
+    tags=["Market Data"],
+    summary="美國 HS4 貿易：已保存的異動清單（並檢查有沒有新月份）",
+    description=(
+        "每個方向、月份與取得日的列數。**呼叫時會檢查上游**（每天一次小請求）；有新月份時重讀最近六年，在背景進行，"
+        "還沒讀完的數量在 `years_to_load`。`db/poc/us_trade_change_list.sql` 讀它。"
+        "沒有金鑰或上游失敗時，已有資料回 200（原因在 `source_errors`），沒有資料回 503。\n\n" + _US_TRADE_NOTES
+    ),
+)
+async def api_us_trade_change_list():
+    return await us_trade_source.list_changes()
+
+
+@app.get(
+    "/api/us-trade/changes/{flow}",
+    response_model=UsTradeChangesResponse,
+    tags=["Market Data"],
+    summary="美國 HS4 貿易：一個月在一個取得日的新值與修正",
+    description="只讀已保存的異動，不打上游，也不需要金鑰；沒有這份異動回 HTTP 404。\n\n" + _US_TRADE_NOTES,
+)
+def api_us_trade_changes(
+    flow: _UsTradeFlow,
+    data_month: date = Query(..., description="資料月份（該月 1 日），值取自 `/api/us-trade/changes`。"),
+    obtained_date: date = Query(..., description="取得日，值取自 `/api/us-trade/changes`。"),
+):
+    try:
+        return us_trade_source.get_changes(flow, data_month, obtained_date)
+    except us_trade_source.NoData as exc:
         raise HTTPException(status_code=404, detail=str(exc))
 
 

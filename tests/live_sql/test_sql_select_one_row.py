@@ -115,6 +115,8 @@ import sys
 import time
 import urllib.error
 import urllib.request
+from datetime import date, timedelta
+from functools import lru_cache
 from typing import Iterator
 
 import psycopg
@@ -395,6 +397,28 @@ def _skip_if_taifex_blocked(view: str, log_offset: int) -> None:
         skip_not_verified(f"poc.{view}: {blocked}")
 
 
+@lru_cache(maxsize=1)
+def _load_us_trade() -> str:
+    """Wait until the API has loaded the US trade years; returns what went wrong ("" = nothing). The endpoint answers
+    200 with `source_errors` when only a part failed, which the views do not show."""
+    deadline, problem = time.time() + 180, ""
+    while time.time() < deadline:
+        try:
+            with urllib.request.urlopen(f"http://127.0.0.1:{APP_PORT}/api/us-trade/changes", timeout=60) as resp:
+                body = json.load(resp)
+            problem = "; ".join(body["source_errors"])
+            if not problem and not body["years_to_load"]:
+                return ""
+        except urllib.error.HTTPError as exc:
+            problem = f"HTTP {exc.code}: {exc.read()[:300]!r}"
+        except (urllib.error.URLError, OSError) as exc:
+            problem = type(exc).__name__
+        if problem and "request budget" not in problem:
+            return problem
+        time.sleep(3)
+    return problem or "still loading after 180 s"
+
+
 def _timeout_hint(view: str, where_clause) -> str:
     where_arg = f", where={where_clause!r}" if where_clause else ""
     return (
@@ -456,7 +480,10 @@ def live_app_server(tmp_path_factory) -> Iterator[None]:
     # process is killed. PYTHONFAULTHANDLER: on SIGABRT (sent below when
     # startup times out) dump every thread's stack into the log, so a hang
     # shows exactly where it was stuck instead of a bare timeout.
-    env = {**os.environ, "PYTHONUNBUFFERED": "1", "PYTHONFAULTHANDLER": "1"}
+    env = {**os.environ, "PYTHONUNBUFFERED": "1", "PYTHONFAULTHANDLER": "1",
+           # an empty folder, so that stored data cannot hide an upstream failure, and only the recent year(s)
+           "US_TRADE_DIR": str(tmp_path_factory.mktemp("us_trade")),
+           "US_TRADE_LOAD_FROM_YEAR": str((date.today() - timedelta(days=130)).year)}
     proc = subprocess.Popen(
         [sys.executable, "-m", "uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", str(APP_PORT)],
         cwd=REPO_ROOT,
@@ -717,6 +744,12 @@ def test_view_select_one_row_succeeds(live_app_server, live_poc_schema, live_gro
     """
     _ = live_app_server, live_group_deps_warm
     view = sql_path[: -len(".sql")]
+    if "us_trade" in view:
+        from tests.upstream_block import skip_without_census_key
+
+        skip_without_census_key()
+        problem = _load_us_trade()
+        assert not problem, f"{problem}\n\n--- API running log ---\n{_api_log_tail()}"
     where_clauses = _VIEW_WHERE_OVERRIDES.get(view) or [None]
     timeout_s = _VIEW_TIMEOUT_OVERRIDES_S.get(view, DEFAULT_TIMEOUT_S)
     if view in live_prewarm:

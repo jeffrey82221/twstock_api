@@ -48,7 +48,7 @@ pytest tests/ -m "not upstream_contract and not poc_view_select" -q
 
 ## 上游 contract 測試
 
-`tests/upstream/test_upstream_contracts.py` 驗證 TWSE、TPEx、FinMind、GCIS、IC Chain、yfinance、外資持股、法人買賣、OHLCV、valuation 、TAIFEX（期貨／選擇權行情、Put/Call 比、三大法人，含 OpenAPI 交叉比對）、登記工廠名錄、美國 H.15 殖利率與 EIA 原油、重大訊息 OpenAPI 的官方 response shape。此測試會連線至上游服務，可能受 rate limit、暫時 outage 或上游資料變動影響；`test-upstream` workflow job 會在每次 PR 自動執行。本機執行方式：
+`tests/upstream/test_upstream_contracts.py` 驗證 TWSE、TPEx、FinMind、GCIS、IC Chain、yfinance、外資持股、法人買賣、OHLCV、valuation 、TAIFEX（期貨／選擇權行情、Put/Call 比、三大法人，含 OpenAPI 交叉比對）、登記工廠名錄、美國 H.15 殖利率與 EIA 原油、美國普查局 HS4 貿易、重大訊息 OpenAPI 的官方 response shape。此測試會連線至上游服務，可能受 rate limit、暫時 outage 或上游資料變動影響；`test-upstream` workflow job 會在每次 PR 自動執行。本機執行方式：
 
 ```bash
 RUN_UPSTREAM_CONTRACT_TESTS=1 pytest tests/upstream/ -m upstream_contract -q
@@ -85,6 +85,14 @@ UPSTREAM_GROUP=taifex RUN_UPSTREAM_CONTRACT_TESTS=1 pytest tests/upstream/ -m up
 ```
 
 Live contract 應驗證 HTTP status、JSON／CSV／HTML 類型、頂層結構、至少一筆資料及 endpoint 必要欄位；錯誤訊息應包含 URL、dataset／參數、缺少欄位與實際 schema，且不可把 outage、空交易日或 rate limit 誤判為 spec change。
+
+### 美國普查局 HS4 貿易的即時測試
+
+- CI 用 repo secret `CENSUS_API_KEY`，只傳給 `us-trade` 分組（`test-live-sql` 與 `test-upstream`）。
+- **沒有金鑰**（例如 fork 的 PR）：skip，標 `NOT VERIFIED`，`us-trade live data verified` 不會是綠色。
+- **有金鑰**：金鑰無效、上游錯誤、逾時或資料不符都是失敗，不略過。
+- 請求數：contract 讀去年一整年，4 次；live-sql 用空的資料夾，只讀近期年份（`US_TRADE_LOAD_FROM_YEAR`），5 次，每年約 1 到 5 月跨兩個年度時 9 到 10 次。逾時與 5xx 每個請求最多重試 2 次。
+- log 公開：金鑰只在送出請求時使用，錯誤訊息、httpx log 與 pytest 輸出都不含金鑰（`tests/source/test_upstream_block.py`、`test_us_trade_source.py` 檢查）。
 
 ## SQL 測試
 
@@ -123,7 +131,7 @@ RUN_POC_VIEW_SELECT_TESTS=1 pytest -m poc_view_select tests/live_sql/ -v
 
 # TWStock Query · 台灣上市櫃公司查詢平台
 
-> **Version: v0.0.15**
+> **Version: v0.0.18**
 
 整合免費公開資料源（TWSE OpenAPI、TPEx OpenAPI、FinMind v4、經濟部商工 API），
 提供任一上市/上櫃公司的基本資料、主要營業項目、EPS、營收、淨利、股利、營業利潤率、營收成長率、總經理等資訊。
@@ -200,6 +208,8 @@ uvicorn app.main:app --host 0.0.0.0 --port 5000
 - `GET /api/factory-registry/snapshots` 已保存的名錄快照（呼叫時檢查上游，每天最多一次）；`GET /api/factory-registry/listed-factories?available_date=YYYY-MM-DD` 一份快照的全部上市櫃公司與工廠
 - `GET /api/us-macro/series/{series_id}?as_of=YYYY-MM-DD&start=&end=` 美國 2／10／30 年期公債殖利率（`US2Y`、`US10Y`、`US30Y`，年利率 %）與 WTI 原油現貨價（`WTI`，美元／桶，可為負值）。`as_of` 是台北日期，回傳當天已公布的最新值，以 `data_date`（美國日期）與 `available_date`（台灣可得日）標示；給 `start`／`end` 另回區間明細。沒有值的日子不回列、不補 0；早於最早可得日回 400，上游失敗回 503
 - `GET /api/us-macro/changes` 已保存的異動清單（呼叫時檢查上游，每天最多一次）；`GET /api/us-macro/changes/{series_id}?obtained_date=YYYY-MM-DD` 某一天取得的新增與修訂
+- `GET /api/us-trade/hs4/{hs4}?flow=imports&as_of=YYYY-MM-DD&start=&end=` 美國 HS4 品項每月進口（自台灣）／出口（對台灣）金額、全部國家合計與台灣占比（美國普查局），例如 `8542` 積體電路、`8471` 電腦與伺服器。回傳 `as_of` 當天已公布的最新月份，附資料月份、`available_date`（官方公布日）與 `is_revised_history`；最早 `as_of=2010-03-11`；需要 `CENSUS_API_KEY`
+- `GET /api/us-trade/changes` 已保存的異動清單（呼叫時檢查上游，每天一次）；`GET /api/us-trade/changes/{flow}?data_month=YYYY-MM-01&obtained_date=YYYY-MM-DD` 一個月在一個取得日的新值與修正
 - `GET /api/market-derivatives-summary?date=YYYY-MM-DD` 臺股期貨（TX）近月行情與全市場未平倉、臺指選擇權（TXO）買賣權成交量／未平倉與 Put/Call 比（TAIFEX 公布值＋本服務由逐履約價行情計算的 `pcr_volume`／`pcr_oi`）、三大法人期貨／選擇權未平倉（TAIFEX）；最早 `date=1998-07-21`，非交易日回溯最多 14 天並以 `data_date` 標示
 - `GET /api/taiwan-vix-estimate?date=YYYY-MM-DD` 臺指 VIX **試算值，非期交所官方 TAIWAN VIX**：Cboe VIX 公式、TXO 近月與次近月每日結算價，附兩個月份、剩餘天數、履約價數、遠期價格來源；算不出來時 `vix_estimate=null` 並附原因；最早 `date=2001-12-24`；`available_date` 是交易日的次一日曆日，查今天只回前一交易日
 - `GET /api/ohlcv?stk_code=XXXX&from=YYYY-MM-DD&to=YYYY-MM-DD` 日 K OHLCV 行情（上市 + 上櫃整合，智能切換）：≤ 7 天範圍逐日拉全市場 payload（MI_INDEX / dailyQuotes）+ 磁碟 cache；> 7 天逐月拉單股整月 payload（STOCK_DAY / tradingStock）。TPEx 上游「張 / 仟元」已對齊到「股 / 元」。
@@ -250,6 +260,33 @@ Swagger UI: http://localhost:5000/docs
   - **推估值**：30 年期公債在 2002-02-19 至 2006-02-08 停止公布，H.15 這段仍有值，標 `is_estimated=true`。
   - **上游缺日**：WTI 有部分交易日沒有值，主要在 1994–2006 與 2011 年（EIA 兩個發布頁一致），最長 1999-09-01 至 09-15，不補值。
   - **保存位置**：`~/.local/share/twstock_api/us_macro`（可用 `US_MACRO_DIR` 改）。舊版本無法重新下載，不要當快取清掉。
+- **美國 HS4 進出口**（2026-12-26 實測）：美國普查局 [International Trade API](https://www.census.gov/data/developers/data-sets/international-trade.html)，免費，**需要金鑰**（[申請](https://api.census.gov/data/key_signup.html)）。
+
+  > This product uses the Census Bureau Data API but is not endorsed or certified by the Census Bureau.
+
+  - **條款**：[服務條款](https://www.census.gov/data/developers/about/terms-of-service.html)（2026-12-26 閱讀）沒有禁止儲存；要求顯示上面這句聲明、不得用資料辨識個人或企業、不得改動內容後仍宣稱來自普查局。
+  - **金鑰**：讀環境變數 `CENSUS_API_KEY`，沒有就讀 `envs/.env`（可用 `TWSTOCK_ENV_FILE` 指定別的檔案）。上游要求金鑰放在網址參數，所以錯誤訊息與 log 都不帶網址。沒有金鑰時只有 `/api/us-trade/*` 抓不到新資料，其他端點不受影響。
+  - **範圍**：進口與出口、全部 HS4、台灣（`5830`）與全部國家合計（`-`），2010 年 1 月起（上游最早的月份）。不含其他國家與 HS6：全部國家 × HS4 一個月就逾時，指南也建議分國查詢。
+  - **口徑**：進口 `value_usd` 是一般進口的海關價格（不含運費、保險、關稅），依**原產地**歸國；出口是 FAS 價格的總出口，含再出口。單位美元，未季調。和台灣海關的出口（FOB、依目的地）水準不同，只適合比趨勢。
+  - **可得日**：FT-900 報告上印的公布日，2010 年 1 月起逐份讀取，存在 `app/us_trade_release_dates.py`；表上還沒有的新月份用取得日（`available_basis=obtained`）。美東 8:30 公布，台灣當天已收盤。
+  - **修訂**：HS 明細每月不修，每年 6 月修正最多前五年；上游只有現值。第一次取得前已修正過的月份標 `is_revised_history=true`，之後的修正存成新版本，舊版本不改。
+  - **回測怎麼用**：修正後的歷史值可以用，但要看用途。
+
+    | 用途 | 篩選 | 可用的月份（2026-12-26 取得） |
+    | --- | --- | --- |
+    | 長期趨勢 | 只用 `available_date <= T`，接受修正後的值 | 2010-01 起，202 個月 |
+    | 精確的事件回測 | 再加 `NOT is_revised_history` | 2026-01 起，10 個月；之後每月增加 |
+
+    ```sql
+    SELECT DISTINCT ON (flow, data_month, country_code, hs4) *
+    FROM pop.us_trade_hs4_monthly
+    WHERE available_date <= DATE '2026-11-10'   -- 決策日 T
+      AND NOT is_revised_history               -- 事件回測才加；看長期趨勢時拿掉
+    ORDER BY flow, data_month, country_code, hs4, available_date DESC;
+    ```
+
+    端點沒有篩選參數：`GET /api/us-trade/hs4/{hs4}` 的最新值與 `items[]` 每一列都有 `is_revised_history` 與 `vintage_date`，由呼叫端排除 `true` 的列。
+  - **保存位置**：`~/.local/share/twstock_api/us_trade`（可用 `US_TRADE_DIR` 改），約 23 MB。舊版本無法重新下載，不要當快取清掉。
 - **MOPS 重大訊息（t05st02）**（2026-12-24 實測）：`POST https://mopsov.twse.com.tw/mops/web/ajax_t05st02`，`TYPEK=all` 一次回傳全市場一天的全文（UTF-8 HTML，忙碌日約 2.6 MB、約 1 秒），免費、免 API key。
   - **日界**：頁面寫明「本日重大訊息包含前一日17:30以後之訊息」，服務只取發言日期等於查詢日的公告。
   - **最早**：`1992-12-29`；往前連續 60 個非週日都明確回「查無」。1990 年代初部分發言時間是整點，可能是事後補登；少數時間是 `0`（沒有記錄），回傳 `null`；事實發生日也多半空白。
@@ -276,6 +313,15 @@ twstock_api/
 ```
 
 ## 版本紀錄
+
+### v0.0.18 — 2026-12-26
+
+**新增美國 HS4 品項每月進出口（美國普查局），台灣與全部國家合計**
+
+- 新增 `GET /api/us-trade/hs4/{hs4}`、`GET /api/us-trade/changes`、`GET /api/us-trade/changes/{flow}`（`app/us_trade_source.py`）；需要 `CENSUS_API_KEY`。
+- 可得日取自 FT-900 報告的公布日（`app/us_trade_release_dates.py`）；修正以取得日存成新版本。
+- db/poc：`us_trade_change_list` → `raw_us_trade` → `us_trade_hs4_monthly`（每個版本一列）。
+- 測試：`tests/source/test_us_trade_source.py`（含錯誤訊息與 log 不帶金鑰）、`tests/endpoint/test_us_trade_endpoint.py`、`tests/sql/test_us_trade_sql.py`（都是虛構資料）、`tests/upstream/` 的 us-trade contract；題目草稿 Q129、Q130。
 
 ### v0.0.17 — 2026-12-26
 

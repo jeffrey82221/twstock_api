@@ -255,6 +255,9 @@ ESTIMATE_OBSERVE_MINUTES=60 .venv/bin/python db/poc/scripts/estimate_seed_fill_a
 76. [taiwan_vix_estimate_day_list](#taiwan_vix_estimate_day_list)
 77. [raw_taiwan_vix_estimate](#raw_taiwan_vix_estimate)
 78. [taiwan_vix_estimate](#taiwan_vix_estimate)
+79. [us_trade_change_list](#us_trade_change_list)
+80. [raw_us_trade](#raw_us_trade)
+81. [us_trade_hs4_monthly](#us_trade_hs4_monthly)
 
 ---
 
@@ -275,6 +278,7 @@ ESTIMATE_OBSERVE_MINUTES=60 .venv/bin/python db/poc/scripts/estimate_seed_fill_a
 | `GET /company/{id}/news/finmind`（FinMind TaiwanStockNews） | [finmind_news_monthly_list](#finmind_news_monthly_list) | [raw_finmind_news](#raw_finmind_news) | [finmind_news](#finmind_news) |
 | `GET /market-derivatives-summary`（TAIFEX TX / TXO / 三大法人，v0.0.12） | [taifex_derivatives_day_list](#taifex_derivatives_day_list) | [raw_taifex_derivatives](#raw_taifex_derivatives) | [taifex_derivatives_daily](#taifex_derivatives_daily) |
 | `GET /taiwan-vix-estimate`（臺指 VIX 試算值，非官方，v0.0.17） | [taiwan_vix_estimate_day_list](#taiwan_vix_estimate_day_list) | [raw_taiwan_vix_estimate](#raw_taiwan_vix_estimate) | [taiwan_vix_estimate](#taiwan_vix_estimate) |
+| `GET /us-trade/changes`（美國 HS4 進出口，普查局，v0.0.18） | [us_trade_change_list](#us_trade_change_list) | [raw_us_trade](#raw_us_trade) | [us_trade_hs4_monthly](#us_trade_hs4_monthly) |
 | `GET /market-material-information`（MOPS 重大訊息 t05st02，v0.0.13） | [market_material_info_day_list](#market_material_info_day_list) | [raw_market_material_info](#raw_market_material_info) | [material_info](#material_info) |
 
 **設計取捨**：
@@ -1791,3 +1795,66 @@ ESTIMATE_OBSERVE_MINUTES=60 .venv/bin/python db/poc/scripts/estimate_seed_fill_a
 | `risk_free_rate` | NUMERIC | 固定年利率假設 | `rate` |
 | `price_basis` | TEXT | `daily_settlement` | `price_basis` |
 | `txo_source` / `tx_source` | TEXT | 行情取得管道 | `sources.txo/tx` |
+
+---
+
+## us_trade_change_list
+
+- **上游 SQL**：無（DAG 根節點 seed，rule 2 例外，同 `us_macro_change_list`）
+- **HTTP API endpoint**：[`/api/us-trade/changes`](../../app/main.py)（美國普查局，`app/us_trade_source.py`）
+- **設計理念（rule 11）**：母體是「方向 × 資料月份 × 取得日的異動」。第一次帶該月全部 HS4，之後只有新月份與被修正的月份才多一列。
+- **邊界（rule 13）**：上游最早 2010-01。第一次取得以前的版本上游不提供，不產生列。
+- 查這張 seed 會讓 API 檢查上游（每天一次小請求）。有新月份時在背景重讀最近六年（24 次請求，約 2 分鐘），所以那一天要多查一次 seed；清單有 1 小時的 http 快取。
+
+| 欄位 | 型別 | 中文描述 | 來源 |
+| --- | --- | --- | --- |
+| `flow` | TEXT | `imports` 美國進口、`exports` 美國出口 | `changes[].flow` |
+| `data_month` | DATE | 資料月份（該月 1 日） | `changes[].data_month` |
+| `obtained_date` | DATE | 本系統取得這批異動的日期（台北時間） | `changes[].obtained_date` |
+
+---
+
+## raw_us_trade
+
+- **上游 SQL**：[us_trade_change_list](#us_trade_change_list)
+- **HTTP API endpoint**：`GET http://host.docker.internal:5002/api/us-trade/changes/{flow}?data_month={data_month}&obtained_date={obtained_date}`（只讀已存的異動，不打上游，不需要金鑰）
+- 第一次 404 列（202 個月 × 2 個方向），約 43 MB（2026-12-26 實測）；`batch_size.json` 設為每批 8 列。
+
+| 欄位 | 型別 | 中文描述 | 來源 |
+| --- | --- | --- | --- |
+| `flow` | TEXT | 方向 | `us_trade_change_list.flow` |
+| `data_month` | DATE | 資料月份 | `us_trade_change_list.data_month` |
+| `obtained_date` | DATE | 取得日 | `us_trade_change_list.obtained_date` |
+| `us_trade` | JSONB | endpoint 回傳整包 JSON（`items[]`） | `custom.http_get_content(url)` |
+
+---
+
+## us_trade_hs4_monthly
+
+- **上游 SQL**：[raw_us_trade](#raw_us_trade)
+- **HTTP API endpoint**：無（純 JSON 攤平）
+- 主鍵 `(flow, data_month, country_code, hs4, available_date)`，每個版本一列。2026-12-26 共 874,709 列、約 137 MB。
+- **PIT**：`known = available_date`。查詢取 `available_date <= T`，同一 `(flow, data_month, country_code, hs4)` 取 `available_date` 最大的版本。不要用 `data_month <= T`：資料在月底後 30 到 85 天才公布。美東 8:30 公布，台灣當天已收盤，下一個交易日才用得到。
+- **事後修正**：`is_revised_history = true` 是第一次取得前已被年度修正過的值，不是當年首次公布的值；長期趨勢可以用；精確的事件回測加 `NOT is_revised_history` 排除（篩選要放在取最新版本之前）。
+- **加總**：`country_code = '-'` 是全部國家合計，已包含 `5830`（台灣），兩者不可相加。
+- **0 與沒有列**：0 是上游寫的 0；沒有列代表當年到該月沒有這個品項的貿易。
+- **口徑**：進口依原產地、海關價格；出口含再出口、FAS。HS 改版（2012、2017、2022）會增刪代碼。
+- 資料來源：U.S. Census Bureau。This product uses the Census Bureau Data API but is not endorsed or certified by the Census Bureau.
+
+| 欄位 | 型別 | 中文描述 | 來源 JSON 路徑 |
+| --- | --- | --- | --- |
+| `flow` | TEXT | `imports` 或 `exports` | `raw_us_trade.flow` |
+| `data_month` | DATE | 資料月份（該月 1 日） | `raw_us_trade.data_month` |
+| `country_code` | TEXT | `5830` 台灣、`-` 全部國家合計 | `items[].country_code` |
+| `hs4` | TEXT | HS 4 位碼 | `items[].hs4` |
+| `available_date` | DATE | 可得日：官方公布日；修正與未列公布日的月份是取得日 | `items[].available_date` |
+| `value_usd` | NUMERIC | 一般進口（海關價格）或總出口（FAS），美元 | `items[].value_usd` |
+| `consumption_value_usd` | NUMERIC | 消費進口（海關價格），美元；出口為 NULL | `items[].consumption_value_usd` |
+| `country_name` | TEXT | 國家名稱（英文） | `items[].country_name` |
+| `hs4_name` | TEXT | 品項名稱（英文） | `items[].hs4_name` |
+| `available_basis` | TEXT | `official_release` 官方公布日、`obtained` 實際取得日 | `items[].available_basis` |
+| `vintage_date` | DATE | 這個值所屬版本的公布日 | `items[].vintage_date` |
+| `is_revised_history` | BOOLEAN | 值含首次公布後的修正 | `items[].is_revised_history` |
+| `obtained_date` | DATE | 本系統取得日 | `raw_us_trade.obtained_date` |
+
+---
