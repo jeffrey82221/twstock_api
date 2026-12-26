@@ -38,8 +38,8 @@ _INST = ("date", "institutional_investors", "long_deal_volume", "short_deal_volu
 REQUIRED: dict[str, tuple[str, ...]] = {
     "futures": ("date", "futures_id", "contract_date", "open", "max", "min", "close", "spread", "volume",
                 "settlement_price", "open_interest", "trading_session"),
-    "options": ("date", "option_id", "contract_date", "strike_price", "call_put", "volume", "open_interest",
-                "trading_session"),
+    "options": ("date", "option_id", "contract_date", "strike_price", "call_put", "volume", "settlement_price",
+                "open_interest", "trading_session"),
     "inst_futures": ("futures_id",) + _INST,
     "inst_options": ("option_id", "call_put") + _INST,
 }
@@ -128,7 +128,8 @@ def to_taifex_rows(dataset: str, rows: list[dict[str, Any]], start: date, end: d
                     "成交量": str(row["volume"]), "未沖銷契約數": str(row["open_interest"]),
                     "交易時段": _lookup(_SESSION, row["trading_session"], "trading_session")}
             if dataset == "options":
-                item |= {"履約價": str(row["strike_price"]), "買賣權": _lookup(_CALL_PUT, row["call_put"], "call_put")}
+                item |= {"履約價": str(row["strike_price"]), "買賣權": _lookup(_CALL_PUT, row["call_put"], "call_put"),
+                         "結算價": str(row["settlement_price"]) if row["settlement_price"] else "-"}
             else:
                 price = {"開盤價": "open", "最高價": "max", "最低價": "min", "收盤價": "close", "結算價": "settlement_price"}
                 item |= {k: str(row[v]) if row[v] else "-" for k, v in price.items()}

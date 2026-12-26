@@ -1417,3 +1417,38 @@ class MarketDerivativesSummaryResponse(BaseModel):
         "沒有免費來源；`missing`：起始日之後，但所有來源都沒有該日資料。"))
     institutional_window_start: Optional[str] = Field(None, description="三大法人可查詢的最早日期，固定是 2018-06-05（FinMind 的第一天）。")
     missing: list[str] = Field(default_factory=list, description="該交易日缺的部分：`pcr`、`options_quotes`、`institutional`。")
+
+
+class TaiwanVixEstimateTerm(BaseModel):
+    """試算值用到的一個 TXO 月契約（計算依據）。"""
+    model_config = ConfigDict(extra="allow")
+
+    contract_month: str = Field(..., description="契約月份 `YYYYMM`；不含週契約。")
+    final_settlement_date: str = Field(..., description="最後結算日：第三個星期三，遇已知假日順延。")
+    days: int = Field(..., description="`data_date` 到最後結算日的日曆天數。")
+    schedule_checked: bool = Field(..., description="結算日是否已用休市日曆核對（到 2027-12）；false＝只用第三個星期三推算。")
+    strikes: Optional[int] = Field(None, description="算進變異數的履約價數。")
+    forward: Optional[float] = Field(None, description="遠期價格 F（點）。")
+    forward_source: Optional[str] = Field(None, description=(
+        "F 的來源：`tx_close` 同月臺股期貨一般時段收盤價；`put_call_parity` 期貨當天沒有成交，由買賣權平價推算；"
+        "`put_call_parity_futures_out_of_line` 期貨和平價推算值差超過 1%（漲跌停），改用平價。"))
+    volatility: Optional[float] = Field(None, description="這個月份的年化波動率（%），試算值。")
+
+
+class TaiwanVixEstimateResponse(BaseModel):
+    """`GET /api/taiwan-vix-estimate` 回應：臺指 VIX **試算值，非期交所官方 TAIWAN VIX**。"""
+    model_config = ConfigDict(extra="allow")
+
+    found: bool = Field(..., description="是否有交易日；false 時 endpoint 回 404。")
+    date: str = Field(..., description="查詢日（`YYYY-MM-DD`）。")
+    data_date: str = Field(..., description="實際交易日。")
+    available_date: str = Field(..., description="可得日：`data_date` 的次一日曆日。結算價收盤後才公布，沒有確切公布時刻，保守認定。")
+    is_official: bool = Field(..., description="固定為 false：這是本服務的試算值，不是期交所公布值。")
+    method: str = Field(..., description="算法簡述。")
+    price_basis: str = Field(..., description="選擇權價格：`daily_settlement` 每日結算價（官方用 13:45 買賣報價中價）。")
+    rate: float = Field(..., description="固定的無風險年利率；官方用 TAIBOR 內插。變動 1 個百分點，結果約變 0.1%。")
+    vix_estimate: Optional[float] = Field(None, description="試算值（年化 %，30 天）；算不出來為 null，原因在 `reason`，不補 0、不沿用前一天。")
+    reason: Optional[str] = Field(None, description="算不出來的原因；有值時 `vix_estimate` 為 null。")
+    near: Optional[TaiwanVixEstimateTerm] = Field(None, description="近月。到期前兩個交易日起換成下一個月。")
+    next: Optional[TaiwanVixEstimateTerm] = Field(None, description="次近月。")
+    sources: Optional[dict[str, Optional[str]]] = Field(None, description="`tx`、`txo` 行情的取得管道：`taifex_openapi` 或 `finmind`。")

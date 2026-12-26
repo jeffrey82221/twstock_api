@@ -78,6 +78,8 @@ RAW = {
     # raw 存 NULL；沒有登記在這裡就永遠不會重打。
     # 國定假日正常回 404（NULL），重試時命中 job_control.http_cache 的 4xx，不打 TAIFEX；真正要救的是 502（Cloudflare 520）。
     "raw_taifex_derivatives": ("taifex_derivatives", "taifex_derivatives_day_list", {"trade_date": "trade_date"}),
+    # 國定假日同上；算不出來的日子是 200 + reason（不是 NULL），不會被當成失敗重打。
+    "raw_taiwan_vix_estimate": ("taiwan_vix_estimate", "taiwan_vix_estimate_day_list", {"trade_date": "trade_date"}),
     # 沒有公告的日子是 200 + items=[]（不是 NULL），所以 NULL 一定是上游失敗（502）。
     "raw_factory_registry": ("factory_registry", "factory_registry_snapshot_list", {"available_date": "available_date"}),
     "raw_market_material_info": ("material_info", "market_material_info_day_list", {"spoke_date": "spoke_date"}),
@@ -112,6 +114,7 @@ DERIVED = {
     "raw_monthly_revenue_twse": ("monthly_revenue_twse", "data_date", "data_date"),
     "raw_mops_quarterly_financials": ("mops_quarterly_financials", "stock_id", "stock_id"),
     "raw_taifex_derivatives": ("taifex_derivatives_daily", "data_date", "data_date"),
+    "raw_taiwan_vix_estimate": ("taiwan_vix_estimate", "data_date", "data_date"),
 }
 
 

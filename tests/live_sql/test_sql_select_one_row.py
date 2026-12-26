@@ -358,6 +358,7 @@ _VIEW_REQUIRED_DATA_COLUMNS = {
     ),
     # Its key columns come from the seed, so a failed API call still gives a row (NULL data columns).
     "taifex_derivatives_daily": ("tx_close", "tx_settlement_price", "tx_total_volume"),
+    "taiwan_vix_estimate": ("vix_estimate", "near_strikes", "available_date"),
 }
 
 

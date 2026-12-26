@@ -99,7 +99,7 @@ p.create_views()    # DROP SCHEMA poc CASCADE 後依 DAG 順序重建所有 view
 
 透過 create views 確認 SQL 語法皆正確且可運行。建立 view 不會打 API，所以不需要先啟動步驟 (5)。
 
-驗證：`poc` 的 view 數等於 `db/poc/*.sql` 的檔數（2026-12-05 為 70；2026-12-20 v0.0.12 加 TAIFEX 後為 73；2026-12-24 v0.0.13 加 MOPS 重大訊息後為 76；2026-12-25 v0.0.14 加登記工廠名錄後為 79）。
+驗證：`poc` 的 view 數等於 `db/poc/*.sql` 的檔數（2026-12-05 為 70；2026-12-20 v0.0.12 加 TAIFEX 後為 73；2026-12-24 v0.0.13 加 MOPS 重大訊息後為 76；2026-12-25 v0.0.14 加登記工廠名錄後為 79；2026-12-26 加臺指 VIX 試算值後為 82）。
 
 ```bash
 ls db/poc/*.sql | wc -l
@@ -262,7 +262,7 @@ p.setup_schedules()
 > 排程建立後可用 `p.prune_and_report_seed_cron_jobs()` 檢查各 seed 最近一段時間的實際 insert 量，
 > 找出「已回填完畢、cron 一直 insert 0 列」的 seed 並自動 unschedule，避免空轉浪費排程資源。
 
-**期交所資料不排程**（`pipeline.MANUAL_SEEDS`：`taifex_derivatives_day_list`，使用者 2026-12-26 決定）。缺的日子需要時用 `crawl_insert_filtered` 補，由 FinMind 提供；見 [`db/poc/README.md`](db/poc/README.md#taifex_derivatives_day_list)。
+**期交所資料不排程**（`pipeline.MANUAL_SEEDS`：`taifex_derivatives_day_list`、`taiwan_vix_estimate_day_list`，使用者 2026-12-26 決定）。缺的日子需要時用 `crawl_insert_filtered` 補，由 FinMind 提供；見 [`db/poc/README.md`](db/poc/README.md#taifex_derivatives_day_list)。
 
 **登記工廠名錄不排程，每月手動保存一份**（`pipeline.MANUAL_SEEDS`：`factory_registry_snapshot_list`）。上游只有現況，漏掉的月份之後補不回來；做法見 [`db/poc/README.md`](db/poc/README.md#factory_registry_snapshot_list)。快照存在 `~/.local/share/twstock_api/factory_registry`（可用 `FACTORY_REGISTRY_DIR` 改），不是快取，刪掉就無法重新下載，換電腦時要一起搬。
 

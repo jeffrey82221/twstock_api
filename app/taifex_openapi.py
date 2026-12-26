@@ -41,7 +41,8 @@ DATASETS: dict[str, dict[str, Any]] = {
     "options": {
         "path": "DailyMarketReportOpt", "product": ("Contract", "TXO"),
         "columns": {"Contract": "契約", "ContractMonth(Week)": "到期月份(週別)", "StrikePrice": "履約價", "CallPut": "買賣權",
-                    "Volume": "成交量", "OpenInterest": "未沖銷契約數", "TradingSession": "交易時段"},
+                    "Volume": "成交量", "SettlementPrice": "結算價", "OpenInterest": "未沖銷契約數",
+                    "TradingSession": "交易時段"},
     },
     "pcr": {
         "path": "PutCallRatio", "product": None,

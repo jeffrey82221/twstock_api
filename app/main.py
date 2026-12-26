@@ -20,7 +20,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pathlib import Path
 
-from . import factory_registry_source, finmind_news_source, foreign_ownership_source, icchain, institutional_source, mops_financial_analysis, mops_material_info_source, mops_quarterly_financials, ohlcv_source, taifex_source, twse_sbl_source, valuation_source
+from . import factory_registry_source, finmind_news_source, foreign_ownership_source, icchain, institutional_source, mops_financial_analysis, mops_material_info_source, mops_quarterly_financials, ohlcv_source, taifex_source, taiwan_vix_estimate, twse_sbl_source, valuation_source
 from .request_deadline import run_with_deadline, shared
 from .errors import UpstreamQuotaError
 from .sources import UpstreamFetchError
@@ -37,6 +37,7 @@ from .schemas import (
     HealthResponse,
     InstitutionalNetBuySellResponse,
     MarketDerivativesSummaryResponse,
+    TaiwanVixEstimateResponse,
     MarketMaterialInfoResponse,
     CompanyFactoriesResponse,
     FactorySnapshotsResponse,
@@ -1366,6 +1367,54 @@ async def market_derivatives_summary(
     if not result.get("found"):
         raise HTTPException(status_code=404, detail=(
             f"no TAIFEX trading day on or before {d.isoformat()} within {max_lookback_days} days"))
+    return result
+
+
+@app.get(
+    "/api/taiwan-vix-estimate",
+    response_model=TaiwanVixEstimateResponse,
+    tags=["Market Data"],
+    summary="臺指 VIX 試算值（非期交所官方 TAIWAN VIX）",
+    description=(
+        "**這是本服務用免費的每日行情算出的試算值，不是期交所公布的臺指選擇權波動率指數（TAIWAN VIX）**，兩者會有差距。\n\n"
+        "**算法**：Cboe VIX 公式，臺指選擇權 TXO 近月與次近月（不含週契約）的每日結算價；到期前兩個交易日換月，"
+        "中間遇春節長假則延到節後第一個交易日；兩個月份內插到 30 天，兩個都在 30 天同一側時只用最接近的那個；"
+        "遠期價格取同月臺股期貨收盤價，沒有成交或與買賣權平價差超過 1% 時用平價推算。\n\n"
+        "**與官方的差別**：官方用 13:45 的買賣報價中價、每 15 秒計算並平滑、利率取 TAIBOR；這裡用結算價、一天一個值、固定利率。\n\n"
+        "**計算依據**：`near`、`next` 列出兩個月份、最後結算日、剩餘天數、使用的履約價數、遠期價格與來源。"
+        "算不出來時 HTTP 200、`vix_estimate=null`、原因在 `reason`，不補 0、不沿用前一天。\n\n"
+        f"**最早日期**：`{taiwan_vix_estimate.MIN_DATE.isoformat()}`（TXO 上市）；更早回 400。非交易日往前回溯最多 "
+        "`max_lookback_days` 天，回溯範圍內沒有交易日回 404。\n\n"
+        "**PIT**：結算價收盤後才公布，所以 `available_date` 是交易日的次一日曆日；查今天（台北時間）不會回今天的值，只回前一交易日。"
+        "來源還沒有資料或失敗回 502，FinMind 額度用完回 503，都可重試。"
+    ),
+)
+async def taiwan_vix_estimate_endpoint(
+    date_str: str = Query(..., alias="date", description=f"查詢日（`YYYY-MM-DD`）；最早 {taiwan_vix_estimate.MIN_DATE.isoformat()}。"),
+    max_lookback_days: int = Query(
+        taifex_source.MAX_LOOKBACK_DAYS, ge=0, le=31,
+        description="查詢日不是交易日（或是今天）時最多往前回溯幾天（預設 14）。",
+    ),
+):
+    try:
+        d = datetime.strptime(date_str, "%Y-%m-%d").date()
+    except ValueError:
+        raise HTTPException(status_code=400, detail="`date` must be YYYY-MM-DD")
+    if d < taiwan_vix_estimate.MIN_DATE:
+        raise HTTPException(status_code=400, detail=(
+            f"`date` must be >= {taiwan_vix_estimate.MIN_DATE.isoformat()} (TAIFEX 臺指選擇權 TXO 第一個交易日)"))
+    if d > taifex_source.taipei_today():
+        raise HTTPException(status_code=400, detail="`date` must be <= today (Asia/Taipei)")
+    try:
+        result = await run_with_deadline(
+            taiwan_vix_estimate.get_estimate(d, max_lookback_days), taifex_source.TOTAL_BUDGET_S)
+    except UpstreamQuotaError as exc:
+        raise HTTPException(status_code=503, detail=f"TAIFEX data: {exc}", headers={"Retry-After": "900"})
+    except UpstreamFetchError as exc:
+        raise HTTPException(status_code=502, detail=f"TAIFEX upstream error: {exc}")
+    if not result.get("found"):
+        raise HTTPException(status_code=404, detail=(
+            f"no finished TAIFEX trading day on or before {d.isoformat()} within {max_lookback_days} days"))
     return result
 
 

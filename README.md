@@ -199,6 +199,7 @@ uvicorn app.main:app --host 0.0.0.0 --port 5000
 - `GET /api/company/{stock_id}/factories?as_of=YYYY-MM-DD` 個股在台灣的登記工廠（經濟部登記工廠名錄）：登記編號、名稱、地址、狀態、產業類別、主要產品、核准日期。使用取得日 `available_date <= as_of` 的最新快照；沒有工廠回 200、`found=false`，早於第一份快照回 404，下載失敗回 503
 - `GET /api/factory-registry/snapshots` 已保存的名錄快照（呼叫時檢查上游，每天最多一次）；`GET /api/factory-registry/listed-factories?available_date=YYYY-MM-DD` 一份快照的全部上市櫃公司與工廠
 - `GET /api/market-derivatives-summary?date=YYYY-MM-DD` 臺股期貨（TX）近月行情與全市場未平倉、臺指選擇權（TXO）買賣權成交量／未平倉與 Put/Call 比（TAIFEX 公布值＋本服務由逐履約價行情計算的 `pcr_volume`／`pcr_oi`）、三大法人期貨／選擇權未平倉（TAIFEX）；最早 `date=1998-07-21`，非交易日回溯最多 14 天並以 `data_date` 標示
+- `GET /api/taiwan-vix-estimate?date=YYYY-MM-DD` 臺指 VIX **試算值，非期交所官方 TAIWAN VIX**：Cboe VIX 公式、TXO 近月與次近月每日結算價，附兩個月份、剩餘天數、履約價數、遠期價格來源；算不出來時 `vix_estimate=null` 並附原因；最早 `date=2001-12-24`；`available_date` 是交易日的次一日曆日，查今天只回前一交易日
 - `GET /api/ohlcv?stk_code=XXXX&from=YYYY-MM-DD&to=YYYY-MM-DD` 日 K OHLCV 行情（上市 + 上櫃整合，智能切換）：≤ 7 天範圍逐日拉全市場 payload（MI_INDEX / dailyQuotes）+ 磁碟 cache；> 7 天逐月拉單股整月 payload（STOCK_DAY / tradingStock）。TPEx 上游「張 / 仟元」已對齊到「股 / 元」。
 - `GET /api/chains` 列出全部 47 條產業鏈（IC 代碼 + 名稱）
 - `GET /api/chain/{ic_code}` 取得單一產業鏈完整結構（上/中/下游/子鏈 → 公司清單）
@@ -268,6 +269,7 @@ twstock_api/
 - 過去的日子若所有來源都還沒有資料、又不能確定休市，回 502 而不是 404，避免被當成休市存下來。
 - 三大法人從「交易日前三年」擴大到 2018-06-05 起。已入庫的舊列用 `tools/taifex_add_institutional.py` 補，保留公布的 Put/Call 比（步驟見 `db/poc/README.md`）。
 - `setup_schedules()` 不再替 `taifex_derivatives_day_list` 建排程。
+- 新增臺指 VIX **試算值**（非期交所官方 TAIWAN VIX）：`GET /api/taiwan-vix-estimate` 與 `taiwan_vix_estimate_day_list` → `raw_taiwan_vix_estimate` → `taiwan_vix_estimate`。@@SHORT@@
 - `taifex_derivatives_daily` 欄位不變；要在資料庫看來源，用 `raw_taifex_derivatives.taifex_derivatives->'sources'`（這版以前的列沒有這個鍵，都來自網站下載）。
 
 ### v0.0.14 — 2026-12-25

@@ -32,6 +32,7 @@ ON_DEMAND_SEEDS = frozenset({
 MANUAL_SEEDS = frozenset({
     'factory_registry_snapshot_list',   # one row per month at most (a new registry snapshot)
     'taifex_derivatives_day_list',      # decided 2026-12-26: missing days are filled from FinMind when needed
+    'taiwan_vix_estimate_day_list',     # same decision; three FinMind requests per month of data
 })
 class ViewExecutor:
     def __init__(self, results: List[str]):
