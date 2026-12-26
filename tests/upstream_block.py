@@ -2,12 +2,14 @@
 
 Only Cloudflare's challenge page counts as a block (`app.errors.is_cloudflare_challenge`), and only the TAIFEX
 tests use that. The US trade tests are skipped the same way without CENSUS_API_KEY, the OpenFun tests without
-OPENFUN_TOKEN (tests/openfun_live.py). A blocked test is skipped with `NOT VERIFIED` in its reason; every other error still fails.
+OPENFUN_TOKEN (tests/openfun_live.py), and the UN Comtrade tests
+without COMTRADE_API_KEY or when its daily quota is used up (tests/comtrade_live.py). A blocked test is skipped
+with `NOT VERIFIED` in its reason; every other error still fails.
 Nothing here tries to get past the block.
 
 `publish` (called from tests/conftest.py) prints the blocked tests, and on GitHub Actions also writes them to the
 job summary, a warning annotation and the step output `<group>=verified|not_verified`, which decides whether the
-`taifex-live-verified` / `openfun-live-verified` job runs.
+`<group>-live-verified` job runs. It also prints what the tests recorded with `record_property("live", ...)`.
 """
 from __future__ import annotations
 
@@ -39,6 +41,16 @@ def skip_without_census_key() -> None:
         pytest.skip(f"{NOT_VERIFIED}: no {KEY_NAME}, nothing was checked")
 
 
+def skip_without_comtrade(need: str) -> None:
+    """`need` is "key" (tests/comtrade_live.py; a fork's PR has none) or "data" (views on a machine without a key)."""
+    from app import comtrade_source
+
+    if need == "key" and not comtrade_source.api_key():
+        pytest.skip(f"{NOT_VERIFIED}: no {comtrade_source.KEY_NAME}, nothing was checked")
+    if need == "data" and not comtrade_source._path().exists():
+        pytest.skip(f"{NOT_VERIFIED}: no UN Comtrade data on this machine (tools/comtrade_fetch.py), nothing was checked")
+
+
 def taifex_block_in_api_log(log: str) -> Optional[str]:
     """The first blocked request in `log`, if the challenge explains every failure there: each TAIFEX source error
     is a challenge and each answer of the TAIFEX route is the 502 for it. Otherwise None."""
@@ -62,12 +74,14 @@ def publish(reports: list, exitstatus: int, group: Optional[str], write_line: Ca
             write_line(f"  {nodeid}: {reason}")
         if env.get("GITHUB_ACTIONS"):
             write_line(f"::warning title={group or 'live tests'} {NOT_VERIFIED}::{len(blocked)} live test(s) checked "
-                       "nothing (blocked by the upstream, or no API key)")
+                       "nothing (blocked by the upstream, no API key, or its quota is used up)")
         if env.get("GITHUB_STEP_SUMMARY"):
             with open(env["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as f:
                 f.write(f"## ⚠️ {group or 'live tests'}: {NOT_VERIFIED}\n\nThese tests checked nothing, because "
-                        "the upstream blocked this host or needs an API key:\n\n"
+                        "the upstream blocked this host, needs an API key, or its quota is used up:\n\n"
                         + "".join(f"- `{nodeid}`\n" for nodeid in blocked) + f"\nPassed: {len(ran)}\n")
+    for note in dict.fromkeys(v for r in reports for k, v in getattr(r, "user_properties", ()) if k == "live"):
+        write_line(f"live: {note}")
     if env.get("GITHUB_OUTPUT") and group and exitstatus == 0 and (blocked or ran):
         with open(env["GITHUB_OUTPUT"], "a", encoding="utf-8") as f:
             f.write(f"{group}={'not_verified' if blocked else 'verified'}\n")

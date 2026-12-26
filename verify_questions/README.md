@@ -601,6 +601,7 @@ product_revenue_filer_scope_list ─► (raw_product_revenue_filers) ─► prod
 market_valuation_date_list（市場層級，無個股上游）
 us_macro_change_list（美國市場層級，無個股上游）
 us_trade_change_list（美國市場層級，無個股上游）
+comtrade_change_list（各國層級，無個股上游；先手動執行 tools/comtrade_fetch.py）
 factory_registry_snapshot_list（市場層級，無個股上游；每月手動一次）
 taifex_derivatives_day_list → taiwan_vix_estimate_day_list（市場層級，無個股上游；不排程）
 ```
@@ -638,6 +639,7 @@ seed 的 INSERT 要求**所有欄位 NOT NULL**（[`pipeline.py` `_build_seed_in
 | `factory_registry_snapshot_list` | —（一份快照一列，`filters: {}`） | `available_date` | `raw_factory_registry`、`listed_company_factory` | 登記工廠名錄（經濟部） |
 | `us_macro_change_list` | —（一次異動一列，`filters: {}`） | `obtained_date` | `raw_us_macro`、`us_macro_daily` | 美國公債殖利率（聯準會理事會 H.15）、WTI 原油（EIA） |
 | `us_trade_change_list` | —（一個方向、月份、取得日一列，`filters: {}`） | `obtained_date` | `raw_us_trade`、`us_trade_hs4_monthly` | 美國 HS4 進出口（普查局） |
+| `comtrade_change_list` | —（一個期間、一個取得日一列，`filters: {}`） | `obtained_date`、`period` | `raw_comtrade`、`comtrade_dataset`、`comtrade_trade` | UN Comtrade（只讀本機已下載的資料；補爬不用額度） |
 
 ### 8.3 預算與護欄
 

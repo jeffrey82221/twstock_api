@@ -24,6 +24,7 @@ Weekend / holiday postponement is not modelled (deadlines are never moved earlie
 
 US daily data (app/us_macro_source.py) has no filing deadline; `h15_available_date` and `eia_spot_available_date`
 turn the publishers' release schedules into the Taipei date a value could first be read.
+UN Comtrade (app/comtrade_source.py) publishes the release time of every dataset; see `comtrade_available_date`.
 """
 from __future__ import annotations
 
@@ -137,3 +138,11 @@ def eia_spot_available_date(observed: date) -> date:
     """
     earliest = observed + timedelta(days=2)
     return earliest + timedelta(days=(2 - earliest.weekday()) % 7 + 3)
+
+
+def comtrade_available_date(released: date) -> date:
+    """Taipei date on which a UN Comtrade dataset released on `released` could be read for certain.
+
+    The release time carries no time zone. Even 23:59 in New York is still the next day in Taipei.
+    """
+    return released + timedelta(days=1)

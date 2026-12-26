@@ -5,9 +5,9 @@ import asyncio
 import pytest
 
 from app import (
-    delisted_source, factory_registry_source, mops_annual_statements, mops_financial_analysis, mops_material_info_source,
-    mops_quarterly_financials, mopsov_client, openfun_announcements_source, openfun_client, sources, us_macro_source,
-    us_trade_source,
+    comtrade_source, delisted_source, factory_registry_source, mops_annual_statements, mops_financial_analysis, mops_material_info_source,
+    mops_quarterly_financials, mopsov_client, openfun_announcements_source, openfun_client, sources,
+    us_macro_source, us_trade_source,
 )
 
 
@@ -58,6 +58,15 @@ def _isolated_us_trade(tmp_path, monkeypatch):
     monkeypatch.setattr(us_trade_source, "_failed", None)
     monkeypatch.delenv(us_trade_source.KEY_NAME, raising=False)
     monkeypatch.setenv("TWSTOCK_ENV_FILE", str(tmp_path / "no-such.env"))
+
+
+@pytest.fixture(autouse=True)
+def _isolated_comtrade(tmp_path, monkeypatch):
+    """Tests must never touch the real store, the real key or the real quota."""
+    monkeypatch.setattr(comtrade_source, "STORE_DIR", tmp_path / "comtrade")
+    monkeypatch.setattr(comtrade_source, "MIN_INTERVAL_S", 0.0)
+    monkeypatch.setattr(comtrade_source, "_env_files", lambda: [])
+    monkeypatch.delenv(comtrade_source.KEY_NAME, raising=False)
 
 
 @pytest.fixture(autouse=True)

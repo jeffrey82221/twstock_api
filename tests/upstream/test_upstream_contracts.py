@@ -428,6 +428,26 @@ def test_us_trade_year_contract(flow):
         assert values[f"{year}-06", us_trade_source.ALL_COUNTRIES, hs4] > values[f"{year}-06", us_trade_source.TAIWAN, hs4] > 0
 
 
+# ---- UN Comtrade（app/comtrade_source.py，需要 COMTRADE_API_KEY；輸出不含資料，見 tests/comtrade_live.py）----------
+
+def test_comtrade_contract(tmp_path, monkeypatch, record_property):
+    """Five requests: the release list and one closed year of three countries in all slices. The area names need no key."""
+    from app import comtrade_source
+    from tests import comtrade_live as live
+
+    assert comtrade_source.API_URL.startswith("https://comtradeapi.un.org/data/v1/get")
+    assert comtrade_source.AVAILABILITY_URL.startswith("https://comtradeapi.un.org/data/v1/getDa")
+    assert comtrade_source.AREAS_URL == "https://comtradeapi.un.org/files/v1/app/reference/partnerAreas.json"
+    countries = frozenset({comtrade_source.TAIWAN, comtrade_source.USA, live.MEXICO})
+    used = live.fetch_small(tmp_path, monkeypatch, countries, live.MAX_REQUESTS["contract"])
+    values = live.check_values(tmp_path)
+    with live.private():
+        body = comtrade_source.get_trade("A", "TWN", "USA", "8542", "X", comtrade_source.taipei_today(), live.YEAR, live.YEAR)
+        large = body["items"][0]["status"] == "reported" and body["items"][0]["value_usd"] > 1e9
+    live.check(large, "Taiwan's exports of 8542 to the US are missing or far too small")
+    record_property("live", f"UN Comtrade contract: {used} requests, {values} values checked, all relations hold")
+
+
 # ---- 歐噴 OpenFun 公告歷史庫（需要 OPENFUN_TOKEN；共 4 次請求，失敗訊息只有筆數，見 tests/openfun_live.py）--------
 
 def test_openfun_day_contract():

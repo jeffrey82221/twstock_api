@@ -260,10 +260,14 @@ ESTIMATE_OBSERVE_MINUTES=60 .venv/bin/python db/poc/scripts/estimate_seed_fill_a
 79. [us_trade_change_list](#us_trade_change_list)
 80. [raw_us_trade](#raw_us_trade)
 81. [us_trade_hs4_monthly](#us_trade_hs4_monthly)
-82. [openfun_material_info_day_list](#openfun_material_info_day_list)
-83. [raw_openfun_material_info](#raw_openfun_material_info)
-84. [openfun_material_info](#openfun_material_info)
-85. [openfun_material_info_day](#openfun_material_info_day)
+82. [comtrade_change_list](#comtrade_change_list)
+83. [raw_comtrade](#raw_comtrade)
+84. [comtrade_dataset](#comtrade_dataset)
+85. [comtrade_trade](#comtrade_trade)
+86. [openfun_material_info_day_list](#openfun_material_info_day_list)
+87. [raw_openfun_material_info](#raw_openfun_material_info)
+88. [openfun_material_info](#openfun_material_info)
+89. [openfun_material_info_day](#openfun_material_info_day)
 
 ---
 
@@ -286,7 +290,7 @@ ESTIMATE_OBSERVE_MINUTES=60 .venv/bin/python db/poc/scripts/estimate_seed_fill_a
 | `GET /taiwan-vix-estimate`（臺指 VIX 試算值，非官方，v0.0.17） | [taiwan_vix_estimate_day_list](#taiwan_vix_estimate_day_list) | [raw_taiwan_vix_estimate](#raw_taiwan_vix_estimate) | [taiwan_vix_estimate](#taiwan_vix_estimate) |
 | `GET /us-trade/changes`（美國 HS4 進出口，普查局，v0.0.18） | [us_trade_change_list](#us_trade_change_list) | [raw_us_trade](#raw_us_trade) | [us_trade_hs4_monthly](#us_trade_hs4_monthly) |
 | `GET /market-material-information`（MOPS 重大訊息 t05st02，v0.0.13） | [market_material_info_day_list](#market_material_info_day_list) | [raw_market_material_info](#raw_market_material_info) | [material_info](#material_info) |
-| `GET /market-material-information/openfun`（歐噴公告歷史庫，v0.0.19） | [openfun_material_info_day_list](#openfun_material_info_day_list) | [raw_openfun_material_info](#raw_openfun_material_info) | [openfun_material_info](#openfun_material_info)、[openfun_material_info_day](#openfun_material_info_day) |
+| `GET /market-material-information/openfun`（歐噴公告歷史庫，v0.0.20） | [openfun_material_info_day_list](#openfun_material_info_day_list) | [raw_openfun_material_info](#raw_openfun_material_info) | [openfun_material_info](#openfun_material_info)、[openfun_material_info_day](#openfun_material_info_day) |
 
 **設計取捨**：
 
@@ -1865,6 +1869,87 @@ ESTIMATE_OBSERVE_MINUTES=60 .venv/bin/python db/poc/scripts/estimate_seed_fill_a
 | `obtained_date` | DATE | 本系統取得日 | `raw_us_trade.obtained_date` |
 
 ---
+
+## comtrade_change_list
+
+- **上游 SQL**：無（DAG 根節點 seed，rule 2 例外，同 `us_macro_change_list`）
+- **HTTP API endpoint**：[`/api/comtrade/changes`](../../app/main.py)（UN Comtrade，`app/comtrade_source.py`；只讀 API 主機上已下載的資料）
+- **設計理念（rule 11）**：上游一次給 12 期、所有國家，所以母體是「頻率 × 期間 × 取得日」。第一次取得日帶該期全部數值，之後只有新申報、修訂與撤下。
+- **不排程**（`pipeline.MANUAL_SEEDS`）。補資料的順序：
+  1. `python tools/comtrade_fetch.py` 看有多少新資料（2 次請求）；`--download` 下載。第一次約 65 次請求、30 分鐘（2026-12-26 實測），每日上限 500 次，程式用到 450 次就停，隔天同一個指令會接著做。
+  2. **等下載全部完成**再補這張 seed。清單在資料庫有 1 小時 http 快取，下載中查過的話要等快取過期或用 `http_cache_evict` 清掉，否則會少最後幾期。
+  3. 補 seed：2026-12-26 共 232 列，分批（每次約 24 列、10 秒）共約 1.5 分鐘。
+
+| 欄位 | 型別 | 中文描述 | 來源 |
+| --- | --- | --- | --- |
+| `frequency` | TEXT | `A` 年、`M` 月 | `changes[].frequency` |
+| `period` | TEXT | `YYYY` 或 `YYYYMM` | `changes[].period` |
+| `obtained_date` | DATE | 本系統取得日（台北時間） | `changes[].obtained_date` |
+
+---
+
+## raw_comtrade
+
+- **上游 SQL**：[comtrade_change_list](#comtrade_change_list)
+- **HTTP API endpoint**：`GET http://host.docker.internal:5002/api/comtrade/changes/{frequency}/{period}?obtained_date={obtained_date}`（只讀本機資料，不打聯合國、不用額度）
+- 232 列約 30 MB（壓縮後）。每次修訂過後，只有有變動的期間會多一列。
+
+| 欄位 | 型別 | 中文描述 | 來源 |
+| --- | --- | --- | --- |
+| `frequency` / `period` / `obtained_date` | TEXT / TEXT / DATE | 同 seed | `comtrade_change_list` |
+| `comtrade` | JSONB | endpoint 回傳整包 JSON（`datasets[]`、`items[]`） | `custom.http_get_content(url)` |
+
+---
+
+## comtrade_dataset
+
+- **上游 SQL**：[raw_comtrade](#raw_comtrade)
+- **HTTP API endpoint**：無（純 JSON 攤平）
+- 每個國家每一期的申報狀態，用來分辨「缺報」和「沒有貿易」。主鍵 `(frequency, period, reporter_code, obtained_date)`。2026-12-26 共 40,107 列。
+- **PIT**：取 `available_date <= T`、`obtained_date` 最大的一列；沒有列，或 `status <> 'released'`，就是 T 當天看不到。
+- **舊月份的可得日很晚**：上游每期只留最新版本，2020–2023 年大量重新釋出，65% 的月資料集是 `official_revision`。要用「當時就有數字、但值可能是之後修訂的」較寬規則，改用 `first_available_date`。
+
+| 欄位 | 型別 | 中文描述 | 來源 JSON 路徑 |
+| --- | --- | --- | --- |
+| `frequency` / `period` | TEXT | 頻率、期間 | `raw_comtrade` |
+| `period_end` | DATE | 期間最後一天；**不是可得日** | `datasets[].period_end` |
+| `reporter_code` / `reporter_name` | INTEGER / TEXT | 申報國 UN 代碼與名稱；490 是台灣 | `datasets[].reporter_code/reporter_name` |
+| `status` | TEXT | `released` 已申報；`not_reported` 沒有這一期；`no_data_returned` 上游清單有、但查不到數值 | `datasets[].status` |
+| `hs_edition` | TEXT | 申報用的 HS 版本：`H0` 1992 ～ `H6` 2022 | `datasets[].hs_edition` |
+| `first_released_date` / `last_released_date` | DATE | 官方第一次、最近一次釋出日 | `datasets[].first_released_date/last_released_date` |
+| `first_available_date` | DATE | 第一次釋出的次日 | `datasets[].first_available_date` |
+| `available_date` | DATE | 這個版本的可得日（最近一次釋出的次日，或取得日） | `datasets[].available_date` |
+| `available_basis` | TEXT | `official_release`、`official_revision`（先前的值看不到）、`obtained` | `datasets[].available_basis` |
+| `obtained_date` | DATE | 本系統取得日 | `raw_comtrade.obtained_date` |
+
+---
+
+## comtrade_trade
+
+- **上游 SQL**：[raw_comtrade](#raw_comtrade)
+- **HTTP API endpoint**：無（純 JSON 攤平）
+- **Source: UN Comtrade，只限內部使用，不得對外散布。**
+- 主鍵 `(frequency, period, reporter_code, partner_code, commodity, flow, available_date)`，修訂過的值有多列。2026-12-26 共 1,204,442 列、約 155 MB。
+- **涵蓋**：所有國家自台灣（490）與全世界（0）的進口；美國自所有國家的進口；18 個第三地國家對美國與全世界的出口、再出口；台灣對所有國家的出口（只有年）。品項是全部商品、8471、8473、8517、8542 與重要六位碼。年 1997 起、月 2010-01 起。
+- **PIT**：取 `available_date <= T`，再取 `available_date` 最大的一列（寫法見 Q131、Q132）。
+- **NULL 不是 0**：看 `status`。國家整期沒申報時這裡沒有列，看 `comtrade_dataset`。`cif_usd`、`fob_usd` 為 NULL 是該國沒有提供。
+- **不可以相加**：0 是全世界；六位碼含在四位碼裡；`X` 含 `RX`；月合計不一定等於年值。
+- **美國端與台灣端怎麼選**：看美國買了多少台灣製產品、或要月資料，用美國進口（`reporter_code = 842`，依原產地、CIF）；看台灣直接出貨到哪裡，用台灣出口（`reporter_code = 490`，依目的地、FOB，只有年）。兩者差在轉運、運保費與歸類，只比趨勢。台灣伺服器要把 8471、8473 合起來看：2024 年兩邊歸類差很多。
+
+| 欄位 | 型別 | 中文描述 | 來源 JSON 路徑 |
+| --- | --- | --- | --- |
+| `frequency` / `period` | TEXT | 頻率、期間 | `raw_comtrade` |
+| `reporter_code` | INTEGER | 申報國 | `items[].reporter_code` |
+| `partner_code` / `partner_name` | INTEGER / TEXT | 夥伴國；0 全世界 | `items[].partner_code/partner_name` |
+| `commodity` | TEXT | HS 代碼或 `TOTAL` | `items[].commodity` |
+| `flow` | TEXT | `M` 進口、`X` 出口（含再出口）、`RX` 再出口 | `items[].flow` |
+| `status` | TEXT | `reported`；`not_listed` 沒有紀錄；`code_not_in_edition` 當時的 HS 沒有這個代碼 | `items[].status` |
+| `value_usd` | NUMERIC | 金額（美元）；進口多為 CIF、出口為 FOB | `items[].value_usd` |
+| `cif_usd` / `fob_usd` | NUMERIC | 該國有提供時的 CIF、FOB 值 | `items[].cif_usd/fob_usd` |
+| `is_reported` / `is_aggregate` | BOOLEAN | 上游標示：原始申報、由下層加總 | `items[].is_reported/is_aggregate` |
+| `hs_edition` | TEXT | HS 版本 | `items[].hs_edition` |
+| `available_date` / `available_basis` | DATE / TEXT | 可得日與依據，同 `comtrade_dataset` | `items[].available_date/available_basis` |
+| `obtained_date` | DATE | 本系統取得日 | `raw_comtrade.obtained_date` |
 
 ---
 

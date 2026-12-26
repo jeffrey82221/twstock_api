@@ -63,6 +63,10 @@ _MONTH_END = "(date_trunc('month', {m}) + INTERVAL '1 month' - INTERVAL '1 day')
 #   event_key — 沒有 as_of（或 as_of 其實是事件鍵）：只檢查 K2，報告裡列出查詢端必須套用的 known 規則
 #   entity    — 屬性表（沒有時間維度）：列出歷史視角風險
 # known_src：column（表裡就有公告時間）／derived（由規則推）／close（交易日收盤後即公開）
+# comtrade_trade.period is "YYYY" (annual) or "YYYYMM"
+_COMTRADE_PERIOD_END = ("(make_date(left(period, 4)::INT, COALESCE(NULLIF(substr(period, 5), '')::INT, 12), 1) "
+                        "+ INTERVAL '1 month' - INTERVAL '1 day')::date")
+
 PIT_REGISTRY: dict[str, dict] = {
     "monthly_revenue_twse": dict(kind="snapshot", as_of="as_of",
         event=_MONTH_END.format(m="to_date(latest_month_label, 'YYYY/MM')"), known="available_date", known_src="column",
@@ -149,6 +153,13 @@ PIT_REGISTRY: dict[str, dict] = {
         rule="available_date＝FT-900 報告上印的公布日（official_release，台灣時間當天 20:30／21:30，已收盤），或本系統取得日（obtained）。"
              "is_revised_history 的值含事後的年度修正，嚴格回測改用 vintage_date。查詢取 available_date ≤ T，每個鍵取最新版本",
         raw="raw_us_trade", endpoint="/us-trade"),
+    "comtrade_dataset": dict(kind="event_key", event="period_end", known="available_date", known_src="column",
+        rule="available_date＝這個版本官方釋出日（lastReleased）的次日，見 app/pit.py comtrade_available_date；status <> 'released' 的列＝"
+             "取得日當天沒有這一期。official_revision：重新釋出過，first_available_date 到 available_date 之間的數值看不到",
+        raw="raw_comtrade", endpoint="/comtrade"),
+    "comtrade_trade": dict(kind="event_key", event=_COMTRADE_PERIOD_END, known="available_date", known_src="column",
+        rule="同 comtrade_dataset；修訂過的數值另有一列，查詢取 available_date ≤ T 的最新一列。period 的月底不是可得日",
+        raw="raw_comtrade", endpoint="/comtrade"),
     "company_basic_info_list": dict(kind="entity",
         rule="現行上市櫃清單（OpenAPI t187ap03）：沒有已下市公司（存活者偏差，K4）；產業別、公司名稱、實收資本額都是現在的值，"
              "套到歷史會有事後視角（I033、I034）"),
