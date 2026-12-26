@@ -1132,6 +1132,70 @@ class OpenFunMarketMaterialInfoResponse(_OpenFunCoverage):
     all_types_count: int = Field(..., description="歐噴當日所有類別的公告數（含未收錄的財報、年報等連結）。")
 
 
+class CompanyBoardSeat(BaseModel):
+    """董監事名單的一個席次（不含姓名）。"""
+
+    seat_no: int = Field(..., description="名單上的順序，從 1 起。")
+    title: str = Field(..., description="職稱，例如 `董事長`、`獨立董事`、`監察人`。")
+    is_independent: bool = Field(..., description="是否為獨立董事。")
+    is_vacant: bool = Field(..., description="是否缺額。")
+    represented_entity: str | None = Field(None, description="席次所代表的法人名稱；自然人席次為 null。")
+    shares: int | None = Field(None, description="登記的持有股份數（股份有限公司）；登記當時的數字，不是最新持股。")
+
+
+class CompanyRegistrationVersion(BaseModel):
+    """公司登記的一個版本：那段時間的完整登記內容。"""
+
+    version_no: int = Field(..., description="版本序號，從 1 起，由舊到新。")
+    detected_at: datetime | None = Field(None, description=(
+        "歐噴在公開登記資料中第一次看到這個版本的時間（+08:00）；2013 年開始記錄以前就有的狀態為 null。"))
+    available_date: date | None = Field(None, description=(
+        "**回測用這個日期**：`detected_at` 的台北日期；記錄開始前就有的狀態從 2013-02-01 起算。只會比實際公開晚，不會早。null 代表無法判斷。"))
+    approval_date: date | None = Field(None, description="最後核准變更日期（主管機關核准日），**不是公開日**。")
+    approval_advanced: bool = Field(..., description="核准日期是否比前一版新；false 的變動多半是來源更正或換寫法。")
+    is_first: bool = Field(..., description="是否為這家公司的第一個版本。")
+    changed_fields: list[str] = Field(..., description=(
+        "和前一版不同的欄位；全形半形、空白、臺／台的差別不算。`representative`、`board_members` 代表換人（不提供姓名）。"))
+    representative_changed: bool = Field(..., description="代表人是否變更。")
+    board_members_changed: bool = Field(..., description="董監事成員是否變更。")
+    company_name: str = Field(..., description="公司登記名稱（當時）。")
+    status: str | None = Field(None, description="登記現況，例如 `核准設立`、`解散`。")
+    authorized_capital: int | None = Field(None, description="資本總額（新台幣元）。無面額股的公司（6969、7812）登記的是 0 或股數，不是金額，會小於實收資本額。")
+    paid_in_capital: int | None = Field(None, description="實收資本額（新台幣元）。")
+    address: str | None = Field(None, description="公司登記地址。")
+    registry_office: str | None = Field(None, description="登記機關。")
+    setup_date: date | None = Field(None, description="核准設立日期。")
+    business_item_codes: list[str] = Field(..., description="所營事業的代碼。")
+    board: list[CompanyBoardSeat] | None = Field(None, description="董監事席次；`versions` 端點裡名單和前一版相同時為 null。")
+
+
+class CompanyRegistrationVersionsResponse(BaseModel):
+    """`GET /api/company/{stock_id}/registration/versions` 回應。"""
+
+    stock_id: str = Field(..., description="查詢股票代號。")
+    tax_id: str | None = Field(None, description="統一編號；存託憑證沒有，為 null。")
+    found: bool = Field(..., description="台灣是否有這家公司的登記；存託憑證與多數外國公司（-KY）為 false。在台灣設分公司的外國公司為 true，但沒有資本額、地址與董監事。")
+    fetched_at: datetime | None = Field(None, description="向歐噴讀取的時間（+08:00）。")
+    count: int = Field(..., description="版本數。")
+    format_only_count: int = Field(..., description="略過的紀錄數：只有欄位增減或寫法改變，內容相同。")
+    chain_breaks: int = Field(..., description="變更紀錄前後接不上的次數；不是 0 時，較舊的版本要小心使用。")
+    versions: list[CompanyRegistrationVersion] = Field(..., description="所有版本，由舊到新。")
+    source: str = Field(..., description="資料來源與授權標示。")
+
+
+class CompanyRegistrationResponse(BaseModel):
+    """`GET /api/company/{stock_id}/registration` 回應。"""
+
+    stock_id: str = Field(..., description="查詢股票代號。")
+    tax_id: str | None = Field(None, description="統一編號。")
+    as_of: date = Field(..., description="查詢日。")
+    found: bool = Field(..., description="查詢日當天是否有已知的版本。")
+    data_date: date | None = Field(None, description="所用版本的 `available_date`。")
+    fetched_at: datetime | None = Field(None, description="向歐噴讀取的時間（+08:00）。")
+    registration: CompanyRegistrationVersion | None = Field(None, description="查詢日已知的最新版本。")
+    source: str = Field(..., description="資料來源與授權標示。")
+
+
 class RevenueResponse(BaseModel):
     """`GET /api/company/{stock_id}/revenue` 回應。"""
     model_config = ConfigDict(extra="allow")

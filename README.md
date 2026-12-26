@@ -153,7 +153,7 @@ RUN_POC_VIEW_SELECT_TESTS=1 pytest -m poc_view_select tests/live_sql/ -v
 
 # TWStock Query · 台灣上市櫃公司查詢平台
 
-> **Version: v0.0.21**
+> **Version: v0.0.24**
 
 整合免費公開資料源（TWSE OpenAPI、TPEx OpenAPI、FinMind v4、經濟部商工 API），
 提供任一上市/上櫃公司的基本資料、主要營業項目、EPS、營收、淨利、股利、營業利潤率、營收成長率、總經理等資訊。
@@ -227,6 +227,7 @@ uvicorn app.main:app --host 0.0.0.0 --port 5000
 - `GET /api/company/{stock_id}/material-information?as_of=YYYY-MM-DD` 個股當日重大訊息全文，含發言時間、符合條款、事實發生日（MOPS t05st02）；最早 `1992-12-29`，不補值、不回溯：當日沒有公告回 404，上游失敗回 502
 - `GET /api/market-material-information?date=YYYY-MM-DD` 全市場單日重大訊息；當日沒有公告回 200 與空陣列（`found=false`），上游失敗回 502
 - `GET /api/market-material-information/openfun?date=YYYY-MM-DD`、`GET /api/company/{stock_id}/material-information/openfun?as_of=YYYY-MM-DD` 歐噴（OpenFun）公告歷史庫的重大訊息全文，2013-01-01 起；需要 `OPENFUN_TOKEN`，沒有 Token 或上游失敗回 503。**不含 2025 年底以前下市、下櫃的公司，也不含公司上市櫃前的公告**；漏抓的時段看 `coverage_status`／`coverage_gaps`，沒有全文看 `has_detail`
+- `GET /api/company/{stock_id}/registration?as_of=YYYY-MM-DD`、`GET /api/company/{stock_id}/registration/versions` 上市櫃公司的公司登記（歐噴 OpenFun，原始來源經濟部）：名稱、登記現況、資本總額、實收資本額、地址、所營事業代碼、董監事席次（不含姓名）。前者回傳 `as_of` 當天看得到的版本（最早 2013-02-01），後者回傳全部版本。需要 `OPENFUN_TOKEN`，沒有 Token 或上游失敗回 503；已下市公司回 404；存託憑證與多數外國公司（-KY）沒有登記，少數設有台灣分公司的只有名稱、現況與日期
 - `GET /api/company/{stock_id}/factories?as_of=YYYY-MM-DD` 個股在台灣的登記工廠（經濟部登記工廠名錄）：登記編號、名稱、地址、狀態、產業類別、主要產品、核准日期。使用取得日 `available_date <= as_of` 的最新快照；沒有工廠回 200、`found=false`，早於第一份快照回 404，下載失敗回 503
 - `GET /api/factory-registry/snapshots` 已保存的名錄快照（呼叫時檢查上游，每天最多一次）；`GET /api/factory-registry/listed-factories?available_date=YYYY-MM-DD` 一份快照的全部上市櫃公司與工廠
 - `GET /api/us-macro/series/{series_id}?as_of=YYYY-MM-DD&start=&end=` 美國 2／10／30 年期公債殖利率（`US2Y`、`US10Y`、`US30Y`，年利率 %）與 WTI 原油現貨價（`WTI`，美元／桶，可為負值）。`as_of` 是台北日期，回傳當天已公布的最新值，以 `data_date`（美國日期）與 `available_date`（台灣可得日）標示；給 `start`／`end` 另回區間明細。沒有值的日子不回列、不補 0；早於最早可得日回 400，上游失敗回 503
@@ -347,9 +348,16 @@ Swagger UI: http://localhost:5000/docs
   - **和官方版的關係**：分開存放，兩邊都有時以官方版為準。與官方逐日頁比對的結果見 [`db/poc/README.md`](db/poc/README.md#openfun_material_info)。
   - **Token**：放在環境變數或 `envs/.env` 的 `OPENFUN_TOKEN`（worktree 會改讀主目錄的 `envs/.env`；其他位置用 `OPENFUN_ENV_FILE` 指定）。只用 header 傳送，不會出現在 log、錯誤訊息或快取。條款規定 Token 不得共享、不得規避流量管理：每秒最多一次請求，遇到 401／402／403／429 就停止，不重試。
   - **免費期**：手機認證後免費到 2027-02-28，之後價格未公布。之後沒有續用時，已存進資料庫與磁碟快取的日子仍可使用，沒抓過的日子與新公告抓不到，要改用官方版。
-  - **CI 即時測試**：`test-upstream (openfun)` 4 次請求、`test-live-sql (openfun)` 1 次，每次 CI 共 5 次（上游 5xx 時每次最多重試一次）；只讀 2018-06-16（5 則重大訊息）。Token 是 repo secret `OPENFUN_TOKEN`，只傳給 openfun 群組。沒有 secret 時（例如 fork 的 PR）標示 NOT VERIFIED，`openfun-live-verified` 會略過；Token 失效、權限不足、上游錯誤或資料不符則失敗。公開 log 只有筆數與狀態碼，沒有公告內容（`tests/openfun_live.py`）。條款（v.2026.6.8）沒有禁止自動化，只禁止規避流量管理與共享 Token；API 主機沒有 robots.txt。
+  - **CI 即時測試**：公告庫在 `test-upstream (openfun)` 有 4 次請求、`test-live-sql (openfun)` 1 次，每次 CI 共 5 次（上游 5xx 時每次最多重試一次）；只讀 2018-06-16（5 則重大訊息）。Token 是 repo secret `OPENFUN_TOKEN`，只傳給 openfun 群組。沒有 secret 時（例如 fork 的 PR）標示 NOT VERIFIED，`openfun-live-verified` 會略過；Token 失效、權限不足、上游錯誤或資料不符則失敗。公開 log 只有筆數與狀態碼，沒有公告內容（`tests/openfun_live.py`）。條款（v.2026.6.8）沒有禁止自動化，只禁止規避流量管理與共享 Token；API 主機沒有 robots.txt。
   - **查詢上限**：一次最多 10,000 筆，超過回 400，不會默默截斷；本服務每頁 1,000 筆，用 `search_after` 換頁。
   - **保存位置**：`~/.cache/twstock_api/openfun`。內容屬 MOPS，只存本機、不進 repo、不排程。歐噴補齊缺口後要重讀某一天：先刪掉那天的快取檔，再用 `crawl_delete_rows` 刪掉 seed 列，最後 `crawl_insert_filtered` 重爬。直接 `DELETE` seed 會留下孤兒列，不要用。
+- **歐噴 OpenFun 台灣公司資料**（2026-12-27 實測）：`GET https://twcompany.openfun.app/api/show/{統一編號}?with_changelog=1`，原始來源是經濟部公司登記（政府資料開放授權條款第 1 版）。[說明](https://data.openfun.tw/datasets/tw.openfun~api~company/knowledge.md)、[程式碼](https://github.com/openfunltd/twcompany)、授權 CC-BY-4.0。Token、速率與免費期同上一項。
+  - **用途**：經濟部只提供現況，這裡有 2013 年起每次變更的內容與時間，可以回答「T 日看得到的資本額、名稱、董監事結構是什麼」。
+  - **回測用 `available_date`**：歐噴在公開登記資料中偵測到的日期。核准日當天外界還不知道；兩者相差的天數與核對結果見 [`db/poc/README.md`](db/poc/README.md#openfun_company_version)。
+  - **範圍**：只有現在的上市櫃公司。已下市公司沒有官方的「代號 → 統一編號」對照；非上市公司抽樣核對沒有達到標準（廢止的公司仍顯示核准設立），所以不提供。
+  - **姓名不保存**：不進 API、快取、資料庫。經理人名單自 2026-05 起上游不再提供。
+  - **CI 即時測試**：兩個歐噴資料集合計每次 CI 7 次請求（`test-upstream` 5 次、`test-live-sql` 2 次）；公司登記只讀一家，log 只有筆數。
+  - **快取**：`~/.cache/twstock_api/openfun/company`，保留 1 天。
 
 ## 結構
 
@@ -369,6 +377,17 @@ twstock_api/
 ```
 
 ## 版本紀錄
+
+### v0.0.24 — 2026-12-27
+
+**新增公司登記歷史（歐噴 OpenFun「台灣公司資料」）：上市櫃公司 2013 年起每次變更的登記內容**
+
+- 新增 `GET /api/company/{stock_id}/registration?as_of=`、`GET /api/company/{stock_id}/registration/versions`（`app/openfun_company_source.py`）。
+- 每個版本有兩個日期：`approval_date`（核准日）與 `available_date`（歐噴偵測到的日期，回測用這個）。
+- 代表人、董監事、經理人的姓名在解析時就捨棄；保留是否換人，以及董監事席次的職稱、所代表法人與股數。
+- 歐噴更換讀取方式造成的「假異動」（欄位消失、寫法不同）不算版本。
+- db/poc：`openfun_company_list` → `raw_openfun_company` → `openfun_company`、`openfun_company_version`、`openfun_company_board_seat`；不排程。
+- 離線測試全部用虛構資料；CI 的 `openfun` 群組每次共 7 個請求。題目草稿 Q143、Q144。
 
 ### v0.0.21 — 2026-12-26
 
