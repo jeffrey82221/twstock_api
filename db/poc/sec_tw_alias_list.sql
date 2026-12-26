@@ -10,7 +10,7 @@ SELECT
     a->>'alias' AS alias,
     a->>'company_name' AS company_name,
     a->>'source' AS source,
-    a->>'note' AS note,
+    coalesce(a->>'note', '') AS note,       -- seed 欄位不可為 NULL
     custom.parse_iso_date(body->>'obtained_date') AS obtained_date
 FROM (
     SELECT custom.http_get_content('http://host.docker.internal:5002/api/sec/tw-aliases')::jsonb AS body

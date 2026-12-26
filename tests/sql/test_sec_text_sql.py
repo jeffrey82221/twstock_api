@@ -1,5 +1,6 @@
 """The SEC text tables flatten stored responses: one row per item, no relation stays NULL, times keep their clock."""
 import json
+import re
 
 import pytest
 
@@ -48,3 +49,21 @@ def test_events_are_one_row_per_item_code_and_old_codes_keep_their_own_meaning(p
     head = (1, "2026-12-26", "2026-06-03 04:30:00")
     assert read(REF) == [(*head, "1.01", "簽訂重大契約", "since_2004"), (*head, "9.01", "財務報表與附件", "since_2004")]
     assert read(OLD) == [(*head, "12", "營運結果與財務狀況", "before_2004"), (*head, "5", "其他事件", "before_2004")]
+
+
+def test_the_name_seed_has_no_null(pipeline):
+    """A seed table allows no NULL, and most names have no note."""
+    body = json.dumps({"obtained_date": "2026-12-26", "items": [
+        {"stock_id": "9901", "company_name": "甲", "alias": "Exampletek", "kind": "legal", "source": "trade_registry", "note": None}]})
+    sql = pipeline._get_view_create_sql("test_sec_alias", "sec_tw_alias_list.sql", target_schema="test_sec_alias")
+    sql, changed = re.subn(r"custom\.http_get_content\('[^']+'\)", lambda _: "'" + body + "'", sql)
+    assert changed == 1
+    tool = pipeline._db_tool
+    tool.execute_query("DROP SCHEMA IF EXISTS test_sec_alias CASCADE;")
+    tool.execute_query("CREATE SCHEMA test_sec_alias;")
+    try:
+        tool.execute_query(sql)
+        rows = [tuple(r) for r in tool.fetch_all("SELECT stock_id, alias_kind, note, obtained_date::text FROM test_sec_alias.sec_tw_alias_list;")]
+        assert rows == [("9901", "legal", "", "2026-12-26")]
+    finally:
+        tool.execute_query("DROP SCHEMA IF EXISTS test_sec_alias CASCADE;")
