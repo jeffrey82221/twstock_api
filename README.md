@@ -261,10 +261,10 @@ Swagger UI: http://localhost:5000/docs
   - **上游缺日**：WTI 有部分交易日沒有值，主要在 1994–2006 與 2011 年（EIA 兩個發布頁一致），最長 1999-09-01 至 09-15，不補值。
   - **保存位置**：`~/.local/share/twstock_api/us_macro`（可用 `US_MACRO_DIR` 改）。舊版本無法重新下載，不要當快取清掉。
 - **UN Comtrade 雙邊貿易**（2026-12-26 查閱與實測）：免費金鑰 `COMTRADE_API_KEY`（環境變數或 `envs/.env`），每日 500 次、每次最多 100,000 筆。
-  - **條款**：[授權協議](https://comtrade.un.org/en/license-agreement)與[使用政策](https://uncomtrade.org/docs/policy-on-comtrade-data-use/)：內部使用（研究、分析、模型）不需許可；**未經許可不得[再散布](https://uncomtrade.org/docs/re-dissemination-of-data/)**。必須註明「Source: UN Comtrade」。資料只存在本機，repo、CI 與測試都沒有實際資料；這個服務不可以公開。
+  - **條款**：[授權協議](https://comtrade.un.org/en/license-agreement)與[使用政策](https://uncomtrade.org/docs/policy-on-comtrade-data-use/)：內部使用（研究、分析、模型）不需許可；**未經許可不得[再散布](https://uncomtrade.org/docs/re-dissemination-of-data/)**。必須註明「Source: UN Comtrade」。資料只存在本機，repo、CI 與測試都沒有實際資料；這個服務不可以公開。政策的「內部使用」以機構員工定義，沒有提到個人；repo 擁有者已知悉，並決定以自用、不散布的方式採用這個解讀（2026-12-26）。
   - **手動下載**：`tools/comtrade_fetch.py`，不排程。API 只讀本機，不用額度。沒有金鑰只影響下載，已下載的資料與其他端點照常。
   - **台灣**是代碼 490「Other Asia, nes」，[只有年資料](https://uncomtrade.org/docs/taiwan-province-of-china-trade-data/)（1997–2024）。月資料要看夥伴國的申報。說明頁沒有寫數字來自哪個機關。
-  - **可得日**：官方釋出日的次日。上游每期只留最新版本，2020–2023 年大量重新釋出，所以舊月份可得日偏晚，先前的值看不到。
+  - **可得日**：官方釋出日的次日。上游每期只留最新版本，2020–2023 年（以 2022 年最多）大量重新釋出，先前的值看不到。2010–2019 年的月資料集有 67% 可得日在 2022 年以後，嚴格依可得日回測時在那之前不能用。
   - **缺口**（2026-12-26）：月資料美國、墨西哥、日本、馬來西亞、香港從 2010-01 起沒有中斷；越南只有 2015–2023；中國缺 2012-10 到 2015-12，最後是 2024-12；韓國 2013 起；印度 2011 起；印尼 2012-12 起。年資料越南沒有 1997–1999 與 2024 以後，台灣沒有 2025。
   - **比對**：美國自台灣進口的 FOB 值和普查局 56 個值，55 個差 1% 內、最大 1.9%。台灣出口總額和[財政部](https://data.gov.tw/dataset/28537)相比，2016–2024 年差 2.4% 內，2001–2015 年偏低，最多 8.5%（原因未證實）。四位碼的台灣出口沒有第二來源可比對。
   - **保存位置**：`~/.local/share/twstock_api/comtrade`（可用 `COMTRADE_DIR` 改），約 210 MB。舊版本無法重新下載，不要當快取清掉。
