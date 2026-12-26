@@ -5,7 +5,7 @@ strategy: fundamental        # §5.1 基本面
 status: draft
 stocks: ["2330", "2317", "2382", "3231", "2454"]
 window: {since: 2001-01-01}
-pop_tables: [raw_sec_filing, raw_sec_tw_mention, raw_sec_filing_scan, sec_filing, sec_tw_mention, sec_filing_scan, sec_tw_alias_list]
+pop_tables: [raw_sec_filing, raw_sec_tw_mention, raw_sec_filing_scan, sec_filing, sec_tw_mention, sec_filing_scan, sec_tw_alias_list, company_basic_info_list]
 crawl:
   - seed: sec_update_list
     filters: {}
@@ -89,11 +89,12 @@ LEFT JOIN (SELECT cik, accession_number, count(DISTINCT stock_id) AS n FROM pop.
 WHERE s.companies_named <> coalesce(m.n, 0)
 ```
 
-### C7 validity — 命中的名稱都在名稱表，而且只屬於一家公司
+### C7 validity — 命中的名稱都在名稱表，而且同一天只屬於一家公司
 ```sql
 SELECT m.* FROM (SELECT DISTINCT stock_id, alias, alias_kind FROM pop.sec_tw_mention) m
 WHERE NOT EXISTS (SELECT 1 FROM pop.sec_tw_alias_list a WHERE a.stock_id = m.stock_id AND a.alias = m.alias AND a.alias_kind = m.alias_kind)
-   OR EXISTS (SELECT 1 FROM pop.sec_tw_alias_list a WHERE a.stock_id <> m.stock_id AND lower(a.alias) = lower(m.alias))
+   OR EXISTS (SELECT 1 FROM pop.sec_tw_alias_list a JOIN pop.sec_tw_alias_list b ON (b.stock_id, b.alias) = (m.stock_id, m.alias) WHERE a.stock_id <> b.stock_id AND lower(a.alias) = lower(b.alias)
+                AND a.valid_from <= b.valid_to AND b.valid_from <= a.valid_to)
 ```
 
 ### C8 validity — 台灣公司自己的申報不算提及自己（台積電、聯電、日月光投控）
@@ -120,8 +121,32 @@ SELECT cik, accession_number, stock_id, evidence FROM pop.sec_tw_mention
 WHERE stock_id = '2906' AND evidence ILIKE '%rockwell collins%' OR stock_id = '2351' AND evidence ILIKE '%samsung sdi%' AND matched_text = 'SDI'
 ```
 
+### C11 point-in-time — 換過公司的名稱（Powerchip、MiTAC、BenQ）只在它指這家公司的期間命中
+```sql
+SELECT m.cik, m.accession_number, m.filing_date, m.stock_id, m.alias, a.valid_from, a.valid_to FROM pop.sec_tw_mention m
+JOIN pop.sec_tw_alias_list a ON (a.stock_id, a.alias, a.alias_kind) = (m.stock_id, m.alias, m.alias_kind)
+WHERE m.filing_date NOT BETWEEN a.valid_from AND a.valid_to
+```
+
+### C12 point-in-time — 公司設立前的申報不會提到它（留 1 年給換股前就公布名稱的控股公司）
+```sql
+SELECT m.cik, m.accession_number, m.filing_date, m.stock_id, m.matched_text, b.incorporation_date FROM pop.sec_tw_mention m
+JOIN pop.company_basic_info_list b ON b.stock_id = m.stock_id WHERE m.filing_date < b.incorporation_date - 365
+```
+
+### C13 accuracy — 名稱後面還有字、其實是另一家法人的，不算這家
+```sql
+SELECT cik, accession_number, filing_date, stock_id, matched_text, evidence FROM pop.sec_tw_mention
+WHERE stock_id = '6770' AND (filing_date < DATE '2019-01-01' OR matched_text !~* 'manufacturing' AND evidence ~* 'powerchip (semiconductor corp|technology)')
+   OR stock_id = '3706' AND (filing_date < DATE '2013-09-12' OR evidence ~* 'mitac (digital|industrial)' AND evidence !~* 'mitac holdings')
+   OR stock_id = '2408' AND evidence ~* 'nanya (pcb|printed|plastic)' AND evidence !~* 'nanya(?! (pcb|printed|plastic))'
+   OR stock_id = '6789' AND evidence ~* 'visera holding' AND evidence !~* 'visera(?! holding)'
+```
+
 ## 已知限制
-- `relation` 只在句型明確時才有值，所以計數是下限；未分類的句子要讀原文。
+- 舊力晶（5346）與力積電（6770）：力積電官網只寫 2019 年取得三座 12 吋廠，沒有日期，所以 2019 年申報裡單獨的「Powerchip」不歸給任何公司；寫全名的照全名歸屬。
+- 文字本身寫錯的照原文：NVIDIA 2011、2014 年寫向「Nanya Technology Corporation」買基板，仍列在 2408。
+- 有關係的句數是下限：`relation` 只在句型明確時才有值，未分類的句子要讀原文。
 - 名稱是現在的名稱。沒有英文名稱的公司列不出來；早期改名的公司會漏。
 - 10-Q、6-K 不搜尋，2001 年以前沒有全文搜尋。
 - 客戶與供應商常以「一家客戶」匿名揭露，沒有名字就找不到。
@@ -129,4 +154,4 @@ WHERE stock_id = '2906' AND evidence ILIKE '%rockwell collins%' OR stock_id = '2
 ## 歷次結果
 | 日期 | 結果 | run | 備註 |
 | --- | --- | --- | --- |
-| 2026-12-27 | C1–C10 皆 0 列（PASS） | — | 拋棄式 Postgres（pg_ivm）加分支 API；共用資料庫部署後再正式跑 |
+| 2026-12-27 | C1–C13 皆 0 列（PASS） | — | 拋棄式 Postgres（pg_ivm）加分支 API；共用資料庫部署後再正式跑 |
