@@ -80,6 +80,8 @@ RAW = {
     "raw_taifex_derivatives": ("taifex_derivatives", "taifex_derivatives_day_list", {"trade_date": "trade_date"}),
     # 國定假日同上；算不出來的日子是 200 + reason（不是 NULL），不會被當成失敗重打。
     "raw_taiwan_vix_estimate": ("taiwan_vix_estimate", "taiwan_vix_estimate_day_list", {"trade_date": "trade_date"}),
+    "raw_comtrade": ("comtrade", "comtrade_change_list",
+                     {"frequency": "frequency", "period": "period", "obtained_date": "obtained_date"}),
     # 沒有公告的日子是 200 + items=[]（不是 NULL），所以 NULL 一定是上游失敗（502）。
     "raw_us_macro": ("us_macro", "us_macro_change_list", {"series_id": "series_id", "obtained_date": "obtained_date"}),
     "raw_factory_registry": ("factory_registry", "factory_registry_snapshot_list", {"available_date": "available_date"}),

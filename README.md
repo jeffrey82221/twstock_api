@@ -68,6 +68,14 @@ RUN_MOPSOV_LIVE_TESTS=1 pytest tests/mopsov_local -q
 python tools/mopsov_prefetch.py revenue --from 2022-11 --to 2024-12
 ```
 
+### UN Comtrade 的即時測試只在本機跑
+
+條款不允許散布資料，所以 CI 不放金鑰、也不下載：`comtrade` 的 contract 與 live view 測試在 CI 一律略過並標示 `NOT VERIFIED`，不算驗證通過。本機有 `COMTRADE_API_KEY` 時 contract 約用 5 次請求：
+
+```bash
+UPSTREAM_GROUP=comtrade RUN_UPSTREAM_CONTRACT_TESTS=1 pytest tests/upstream/ -m upstream_contract -q
+```
+
 ### 期交所資料的 contract 測試
 
 | CI 分組 | 來源 | 遇到 Cloudflare 驗證頁 |
@@ -123,7 +131,7 @@ RUN_POC_VIEW_SELECT_TESTS=1 pytest -m poc_view_select tests/live_sql/ -v
 
 # TWStock Query · 台灣上市櫃公司查詢平台
 
-> **Version: v0.0.15**
+> **Version: v0.0.19**
 
 整合免費公開資料源（TWSE OpenAPI、TPEx OpenAPI、FinMind v4、經濟部商工 API），
 提供任一上市/上櫃公司的基本資料、主要營業項目、EPS、營收、淨利、股利、營業利潤率、營收成長率、總經理等資訊。
@@ -200,6 +208,8 @@ uvicorn app.main:app --host 0.0.0.0 --port 5000
 - `GET /api/factory-registry/snapshots` 已保存的名錄快照（呼叫時檢查上游，每天最多一次）；`GET /api/factory-registry/listed-factories?available_date=YYYY-MM-DD` 一份快照的全部上市櫃公司與工廠
 - `GET /api/us-macro/series/{series_id}?as_of=YYYY-MM-DD&start=&end=` 美國 2／10／30 年期公債殖利率（`US2Y`、`US10Y`、`US30Y`，年利率 %）與 WTI 原油現貨價（`WTI`，美元／桶，可為負值）。`as_of` 是台北日期，回傳當天已公布的最新值，以 `data_date`（美國日期）與 `available_date`（台灣可得日）標示；給 `start`／`end` 另回區間明細。沒有值的日子不回列、不補 0；早於最早可得日回 400，上游失敗回 503
 - `GET /api/us-macro/changes` 已保存的異動清單（呼叫時檢查上游，每天最多一次）；`GET /api/us-macro/changes/{series_id}?obtained_date=YYYY-MM-DD` 某一天取得的新增與修訂
+- `GET /api/comtrade/trade?reporter=USA&partner=TWN&commodity=8542&flow=M&frequency=M&as_of=YYYY-MM-DD&start=&end=` UN Comtrade 雙邊貿易金額（美元）。回傳 `as_of` 當天已釋出的版本，每一期都有一列，附 `available_date` 與 `status`（有申報、沒有紀錄、當時的 HS 沒有這個代碼、缺報）；沒有收錄的組合回 400，當天沒有任何資料回 404，本機還沒下載回 503。**Source: UN Comtrade，不得對外散布**
+- `GET /api/comtrade/changes` 本機已保存的異動清單；`GET /api/comtrade/changes/{frequency}/{period}?obtained_date=YYYY-MM-DD` 一個期間在某一天取得的新值與修訂。兩者都不會呼叫聯合國
 - `GET /api/market-derivatives-summary?date=YYYY-MM-DD` 臺股期貨（TX）近月行情與全市場未平倉、臺指選擇權（TXO）買賣權成交量／未平倉與 Put/Call 比（TAIFEX 公布值＋本服務由逐履約價行情計算的 `pcr_volume`／`pcr_oi`）、三大法人期貨／選擇權未平倉（TAIFEX）；最早 `date=1998-07-21`，非交易日回溯最多 14 天並以 `data_date` 標示
 - `GET /api/taiwan-vix-estimate?date=YYYY-MM-DD` 臺指 VIX **試算值，非期交所官方 TAIWAN VIX**：Cboe VIX 公式、TXO 近月與次近月每日結算價，附兩個月份、剩餘天數、履約價數、遠期價格來源；算不出來時 `vix_estimate=null` 並附原因；最早 `date=2001-12-24`；`available_date` 是交易日的次一日曆日，查今天只回前一交易日
 - `GET /api/ohlcv?stk_code=XXXX&from=YYYY-MM-DD&to=YYYY-MM-DD` 日 K OHLCV 行情（上市 + 上櫃整合，智能切換）：≤ 7 天範圍逐日拉全市場 payload（MI_INDEX / dailyQuotes）+ 磁碟 cache；> 7 天逐月拉單股整月 payload（STOCK_DAY / tradingStock）。TPEx 上游「張 / 仟元」已對齊到「股 / 元」。
@@ -250,6 +260,14 @@ Swagger UI: http://localhost:5000/docs
   - **推估值**：30 年期公債在 2002-02-19 至 2006-02-08 停止公布，H.15 這段仍有值，標 `is_estimated=true`。
   - **上游缺日**：WTI 有部分交易日沒有值，主要在 1994–2006 與 2011 年（EIA 兩個發布頁一致），最長 1999-09-01 至 09-15，不補值。
   - **保存位置**：`~/.local/share/twstock_api/us_macro`（可用 `US_MACRO_DIR` 改）。舊版本無法重新下載，不要當快取清掉。
+- **UN Comtrade 雙邊貿易**（2026-12-26 查閱與實測）：免費金鑰 `COMTRADE_API_KEY`（環境變數或 `envs/.env`），每日 500 次、每次最多 100,000 筆。
+  - **條款**：[授權協議](https://comtrade.un.org/en/license-agreement)與[使用政策](https://uncomtrade.org/docs/policy-on-comtrade-data-use/)：內部使用（研究、分析、模型）不需許可；**未經許可不得[再散布](https://uncomtrade.org/docs/re-dissemination-of-data/)**。必須註明「Source: UN Comtrade」。資料只存在本機，repo、CI 與測試都沒有實際資料；這個服務不可以公開。
+  - **手動下載**：`tools/comtrade_fetch.py`，不排程。API 只讀本機，不用額度。沒有金鑰只影響下載，已下載的資料與其他端點照常。
+  - **台灣**是代碼 490「Other Asia, nes」，[只有年資料](https://uncomtrade.org/docs/taiwan-province-of-china-trade-data/)（1997–2024）。月資料要看夥伴國的申報。說明頁沒有寫數字來自哪個機關。
+  - **可得日**：官方釋出日的次日。上游每期只留最新版本，2020–2023 年大量重新釋出，所以舊月份可得日偏晚，先前的值看不到。
+  - **缺口**（2026-12-26）：月資料美國、墨西哥、日本、馬來西亞、香港從 2010-01 起沒有中斷；越南只有 2015–2023；中國缺 2012-10 到 2015-12，最後是 2024-12；韓國 2013 起；印度 2011 起；印尼 2012-12 起。年資料越南沒有 1997–1999 與 2024 以後，台灣沒有 2025。
+  - **比對**：美國自台灣進口的 FOB 值和普查局 56 個值，55 個差 1% 內、最大 1.9%。台灣出口總額和[財政部](https://data.gov.tw/dataset/28537)相比，2016–2024 年差 2.4% 內，2001–2015 年偏低，最多 8.5%（原因未證實）。四位碼的台灣出口沒有第二來源可比對。
+  - **保存位置**：`~/.local/share/twstock_api/comtrade`（可用 `COMTRADE_DIR` 改），約 210 MB。舊版本無法重新下載，不要當快取清掉。
 - **MOPS 重大訊息（t05st02）**（2026-12-24 實測）：`POST https://mopsov.twse.com.tw/mops/web/ajax_t05st02`，`TYPEK=all` 一次回傳全市場一天的全文（UTF-8 HTML，忙碌日約 2.6 MB、約 1 秒），免費、免 API key。
   - **日界**：頁面寫明「本日重大訊息包含前一日17:30以後之訊息」，服務只取發言日期等於查詢日的公告。
   - **最早**：`1992-12-29`；往前連續 60 個非週日都明確回「查無」。1990 年代初部分發言時間是整點，可能是事後補登；少數時間是 `0`（沒有記錄），回傳 `null`；事實發生日也多半空白。
@@ -276,6 +294,15 @@ twstock_api/
 ```
 
 ## 版本紀錄
+
+### v0.0.19 — 2026-12-26
+
+**新增 UN Comtrade 雙邊貿易（年 1997 起、月 2010-01 起）**
+
+- 新增 `GET /api/comtrade/trade`、`GET /api/comtrade/changes`、`GET /api/comtrade/changes/{frequency}/{period}`（`app/comtrade_source.py`），與手動下載工具 `tools/comtrade_fetch.py`。
+- 可得日規則在 `app/pit.py`（`comtrade_available_date`）；修訂存成新版本，不覆蓋第一次的值。
+- db/poc：`comtrade_change_list` → `raw_comtrade` → `comtrade_dataset`、`comtrade_trade`。
+- 測試：`tests/source/test_comtrade_source.py`（含金鑰不外洩）、`tests/endpoint/test_comtrade_endpoint.py`、`tests/sql/test_comtrade_sql.py`（都是虛構資料）；`tests/upstream/` 的 comtrade contract 在 CI 沒有金鑰，標示 NOT VERIFIED；題目草稿 Q131、Q132。
 
 ### v0.0.17 — 2026-12-26
 
