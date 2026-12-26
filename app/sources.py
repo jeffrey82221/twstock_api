@@ -78,6 +78,13 @@ def get_source_errors() -> list[SourceError]:
     return list(errs) if errs else []
 
 
+def source_error_causes(since: int = 0) -> str:
+    """本次請求第 `since` 筆之後的來源錯誤，合成一行（給 endpoint 的 detail 用）。"""
+    return "; ".join(
+        f"{e.source} status={e.status_code}{' (rate limited)' if e.is_rate_limited else ''}: {e.message}"
+        for e in get_source_errors()[since:])
+
+
 def _record_source_error(err: SourceError) -> None:
     """寫入請求級的錯誤並同時 log。若未在 request context下，只 log 不寫入。"""
     log_msg = (

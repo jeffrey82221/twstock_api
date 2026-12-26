@@ -24,8 +24,8 @@ _waiting: contextvars.ContextVar[Optional[dict]] = contextvars.ContextVar("twsto
 _shared_loads: set[asyncio.Task] = set()     # strong refs；呼叫端放棄後載入仍要跑完
 
 
-def waiting_on(source: Union[str, Callable[[], str]], what: str) -> None:
-    """記下目前在等的上游；`source` 可以是函式，到真正逾時才決定名稱（共用載入會換上游）。"""
+def waiting_on(source: Union[str, Callable[[], str]], what: Union[str, Callable[[], str]]) -> None:
+    """記下目前在等的上游；兩個參數都可以是函式，到真正逾時才決定內容（共用載入會換上游、並行下載會陸續完成）。"""
     state = _waiting.get()
     if state is not None:
         state.update(source=source, what=what)
@@ -39,8 +39,9 @@ async def run_with_deadline(work: Awaitable[Any], total_s: float) -> Any:
         return await asyncio.wait_for(work, total_s)
     except asyncio.TimeoutError:
         source = state["source"]() if callable(state["source"]) else state["source"]
-        message = f"{state['what']} not ready within the {total_s:.0f}s request budget"
-        _record_source_error(SourceError(source=source, url=state["what"], status_code=None, message=message))
+        what = state["what"]() if callable(state["what"]) else state["what"]
+        message = f"{what} not ready within the {total_s:.0f}s request budget"
+        _record_source_error(SourceError(source=source, url=what, status_code=None, message=message))
         raise UpstreamFetchError(f"{source}: {message}") from None
     finally:
         _waiting.reset(token)
@@ -62,7 +63,8 @@ async def attempt(source: str, what: str, fetch: Callable[[], Awaitable[Any]], *
     raise UpstreamFetchError(f"{source}: {message}")
 
 
-async def shared(load: Callable[[], Awaitable[Any]], what: str, source: Callable[[], str]) -> Any:
+async def shared(load: Callable[[], Awaitable[Any]], what: Union[str, Callable[[], str]],
+                 source: Union[str, Callable[[], str]]) -> Any:
     """等一個多請求共用的載入。呼叫端被取消（期限到）時載入繼續跑完，其他等待者與快取不受影響。"""
     waiting_on(source, what)
     task = asyncio.ensure_future(load())
