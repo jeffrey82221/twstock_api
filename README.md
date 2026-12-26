@@ -276,6 +276,16 @@ twstock_api/
 
 ## 版本紀錄
 
+### v0.0.16 — 2026-12-26
+
+**`GET /api/ohlcv` 整個請求限時 35 秒，逾時時指出在等哪個上游**
+
+- 原本單一檔案最長要等 41–92 秒，超過 Postgres 的 45 秒 `http.timeout_msec`，資料庫端只看得到「Operation timed out」。
+- 逾時回 504、上游失敗回 502，都不會被 `job_control.http_cache` 快取；`detail` 與 `[source-error]` log 寫明上游、檔案與日期，例如 `TPEx: dailyQuotes 2026-12-25 not ready within the 35s request budget`。
+- 逾時後下載會在背景跑完並寫入磁碟 cache；同一個檔案正在下載時，後來的請求等同一份，不重複打上游。
+- 單次等待改為 10 秒（MI_INDEX）與 15 秒（其他），重試次數不變。正常回應的內容不變。
+- 測試：`tests/source/test_ohlcv_deadline.py`（合成資料、模擬時鐘）。
+
 ### v0.0.15 — 2026-12-26
 
 **新增美國 2／10／30 年期公債殖利率與 WTI 原油每日序列**
