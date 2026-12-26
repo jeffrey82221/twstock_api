@@ -599,6 +599,7 @@ chain_list → chain_info_list → company_list ─┬─► company_basic_info_
                                              └─► (raw_company_info：判定是否上市櫃；I015 起兩條股利歷史都改從 company_basic_info_list 出發)
 product_revenue_filer_scope_list ─► (raw_product_revenue_filers) ─► product_revenue_filer_list
 market_valuation_date_list（市場層級，無個股上游）
+us_macro_change_list（美國市場層級，無個股上游）
 factory_registry_snapshot_list（市場層級，無個股上游；每月手動一次）
 ```
 
@@ -632,6 +633,7 @@ seed 的 INSERT 要求**所有欄位 NOT NULL**（[`pipeline.py` `_build_seed_in
 | `product_revenue_filer_list` | `stk_code`、`ym` | `report_month` | `raw_product_revenue`、`product_revenue` | MOPS t05st08 |
 | `market_material_info_day_list` | —（全市場一天一列，用 `since`／`until`） | `spoke_date` | `raw_market_material_info`、`material_info` | MOPS t05st02 |
 | `factory_registry_snapshot_list` | —（一份快照一列，`filters: {}`） | `available_date` | `raw_factory_registry`、`listed_company_factory` | 登記工廠名錄（經濟部） |
+| `us_macro_change_list` | —（一次異動一列，`filters: {}`） | `obtained_date` | `raw_us_macro`、`us_macro_daily` | 美國公債殖利率（聯準會理事會 H.15）、WTI 原油（EIA） |
 
 ### 8.3 預算與護欄
 

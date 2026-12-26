@@ -48,7 +48,7 @@ pytest tests/ -m "not upstream_contract and not poc_view_select" -q
 
 ## 上游 contract 測試
 
-`tests/upstream/test_upstream_contracts.py` 驗證 TWSE、TPEx、FinMind、GCIS、IC Chain、yfinance、外資持股、法人買賣、OHLCV、valuation 、TAIFEX（期貨／選擇權行情、Put/Call 比、三大法人，含 OpenAPI 交叉比對）、登記工廠名錄與重大訊息 OpenAPI 的官方 response shape。此測試會連線至上游服務，可能受 rate limit、暫時 outage 或上游資料變動影響；`test-upstream` workflow job 會在每次 PR 自動執行。本機執行方式：
+`tests/upstream/test_upstream_contracts.py` 驗證 TWSE、TPEx、FinMind、GCIS、IC Chain、yfinance、外資持股、法人買賣、OHLCV、valuation 、TAIFEX（期貨／選擇權行情、Put/Call 比、三大法人，含 OpenAPI 交叉比對）、登記工廠名錄、美國 H.15 殖利率與 EIA 原油、重大訊息 OpenAPI 的官方 response shape。此測試會連線至上游服務，可能受 rate limit、暫時 outage 或上游資料變動影響；`test-upstream` workflow job 會在每次 PR 自動執行。本機執行方式：
 
 ```bash
 RUN_UPSTREAM_CONTRACT_TESTS=1 pytest tests/upstream/ -m upstream_contract -q
@@ -107,7 +107,7 @@ RUN_POC_VIEW_SELECT_TESTS=1 pytest -m poc_view_select tests/live_sql/ -v
 
 # TWStock Query · 台灣上市櫃公司查詢平台
 
-> **Version: v0.0.13**
+> **Version: v0.0.15**
 
 整合免費公開資料源（TWSE OpenAPI、TPEx OpenAPI、FinMind v4、經濟部商工 API），
 提供任一上市/上櫃公司的基本資料、主要營業項目、EPS、營收、淨利、股利、營業利潤率、營收成長率、總經理等資訊。
@@ -182,6 +182,8 @@ uvicorn app.main:app --host 0.0.0.0 --port 5000
 - `GET /api/market-material-information?date=YYYY-MM-DD` 全市場單日重大訊息；當日沒有公告回 200 與空陣列（`found=false`），上游失敗回 502
 - `GET /api/company/{stock_id}/factories?as_of=YYYY-MM-DD` 個股在台灣的登記工廠（經濟部登記工廠名錄）：登記編號、名稱、地址、狀態、產業類別、主要產品、核准日期。使用取得日 `available_date <= as_of` 的最新快照；沒有工廠回 200、`found=false`，早於第一份快照回 404，下載失敗回 503
 - `GET /api/factory-registry/snapshots` 已保存的名錄快照（呼叫時檢查上游，每天最多一次）；`GET /api/factory-registry/listed-factories?available_date=YYYY-MM-DD` 一份快照的全部上市櫃公司與工廠
+- `GET /api/us-macro/series/{series_id}?as_of=YYYY-MM-DD&start=&end=` 美國 2／10／30 年期公債殖利率（`US2Y`、`US10Y`、`US30Y`，年利率 %）與 WTI 原油現貨價（`WTI`，美元／桶，可為負值）。`as_of` 是台北日期，回傳當天已公布的最新值，以 `data_date`（美國日期）與 `available_date`（台灣可得日）標示；給 `start`／`end` 另回區間明細。沒有值的日子不回列、不補 0；早於最早可得日回 400，上游失敗回 503
+- `GET /api/us-macro/changes` 已保存的異動清單（呼叫時檢查上游，每天最多一次）；`GET /api/us-macro/changes/{series_id}?obtained_date=YYYY-MM-DD` 某一天取得的新增與修訂
 - `GET /api/market-derivatives-summary?date=YYYY-MM-DD` 臺股期貨（TX）近月行情與全市場未平倉、臺指選擇權（TXO）買賣權成交量／未平倉與 Put/Call 比（TAIFEX 公布值＋本服務由逐履約價行情計算的 `pcr_volume`／`pcr_oi`）、三大法人期貨／選擇權未平倉（TAIFEX）；最早 `date=1998-07-21`，非交易日回溯最多 14 天並以 `data_date` 標示
 - `GET /api/ohlcv?stk_code=XXXX&from=YYYY-MM-DD&to=YYYY-MM-DD` 日 K OHLCV 行情（上市 + 上櫃整合，智能切換）：≤ 7 天範圍逐日拉全市場 payload（MI_INDEX / dailyQuotes）+ 磁碟 cache；> 7 天逐月拉單股整月 payload（STOCK_DAY / tradingStock）。TPEx 上游「張 / 仟元」已對齊到「股 / 元」。
 - `GET /api/chains` 列出全部 47 條產業鏈（IC 代碼 + 名稱）
@@ -210,6 +212,21 @@ Swagger UI: http://localhost:5000/docs
   - **涵蓋範圍**：只列現存工廠，歇業或註銷的會從下一版消失。不含海外工廠；子公司、分公司以自己的統編登記，不算在母公司。沒有產能或產值；主要產品是分類名稱。TDR 的統編都是 `00000000`，無法比對，回 `reason=no_tax_id`。
   - **個人資料**：工廠負責人姓名在解析時就捨棄，不進 API、資料庫或快照；原始 ZIP 不寫入磁碟。
   - **固定網址**：資料集頁面的下載清單在 `www.ida.gov.tw`，該網站封鎖程式連線，所以不讀清單，直接用 ZIP 網址。網址若更換，下載會失敗（503），要到資料集頁面查新網址並更新 `app/factory_registry_source.py` 的 `ZIP_URL`。遇到封鎖就停下回報，不改標頭、不繞過。
+- **美國公債殖利率與 WTI 原油**（2026-12-26 實測）：官方來源、免費、免 API key，每次下載整份歷史檔，每天最多一次。
+
+  | 序列 | 來源與代碼 | 對應的 FRED 代碼 | 最早資料日 |
+  | --- | --- | --- | --- |
+  | `US2Y` | 聯準會理事會 [H.15](https://www.federalreserve.gov/releases/h15/) `RIFLGFCY02_N.B` | DGS2 | `1976-06-01` |
+  | `US10Y` | H.15 `RIFLGFCY10_N.B` | DGS10 | `1962-01-02` |
+  | `US30Y` | H.15 `RIFLGFCY30_N.B` | DGS30 | `1977-02-15` |
+  | `WTI` | 美國能源資訊署（EIA）[現貨價](https://www.eia.gov/dnav/pet/pet_pri_spt_s1_d.htm) `RWTC` | DCOILWTICO | `1986-01-02` |
+
+  - **不使用 FRED**：[FRED 服務條款](https://fred.stlouisfed.org/legal/)禁止以 API 儲存、快取內容或放進資料庫（沒有個人用途例外）。H.15 與 EIA 的資料原則上屬公有領域，引用時註明出處：Board of Governors of the Federal Reserve System (H.15)、U.S. Energy Information Administration。
+  - **可得日**：上游只有現值，沒有歷史版本。第一次取得的值依發布時程推算：H.15 是下一個有值日的隔天（美東 16:15 公布，台灣已是隔天）；EIA 是資料日兩天後起第一個週三再加 3 天。沒有時程佐證的年代（H.15 1997-10-15 以前、EIA 2005-11-09 以前）標為 `assumed`。
+  - **修訂**：上線後值有變動，就存成新版本，可得日是取得日，舊版本不改。上線前的修訂看不到，回填的值不一定是當年公布的值。
+  - **推估值**：30 年期公債在 2002-02-19 至 2006-02-08 停止公布，H.15 這段仍有值，標 `is_estimated=true`。
+  - **上游缺日**：WTI 有部分交易日沒有值，主要在 1994–2006 與 2011 年（EIA 兩個發布頁一致），最長 1999-09-01 至 09-15，不補值。
+  - **保存位置**：`~/.local/share/twstock_api/us_macro`（可用 `US_MACRO_DIR` 改）。舊版本無法重新下載，不要當快取清掉。
 - **MOPS 重大訊息（t05st02）**（2026-12-24 實測）：`POST https://mopsov.twse.com.tw/mops/web/ajax_t05st02`，`TYPEK=all` 一次回傳全市場一天的全文（UTF-8 HTML，忙碌日約 2.6 MB、約 1 秒），免費、免 API key。
   - **日界**：頁面寫明「本日重大訊息包含前一日17:30以後之訊息」，服務只取發言日期等於查詢日的公告。
   - **最早**：`1992-12-29`；往前連續 60 個非週日都明確回「查無」。1990 年代初部分發言時間是整點，可能是事後補登；少數時間是 `0`（沒有記錄），回傳 `null`；事實發生日也多半空白。
@@ -236,6 +253,15 @@ twstock_api/
 ```
 
 ## 版本紀錄
+
+### v0.0.15 — 2026-12-26
+
+新增美國 2／10／30 年期公債殖利率與 WTI 原油每日序列。
+
+- 新增 `GET /api/us-macro/series/{series_id}`、`GET /api/us-macro/changes`、`GET /api/us-macro/changes/{series_id}?obtained_date=`（`app/us_macro_source.py`）。
+- 可得日規則在 `app/pit.py`（`h15_available_date`、`eia_spot_available_date`）；修訂以取得日存成新版本。
+- db/poc：`us_macro_change_list` → `raw_us_macro` → `us_macro_daily`（每個版本一列）。
+- 測試：`tests/source/test_us_macro_source.py`、`tests/endpoint/test_us_macro_endpoint.py`、`tests/sql/test_us_macro_sql.py`（都是虛構資料）、`tests/upstream/` 的 us-macro contract；題目草稿 Q126、Q127。
 
 ### v0.0.14 — 2026-12-25
 
