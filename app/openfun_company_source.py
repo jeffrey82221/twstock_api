@@ -287,7 +287,9 @@ async def get_as_of(stock_id: str, as_of: date) -> dict[str, Any]:
     known = [v for v in history["versions"] if v["available_date"] and v["available_date"] <= as_of.isoformat()]
     latest = None
     if known:
-        board = next(v["board"] for v in reversed(known) if v["board"] is not None)      # kept only where it changed
+        # `board` is kept only where it changed, so the unchanged list may stand on an older version without a date
+        so_far = [v for v in history["versions"] if v["version_no"] <= known[-1]["version_no"]]
+        board = next(v["board"] for v in reversed(so_far) if v["board"] is not None)
         latest = {**known[-1], "board": board}
     return {
         "stock_id": stock_id, "tax_id": history["tax_id"], "as_of": as_of.isoformat(), "found": bool(known),

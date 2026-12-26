@@ -1160,7 +1160,7 @@ class CompanyRegistrationVersion(BaseModel):
     board_members_changed: bool = Field(..., description="董監事成員是否變更。")
     company_name: str = Field(..., description="公司登記名稱（當時）。")
     status: str | None = Field(None, description="登記現況，例如 `核准設立`、`解散`。")
-    authorized_capital: int | None = Field(None, description="資本總額（新台幣元）。")
+    authorized_capital: int | None = Field(None, description="資本總額（新台幣元）。無面額股的公司（6969、7812）登記的是 0 或股數，不是金額，會小於實收資本額。")
     paid_in_capital: int | None = Field(None, description="實收資本額（新台幣元）。")
     address: str | None = Field(None, description="公司登記地址。")
     registry_office: str | None = Field(None, description="登記機關。")

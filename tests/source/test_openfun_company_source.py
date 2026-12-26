@@ -166,6 +166,19 @@ def test_as_of_never_uses_a_version_nobody_could_see(upstream, as_of, number):
     assert len(result["registration"]["board"]) == (2 if number == 1 else 3)
 
 
+def test_a_first_version_without_a_date_is_never_returned(upstream):
+    changed = answer()
+    log = changed["data"]["_change_logs"]
+    log["最後核准變更日期"][0]["old_value"] = ""
+    log["董監事名單"] = [entry for entry in log["董監事名單"] if entry["db_updated_at"] != log["實收資本額(元)"][0]["db_updated_at"]]
+    changed["data"]["董監事名單"] = log["董監事名單"][0]["new_value"]
+    upstream[0].append(changed)
+    before = asyncio.run(src.get_as_of("1111", date(2014, 3, 4)))
+    assert not before["found"] and before["registration"] is None
+    second = asyncio.run(src.get_as_of("1111", date(2014, 3, 5)))["registration"]
+    assert second["version_no"] == 2 and "board" not in second["changed_fields"] and len(second["board"]) == 3
+
+
 def test_companies_without_a_registration(upstream):
     replies, calls = upstream
     replies.append(NOT_REGISTERED)

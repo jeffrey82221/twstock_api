@@ -91,6 +91,7 @@ WHERE v.is_first AND v.authorized_capital IS NOT NULL AND NOT EXISTS (SELECT 1 F
 
 ## 已知限制
 - 母體是現在的上市櫃公司，已下市的公司不在內（存活者偏誤）。
+- 11 檔的第 1 版沒有 `available_date`（上游沒有核准日期），`available_date <= T` 不會選到它；清單見 `db/poc/README.md`。
 - 歐噴定期讀取登記資料；兩次讀取之間核准兩次，只會看到後一次。
 - 實收資本額和交易所名單的差異是登記時間差（可轉債、庫藏股、員工認股先反映在交易所），不列為斷言。
 
