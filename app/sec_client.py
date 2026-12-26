@@ -43,6 +43,7 @@ MIN_INTERVAL_S = 0.2
 ATTEMPTS = 3
 TIMEOUT_S = 15.0
 MAX_BYTES = 200_000_000
+REQUEST_LIMIT = "SEC_MAX_REQUESTS"       # optional: the most requests, retries included, that may ever be sent from this CACHE_DIR
 CACHE_DIR = Path(os.environ.get("SEC_CACHE_DIR") or Path.home() / ".cache" / "twstock_api" / "sec")
 CLEAR_BLOCK = "python tools/sec_update.py clear-block"
 
@@ -53,12 +54,20 @@ class SecNotConfigured(UpstreamFetchError):
     """There is no contact to declare, so nothing may be sent."""
 
 
+class SecRequestLimit(UpstreamFetchError):
+    """SEC_MAX_REQUESTS is used up; nothing was sent."""
+
+
 class SecBlocked(UpstreamFetchError):
     """The SEC refused a request; every request stops until a person clears the block."""
 
 
 class SecNotFound(LookupError):
     """HTTP 404: the document does not exist."""
+
+
+class SecBadRequest(UpstreamFetchError):
+    """HTTP 400: the request itself is wrong; asking again does not help."""
 
 
 # ---------- contact ----------
@@ -128,6 +137,10 @@ def _reserve_slot() -> float:
         if blocked:
             raise SecBlocked(f"SEC requests are stopped since {blocked['at']}: HTTP {blocked['status']} for "
                              f"{blocked['url']}. Report it; after checking, run `{CLEAR_BLOCK}`")
+        limit, sent = os.environ.get(REQUEST_LIMIT), state.get("sent", 0)
+        if limit and sent >= int(limit):
+            raise SecRequestLimit(f"{sent} requests were sent to the SEC; {REQUEST_LIMIT} allows {limit}")
+        state["sent"] = sent + 1
         now = _now()
         last = state.get("last_slot", 0.0)
         slot = max(now, last + MIN_INTERVAL_S) if last < now + 60 else now      # further ahead: the clock was set back
@@ -179,6 +192,8 @@ async def _download(url: str) -> bytes:
                     state["blocked"] = {"at": datetime.now(ZoneInfo("Asia/Taipei")).isoformat(timespec="seconds"),
                                         "status": status, "url": url.split("?")[0]}
                 raise _fail(url, status, f"{problem}: refused; no more requests until `{CLEAR_BLOCK}`", SecBlocked)
+            if status == 400:
+                raise _fail(url, status, problem, SecBadRequest)
             if status < 500:
                 break
         if attempt < ATTEMPTS:

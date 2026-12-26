@@ -1022,6 +1022,150 @@ class SecUpdateFinancialsResponse(_SecUpdatePart):
     items: list[SecUpdateFinancial] = Field(..., description="這次新取得的申報帶來的數字：首次出現或與前一版不同。")
 
 
+class SecSearchHit(BaseModel):
+    """全文搜尋找到的一份文件（主文件或附件）。"""
+
+    accession_number: str = Field(..., description="申報編號。")
+    document: str = Field(..., description="檔名。")
+    document_type: str = Field(..., description="文件類型：`10-K`、`EX-10.1`、`EX-99.1` 等。")
+    form: str = Field(..., description="所屬申報的表格。")
+    filing_date: date = Field(..., description="SEC 申報日（美東日期）。")
+    period_ending: date | None = Field(None, description="報告期間結束日。")
+    ciks: list[int] = Field(..., description="申報公司的 CIK；聯合申報會有多家。")
+    companies: list[str] = Field(..., description="申報公司名稱（上游現在的名稱）。")
+    items: list[str] = Field(..., description="8-K 的 Item 代碼；其他表格為空。")
+    available_at: datetime = Field(..., description="公眾可以讀到的時間（台北，不帶時區）。上游沒有收件時間，取申報日美東 22:00，只會晚不會早。")
+    available_date: date = Field(..., description="`available_at` 的日期。")
+    available_basis: Literal["filing_date"] = Field(..., description="固定為 `filing_date`。")
+    url: str = Field(..., description="文件連結。")
+
+
+class SecSearchResponse(BaseModel):
+    """`GET /api/sec/search` 回應。"""
+
+    q: str = Field(..., description="查詢字串。")
+    start: date = Field(..., description="申報日起（美東）。")
+    end: date = Field(..., description="申報日迄（美東）；`as_of` 當天還讀不到的申報日不查。")
+    as_of: date = Field(..., description="查詢日（台北）。")
+    total: int = Field(..., description="符合的文件數。0 代表上游完整搜尋過而沒有結果；搜尋失敗回 503，不會是 0。")
+    total_is_lower_bound: bool = Field(..., description="true：超過 10,000 份，上游只算到這裡，實際更多。")
+    count: int = Field(..., description="這次回傳的份數。")
+    is_truncated: bool = Field(..., description="true：還有符合的文件沒有回傳。")
+    items: list[SecSearchHit] = Field(..., description="依上游的相關度排序，不是時間。")
+    source: str = Field(..., description="資料來源。")
+
+
+class SecTwAlias(BaseModel):
+    stock_id: str = Field(..., description="台股代號。")
+    company_name: str | None = Field(None, description="公司名稱；已下市公司可能沒有。")
+    alias: str = Field(..., description="搜尋用的英文名稱；`kind=legal` 時不含公司型態字尾。")
+    kind: Literal["legal", "short", "former"] = Field(..., description=(
+        "`legal` 法定英文名，後面要接 Inc.／Co., Ltd. 等字尾才算；`short` 簡稱或品牌，人工看過命中內容才收；`former` 舊名或已下市公司。"))
+    source: str = Field(..., description="名稱來源：`trade_registry` 是經濟部國際貿易署出進口廠商登記資料（以統一編號對應），其他為人工補充的出處。")
+    note: str | None = Field(None, description="備註。")
+
+
+class SecTwAliasResponse(BaseModel):
+    """`GET /api/sec/tw-aliases` 回應。"""
+
+    obtained_date: date = Field(..., description="名稱取得日；名稱是現值。")
+    count: int = Field(..., description="筆數。")
+    items: list[SecTwAlias] = Field(..., description="名稱。沒有列出的公司等於沒有被搜尋。")
+
+
+class _SecFilingRef(BaseModel):
+    cik: int = Field(..., description="申報公司的 CIK。")
+    accession_number: str = Field(..., description="申報編號。")
+    form: str = Field(..., description="表格。")
+    filing_date: date = Field(..., description="SEC 申報日（美東日期）。")
+    available_at: datetime = Field(..., description="公眾可以讀到的時間（台北，不帶時區）。")
+    available_date: date = Field(..., description="`available_at` 的日期。")
+    available_basis: Literal["acceptance", "dissemination", "filing_date"] = Field(..., description="同申報清單。")
+    obtained_date: date = Field(..., description="本系統讀出這筆內容的日子。")
+
+
+class SecTwMention(_SecFilingRef):
+    """一份申報文件裡提到一家台灣公司的一個句子。**提到不等於供應關係。**"""
+
+    items: list[str] = Field(..., description="8-K 的 Item 代碼；其他表格為空。")
+    document: str = Field(..., description="檔名。")
+    document_type: str = Field(..., description="文件類型：主文件或附件編號。")
+    url: str = Field(..., description="文件連結。")
+    stock_id: str = Field(..., description="被提到的台股代號。")
+    company_name: str | None = Field(None, description="公司名稱（現在的）。")
+    relation: Literal["supplier", "customer", "competitor", "joint_venture"] | None = Field(None, description=(
+        "台灣公司對申報公司的角色，只有句型規則明確成立時才有值；null 是未分類。"))
+    relation_rule: str | None = Field(None, description="成立的規則名稱（`app/sec_relations.py` 的 `RULES`）。")
+    evidence_number: int = Field(..., description="同一份文件、同一家公司的第幾句。")
+    evidence: str = Field(..., description="證據句，最多約 400 字元；`…` 表示截斷。")
+    alias: str = Field(..., description="命中的名稱。")
+    alias_kind: Literal["legal", "short", "former"] = Field(..., description="名稱種類。")
+    matched_text: str = Field(..., description="文件上的寫法。")
+    section: str | None = Field(None, description="所在段落的 Item 編號，例如 `1A`；文件沒有這種標題時為 null。")
+    paragraph_number: int = Field(..., description="第幾段（由 1 起算）。")
+    paragraph_count: int = Field(..., description="文件總段數。")
+    mention_count: int = Field(..., description="這份文件提到這家公司的次數。")
+    sentence_count: int = Field(..., description="提到這家公司的不同句子數；大於回傳的句數表示有句子沒保留。")
+
+
+class SecTwMentionOfFiler(SecTwMention):
+    ticker: str = Field(..., description="申報公司的美股代號（公司清單上的）。")
+
+
+class SecTwMentionsResponse(BaseModel):
+    """`GET /api/sec/tw-mentions` 回應。"""
+
+    as_of: date = Field(..., description="查詢日（台北）。")
+    total: int = Field(..., description="符合條件的句數。")
+    count: int = Field(..., description="這次回傳的句數；小於 `total` 表示被 `limit` 截斷。")
+    items: list[SecTwMentionOfFiler] = Field(..., description="由新到舊。")
+    source: str = Field(..., description="資料來源。")
+
+
+class SecAgreement(_SecFilingRef):
+    """一份帶 Item 1.01（簽訂重大契約）代碼的 8-K。"""
+
+    items: list[str] = Field(..., description="這份 8-K 的全部 Item 代碼。")
+    url: str = Field(..., description="8-K 主文件連結；合約全文通常在附件或下一份季報。")
+    status: Literal["extracted", "shared_section", "refers_elsewhere", "not_found", "no_document", "download_failed"] = Field(..., description=(
+        "`extracted` 取得段落；`shared_section` 1.01 和其他 Item 的標題並列、共用一段內文；`refers_elsewhere` 段落只寫「見其他 Item」；`not_found` 切不出段落；`no_document`、`download_failed` 沒讀到。"
+        "後三者不代表沒有合約。"))
+    excerpt: str | None = Field(None, description="段落開頭，最多約 1,200 字元。")
+    section_length: int = Field(..., description="整段的字元數。")
+    agreement_type: Literal["supply", "license", "merger", "financing", "compensation", "lease"] | None = Field(None, description=(
+        "段落裡最先出現的合約名稱屬於哪一類；null 是未分類。只用來篩選。"))
+    agreement_term: str | None = Field(None, description="據以分類的合約名稱原文。")
+
+
+class SecFilingScan(_SecFilingRef):
+    """一份搜尋過台灣公司名稱的申報。"""
+
+    candidate_documents: int = Field(..., description="全文搜尋指出可能提到的文件數（主文件與附件）。")
+    unread_documents: int = Field(..., description="其中讀不到的份數；大於 0 時，0 家不可當成沒有提到。")
+    companies_named: int = Field(..., description="提到幾家台灣公司。")
+
+
+class SecTextUpdateListResponse(BaseModel):
+    """`GET /api/sec/text-updates` 回應。"""
+
+    count: int = Field(..., description="筆數。")
+    updates: list[SecUpdate] = Field(..., description="哪家公司在哪一天讀出了新內容。")
+    companies_in_scope: int = Field(..., description="公司清單的家數。")
+    not_searched: list[str] = Field(..., description="清單裡還沒搜尋台灣公司名稱的公司。")
+
+
+class SecTextUpdateMentionsResponse(_SecUpdatePart):
+    items: list[SecTwMention] = Field(..., description="這次新找到的句子。")
+
+
+class SecTextUpdateAgreementsResponse(_SecUpdatePart):
+    items: list[SecAgreement] = Field(..., description="這次讀出的 Item 1.01。")
+
+
+class SecTextUpdateScansResponse(_SecUpdatePart):
+    items: list[SecFilingScan] = Field(..., description="這次完成搜尋的申報，沒有提到任何台灣公司的也在內。")
+
+
 class MaterialInfoItem(BaseModel):
     """MOPS 重大訊息的單則公告。"""
 

@@ -2,9 +2,13 @@
 
     python tools/sec_update.py                      # how many companies are missing or old, and what it would cost
     python tools/sec_update.py download [TICKER ...]  # download them; --max-age-hours 24 skips what is newer
+    python tools/sec_update.py aliases              # English names of the Taiwan-listed companies (one 100 MB file)
+    python tools/sec_update.py mentions             # search the filings for them, and read the documents found
+    python tools/sec_update.py agreements           # the Item 1.01 section of every 8-K that has one
     python tools/sec_update.py clear-block          # after a person has looked at why the SEC refused
 
-Then fill the database: crawl_insert_filtered on `sec_update_list` (db/poc/README.md).
+`mentions` and `agreements` need `download` first, `mentions` also `aliases`. Stopped halfway, they go on where they were.
+Then fill the database: crawl_insert_filtered on `sec_update_list` and `sec_text_update_list` (db/poc/README.md).
 """
 from __future__ import annotations
 
@@ -16,10 +20,11 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from app import sec_client, sec_edgar_source as src  # noqa: E402
+from app import sec_aliases, sec_client, sec_edgar_source as src, sec_filing_text as text  # noqa: E402
 from app.errors import UpstreamFetchError  # noqa: E402
 
 WORKERS = 4
+SAVE_EVERY = 100
 
 
 def _due(tickers: list[str], max_age_hours: float) -> list[src.ScopeCompany]:
@@ -55,9 +60,81 @@ async def _download(rows: list[src.ScopeCompany]) -> int:
     return 1 if failed else 0
 
 
+async def _in_batches(todo: list, read, save) -> None:
+    """Read SAVE_EVERY at a time with WORKERS workers; what was read is saved even when the SEC refuses the rest."""
+    started = time.time()
+    for at in range(0, len(todo), SAVE_EVERY):
+        queue, done = list(reversed(todo[at:at + SAVE_EVERY])), []
+
+        async def worker():
+            while queue:
+                done.append(await read(queue.pop()))
+
+        try:
+            async with asyncio.TaskGroup() as group:
+                for _ in range(WORKERS):
+                    group.create_task(worker())
+        except* (sec_client.SecBlocked, sec_client.SecNotConfigured) as refused:
+            raise refused.exceptions[0] from None
+        finally:
+            save(done)
+        print(f"{min(at + SAVE_EVERY, len(todo))}/{len(todo)} in {time.time() - started:.0f} s", flush=True)
+
+
+async def _aliases() -> int:
+    rows = await sec_aliases.download_registry()
+    changed = sec_aliases.save(text.alias_folder(), src.taipei_today().isoformat(), rows)
+    names = text.aliases()
+    listed = await sec_aliases.load_basic_table()
+    print(f"{len(rows)} legal names from the registry{'' if changed else ' (unchanged)'}; {len(names)} names of "
+          f"{len({a.stock_id for a in names})} companies to search; no name for: "
+          f"{', '.join(sorted(set(listed) - {a.stock_id for a in names})) or 'none'}")
+    return 0
+
+
+async def _mentions() -> int:
+    today, new, unread = src.taipei_today(), 0, []
+    try:
+        matcher, todo, state = await text.plan_mentions(today)
+    except UpstreamFetchError as exc:
+        print(f"the search did not answer completely, so nothing counts as searched: {exc}", file=sys.stderr)
+        return 1
+    print(f"{len(matcher.names)} names searched; {len(todo)} documents to read", flush=True)
+
+    def save(entries):
+        nonlocal new
+        new += text.store_mentions(entries, today)
+        unread.extend(e["url"] for e in entries if e["problem"])
+
+    await _in_batches(todo, lambda row: text.read_mentions(row, matcher), save)
+    text.finish_mentions(state, today)
+    print(f"{new} new sentences; {len(unread)} documents could not be read", *unread[:20], sep="\n")
+    return 0
+
+
+async def _agreements() -> int:
+    todo, today, statuses = text.plan_agreements(), src.taipei_today(), {}
+    print(f"{len(todo)} reports with Item {text.AGREEMENT_ITEM} to read", flush=True)
+
+    async def read(row):
+        return row, await text.fetch_agreement(row[1])
+
+    def save(done):
+        by_cik = {}
+        for (cik, filing), result in done:
+            by_cik.setdefault(cik, {})[filing["accession_number"]] = result
+            statuses[result["status"]] = statuses.get(result["status"], 0) + 1
+        for cik, rows in by_cik.items():
+            text.store_agreements(cik, rows, today)
+
+    await _in_batches(todo, read, save)
+    print(statuses)
+    return 1 if statuses.get("download_failed") else 0
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("command", nargs="?", choices=["plan", "download", "clear-block"], default="plan")
+    parser.add_argument("command", nargs="?", choices=["plan", "download", "aliases", "mentions", "agreements", "clear-block"], default="plan")
     parser.add_argument("tickers", nargs="*")
     parser.add_argument("--max-age-hours", type=float, default=24)
     args = parser.parse_args()
@@ -65,6 +142,12 @@ def main() -> int:
         print(f"was: {sec_client.block_status()}")
         sec_client.clear_block()
         return 0
+    if args.command in ("aliases", "mentions", "agreements"):
+        try:
+            return asyncio.run({"aliases": _aliases, "mentions": _mentions, "agreements": _agreements}[args.command]())
+        except (UpstreamFetchError, src.NoData) as exc:
+            print(exc, file=sys.stderr)
+            return 2
     rows = _due([t.upper() for t in args.tickers], args.max_age_hours)
     if args.command == "plan":
         print(f"{len(rows)} of {len(src.scope())} companies to download: about {3 * len(rows)} requests the first time, "

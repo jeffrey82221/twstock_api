@@ -23,7 +23,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pathlib import Path
 
-from . import comtrade_source, factory_registry_source, finmind_news_source, foreign_ownership_source, icchain, institutional_source, mops_financial_analysis, mops_material_info_source, mops_quarterly_financials, ohlcv_source, openfun_announcements_source, sec_edgar_source, taifex_source, taiwan_vix_estimate, twse_sbl_source, us_macro_source, us_trade_source, valuation_source
+from . import comtrade_source, factory_registry_source, finmind_news_source, foreign_ownership_source, icchain, institutional_source, mops_financial_analysis, mops_material_info_source, mops_quarterly_financials, ohlcv_source, openfun_announcements_source, sec_edgar_source, sec_filing_text, sec_text_search, taifex_source, taiwan_vix_estimate, twse_sbl_source, us_macro_source, us_trade_source, valuation_source
 from .request_deadline import run_with_deadline, shared
 from .errors import UpstreamQuotaError
 from .sources import UpstreamFetchError
@@ -56,6 +56,13 @@ from .schemas import (
     UsTradeSeriesResponse,
     SecFilingsResponse,
     SecFinancialsResponse,
+    SecSearchResponse,
+    SecTextUpdateAgreementsResponse,
+    SecTextUpdateListResponse,
+    SecTextUpdateMentionsResponse,
+    SecTextUpdateScansResponse,
+    SecTwAliasResponse,
+    SecTwMentionsResponse,
     SecUpdateFilingsResponse,
     SecUpdateFinancialsResponse,
     SecUpdateListResponse,
@@ -1023,6 +1030,133 @@ def api_sec_update_filings(cik: int, obtained_date: date = Query(..., descriptio
          summary="SEC：一次更新的財報數字", description=_SEC_UPDATE_NOTE)
 def api_sec_update_financials(cik: int, obtained_date: date = Query(..., description="取得日。")):
     return _sec_update(cik, obtained_date, "financials")
+
+
+@app.get(
+    "/api/sec/search",
+    response_model=SecSearchResponse,
+    tags=["SEC EDGAR"],
+    summary="SEC 申報全文搜尋（2001 年起，全部申報公司）",
+    description=(
+        "在申報文件與附件裡找字詞，例如訂單、長期合約、供應吃緊的線索。片語要加雙引號：`q=\"design win\"`；"
+        "可用 `OR`、`-排除字`、`字首*`。不分大小寫、不看標點，也不做詞形變化。\n\n"
+        "**找到不等於成立**：結果只是線索，要回到 `url` 的原文判讀。\n\n"
+        "**截斷**：`is_truncated=true` 表示還有文件沒有回傳；超過 10,000 份時上游不再計數（`total_is_lower_bound=true`），請縮短日期。"
+        "**失敗**：上游偶爾回 HTTP 500 或只搜尋了部分索引，重試後仍失敗回 503，**不會**回 0 筆。\n\n"
+        "**可得時間**：上游只有申報日，取當天美東 22:00（台北隔天上午），比申報清單的收件時間保守。\n\n" + _SEC_NOTES + "\n\n"
+        "**狀態碼**：日期超出範圍或上游不接受查詢字串 → 400；查無公司 → 404；上游失敗 → 503。"
+    ),
+)
+async def api_sec_search(
+    q: str = Query(..., min_length=2, max_length=500, description="查詢字串；片語加雙引號。"),
+    start: date | None = Query(None, description="申報日起（美東），預設 `end` 往前一年。最早 2001-01-01。"),
+    end: date | None = Query(None, description="申報日迄（美東），預設 `as_of` 的前一天。"),
+    as_of: date | None = Query(None, description="查詢日（台北），預設今天；只回當天已公開的申報。"),
+    form: list[str] | None = Query(None, description="只看這些表格（含修正版），可重複；例：`form=10-K&form=8-K`。"),
+    company: str | None = Query(None, description="只看這家公司：美股代號或 CIK。"),
+    limit: int = Query(20, ge=1, le=500, description="最多回傳幾份。每 100 份一次上游請求。"),
+):
+    day = _sec_day(as_of)
+    last = min(end or day, day - timedelta(days=1))          # filed on day X is public on X + 1 in Taipei (22:00 Eastern)
+    first = start or max(last - timedelta(days=365), sec_text_search.MIN_DATE)
+    if not sec_text_search.MIN_DATE <= first <= last:
+        raise HTTPException(status_code=400, detail=f"start must be from {sec_text_search.MIN_DATE} to {last} (the last day public on as_of)")
+    try:
+        cik = await sec_edgar_source.resolve(company) if company else None
+        found = await sec_text_search.search(q, first, last, form or [], cik, limit)
+    except sec_edgar_source.NoData as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    except sec_text_search.BadQuery as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    return {"q": q, "start": first, "end": last, "as_of": day, **found, "source": sec_edgar_source.SOURCE}
+
+
+@app.get(
+    "/api/sec/tw-aliases",
+    response_model=SecTwAliasResponse,
+    tags=["SEC EDGAR"],
+    summary="SEC：搜尋台灣公司用的英文名稱與來源",
+    description=(
+        "法定英文名來自[經濟部國際貿易署出進口廠商登記資料](https://data.gov.tw/dataset/79641)（政府資料開放授權條款第 1 版），"
+        "以統一編號對應，不做名稱相似度比對；KY 公司、控股公司、簡稱與舊名由 `app/tw_company_aliases.csv` 補充，每筆附出處。"
+        "**只讀本機**，先執行 `python tools/sec_update.py aliases`；還沒下載回 404。名稱是現值。"
+    ),
+)
+def api_sec_tw_aliases(stock_id: str | None = Query(None, pattern=r"^[0-9A-Z]{4,6}$", description="只看這檔台股。")):
+    return _sec_text(lambda: sec_filing_text.list_aliases(stock_id))
+
+
+@app.get(
+    "/api/sec/tw-mentions",
+    response_model=SecTwMentionsResponse,
+    tags=["SEC EDGAR"],
+    summary="美國公司申報裡提到台灣公司的句子",
+    description=(
+        "清單內美國公司 2001 年起的 10-K、20-F、40-F、8-K（含附件與修正版）提到台灣上市櫃公司的句子，附文件連結、段落位置與證據句。"
+        "**只讀本機已搜尋的內容，不打上游。**\n\n"
+        "**提到不等於供應關係**：`relation` 是台灣公司對申報公司的角色，只有句型規則明確成立時才有值，否則為 null（未分類）；"
+        "不使用 AI。附件裡的合約（EX-1、2、3、4、10）一律不分類，因為合約裡的「the Company」不一定是申報公司。\n\n"
+        "**沒有結果的意思**：這家台灣公司沒有被提到，或不在 `/api/sec/tw-aliases` 裡（沒有搜尋）。10-Q 與 6-K 不在搜尋範圍。\n\n"
+        + _SEC_NOTES + "\n\n**狀態碼**：公司不在清單或還沒搜尋 → 404；日期超出範圍 → 400。"
+    ),
+)
+async def api_sec_tw_mentions(
+    stock_id: str | None = Query(None, pattern=r"^[0-9A-Z]{4,6}$", description="台股代號，例：`2382`。"),
+    company: str | None = Query(None, description="只看這家美國公司：代號或 CIK。"),
+    relation: list[Literal["supplier", "customer", "competitor", "joint_venture", "unclassified"]] | None = Query(
+        None, description="只看這些關係，可重複；`unclassified` 是未分類。"),
+    as_of: date | None = Query(None, description="查詢日（台北），預設今天。"),
+    start: date | None = Query(None, description="只看這天起公開的申報（台北日期）。"),
+    limit: int = Query(100, ge=1, le=2000, description="最多回傳幾句。"),
+):
+    day = _sec_day(as_of)
+    try:
+        cik = await sec_edgar_source.resolve(company) if company else None
+        return await asyncio.to_thread(sec_filing_text.get_mentions, day, stock_id, cik, relation, start, limit)
+    except sec_edgar_source.NoData as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+
+
+def _sec_text(read):
+    try:
+        return read()
+    except sec_edgar_source.NoData as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+
+
+@app.get(
+    "/api/sec/text-updates",
+    response_model=SecTextUpdateListResponse,
+    tags=["SEC EDGAR"],
+    summary="SEC：公司清單裡已讀出的申報內容",
+    description=(
+        "哪家公司在哪一天讀出了新內容；`db/poc/sec_text_update_list.sql` 讀它。**只讀本機，不打上游**："
+        "先執行 `python tools/sec_update.py aliases`、`mentions`、`agreements`。\n\n" + _SEC_NOTES
+    ),
+)
+def api_sec_text_updates():
+    return sec_filing_text.list_updates()
+
+
+_SEC_TEXT_NOTE = "只讀本機已讀出的內容，不打上游；該日沒有內容回 404。值取自 `/api/sec/text-updates`。\n\n" + _SEC_NOTES
+
+
+@app.get("/api/sec/text-updates/{cik}/mentions", response_model=SecTextUpdateMentionsResponse, tags=["SEC EDGAR"],
+         summary="SEC：一次更新找到的台灣公司提及", description=_SEC_TEXT_NOTE)
+def api_sec_text_update_mentions(cik: int, obtained_date: date = Query(..., description="取得日。")):
+    return _sec_text(lambda: sec_filing_text.get_update(cik, obtained_date, "mentions"))
+
+
+@app.get("/api/sec/text-updates/{cik}/agreements", response_model=SecTextUpdateAgreementsResponse, tags=["SEC EDGAR"],
+         summary="SEC：一次更新讀出的 8-K 重大契約（Item 1.01）", description=_SEC_TEXT_NOTE)
+def api_sec_text_update_agreements(cik: int, obtained_date: date = Query(..., description="取得日。")):
+    return _sec_text(lambda: sec_filing_text.get_update(cik, obtained_date, "agreements"))
+
+
+@app.get("/api/sec/text-updates/{cik}/scans", response_model=SecTextUpdateScansResponse, tags=["SEC EDGAR"],
+         summary="SEC：一次更新搜尋過的申報（含沒有提到的）", description=_SEC_TEXT_NOTE)
+def api_sec_text_update_scans(cik: int, obtained_date: date = Query(..., description="取得日。")):
+    return _sec_text(lambda: sec_filing_text.get_update(cik, obtained_date, "scans"))
 
 
 _MATERIAL_INFO_NOTES = (
