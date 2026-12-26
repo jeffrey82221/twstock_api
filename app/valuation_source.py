@@ -73,6 +73,7 @@ from .sources import (
     get_source_errors,
     load_basic_table,
     record_bad_payload,
+    source_error_causes,
     tpex_payload_state,
     twse_payload_state,
 )
@@ -620,21 +621,16 @@ async def _within_budget(subject: str, work: Any) -> dict:
     ensure_source_errors_buffer()
     seen = len(get_source_errors())
 
-    def causes() -> str:
-        return "; ".join(
-            f"{e.source} status={e.status_code}{' (rate limited)' if e.is_rate_limited else ''}: {e.message}"
-            for e in get_source_errors()[seen:])
-
     try:
         result = await run_with_deadline(work, TOTAL_BUDGET_S)
     except UpstreamFetchError as exc:
-        recorded = causes()
+        recorded = source_error_causes(seen)
         # 等別的請求的共用載入時，原因記在那個請求，這裡只有例外訊息；反過來例外訊息可能沒有上游名稱，要用紀錄的。
         error = recorded if str(exc) in recorded else f"{exc} [{recorded}]" if recorded else str(exc)
         logger.error("[valuation] upstream failure %s :: %s", subject, error)
         raise UpstreamFetchError(error) from exc
     if result.get("reason") == "upstream_error":
-        result["error"] = causes() or "no detail"
+        result["error"] = source_error_causes(seen) or "no detail"
         logger.error("[valuation] upstream failure %s :: %s", subject, result["error"])
     return result
 

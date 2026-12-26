@@ -274,7 +274,7 @@ ESTIMATE_OBSERVE_MINUTES=60 .venv/bin/python db/poc/scripts/estimate_seed_fill_a
 | `GET /company-valuation`（TWSE BWIBBU_d，單股展開） | [company_valuation_monthly_list](#company_valuation_monthly_list) | [raw_company_valuation](#raw_company_valuation) | [company_valuation](#company_valuation) |
 | `GET /company/{id}/news/finmind`（FinMind TaiwanStockNews） | [finmind_news_monthly_list](#finmind_news_monthly_list) | [raw_finmind_news](#raw_finmind_news) | [finmind_news](#finmind_news) |
 | `GET /market-derivatives-summary`（TAIFEX TX / TXO / 三大法人，v0.0.12） | [taifex_derivatives_day_list](#taifex_derivatives_day_list) | [raw_taifex_derivatives](#raw_taifex_derivatives) | [taifex_derivatives_daily](#taifex_derivatives_daily) |
-| `GET /taiwan-vix-estimate`（臺指 VIX 試算值，非官方，v0.0.15） | [taiwan_vix_estimate_day_list](#taiwan_vix_estimate_day_list) | [raw_taiwan_vix_estimate](#raw_taiwan_vix_estimate) | [taiwan_vix_estimate](#taiwan_vix_estimate) |
+| `GET /taiwan-vix-estimate`（臺指 VIX 試算值，非官方，v0.0.17） | [taiwan_vix_estimate_day_list](#taiwan_vix_estimate_day_list) | [raw_taiwan_vix_estimate](#raw_taiwan_vix_estimate) | [taiwan_vix_estimate](#taiwan_vix_estimate) |
 | `GET /market-material-information`（MOPS 重大訊息 t05st02，v0.0.13） | [market_material_info_day_list](#market_material_info_day_list) | [raw_market_material_info](#raw_market_material_info) | [material_info](#material_info) |
 
 **設計取捨**：

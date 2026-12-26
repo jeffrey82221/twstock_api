@@ -1110,7 +1110,9 @@ async def api_company_product_revenue(
         "per-month（tradingStock）**不含鉅額交易**、且捨入到千股／千元。同一上櫃股同一天兩條路徑的成交量會不同"
         "（差額 = 當天鉅額交易），價格欄位相同。上市兩條路徑（MI_INDEX、STOCK_DAY）口徑相同。\n"
         "**範圍限制**：1 天 ≤ `to_date - from_date` ≤ 366 天，超過回 400。\n"
-        "**上游失敗**：per-stock-month 上游失敗（封鎖頁、限流、非預期回應）回 HTTP 502，不回空陣列。"
+        "**上游失敗**：上游失敗（封鎖頁、限流、非預期回應）回 HTTP 502，不回空陣列。\n"
+        f"**時限**：整個請求限時 {ohlcv_source.TOTAL_BUDGET_S:.0f} 秒，超過回 HTTP 504；`detail` 寫明在等哪個上游與日期。"
+        "已開始的下載會繼續並寫入 cache，稍後再呼叫可沿用（範圍很長時可能要重試幾次）。"
     ),
 )
 async def ohlcv(
@@ -1148,9 +1150,9 @@ async def ohlcv(
         )
     result = await ohlcv_source.get_ohlcv(stk_code.strip(), d_from, d_to)
     if result.get("reason") in _UPSTREAM_REASON_STATUS:
-        # 502：上游失敗不可回 200 + rows=[]（會被當成該月無交易而凍結在 pop）
+        # 502／504：上游失敗或逾時不可回 200 + rows=[]（會被當成該月無交易而凍結在 pop）
         raise HTTPException(status_code=_UPSTREAM_REASON_STATUS[result["reason"]],
-                            detail=f"OHLCV upstream {result['reason']} for stk_code={stk_code!r}")
+                            detail=f"OHLCV upstream {result['reason']} for stk_code={stk_code!r}" + _error_suffix(result))
     return result
 
 
