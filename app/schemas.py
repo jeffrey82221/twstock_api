@@ -773,7 +773,7 @@ class SecFinancialItem(BaseModel):
     is_derived: bool = Field(..., description="true 表示由累計數相減推算，不是公司直接申報的單季數字。")
     derivation: str | None = Field(None, description="推算方式，例如 `FY - 9M`。")
     derived_from_accession: str | None = Field(None, description="被減的累計數所在的申報編號。")
-    may_not_be_comparable: bool = Field(..., description="推算時，同一份申報也改了以前期間的同一科目；兩段累計數的口徑可能不同。")
+    scale_suspect: bool = Field(..., description="與同期間前一版（股數則是與淨利 ÷ EPS）相差約一千倍以上，申報的單位可能填錯；數值照申報原樣。")
     change_type: Literal["first", "revised", "concept_changed", "derivation_changed"] = Field(..., description=(
         "`first` 首次出現；`revised` 同科目的值改變（重編、股票分割、進位）；`concept_changed` 換了科目；"
         "`derivation_changed` 推算值與申報值互換。"))

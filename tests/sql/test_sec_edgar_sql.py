@@ -6,7 +6,7 @@ import pytest
 FINANCIAL = {"metric": "eps_diluted", "period_type": "quarter", "period_start": "2025-10-27", "period_end": "2026-01-25",
              "calendar_period": "2025Q4", "fiscal_year_start": "2025-01-27", "fiscal_quarter": 4, "value": -1.23,
              "unit": "USD/shares", "concept": "us-gaap:EarningsPerShareDiluted", "alternatives": {"x:y": 2}, "is_derived": False,
-             "derivation": None, "derived_from_accession": None, "may_not_be_comparable": False, "change_type": "first",
+             "derivation": None, "derived_from_accession": None, "scale_suspect": False, "change_type": "first",
              "previous_value": None, "accession_number": "0009999999-26-000001", "form": "10-K", "filing_date": "2026-02-25",
              "available_at": "2026-02-26T05:30:07", "available_date": "2026-02-26", "available_basis": "acceptance"}
 FILING = {"accession_number": "0009999999-26-000006", "form": "8-K", "filing_date": "2026-06-02", "report_date": None,

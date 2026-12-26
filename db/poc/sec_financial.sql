@@ -23,7 +23,7 @@ SELECT
     (item->>'is_derived')::BOOLEAN AS is_derived,
     item->>'derivation' AS derivation,
     item->>'derived_from_accession' AS derived_from_accession,
-    (item->>'may_not_be_comparable')::BOOLEAN AS may_not_be_comparable,
+    (item->>'scale_suspect')::BOOLEAN AS scale_suspect,
     item->>'change_type' AS change_type,
     (item->>'previous_value')::NUMERIC AS previous_value,
     item->>'accession_number' AS accession_number,
