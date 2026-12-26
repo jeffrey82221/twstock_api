@@ -1226,6 +1226,58 @@ resultEl.addEventListener('click', (e) => {
 })();
 
 // ============================================================================
+// 美國公債殖利率 / WTI 原油（GET /api/us-macro/series/{series_id}）
+// ============================================================================
+(function initUsMacro() {
+  const form = document.getElementById("usMacroForm");
+  const series = document.getElementById("usMacroSeries");
+  const day = document.getElementById("usMacroDate");
+  const result = document.getElementById("usMacroResult");
+  if (!form || !series || !day || !result) return;
+
+  const UNITS = { percent_per_year: "%", usd_per_barrel: " 美元／桶" };
+  const BASIS = { obtained: "實際取得", release_schedule: "依發布時程推算", assumed: "推定（無時程佐證）" };
+  const message = (text) => `<div class="inst-card"><div class="inst-empty">${escapeHtml(text)}</div></div>`;
+
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (!day.value) return;
+    const button = form.querySelector("button");
+    button.disabled = true;
+    result.innerHTML = `<div class="inst-empty">查詢中 ...</div>`;
+    try {
+      const start = new Date(new Date(day.value).getTime() - 30 * 86400000).toISOString().slice(0, 10);
+      const response = await fetch(api(`/api/us-macro/series/${encodeURIComponent(series.value)}?as_of=${encodeURIComponent(day.value)}&start=${start}`));
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        const detail = typeof body.detail === "string" ? body.detail : `HTTP ${response.status}`;
+        result.innerHTML = message(`錯誤：${detail}`);
+        return;
+      }
+      const unit = UNITS[body.unit] || "";
+      const rows = body.items.slice().reverse().map((item) => `
+        <tr>
+          <td>${escapeHtml(item.observation_date)}</td>
+          <td>${escapeHtml(String(item.value))}${unit}${item.is_estimated ? "（推估）" : ""}</td>
+          <td>${escapeHtml(item.available_date)}</td>
+          <td>${escapeHtml(BASIS[item.available_basis] || item.available_basis)}</td>
+        </tr>`).join("");
+      result.innerHTML = `
+        <div class="inst-card">
+          <div class="head"><span class="name">${escapeHtml(body.series_name)}</span><span class="code">${escapeHtml(String(body.value))}${unit}</span><span class="meta">查詢日 ${escapeHtml(body.as_of)}，實際資料日 ${escapeHtml(body.data_date)}</span></div>
+          ${body.is_estimated ? `<div class="fo-notice">財政部當時沒有公布 30 年期，這是 H.15 的推估值。</div>` : ""}
+          <div class="mv-table-wrap"><table class="mv-table"><thead><tr><th>資料日（美國）</th><th>數值</th><th>台灣可得日</th><th>可得日依據</th></tr></thead><tbody>${rows}</tbody></table></div>
+          <div class="inst-source">資料來源：${escapeHtml(body.source)}</div>
+        </div>`;
+    } catch (error) {
+      result.innerHTML = message(`請求失敗：${error.message}`);
+    } finally {
+      button.disabled = false;
+    }
+  });
+})();
+
+// ============================================================================
 // TAIFEX 臺股期貨 / 臺指選擇權每日摘要（GET /api/market-derivatives-summary）
 // ============================================================================
 (function initTaifexSummary() {

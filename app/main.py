@@ -12,6 +12,8 @@ import logging
 
 from datetime import date, datetime, timedelta
 
+from typing import Literal
+
 from fastapi import FastAPI, HTTPException, Query
 
 logger = logging.getLogger("twstock_api.main")
@@ -20,7 +22,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pathlib import Path
 
-from . import factory_registry_source, finmind_news_source, foreign_ownership_source, icchain, institutional_source, mops_financial_analysis, mops_material_info_source, mops_quarterly_financials, ohlcv_source, taifex_source, twse_sbl_source, valuation_source
+from . import factory_registry_source, finmind_news_source, foreign_ownership_source, icchain, institutional_source, mops_financial_analysis, mops_material_info_source, mops_quarterly_financials, ohlcv_source, taifex_source, twse_sbl_source, us_macro_source, valuation_source
 from .request_deadline import run_with_deadline, shared
 from .sources import UpstreamFetchError
 from .schemas import (
@@ -40,6 +42,9 @@ from .schemas import (
     CompanyFactoriesResponse,
     FactorySnapshotsResponse,
     ListedFactoriesResponse,
+    UsMacroChangeListResponse,
+    UsMacroChangesResponse,
+    UsMacroSeriesResponse,
     CompanyMaterialInfoResponse,
     MarketValuationSummaryResponse,
     CompanyValuationResponse,
@@ -619,6 +624,91 @@ async def api_factory_registry_listed_factories(
     try:
         return factory_registry_source.get_snapshot(available_date)
     except factory_registry_source.NoSnapshot as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+
+
+_US_MACRO_NOTES = (
+    "**序列**：`US2Y`、`US10Y`、`US30Y` 美國公債固定期限殖利率（年利率 %，對應 FRED 的 DGS2、DGS10、DGS30）；"
+    "`WTI` Cushing 原油現貨價（美元／桶，對應 DCOILWTICO），**可以是負值**（2020-04-20）。\n\n"
+    "**上游**（公有領域，免 API key，每天最多各讀一次）：[聯準會理事會 H.15](https://www.federalreserve.gov/releases/h15/)、"
+    "[美國能源資訊署 EIA](https://www.eia.gov/petroleum/prices/)。FRED 的條款禁止存入資料庫，所以不使用 FRED。\n\n"
+    "**PIT**：日期是美國日期，`available_date` 是台灣可以取得該值的日期。`available_basis`：`obtained` 本系統當天實際取得；"
+    "`release_schedule` 依發布時程推算（殖利率：美國次一營業日 16:15 發布；WTI：每週三發布，含假日順延）；"
+    "`assumed` 時程沒有存檔佐證的年代，用同一規則或週報規則推定（殖利率 1997-10-15 以前、WTI 2005-11-09 以前）。"
+    "上游只有現值：第一次取得以前的修訂看不到，之後的修訂會保留每個版本。\n\n"
+    "**限制**：2002-02-19 至 2006-02-08 財政部沒有公布 30 年期，H.15 是用 20 年期推估的值，`is_estimated=true`。"
+    "WTI 在 1994–2006 與 2011 年有部分交易日上游沒有值。"
+)
+_UsMacroSeriesId = Literal["US2Y", "US10Y", "US30Y", "WTI"]
+
+
+@app.get(
+    "/api/us-macro/series/{series_id}",
+    response_model=UsMacroSeriesResponse,
+    tags=["Market Data"],
+    summary="美國公債殖利率（2／10／30 年）與 WTI 原油現貨價",
+    description=(
+        "取得 `as_of` 當天已公開的最新一筆值；給 `start` 或 `end` 時，另外在 `items` 回傳區間內每一天當時已知的版本。\n\n"
+        + _US_MACRO_NOTES + "\n\n"
+        "**`as_of`**：只看 `available_date <= as_of` 的版本。假日或尚未公布時取最近一筆，`data_date` 是實際資料日；"
+        "上游沒有值的日子不列入，不補 0。\n\n**最早 `as_of`**："
+        + "、".join(f"`{s}` {us_macro_source.earliest_as_of(s).isoformat()}" for s in us_macro_source.SERIES)
+        + "；更早回 HTTP 400。\n\n"
+        "**狀態碼**：`as_of` 太早或晚於今天、`start > end` → 400；未知序列 → 422；上游失敗或檔案不完整 → 503。"
+    ),
+)
+async def api_us_macro_series(
+    series_id: _UsMacroSeriesId,
+    as_of: date | None = Query(None, description="查詢日（`YYYY-MM-DD`，台北時間），預設今天。"),
+    start: date | None = Query(None, description="區間起日（資料日，含）。"),
+    end: date | None = Query(None, description="區間迄日（資料日，含）。"),
+):
+    today = us_macro_source.taipei_today()
+    day = as_of or today
+    earliest = us_macro_source.earliest_as_of(series_id)
+    if not earliest <= day <= today:
+        raise HTTPException(status_code=400, detail=(
+            f"as_of must be between {earliest.isoformat()} (first value of {series_id} public) and today (Asia/Taipei)"))
+    if start and end and start > end:
+        raise HTTPException(status_code=400, detail="start must be <= end")
+    try:
+        return await us_macro_source.get_series(series_id, day, start, end)
+    except us_macro_source.NoData as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+
+
+@app.get(
+    "/api/us-macro/changes",
+    response_model=UsMacroChangeListResponse,
+    tags=["Market Data"],
+    summary="美國殖利率與 WTI：已保存的異動清單（並檢查有沒有新值）",
+    description=(
+        "每個序列在每個取得日的異動筆數。**呼叫時會檢查上游**（每天最多一次），有新值或修訂就多一份異動；"
+        "`db/poc/us_macro_change_list.sql` 讀它。只有一個上游失敗時回 200，失敗原因在 `source_errors`；兩個都失敗回 503。\n\n"
+        + _US_MACRO_NOTES
+    ),
+)
+async def api_us_macro_change_list():
+    return await us_macro_source.list_changes()
+
+
+@app.get(
+    "/api/us-macro/changes/{series_id}",
+    response_model=UsMacroChangesResponse,
+    tags=["Market Data"],
+    summary="美國殖利率與 WTI：一個序列在一個取得日的新值與修訂",
+    description=(
+        "只讀已保存的異動，不打上游；該日沒有異動回 HTTP 404。`value=null` 表示上游列出這一天但沒有值（多半是假日）。\n\n"
+        + _US_MACRO_NOTES
+    ),
+)
+async def api_us_macro_changes(
+    series_id: _UsMacroSeriesId,
+    obtained_date: date = Query(..., description="取得日，值取自 `/api/us-macro/changes`。"),
+):
+    try:
+        return us_macro_source.get_changes(series_id, obtained_date)
+    except us_macro_source.NoData as exc:
         raise HTTPException(status_code=404, detail=str(exc))
 
 
