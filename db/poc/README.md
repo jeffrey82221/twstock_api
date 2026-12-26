@@ -2293,7 +2293,7 @@ ESTIMATE_OBSERVE_MINUTES=60 .venv/bin/python db/poc/scripts/estimate_seed_fill_a
 - **HTTP API endpoint**：無（純 JSON 攤平）
 - 申報裡提到台灣上市櫃公司的句子，主鍵 `(cik, accession_number, document, stock_id, evidence_number)`。2026-12-26 共 14,876 列，144 家美國公司提到 305 家台灣公司。
 - **提到不等於供應關係**。`relation` 只在 [`app/sec_relations.py`](../../app/sec_relations.py) 的句型規則明確成立時有值（4,584 列，31%），其餘 NULL 是未分類；不使用 AI。合約附件（EX-1、2、3、4、10）一律不分類，因為合約裡的「the Company」不一定是申報公司。
-- **準確度**（2026-12-26 隨機抽樣，由開發時的 AI 逐句閱讀，不是第三方標註）：供應商 48/50、客戶 25/25、競爭者 30/30、合資 25/25 正確；未分類抽 40 句，約 5 句其實寫了關係，規則沒抓到，所以有關係的列數是下限。誤認例子：Ambarella 的申報提到鴻海是 ODM，其實是它的客戶，卻標成供應商；美光談 Inotera 供貨的句子裡，南亞科被一起標成供應商。
+- **準確度**（2026-12-27 隨機抽樣，由開發時的 AI 逐句閱讀，不是第三方標註）：供應商 44/45、客戶 24/25、競爭者 25/25、合資 25/25 正確。**有關係的列數是下限**：未分類抽 40 句，約 10 句其實寫了關係，規則沒抓到。誤認例子：美光談 Inotera 供貨的句子裡，南亞科被一起標成供應商；日月光 2017 年申報同一句寫到和 TDK 合資、和矽品換股，矽品被標成合資。
 - **名稱**：見 [`sec_tw_alias_list`](#sec_tw_alias_list)。同一段文字有兩個名稱重疊時取較長的（Wistron NeWeb 是 6285，不是 3231）。
 - 每份文件、每家公司最多保留 20 句有關係的與 5 句未分類的；完整數量看 `sentence_count`、`mention_count`。
 - **沒有列的意思**：先看 [`sec_filing_scan`](#sec_filing_scan) 有沒有搜尋過，再看 `sec_tw_alias_list` 有沒有這家公司。
@@ -2365,4 +2365,5 @@ ESTIMATE_OBSERVE_MINUTES=60 .venv/bin/python db/poc/scripts/estimate_seed_fill_a
 | `alias` | TEXT | 名稱；`legal` 不含公司字尾 | `items[].alias` |
 | `alias_kind` | TEXT | `legal` 法定名稱、`short` 簡稱或品牌、`former` 舊名或已下市 | `items[].kind` |
 | `source` / `note` | TEXT | 來源與說明 | `items[].source/note` |
+| `valid_from` / `valid_to` | DATE | 名稱指這家公司的申報日範圍（含）；沒有限制是 0001-01-01／9999-12-31 | `items[].valid_from/valid_to` |
 | `obtained_date` | DATE | 名稱快照的取得日 | `obtained_date` |
