@@ -117,10 +117,11 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       taifex: ${{ steps.live.outputs.taifex }}  # verified / not_verified; set by the taifex group only
+      us-trade: ${{ steps.live.outputs.us-trade }}  # same, by the us-trade group
     strategy:
       fail-fast: false
       matrix:
-        group: [us-macro, factory, material-info, taifex, valuation, dividend, revenue, financials, ohlcv, institutional, news, chain, company, other]
+        group: [us-trade, us-macro, factory, material-info, taifex, valuation, dividend, revenue, financials, ohlcv, institutional, news, chain, company, other]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -144,10 +145,11 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       taifex: ${{ steps.live.outputs.taifex }}  # verified / not_verified; set by the taifex group only
+      us-trade: ${{ steps.live.outputs.us-trade }}  # same, by the us-trade group
     strategy:
       fail-fast: false
       matrix:
-        group: [us-macro, factory, material-info, taifex-download, taifex, finmind, yfinance, gcis, chain, market, twse-tpex, other]
+        group: [us-trade, us-macro, factory, material-info, taifex-download, taifex, finmind, yfinance, gcis, chain, market, twse-tpex, other]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -175,3 +177,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - run: echo "TAIFEX live-sql and upstream contract tests all ran against the real sources and passed."
+
+  # The Census API needs a key, which CI does not have: the us-trade tests above are then skipped, and their green
+  # check does not mean the data was checked. "Skipped" = NOT verified.
+  us-trade-live-verified:
+    name: "us-trade live data verified (skipped = NOT verified, needs CENSUS_API_KEY)"
+    needs: [test-live-sql, test-upstream]
+    if: ${{ !cancelled() && needs.test-live-sql.outputs.us-trade == 'verified' && needs.test-upstream.outputs.us-trade == 'verified' }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "US trade live-sql and upstream contract tests all ran against the real source and passed."
