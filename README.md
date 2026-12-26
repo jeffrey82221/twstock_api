@@ -269,7 +269,7 @@ twstock_api/
 - 過去的日子若所有來源都還沒有資料、又不能確定休市，回 502 而不是 404，避免被當成休市存下來。
 - 三大法人從「交易日前三年」擴大到 2018-06-05 起。已入庫的舊列用 `tools/taifex_add_institutional.py` 補，保留公布的 Put/Call 比（步驟見 `db/poc/README.md`）。
 - `setup_schedules()` 不再替 `taifex_derivatives_day_list` 建排程。
-- 新增臺指 VIX **試算值**（非期交所官方 TAIWAN VIX）：`GET /api/taiwan-vix-estimate` 與 `taiwan_vix_estimate_day_list` → `raw_taiwan_vix_estimate` → `taiwan_vix_estimate`。@@SHORT@@
+- 新增臺指 VIX **試算值**（非期交所官方 TAIWAN VIX）：`GET /api/taiwan-vix-estimate` 與 `taiwan_vix_estimate_day_list` → `raw_taiwan_vix_estimate` → `taiwan_vix_estimate`。可得日是交易日的次一日曆日；算不出來時為 NULL 並附原因；不排程。和 40 個轉載的公布值平均差 0.14 點、最大 0.79 點
 - `taifex_derivatives_daily` 欄位不變；要在資料庫看來源，用 `raw_taifex_derivatives.taifex_derivatives->'sources'`（這版以前的列沒有這個鍵，都來自網站下載）。
 
 ### v0.0.14 — 2026-12-25

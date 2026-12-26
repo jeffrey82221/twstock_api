@@ -229,11 +229,12 @@ WHERE n.nspname IN ('poc','pop','hidden') AND c.relkind IN ('r','v','m') GROUP B
 # 2026-12-20（v0.0.12 TAIFEX）：hidden 28、poc 73、pop 73（seed 28 + IMMV 45）
 # 2026-12-24（v0.0.13 MOPS 重大訊息）：hidden 29、poc 76、pop 76（seed 29 + IMMV 47）
 # 2026-12-25（v0.0.14 登記工廠名錄）：hidden 30、poc 79、pop 79（seed 30 + IMMV 49）
+# 2026-12-26（v0.0.15 臺指 VIX 試算值）：hidden 31、poc 82、pop 82（seed 31 + IMMV 51）
 
 .venv/bin/python -c "
 from collections import Counter; from pipeline import Pipeline
 print(Counter(d['status'] for d in Pipeline().pop_definition_drift()))"
-# Counter({'ok': 70})：pop 定義與 db/poc 的 SQL 一致（v0.0.12 起 73、v0.0.13 起 76、v0.0.14 起 79）
+# Counter({'ok': 70})：pop 定義與 db/poc 的 SQL 一致（v0.0.12 起 73、v0.0.13 起 76、v0.0.14 起 79、v0.0.15 起 82）
 ```
 
 接著開始試著 insert 資料，量測每張 seed 一次能 insert 幾列（需要步驟 (5) 的 API）：

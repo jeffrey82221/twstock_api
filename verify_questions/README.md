@@ -600,6 +600,7 @@ chain_list → chain_info_list → company_list ─┬─► company_basic_info_
 product_revenue_filer_scope_list ─► (raw_product_revenue_filers) ─► product_revenue_filer_list
 market_valuation_date_list（市場層級，無個股上游）
 factory_registry_snapshot_list（市場層級，無個股上游；每月手動一次）
+taifex_derivatives_day_list → taiwan_vix_estimate_day_list（市場層級，無個股上游；不排程）
 ```
 
 例：要分析 2454，先做 `company_list {stk_code: "2454"}`，再做 `company_basic_info_list {stk_code: "2454"}`，最後才做主題 seed。市場層級的 `market_valuation_date_list` 沒有個股欄，問題卡的 crawl 寫 `filters: {}` 加 `since`（Q047）。
