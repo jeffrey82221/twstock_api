@@ -31,6 +31,7 @@ ON_DEMAND_SEEDS = frozenset({
 # Unlike ON_DEMAND_SEEDS, nothing forbids reading their sources, so the other methods treat them like any seed.
 MANUAL_SEEDS = frozenset({
     'factory_registry_snapshot_list',   # one row per month at most (a new registry snapshot)
+    'sec_update_list',                  # reads only what tools/sec_update.py has downloaded; run that first
     'taifex_derivatives_day_list',      # decided 2026-12-26: missing days are filled from FinMind when needed
     'taiwan_vix_estimate_day_list',     # same decision; three FinMind requests per month of data
 })

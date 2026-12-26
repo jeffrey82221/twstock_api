@@ -41,6 +41,7 @@ cik,ticker,name,group,note
 1385157,TEL,TE Connectivity plc,components,named
 103730,VSH,VISHAY INTERTECHNOLOGY INC,components,sic
 320193,AAPL,Apple Inc.,computer,sic
+1743759,CRSR,"Corsair Gaming, Inc.",computer,sic
 1571996,DELL,Dell Technologies Inc.,computer,sic
 1121788,GRMN,GARMIN LTD,computer,named
 1645590,HPE,Hewlett Packard Enterprise Co,computer,sic
@@ -50,7 +51,11 @@ cik,ticker,name,group,note
 1002047,NTAP,"NetApp, Inc.",computer,sic
 1474432,P,"Everpure, Inc.",computer,named
 1375365,SMCI,"Super Micro Computer, Inc.",computer,sic
+2023554,SNDK,Sandisk Corp,computer,sic
 1517396,SSYS,STRATASYS LTD.,computer,sic
+1137789,STX,Seagate Technology Holdings plc,computer,sic
+106040,WDC,WESTERN DIGITAL CORP,computer,sic
+1770450,XRX,Xerox Holdings Corp,computer,sic
 1587523,KN,Knowles Corp,consumer_electronics,sic
 1314727,SONO,Sonos Inc,consumer_electronics,sic
 1664703,BE,Bloom Energy Corp,data_center_power,named
@@ -67,6 +72,7 @@ cik,ticker,name,group,note
 8858,AVT,AVNET INC,distribution,sic
 1402057,CDW,CDW Corp,distribution,named
 1050377,CNXN,PC CONNECTION INC,distribution,sic
+1897762,INGM,Ingram Micro Holding Corp,distribution,sic
 932696,NSIT,INSIGHT ENTERPRISES INC,distribution,named
 1022408,PLUS,EPLUS INC,distribution,sic
 918965,SCSC,"SCANSOURCE, INC.",distribution,sic
@@ -79,13 +85,20 @@ cik,ticker,name,group,note
 26058,CTS,CTS CORP,ems_pcb,sic
 866374,FLEX,FLEX LTD.,ems_pcb,sic
 898293,JBL,JABIL INC,ems_pcb,sic
+1606757,KE,"Kimball Electronics, Inc.",ems_pcb,sic
 785786,PLXS,PLEXUS CORP,ems_pcb,sic
 897723,SANM,SANMINA CORP,ems_pcb,sic
 1116942,TTMI,TTM TECHNOLOGIES INC,ems_pcb,sic
+1820721,ARRY,"Array Technologies, Inc.",energy,sic
+1375877,CSIQ,Canadian Solar Inc.,energy,sic
+1477641,DQ,DAQO NEW ENERGY CORP.,energy,sic
 1463101,ENPH,"Enphase Energy, Inc.",energy,named
 1274494,FSLR,"FIRST SOLAR, INC.",energy,sic
 1474735,GNRC,GENERAC HOLDINGS INC.,energy,named
+1481513,JKS,Jinko Holdings Ltd,energy,sic
+1852131,NXT,Nextpower Inc.,energy,sic
 1419612,SEDG,"SOLAREDGE TECHNOLOGIES, INC.",energy,sic
+1992243,TE,T1 Energy Inc.,energy,sic
 1050797,COLM,COLUMBIA SPORTSWEAR CO,footwear_apparel,named
 1334036,CROX,"Crocs, Inc.",footwear_apparel,named
 910521,DECK,DECKERS OUTDOOR CORP,footwear_apparel,named
@@ -114,14 +127,17 @@ cik,ticker,name,group,note
 1078271,EXTR,EXTREME NETWORKS INC,network,sic
 1048695,FFIV,"F5, INC.",network,sic
 1408710,FN,Fabrinet,network,sic
+1262039,FTNT,"Fortinet, Inc.",network,sic
 24741,GLW,CORNING INC /NY,network,sic
 780571,ITRI,"ITRON, INC.",network,sic
 1633978,LITE,Lumentum Holdings Inc.,network,named
 68505,MSI,"Motorola Solutions, Inc.",network,sic
 1122904,NTGR,"NETGEAR, INC.",network,sic
+1327567,PANW,Palo Alto Networks Inc,network,sic
 1094285,TDY,TELEDYNE TECHNOLOGIES INC,network,named
 1511737,UI,Ubiquiti Inc.,network,sic
 912093,VIAV,VIAVI SOLUTIONS INC.,network,sic
+1517228,VISN,"Vistance Networks, Inc.",network,sic
 764478,BBY,BEST BUY CO INC,retail,named
 909832,COST,COSTCO WHOLESALE CORP /NEW,retail,named
 1326380,GME,GameStop Corp.,retail,named
@@ -135,6 +151,7 @@ cik,ticker,name,group,note
 1280263,AMBA,AMBARELLA INC,semiconductor,named
 2488,AMD,ADVANCED MICRO DEVICES INC,semiconductor,sic
 1047127,AMKR,"AMKOR TECHNOLOGY, INC.",semiconductor,sic
+1387467,AOSL,ALPHA & OMEGA SEMICONDUCTOR Ltd,semiconductor,sic
 1730168,AVGO,Broadcom Inc.,semiconductor,named
 1807794,CRDO,Credo Technology Group Holding Ltd,semiconductor,named
 772406,CRUS,"CIRRUS LOGIC, INC.",semiconductor,sic
@@ -151,8 +168,10 @@ cik,ticker,name,group,note
 1045810,NVDA,NVIDIA CORP,semiconductor,sic
 1413447,NXPI,NXP Semiconductors N.V.,semiconductor,named
 1097864,ON,ON SEMICONDUCTOR CORP,semiconductor,sic
+1616533,PENG,"Penguin Solutions, Inc.",semiconductor,sic
 1114995,PI,IMPINJ INC,semiconductor,named
 833640,POWI,POWER INTEGRATIONS INC,semiconductor,named
+2058873,Q,"Qnity Electronics, Inc.",semiconductor,sic
 804328,QCOM,QUALCOMM INC/DE,semiconductor,sic
 917273,RMBS,RAMBUS INC,semiconductor,named
 1451809,SITM,SITIME Corp,semiconductor,named
