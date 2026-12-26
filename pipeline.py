@@ -23,6 +23,7 @@ ON_DEMAND_SEEDS = frozenset({
     'financial_analysis_year_list',             # t51sb02, t163sb04, t163sb05
     'financial_month_twse_list',                # nas/t21 (every month before the latest one)
     'market_material_info_day_list',            # t05st02
+    'openfun_material_info_day_list',           # MOPS announcements through OpenFun: same rule, though mopsov is not read
     'mops_quarterly_financials_quarter_list',   # t163sb06, t163sb04
     'product_revenue_filer_list',               # t05st08
     'product_revenue_filer_scope_list',         # t05st08 filer lists
@@ -30,6 +31,7 @@ ON_DEMAND_SEEDS = frozenset({
 # Not scheduled either, by the repo owner's decision; filled by hand (db/poc/README.md, section of each seed).
 # Unlike ON_DEMAND_SEEDS, nothing forbids reading their sources, so the other methods treat them like any seed.
 MANUAL_SEEDS = frozenset({
+    'comtrade_change_list',             # decided 2026-12-26: fetched by hand (tools/comtrade_fetch.py), 500 requests a day
     'factory_registry_snapshot_list',   # one row per month at most (a new registry snapshot)
     'sec_update_list',                  # reads only what tools/sec_update.py has downloaded; run that first
     'taifex_derivatives_day_list',      # decided 2026-12-26: missing days are filled from FinMind when needed

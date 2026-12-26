@@ -48,7 +48,7 @@ pytest tests/ -m "not upstream_contract and not poc_view_select" -q
 
 ## 上游 contract 測試
 
-`tests/upstream/test_upstream_contracts.py` 驗證 TWSE、TPEx、FinMind、GCIS、IC Chain、yfinance、外資持股、法人買賣、OHLCV、valuation 、TAIFEX（期貨／選擇權行情、Put/Call 比、三大法人，含 OpenAPI 交叉比對）、登記工廠名錄、美國 H.15 殖利率與 EIA 原油、重大訊息 OpenAPI 的官方 response shape。此測試會連線至上游服務，可能受 rate limit、暫時 outage 或上游資料變動影響；`test-upstream` workflow job 會在每次 PR 自動執行。本機執行方式：
+`tests/upstream/test_upstream_contracts.py` 驗證 TWSE、TPEx、FinMind、GCIS、IC Chain、yfinance、外資持股、法人買賣、OHLCV、valuation 、歐噴 OpenFun、TAIFEX（期貨／選擇權行情、Put/Call 比、三大法人，含 OpenAPI 交叉比對）、登記工廠名錄、美國 H.15 殖利率與 EIA 原油、美國普查局 HS4 貿易、重大訊息 OpenAPI 的官方 response shape。此測試會連線至上游服務，可能受 rate limit、暫時 outage 或上游資料變動影響；`test-upstream` workflow job 會在每次 PR 自動執行。本機執行方式：
 
 ```bash
 RUN_UPSTREAM_CONTRACT_TESTS=1 pytest tests/upstream/ -m upstream_contract -q
@@ -66,6 +66,20 @@ RUN_MOPSOV_LIVE_TESTS=1 pytest tests/mopsov_local -q
 
 ```bash
 python tools/mopsov_prefetch.py revenue --from 2022-11 --to 2024-12
+```
+
+### UN Comtrade 的即時測試
+
+CI 用 repo secret `COMTRADE_API_KEY` 向聯合國查很小的範圍，只傳給 `comtrade` 群組：
+
+- **請求數**：每次 CI 8 次（contract 5 次：2022 年的台灣、美國、墨西哥；live view 3 次：2022 年的台灣）。額度每天 500 次，和本機下載共用。上游出錯會重試，兩個 job 最多 7 次和 5 次，超過就失敗。
+- **不外流**：條款不允許散布資料，而 CI log 是公開的。輸出只有筆數、檢查名稱、程式行號與 HTTP 狀態碼，不含數值或回應內容；下載的資料留在該 job 的暫存目錄，不要上傳成 artifact 或存進 cache。
+- **沒驗證看得出來**：沒有金鑰（例如 fork 的 PR），或上游回 HTTP 403 說每日額度用完時，標示 `NOT VERIFIED` 並略過，`comtrade live data verified` 也會是 Skipped。金鑰無效、上游錯誤、資料不符都會失敗。
+
+本機有金鑰時可以直接跑 contract：
+
+```bash
+UPSTREAM_GROUP=comtrade RUN_UPSTREAM_CONTRACT_TESTS=1 pytest tests/upstream/ -m upstream_contract -q
 ```
 
 ### SEC EDGAR 的即時測試需要聯絡資訊
@@ -93,6 +107,14 @@ UPSTREAM_GROUP=taifex RUN_UPSTREAM_CONTRACT_TESTS=1 pytest tests/upstream/ -m up
 ```
 
 Live contract 應驗證 HTTP status、JSON／CSV／HTML 類型、頂層結構、至少一筆資料及 endpoint 必要欄位；錯誤訊息應包含 URL、dataset／參數、缺少欄位與實際 schema，且不可把 outage、空交易日或 rate limit 誤判為 spec change。
+
+### 美國普查局 HS4 貿易的即時測試
+
+- CI 用 repo secret `CENSUS_API_KEY`，只傳給 `us-trade` 分組（`test-live-sql` 與 `test-upstream`）。
+- **沒有金鑰**（例如 fork 的 PR）：skip，標 `NOT VERIFIED`，`us-trade live data verified` 不會是綠色。
+- **有金鑰**：金鑰無效、上游錯誤、逾時或資料不符都是失敗，不略過。
+- 請求數：contract 讀去年一整年，4 次；live-sql 用空的資料夾，只讀近期年份（`US_TRADE_LOAD_FROM_YEAR`），5 次，每年約 1 到 5 月跨兩個年度時 9 到 10 次。逾時與 5xx 每個請求最多重試 2 次。
+- log 公開：金鑰只在送出請求時使用，錯誤訊息、httpx log 與 pytest 輸出都不含金鑰（`tests/source/test_upstream_block.py`、`test_us_trade_source.py` 檢查）。
 
 ## SQL 測試
 
@@ -204,10 +226,15 @@ uvicorn app.main:app --host 0.0.0.0 --port 5000
 - `GET /api/company/{stock_id}/product-revenue?as_of=YYYY-MM-DD` 主要產品比重（MOPS）
 - `GET /api/company/{stock_id}/material-information?as_of=YYYY-MM-DD` 個股當日重大訊息全文，含發言時間、符合條款、事實發生日（MOPS t05st02）；最早 `1992-12-29`，不補值、不回溯：當日沒有公告回 404，上游失敗回 502
 - `GET /api/market-material-information?date=YYYY-MM-DD` 全市場單日重大訊息；當日沒有公告回 200 與空陣列（`found=false`），上游失敗回 502
+- `GET /api/market-material-information/openfun?date=YYYY-MM-DD`、`GET /api/company/{stock_id}/material-information/openfun?as_of=YYYY-MM-DD` 歐噴（OpenFun）公告歷史庫的重大訊息全文，2013-01-01 起；需要 `OPENFUN_TOKEN`，沒有 Token 或上游失敗回 503。**不含 2025 年底以前下市、下櫃的公司，也不含公司上市櫃前的公告**；漏抓的時段看 `coverage_status`／`coverage_gaps`，沒有全文看 `has_detail`
 - `GET /api/company/{stock_id}/factories?as_of=YYYY-MM-DD` 個股在台灣的登記工廠（經濟部登記工廠名錄）：登記編號、名稱、地址、狀態、產業類別、主要產品、核准日期。使用取得日 `available_date <= as_of` 的最新快照；沒有工廠回 200、`found=false`，早於第一份快照回 404，下載失敗回 503
 - `GET /api/factory-registry/snapshots` 已保存的名錄快照（呼叫時檢查上游，每天最多一次）；`GET /api/factory-registry/listed-factories?available_date=YYYY-MM-DD` 一份快照的全部上市櫃公司與工廠
 - `GET /api/us-macro/series/{series_id}?as_of=YYYY-MM-DD&start=&end=` 美國 2／10／30 年期公債殖利率（`US2Y`、`US10Y`、`US30Y`，年利率 %）與 WTI 原油現貨價（`WTI`，美元／桶，可為負值）。`as_of` 是台北日期，回傳當天已公布的最新值，以 `data_date`（美國日期）與 `available_date`（台灣可得日）標示；給 `start`／`end` 另回區間明細。沒有值的日子不回列、不補 0；早於最早可得日回 400，上游失敗回 503
 - `GET /api/us-macro/changes` 已保存的異動清單（呼叫時檢查上游，每天最多一次）；`GET /api/us-macro/changes/{series_id}?obtained_date=YYYY-MM-DD` 某一天取得的新增與修訂
+- `GET /api/us-trade/hs4/{hs4}?flow=imports&as_of=YYYY-MM-DD&start=&end=` 美國 HS4 品項每月進口（自台灣）／出口（對台灣）金額、全部國家合計與台灣占比（美國普查局），例如 `8542` 積體電路、`8471` 電腦與伺服器。回傳 `as_of` 當天已公布的最新月份，附資料月份、`available_date`（官方公布日）與 `is_revised_history`；最早 `as_of=2010-03-11`；需要 `CENSUS_API_KEY`
+- `GET /api/us-trade/changes` 已保存的異動清單（呼叫時檢查上游，每天一次）；`GET /api/us-trade/changes/{flow}?data_month=YYYY-MM-01&obtained_date=YYYY-MM-DD` 一個月在一個取得日的新值與修正
+- `GET /api/comtrade/trade?reporter=USA&partner=TWN&commodity=8542&flow=M&frequency=M&as_of=YYYY-MM-DD&start=&end=` UN Comtrade 雙邊貿易金額（美元）。回傳 `as_of` 當天已釋出的版本，每一期都有一列，附 `available_date` 與 `status`（有申報、沒有紀錄、當時的 HS 沒有這個代碼、缺報）；沒有收錄的組合回 400，當天沒有任何資料回 404，本機還沒下載回 503。**Source: UN Comtrade，不得對外散布**
+- `GET /api/comtrade/changes` 本機已保存的異動清單；`GET /api/comtrade/changes/{frequency}/{period}?obtained_date=YYYY-MM-DD` 一個期間在某一天取得的新值與修訂。兩者都不會呼叫聯合國
 - `GET /api/sec/companies/{company}/financials?as_of=YYYY-MM-DD&metric=&period_type=&start=` 美國上市公司財報主要科目（SEC EDGAR XBRL）：每個科目與期間在 `as_of`（台北日期）已公開的最新版本，附實際採用的 XBRL 科目、申報編號、可得時間、前一版的值與是否推算。`company` 是代號或 CIK，任何美國申報公司都可查；第一次查詢會下載該公司（約 2–5 次 SEC 請求）
 - `GET /api/sec/companies/{company}/filings?as_of=YYYY-MM-DD&form=&item=&limit=` 申報清單（10-K、10-Q、8-K、20-F、6-K 等），8-K 附 Item 代碼
 - `GET /api/sec/updates` 本機已下載的更新清單；`GET /api/sec/updates/{cik}/profile|filings|financials?obtained_date=YYYY-MM-DD` 一家公司在某一天取得的新內容。都不會呼叫 SEC
@@ -261,6 +288,41 @@ Swagger UI: http://localhost:5000/docs
   - **推估值**：30 年期公債在 2002-02-19 至 2006-02-08 停止公布，H.15 這段仍有值，標 `is_estimated=true`。
   - **上游缺日**：WTI 有部分交易日沒有值，主要在 1994–2006 與 2011 年（EIA 兩個發布頁一致），最長 1999-09-01 至 09-15，不補值。
   - **保存位置**：`~/.local/share/twstock_api/us_macro`（可用 `US_MACRO_DIR` 改）。舊版本無法重新下載，不要當快取清掉。
+- **美國 HS4 進出口**（2026-12-26 實測）：美國普查局 [International Trade API](https://www.census.gov/data/developers/data-sets/international-trade.html)，免費，**需要金鑰**（[申請](https://api.census.gov/data/key_signup.html)）。
+
+  > This product uses the Census Bureau Data API but is not endorsed or certified by the Census Bureau.
+
+  - **條款**：[服務條款](https://www.census.gov/data/developers/about/terms-of-service.html)（2026-12-26 閱讀）沒有禁止儲存；要求顯示上面這句聲明、不得用資料辨識個人或企業、不得改動內容後仍宣稱來自普查局。
+  - **金鑰**：讀環境變數 `CENSUS_API_KEY`，沒有就讀 `envs/.env`（可用 `TWSTOCK_ENV_FILE` 指定別的檔案）。上游要求金鑰放在網址參數，所以錯誤訊息與 log 都不帶網址。沒有金鑰時只有 `/api/us-trade/*` 抓不到新資料，其他端點不受影響。
+  - **範圍**：進口與出口、全部 HS4、台灣（`5830`）與全部國家合計（`-`），2010 年 1 月起（上游最早的月份）。不含其他國家與 HS6：全部國家 × HS4 一個月就逾時，指南也建議分國查詢。
+  - **口徑**：進口 `value_usd` 是一般進口的海關價格（不含運費、保險、關稅），依**原產地**歸國；出口是 FAS 價格的總出口，含再出口。單位美元，未季調。和台灣海關的出口（FOB、依目的地）水準不同，只適合比趨勢。
+  - **可得日**：FT-900 報告上印的公布日，2010 年 1 月起逐份讀取，存在 `app/us_trade_release_dates.py`；表上還沒有的新月份用取得日（`available_basis=obtained`）。美東 8:30 公布，台灣當天已收盤。
+  - **修訂**：HS 明細每月不修，每年 6 月修正最多前五年；上游只有現值。第一次取得前已修正過的月份標 `is_revised_history=true`，之後的修正存成新版本，舊版本不改。
+  - **回測怎麼用**：修正後的歷史值可以用，但要看用途。
+
+    | 用途 | 篩選 | 可用的月份（2026-12-26 取得） |
+    | --- | --- | --- |
+    | 長期趨勢 | 只用 `available_date <= T`，接受修正後的值 | 2010-01 起，202 個月 |
+    | 精確的事件回測 | 再加 `NOT is_revised_history` | 2026-01 起，10 個月；之後每月增加 |
+
+    ```sql
+    SELECT DISTINCT ON (flow, data_month, country_code, hs4) *
+    FROM pop.us_trade_hs4_monthly
+    WHERE available_date <= DATE '2026-11-10'   -- 決策日 T
+      AND NOT is_revised_history               -- 事件回測才加；看長期趨勢時拿掉
+    ORDER BY flow, data_month, country_code, hs4, available_date DESC;
+    ```
+
+    端點沒有篩選參數：`GET /api/us-trade/hs4/{hs4}` 的最新值與 `items[]` 每一列都有 `is_revised_history` 與 `vintage_date`，由呼叫端排除 `true` 的列。
+  - **保存位置**：`~/.local/share/twstock_api/us_trade`（可用 `US_TRADE_DIR` 改），約 23 MB。舊版本無法重新下載，不要當快取清掉。
+- **UN Comtrade 雙邊貿易**（2026-12-26 查閱與實測）：免費金鑰 `COMTRADE_API_KEY`（環境變數或 `envs/.env`），每日 500 次、每次最多 100,000 筆。
+  - **條款**：[授權協議](https://comtrade.un.org/en/license-agreement)與[使用政策](https://uncomtrade.org/docs/policy-on-comtrade-data-use/)：內部使用（研究、分析、模型）不需許可；**未經許可不得[再散布](https://uncomtrade.org/docs/re-dissemination-of-data/)**。必須註明「Source: UN Comtrade」。資料只存在本機，repo 沒有實際資料，CI 只在暫存目錄查很小的範圍；這個服務不可以公開。政策的「內部使用」以機構員工定義，沒有提到個人；repo 擁有者已知悉，並決定以自用、不散布的方式採用這個解讀（2026-12-26）。
+  - **手動下載**：`tools/comtrade_fetch.py`，不排程。API 只讀本機，不用額度。沒有金鑰只影響下載，已下載的資料與其他端點照常。
+  - **台灣**是代碼 490「Other Asia, nes」，[只有年資料](https://uncomtrade.org/docs/taiwan-province-of-china-trade-data/)（1997–2024）。月資料要看夥伴國的申報。說明頁沒有寫數字來自哪個機關。
+  - **可得日**：官方釋出日的次日。上游每期只留最新版本，2020–2023 年（以 2022 年最多）大量重新釋出，先前的值看不到。2010–2019 年的月資料集有 67% 可得日在 2022 年以後，嚴格依可得日回測時在那之前不能用。
+  - **缺口**（2026-12-26）：月資料美國、墨西哥、日本、馬來西亞、香港從 2010-01 起沒有中斷；越南只有 2015–2023；中國缺 2012-10 到 2015-12，最後是 2024-12；韓國 2013 起；印度 2011 起；印尼 2012-12 起。年資料越南沒有 1997–1999 與 2024 以後，台灣沒有 2025。
+  - **比對**：美國自台灣進口的 FOB 值和普查局（同上面的「美國 HS4 進出口」，端點 `/api/us-trade/hs4/{hs4}`）56 個值，55 個差 1% 內、最大 1.9%。台灣出口總額和[財政部](https://data.gov.tw/dataset/28537)相比，2016–2024 年差 2.4% 內，2001–2015 年偏低，最多 8.5%（原因未證實）。四位碼的台灣出口沒有第二來源可比對。
+  - **保存位置**：`~/.local/share/twstock_api/comtrade`（可用 `COMTRADE_DIR` 改），約 210 MB。舊版本無法重新下載，不要當快取清掉。
 - **SEC EDGAR 公司財報**（2026-12-26 查閱與實測）：美國證券交易委員會，免費、免 API key，要設定 `SEC_USER_AGENT`（聯絡用 email，環境變數或 `envs/.env`；只送往 `sec.gov`）。
   - **規範**：[每位使用者每秒最多 10 次，不論用幾台機器，並要表明身分](https://www.sec.gov/about/developer-resources)；超過會[暫時限制](https://www.sec.gov/about/privacy-information)。EDGAR 公開申報內容[可免費取用與再利用](https://www.sec.gov/about/webmaster-frequently-asked-questions)。本服務所有程式合計每秒最多 5 次；遇到 403 或 429 就停止全部請求，由人確認後執行 `python tools/sec_update.py clear-block`。
   - **來源**：`data.sec.gov` 的 `submissions`（申報清單）與 `companyfacts`（XBRL 數字）。不用整包 zip（1.4 GB＋1.6 GB，含全部公司）。
@@ -279,6 +341,15 @@ Swagger UI: http://localhost:5000/docs
   - **其他官方出口**：`t05st01`（個股、可查整年，只有主旨清單，已停止公開發行的公司查不到）、TWSE OpenAPI `/opendata/t187ap04_L` 與 TPEx OpenAPI `/mopsfin_t187ap04_O`（沒有日期參數，只有前一日）。2026-12-22 的上市 163 則、上櫃 69 則與 t05st02 完全相同；兩者用於 contract 測試（和 t05st02 逐列比對的部分只在本機手動執行）。
   - **使用限制**：`mopsov.twse.com.tw/robots.txt` 對一般 user agent 是 `Disallow: /`，證交所網站條款也限制未經同意的自動下載；OpenAPI 的每日資料則列在政府資料開放平臺（資料集 18415、18418）。repo 擁有者已知悉並接受（2026-12-24），資料只依研究需要抓取，範圍由研究決定，不排程。所有 mopsov 請求共用 ≥ 3 秒的間隔、已結束的日子只抓一次、遇封鎖頁就停止全部 mopsov 請求，等人確認。
   - **為什麼不用 OpenAPI 當來源**：OpenAPI 只給前一日，必須每天收錄，漏抓就永久缺少。t05st02 可用日期查詢任何一天，漏掉的日子之後再補即可，不需要每日排程；代價是上一項的使用限制。
+- **歐噴 OpenFun 公告歷史庫**（2026-12-26 實測）：`POST https://elastic-mopsov.api.openfun.app/mopsov_announcements/_search`，原始來源是 MOPS「公告快易查」。資料集「elastic-mopsov 公告快易查搜尋」© OpenFun 歐噴有限公司，[CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/)，[說明](https://data.openfun.tw/datasets/tw.openfun~api~elastic-mopsov/skill.md)、[條款](https://data.openfun.tw/terms)。
+  - **用途**：省下從 MOPS 逐日抓全市場歷史；做事件研究與關鍵字查詢。上游沒有對全文建索引，查全文要先存進本機資料庫。
+  - **範圍**：只收重大訊息（連結含 `ajax_t05sr01_1`，763,439 則，約 95% 有全文）。其他公告類別約 240 萬筆只有連結、沒有內容，而財報、月營收、年報已有自己的資料源，所以不納入。
+  - **和官方版的關係**：分開存放，兩邊都有時以官方版為準。與官方逐日頁比對的結果見 [`db/poc/README.md`](db/poc/README.md#openfun_material_info)。
+  - **Token**：放在環境變數或 `envs/.env` 的 `OPENFUN_TOKEN`（worktree 會改讀主目錄的 `envs/.env`；其他位置用 `OPENFUN_ENV_FILE` 指定）。只用 header 傳送，不會出現在 log、錯誤訊息或快取。條款規定 Token 不得共享、不得規避流量管理：每秒最多一次請求，遇到 401／402／403／429 就停止，不重試。
+  - **免費期**：手機認證後免費到 2027-02-28，之後價格未公布。之後沒有續用時，已存進資料庫與磁碟快取的日子仍可使用，沒抓過的日子與新公告抓不到，要改用官方版。
+  - **CI 即時測試**：`test-upstream (openfun)` 4 次請求、`test-live-sql (openfun)` 1 次，每次 CI 共 5 次（上游 5xx 時每次最多重試一次）；只讀 2018-06-16（5 則重大訊息）。Token 是 repo secret `OPENFUN_TOKEN`，只傳給 openfun 群組。沒有 secret 時（例如 fork 的 PR）標示 NOT VERIFIED，`openfun-live-verified` 會略過；Token 失效、權限不足、上游錯誤或資料不符則失敗。公開 log 只有筆數與狀態碼，沒有公告內容（`tests/openfun_live.py`）。條款（v.2026.6.8）沒有禁止自動化，只禁止規避流量管理與共享 Token；API 主機沒有 robots.txt。
+  - **查詢上限**：一次最多 10,000 筆，超過回 400，不會默默截斷；本服務每頁 1,000 筆，用 `search_after` 換頁。
+  - **保存位置**：`~/.cache/twstock_api/openfun`。內容屬 MOPS，只存本機、不進 repo、不排程。歐噴補齊缺口後要重讀某一天：先刪掉那天的快取檔，再用 `crawl_delete_rows` 刪掉 seed 列，最後 `crawl_insert_filtered` 重爬。直接 `DELETE` seed 會留下孤兒列，不要用。
 
 ## 結構
 
@@ -308,6 +379,34 @@ twstock_api/
 - 可得時間規則在 `app/pit.py`（`sec_available_at`）；每個數字保留第一次的值與之後每個不同的版本。
 - db/poc：`sec_update_list` → `raw_sec_company`、`raw_sec_filing`、`raw_sec_financial` → `sec_company`、`sec_filing`、`sec_financial`。
 - 測試：`tests/source/test_sec_client.py`（含聯絡資訊不外洩）、`tests/source/test_sec_edgar_source.py`、`tests/endpoint/test_sec_edgar_endpoint.py`、`tests/sql/test_sec_edgar_sql.py`（都是虛構資料）；`tests/upstream/` 的 sec contract 在 CI 沒有聯絡資訊時標示 NOT VERIFIED；題目草稿 Q137、Q138。
+
+### v0.0.20 — 2026-12-26
+
+**新增歐噴（OpenFun）公告歷史庫：2013 年起上市櫃公司的重大訊息全文**
+
+- 新增 `GET /api/market-material-information/openfun?date=`、`GET /api/company/{stock_id}/material-information/openfun?as_of=`（`app/openfun_announcements_source.py`、`app/openfun_client.py`）。
+- 是否收錄依官方上市櫃名單與上市櫃／終止日期判斷，不用歐噴的市場別（2026-07-27 起多為空白，且混入興櫃公司）。
+- 漏抓的時段標記在 `coverage_status`：已與官方確認 2022-11-10 17:10–17:30、2026-11-12 10:20–16:00。
+- db/poc：`openfun_material_info_day_list` → `raw_openfun_material_info` → `openfun_material_info`（每則公告一列）、`openfun_material_info_day`（每天一列的收錄狀況）；不排程。
+- 離線測試全部用虛構資料；CI 的 `openfun` 群組每次以 5 個請求驗證真實上游（需要 repo secret `OPENFUN_TOKEN`）。題目草稿 Q135、Q136。
+
+### v0.0.19 — 2026-12-26
+
+**新增 UN Comtrade 雙邊貿易（年 1997 起、月 2010-01 起）**
+
+- 新增 `GET /api/comtrade/trade`、`GET /api/comtrade/changes`、`GET /api/comtrade/changes/{frequency}/{period}`（`app/comtrade_source.py`），與手動下載工具 `tools/comtrade_fetch.py`。
+- 可得日規則在 `app/pit.py`（`comtrade_available_date`）；修訂存成新版本，不覆蓋第一次的值。
+- db/poc：`comtrade_change_list` → `raw_comtrade` → `comtrade_dataset`、`comtrade_trade`。
+- 測試：`tests/source/test_comtrade_source.py`（含金鑰不外洩）、`tests/endpoint/test_comtrade_endpoint.py`、`tests/sql/test_comtrade_sql.py`（都是虛構資料）；`tests/upstream/` 與 `tests/live_sql/` 的 comtrade 測試在 CI 用 secret `COMTRADE_API_KEY` 查很小的範圍，輸出不含資料（`tests/comtrade_live.py`）；題目草稿 Q131、Q132。
+
+### v0.0.18 — 2026-12-26
+
+**新增美國 HS4 品項每月進出口（美國普查局），台灣與全部國家合計**
+
+- 新增 `GET /api/us-trade/hs4/{hs4}`、`GET /api/us-trade/changes`、`GET /api/us-trade/changes/{flow}`（`app/us_trade_source.py`）；需要 `CENSUS_API_KEY`。
+- 可得日取自 FT-900 報告的公布日（`app/us_trade_release_dates.py`）；修正以取得日存成新版本。
+- db/poc：`us_trade_change_list` → `raw_us_trade` → `us_trade_hs4_monthly`（每個版本一列）。
+- 測試：`tests/source/test_us_trade_source.py`（含錯誤訊息與 log 不帶金鑰）、`tests/endpoint/test_us_trade_endpoint.py`、`tests/sql/test_us_trade_sql.py`（都是虛構資料）、`tests/upstream/` 的 us-trade contract；題目草稿 Q129、Q130。
 
 ### v0.0.17 — 2026-12-26
 

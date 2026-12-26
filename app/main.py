@@ -9,13 +9,13 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
 
 from datetime import date, datetime, timedelta
 
 from typing import Literal
 
-from fastapi import FastAPI, HTTPException, Query
-from fastapi import Path as Path_
+from fastapi import FastAPI, HTTPException, Path as ApiPath, Query
 
 logger = logging.getLogger("twstock_api.main")
 from fastapi.middleware.cors import CORSMiddleware
@@ -23,7 +23,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pathlib import Path
 
-from . import factory_registry_source, finmind_news_source, foreign_ownership_source, icchain, institutional_source, mops_financial_analysis, mops_material_info_source, mops_quarterly_financials, ohlcv_source, sec_edgar_source, taifex_source, taiwan_vix_estimate, twse_sbl_source, us_macro_source, valuation_source
+from . import comtrade_source, factory_registry_source, finmind_news_source, foreign_ownership_source, icchain, institutional_source, mops_financial_analysis, mops_material_info_source, mops_quarterly_financials, ohlcv_source, openfun_announcements_source, sec_edgar_source, taifex_source, taiwan_vix_estimate, twse_sbl_source, us_macro_source, us_trade_source, valuation_source
 from .request_deadline import run_with_deadline, shared
 from .errors import UpstreamQuotaError
 from .sources import UpstreamFetchError
@@ -45,9 +45,15 @@ from .schemas import (
     CompanyFactoriesResponse,
     FactorySnapshotsResponse,
     ListedFactoriesResponse,
+    ComtradeChangeListResponse,
+    ComtradeChangesResponse,
+    ComtradeTradeResponse,
     UsMacroChangeListResponse,
     UsMacroChangesResponse,
     UsMacroSeriesResponse,
+    UsTradeChangeListResponse,
+    UsTradeChangesResponse,
+    UsTradeSeriesResponse,
     SecFilingsResponse,
     SecFinancialsResponse,
     SecUpdateFilingsResponse,
@@ -55,6 +61,8 @@ from .schemas import (
     SecUpdateListResponse,
     SecUpdateProfileResponse,
     CompanyMaterialInfoResponse,
+    OpenFunCompanyMaterialInfoResponse,
+    OpenFunMarketMaterialInfoResponse,
     MarketValuationSummaryResponse,
     CompanyValuationResponse,
     FinancialAnalysisResponse,
@@ -636,6 +644,184 @@ async def api_factory_registry_listed_factories(
         raise HTTPException(status_code=404, detail=str(exc))
 
 
+_US_TRADE_NOTES = (
+    "**上游**：[美國普查局國際貿易 API](https://www.census.gov/data/developers/data-sets/international-trade.html)，"
+    "資料從 2010-01 開始，需要金鑰 `CENSUS_API_KEY`（環境變數或 `envs/.env`）。" + us_trade_source.NOTICE + "\n\n"
+    "**金額**：美元。進口是一般進口（`GEN_VAL_MO`，海關價格，不含國際運費與保險），另附消費進口（`CON_VAL_MO`）；"
+    "出口是總出口（`ALL_VAL_MO`，含再出口）。進口依**原產地**歸國，在墨西哥或東南亞組裝的伺服器不算台灣。\n\n"
+    "**PIT**：`available_date` 是 FT-900 報告上印的公布日，台灣時間當天 20:30 或 21:30，已收盤，下一個交易日才用得到。"
+    "上游每年 6 月修正最多前五年的資料，而且只提供現值：第一次取得前已修正過的月份標 `is_revised_history=true`，"
+    "不接受事後修正的回測改用 `vintage_date`。之後的修正會保留每個版本。"
+)
+_UsTradeFlow = Literal["imports", "exports"]
+
+
+@app.get(
+    "/api/us-trade/hs4/{hs4}",
+    response_model=UsTradeSeriesResponse,
+    tags=["Market Data"],
+    summary="美國自台灣進口／對台灣出口：HS4 品項每月金額與台灣占比",
+    description=(
+        "取得 `as_of` 當天已公布的最新月份；給 `start` 或 `end` 時，另外在 `items` 回傳區間內每個月當時已知的版本。"
+        "常用品項：`8542` 積體電路、`8471` 電腦與伺服器、`8473` 電腦零件、`8517` 網通。\n\n" + _US_TRADE_NOTES + "\n\n"
+        f"**最早 `as_of`**：`{us_trade_source.earliest_as_of().isoformat()}`（2010 年 1 月資料的公布日）；更早回 HTTP 400。\n\n"
+        "**狀態碼**：`as_of` 太早或晚於今天、`start > end` → 400；沒有這個 HS4 → 404；格式錯誤 → 422；"
+        "沒有金鑰或上游失敗，而且本機沒有已保存的資料 → 503。已有資料時回 200，錯誤在 `source_errors`。"
+    ),
+)
+async def api_us_trade_hs4(
+    hs4: str = ApiPath(..., pattern=r"^\d{4}$", description="HS 4 位碼，例如 `8542`。"),
+    flow: _UsTradeFlow = Query("imports", description="`imports` 美國進口、`exports` 美國出口。"),
+    as_of: date | None = Query(None, description="查詢日（`YYYY-MM-DD`，台北時間），預設今天。"),
+    start: date | None = Query(None, description="區間起日（資料月份的 1 日，含）。"),
+    end: date | None = Query(None, description="區間迄日（資料月份的 1 日，含）。"),
+):
+    today, earliest = us_trade_source.taipei_today(), us_trade_source.earliest_as_of()
+    day = as_of or today
+    if not earliest <= day <= today:
+        raise HTTPException(status_code=400, detail=(
+            f"as_of must be between {earliest.isoformat()} (first month public) and today (Asia/Taipei)"))
+    if start and end and start > end:
+        raise HTTPException(status_code=400, detail="start must be <= end")
+    try:
+        return await us_trade_source.get_series(flow, hs4, day, start, end)
+    except us_trade_source.NoData as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+
+
+@app.get(
+    "/api/us-trade/changes",
+    response_model=UsTradeChangeListResponse,
+    tags=["Market Data"],
+    summary="美國 HS4 貿易：已保存的異動清單（並檢查有沒有新月份）",
+    description=(
+        "每個方向、月份與取得日的列數。**呼叫時會檢查上游**（每天一次小請求）；有新月份時重讀最近六年，在背景進行，"
+        "還沒讀完的數量在 `years_to_load`。`db/poc/us_trade_change_list.sql` 讀它。"
+        "沒有金鑰或上游失敗時，已有資料回 200（原因在 `source_errors`），沒有資料回 503。\n\n" + _US_TRADE_NOTES
+    ),
+)
+async def api_us_trade_change_list():
+    return await us_trade_source.list_changes()
+
+
+@app.get(
+    "/api/us-trade/changes/{flow}",
+    response_model=UsTradeChangesResponse,
+    tags=["Market Data"],
+    summary="美國 HS4 貿易：一個月在一個取得日的新值與修正",
+    description="只讀已保存的異動，不打上游，也不需要金鑰；沒有這份異動回 HTTP 404。\n\n" + _US_TRADE_NOTES,
+)
+def api_us_trade_changes(
+    flow: _UsTradeFlow,
+    data_month: date = Query(..., description="資料月份（該月 1 日），值取自 `/api/us-trade/changes`。"),
+    obtained_date: date = Query(..., description="取得日，值取自 `/api/us-trade/changes`。"),
+):
+    try:
+        return us_trade_source.get_changes(flow, data_month, obtained_date)
+    except us_trade_source.NoData as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+
+
+_COMTRADE_NOTES = (
+    "**來源**：[UN Comtrade](https://comtradeplus.un.org/)（Source: UN Comtrade）。條款只允許內部使用，"
+    "**未經聯合國許可不得以任何形式對外散布這些資料**，所以這個服務不可公開。\n\n"
+    "**只讀本機資料**：這裡不會呼叫聯合國的 API，也不會用掉額度。資料由 `tools/comtrade_fetch.py` 手動下載，"
+    "`last_checked` 是最近一次完整檢查的日期；還沒下載過回 503。\n\n"
+    "**台灣**是代碼 490「Other Asia, nes」（可輸入 `TWN`），原則上可能含其他未列名的亞洲地區。台灣只申報**年**資料；"
+    "月資料要看夥伴國的申報（例如美國、墨西哥自台灣進口）。\n\n"
+    "**`status`**：`reported` 上游有這一筆；`not_listed` 該國已申報，但沒有這個夥伴與品項的紀錄（沒有貿易，或沒有分列），"
+    "金額是 null、不是 0；`code_not_in_edition` 該國當時的 HS 版本沒有這個代碼；`not_reported` 查詢日當天看不到該國這一期的資料。\n\n"
+    "**PIT**：上游每一期只留一個版本。`available_date` 是這個版本官方釋出日的次日；`available_basis`：`official_release` "
+    "第一次釋出的版本；`official_revision` 之後又重新釋出過，**先前的數值看不到**（`first_available_date` 是第一次釋出的次日）；"
+    "`obtained` 本系統取得日。**舊月份多半很晚才可用**：聯合國在 2020–2023 年（以 2022 年最多）大量重新釋出舊的月資料，2010–2019 年的月資料集有 67% 可得日在 2022 年以後，嚴格依可得日回測時在那之前看不到。\n\n"
+    "**加總**：進口多為 CIF、出口為 FOB。`X` 已含 `RX`；六位碼已含在四位碼裡；`WLD` 是全世界合計；不要相加。"
+    "月資料加總不一定等於年資料。"
+)
+_ComtradeFrequency = Literal["A", "M"]
+_ComtradeCommodity = Literal[tuple(comtrade_source.COMMODITIES)]
+
+
+def _comtrade_period(frequency: str, value: str | None, name: str) -> str | None:
+    if value is not None and not re.fullmatch(r"(19|20)\d\d" + ("" if frequency == "A" else r"(0[1-9]|1[0-2])"), value):
+        raise HTTPException(status_code=400, detail=f"{name} must be {'YYYY' if frequency == 'A' else 'YYYYMM'}")
+    return value
+
+
+@app.get(
+    "/api/comtrade/trade",
+    response_model=ComtradeTradeResponse,
+    tags=["Market Data"],
+    summary="UN Comtrade：兩國之間一個 HS 品項的進口或出口金額（美元）",
+    description=(
+        "回傳 `as_of` 當天已公開的版本；區間內每一期都有一列，缺報與沒有紀錄的期間也列出並標明原因。\n\n" + _COMTRADE_NOTES + "\n\n"
+        "**有收錄的組合**：所有國家自台灣（與全世界）的進口；美國自所有國家的進口；"
+        + "、".join(comtrade_source.HUBS.values()) + "對美國與全世界的出口、再出口；台灣對所有國家的出口（年）。其他組合回 400。\n\n"
+        "**品項**：" + "；".join(f"`{code}` {name}" for code, (name, _) in comtrade_source.COMMODITIES.items()) + "。\n\n"
+        "**最早**：年資料 1997、月資料 201001；`as_of` 最早 "
+        + "、".join(f"{'年' if f == 'A' else '月'}資料 `{d.isoformat()}`" for f, d in comtrade_source.EARLIEST_AS_OF.items())
+        + "，更早回 400。該國當天沒有任何已公開的資料回 404。"
+    ),
+)
+def api_comtrade_trade(
+    reporter: str = Query(..., description="申報國：UN 代碼（`842`）或 ISO 三碼（`USA`）；台灣用 `TWN` 或 `490`。"),
+    partner: str = Query("TWN", description="夥伴國，寫法同上；全世界用 `WLD` 或 `0`。"),
+    commodity: _ComtradeCommodity = Query("8542", description="HS 品項。"),
+    flow: Literal["M", "X", "RX"] = Query("M", description="`M` 進口、`X` 出口（含再出口）、`RX` 再出口。"),
+    frequency: _ComtradeFrequency = Query("M", description="`M` 月、`A` 年。"),
+    as_of: date | None = Query(None, description="查詢日（`YYYY-MM-DD`，台北時間），預設今天。"),
+    start: str | None = Query(None, description="起始期間 `YYYYMM` 或 `YYYY`，預設最近兩年（年資料十年）。"),
+    end: str | None = Query(None, description="結束期間，預設查詢日已公開的最新一期。"),
+):
+    today = comtrade_source.taipei_today()
+    day, earliest = as_of or today, comtrade_source.EARLIEST_AS_OF[frequency]
+    if not earliest <= day <= today:
+        raise HTTPException(status_code=400, detail=f"as_of must be between {earliest.isoformat()} and today (Asia/Taipei)")
+    start, end = _comtrade_period(frequency, start, "start"), _comtrade_period(frequency, end, "end")
+    if start and start < comtrade_source.FIRST_PERIOD[frequency]:
+        raise HTTPException(status_code=400, detail=f"start must be >= {comtrade_source.FIRST_PERIOD[frequency]}")
+    if start and end and start > end:
+        raise HTTPException(status_code=400, detail="start must be <= end")
+    try:
+        return comtrade_source.get_trade(frequency, reporter, partner, commodity, flow, day, start, end)
+    except comtrade_source.NotCollected as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    except comtrade_source.NoData as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+
+
+@app.get(
+    "/api/comtrade/changes",
+    response_model=ComtradeChangeListResponse,
+    tags=["Market Data"],
+    summary="UN Comtrade：本機已保存的異動清單",
+    description="每個（頻率、期間、取得日）一列；`db/poc/comtrade_change_list.sql` 讀它。\n\n" + _COMTRADE_NOTES,
+)
+def api_comtrade_change_list():
+    return comtrade_source.list_changes()
+
+
+@app.get(
+    "/api/comtrade/changes/{frequency}/{period}",
+    response_model=ComtradeChangesResponse,
+    response_model_exclude_none=True,
+    tags=["Market Data"],
+    summary="UN Comtrade：一個期間在一個取得日的新值與修訂",
+    description=(
+        "`datasets` 是各國這一期的申報狀態，`items` 是新的、修訂的或撤下的數值；值為 null 的欄位不列出。沒有異動回 404。\n\n"
+        + _COMTRADE_NOTES
+    ),
+)
+def api_comtrade_changes(
+    frequency: _ComtradeFrequency,
+    period: str,
+    obtained_date: date = Query(..., description="取得日，值取自 `/api/comtrade/changes`。"),
+):
+    try:
+        return comtrade_source.get_changes(frequency, _comtrade_period(frequency, period, "period"), obtained_date)
+    except comtrade_source.NoData as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+
+
 _US_MACRO_NOTES = (
     "**序列**：`US2Y`、`US10Y`、`US30Y` 美國公債固定期限殖利率（年利率 %，對應 FRED 的 DGS2、DGS10、DGS30）；"
     "`WTI` Cushing 原油現貨價（美元／桶，對應 DCOILWTICO），**可以是負值**（2020-04-20）。\n\n"
@@ -728,7 +914,7 @@ _SEC_NOTES = (
     "**PIT**：`available_at` 是公眾可以讀到申報的台北時間，由 SEC 收件時間推得；美股盤後申報通常是台灣隔天清晨。"
     "`available_date <= as_of` 才會回傳。公司基本資料**只有現值**，只從 `profile_obtained_date` 起有效，不能當歷史值用。"
 )
-_SecCompanyId = Path_(..., description="美股代號（`NVDA`）或 CIK（`1045810`）；已下市公司請用 CIK。")
+_SecCompanyId = ApiPath(..., description="美股代號（`NVDA`）或 CIK（`1045810`）；已下市公司請用 CIK。")
 _SEC_EARLIEST = date(1993, 1, 1)
 
 
@@ -906,6 +1092,66 @@ async def api_market_material_information(
         return await mops_material_info_source.get_market_day(day)
     except UpstreamFetchError as exc:
         raise HTTPException(status_code=502, detail=f"MOPS upstream error: {exc}")
+
+
+_OPENFUN_NOTES = (
+    "**來源**：歐噴有限公司 OpenFun「公告快易查」歷史庫（CC-BY-4.0，<https://data.openfun.tw>），原始來源是公開資訊觀測站（MOPS）。"
+    "與官方版（`/api/market-material-information`）分開提供；兩邊都有時以官方版為準。只收重大訊息，其他公告類別只有連結、沒有全文，不納入。\n\n"
+    "**需要 Token**：環境變數或 `envs/.env` 的 `OPENFUN_TOKEN`。沒有 Token、被限流或上游失敗時回 HTTP 503，不影響其他端點。"
+    "免費期到 2027-02-28。\n\n"
+    f"**範圍**：{openfun_announcements_source.SCOPE_NOTE}。最早日期 `{openfun_announcements_source.MIN_DATE.isoformat()}`；更早回 HTTP 400。\n\n"
+    "**缺漏要看標記**：`coverage_status`、`coverage_gaps`（漏抓的時段）、`late_night_incomplete`（23:50 之後）、`has_detail`（沒有全文）。"
+    "這些情況都不能當成「沒有公告」。\n\n"
+    "**PIT**：與官方版相同，以 `announced_at` 為準；`session=after_close` 的公告最早用下一個交易日成交；更正／補充公告是獨立的一則。\n\n"
+)
+
+
+def _check_openfun_date(name: str, day: date) -> None:
+    earliest = openfun_announcements_source.MIN_DATE
+    if day < earliest or day > mops_material_info_source.taipei_today():
+        raise HTTPException(status_code=400, detail=f"{name} must be between {earliest.isoformat()} and today (Asia/Taipei)")
+
+
+@app.get(
+    "/api/company/{stock_id}/material-information/openfun",
+    response_model=OpenFunCompanyMaterialInfoResponse,
+    tags=["Company (per-source)"],
+    summary="個股重大訊息（歐噴 OpenFun 歷史庫，2013 年起）",
+    description=(
+        "取得指定公司在 `as_of` 當日發布的重大訊息。\n\n" + _OPENFUN_NOTES
+        + "**狀態碼**：當日沒有該公司的公告回 HTTP 404；當日有缺漏時，404 的訊息會註明。"
+    ),
+)
+async def api_company_material_information_openfun(
+    stock_id: str,
+    as_of: date = Query(..., description="發言日期（`YYYY-MM-DD`）。"),
+):
+    _check_openfun_date("as_of", as_of)
+    result = await openfun_announcements_source.get_company_day(stock_id, as_of)
+    if not result["found"]:
+        gap = "" if result["coverage_status"] == "no_gap_found" else (
+            f"; coverage_status={result['coverage_status']}, so an announcement may be missing")
+        raise HTTPException(status_code=404, detail=(
+            f"OpenFun has no material information for stock_id={stock_id!r} on {as_of.isoformat()}{gap}"))
+    return result
+
+
+@app.get(
+    "/api/market-material-information/openfun",
+    response_model=OpenFunMarketMaterialInfoResponse,
+    tags=["Market Data"],
+    summary="上市櫃單日重大訊息（歐噴 OpenFun 歷史庫，2013 年起）",
+    description=(
+        "取得上市櫃公司在 `date` 當日發布的重大訊息；`db/poc` 以這個 endpoint 逐日入庫。\n\n" + _OPENFUN_NOTES
+        + "**狀態碼**：當日沒有公告回 HTTP 200、`found=false`、`items=[]`。"
+    ),
+)
+async def api_market_material_information_openfun(
+    day: date = Query(..., alias="date", description=(
+        f"發言日期（`YYYY-MM-DD`）；最早 {openfun_announcements_source.MIN_DATE.isoformat()}。")),
+):
+    _check_openfun_date("date", day)
+    return await openfun_announcements_source.get_market_day(day)
 
 
 @app.get(

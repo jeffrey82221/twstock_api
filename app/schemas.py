@@ -628,6 +628,190 @@ class ListedFactoriesResponse(BaseModel):
     source: str = Field(..., description="資料來源與授權。")
 
 
+class _UsTradeInfo(BaseModel):
+    flow: Literal["imports", "exports"] = Field(..., description="美國的進口或出口。")
+    value_basis: str = Field(..., description=(
+        "金額定義：`general_imports_customs_value` 一般進口、海關價格（不含國際運費與保險）；`total_exports_fas_value` 總出口（含再出口）、船邊交貨價。"))
+    source: str = Field(..., description="資料來源。")
+    source_url: str = Field(..., description="上游 API 位置（不含金鑰）。")
+    notice: str = Field(..., description="Census Bureau API 條款要求顯示的聲明。")
+
+
+class _UsTradePit(BaseModel):
+    available_date: date = Field(..., description="這個版本在台灣可得的日期（美東 8:30 公布，台灣同日 20:30 或 21:30，已收盤）。")
+    available_basis: Literal["official_release", "obtained"] = Field(..., description=(
+        "`official_release` FT-900 報告上印的公布日；`obtained` 本系統取得日（之後的修正，或公布日不在清單內）。"))
+    vintage_date: date = Field(..., description="這個值所屬的公布版本日期。嚴格的回測用它取代 `available_date`。")
+    is_revised_history: bool = Field(..., description="true：第一次取得時已經過年度修正，值不一定是當年首次公布的值。")
+
+
+class UsTradeMonth(_UsTradePit):
+    """一個月的台灣與全部國家合計。金額單位都是美元。"""
+
+    data_month: date = Field(..., description="資料月份（該月 1 日）。")
+    taiwan_value_usd: int | None = Field(None, description="美國對台灣的進口或出口額；null 表示上游沒有這一列（當年到該月都沒有貿易）。")
+    all_countries_value_usd: int = Field(..., description="全部國家合計（上游的 `CTY_CODE=-`，不是各區域相加）。")
+    taiwan_share_pct: float | None = Field(None, description="台灣占比（%）。")
+    taiwan_consumption_value_usd: int | None = Field(None, description="消費進口額（台灣）；出口為 null。")
+    all_countries_consumption_value_usd: int | None = Field(None, description="消費進口額（全部國家）；出口為 null。")
+    hs4_name: str = Field(..., description="美國普查局的品項短名（英文）。")
+
+
+class UsTradeSeriesResponse(_UsTradeInfo, UsTradeMonth):
+    """`GET /api/us-trade/hs4/{hs4}` 回應：最新一個月在最上層，區間在 `items`。"""
+
+    hs4: str = Field(..., description="HS 4 位碼。")
+    as_of: date = Field(..., description="查詢日。")
+    last_checked: date | None = Field(None, description="最近一次成功檢查上游的日期。")
+    source_errors: list[str] = Field(..., description="檢查新月份時的錯誤；有錯時回傳的是已保存的資料。")
+    count: int = Field(..., description="`items` 筆數。")
+    items: list[UsTradeMonth] = Field(..., description="區間內的月份，由舊到新；沒有給 `start`／`end` 時為空。")
+
+
+class UsTradeChangeCount(BaseModel):
+    flow: str = Field(..., description="`imports` 或 `exports`。")
+    data_month: date = Field(..., description="資料月份（該月 1 日）。")
+    obtained_date: date = Field(..., description="取得日（台北時間）。")
+    count: int = Field(..., description="新值與修正的列數。")
+
+
+class UsTradeChangeListResponse(BaseModel):
+    """`GET /api/us-trade/changes` 回應。"""
+
+    changes: list[UsTradeChangeCount] = Field(..., description="已保存的異動。")
+    last_checked: date | None = Field(None, description="最近一次成功檢查上游的日期。")
+    newest_month: str | None = Field(None, description="上游最新的資料月份（`YYYY-MM`）。")
+    years_to_load: int = Field(..., description="還沒讀完的「方向 × 年」數；0 表示已是最新。")
+    source_errors: list[str] = Field(..., description="這次檢查的錯誤。")
+    notice: str = Field(..., description="Census Bureau API 條款要求顯示的聲明。")
+
+
+class UsTradeChangeItem(_UsTradePit):
+    """一個月、一個夥伴、一個 HS4 的一個版本。"""
+
+    data_month: date = Field(..., description="資料月份（該月 1 日）。")
+    country_code: str = Field(..., description="`5830` 台灣；`-` 全部國家合計。")
+    country_name: str = Field(..., description="上游的國家名稱。")
+    hs4: str = Field(..., description="HS 4 位碼。")
+    hs4_name: str = Field(..., description="品項短名（英文）。")
+    value_usd: int | None = Field(None, description="一般進口額或總出口額（美元）；null 表示上游的修正把這一列拿掉。")
+    consumption_value_usd: int | None = Field(None, description="消費進口額（美元）；出口為 null。")
+    obtained_date: date = Field(..., description="本系統取得日。")
+
+
+class UsTradeChangesResponse(_UsTradeInfo):
+    """`GET /api/us-trade/changes/{flow}` 回應。"""
+
+    data_month: date = Field(..., description="資料月份。")
+    obtained_date: date = Field(..., description="取得日。")
+    count: int = Field(..., description="筆數。")
+    items: list[UsTradeChangeItem] = Field(..., description="台灣與全部國家合計的各 HS4。")
+
+
+_ComtradeStatus = Literal["reported", "not_listed", "code_not_in_edition", "not_reported"]
+
+
+class _ComtradeValue(BaseModel):
+    status: _ComtradeStatus = Field(..., description=(
+        "`reported` 有紀錄；`not_listed` 該國已申報但沒有這一筆；`code_not_in_edition` 該國的 HS 版本沒有這個代碼；"
+        "`not_reported` 該國這一期尚未公開。後三者金額都是 null，不是 0。"))
+    value_usd: float | None = Field(None, description="金額（美元，當期價格）：進口優先用 CIF，出口用 FOB。")
+    cif_usd: float | None = Field(None, description="CIF 金額（含運保費）；該國沒有提供時為 null。")
+    fob_usd: float | None = Field(None, description="FOB 金額；該國沒有提供時為 null。")
+    is_reported: bool | None = Field(None, description="true＝該國直接申報的明細；false＝由明細加總。")
+    is_aggregate: bool | None = Field(None, description="true＝聯合國由明細加總的列（四位碼、全世界、TOTAL）。")
+    hs_edition: str | None = Field(None, description="該國申報用的 HS 版本：H0＝1992 … H6＝2022。")
+    available_date: date | None = Field(None, description="台灣可以取得這個版本的日期（官方釋出日的次日）。")
+    available_basis: Literal["official_release", "official_revision", "obtained"] | None = Field(
+        None, description="`official_revision`＝重新釋出過，先前的數值看不到。")
+
+
+class ComtradePeriodValue(_ComtradeValue):
+    """一個期間的值；沒有值的期間也有一列。"""
+
+    period: str = Field(..., description="資料期間 `YYYY` 或 `YYYYMM`。")
+    period_end: date = Field(..., description="期間最後一天。")
+    first_available_date: date | None = Field(None, description="該國這一期第一次釋出的次日。")
+    obtained_date: date | None = Field(None, description="本系統取得這個版本的日期。")
+
+
+class ComtradeTradeResponse(BaseModel):
+    """`GET /api/comtrade/trade` 回應。"""
+
+    source: str = Field(..., description="引用寫法。")
+    as_of: date = Field(..., description="查詢日。")
+    frequency: str = Field(..., description="`A` 年、`M` 月。")
+    reporter_code: int = Field(..., description="申報國 UN 代碼。")
+    reporter_name: str | None = Field(None, description="申報國名稱；台灣是 `Other Asia, nes`。")
+    partner_code: int = Field(..., description="夥伴國 UN 代碼；0＝全世界。")
+    partner_name: str | None = Field(None, description="夥伴國名稱。")
+    flow: str = Field(..., description="`M` 進口、`X` 出口、`RX` 再出口。")
+    commodity: str = Field(..., description="HS 代碼。")
+    commodity_name: str = Field(..., description="品項名稱。")
+    unit: str = Field(..., description="單位。")
+    data_period: str | None = Field(None, description="查詢日已公開、有金額的最新一期。")
+    value_usd: float | None = Field(None, description="最新一期的金額。")
+    available_date: date | None = Field(None, description="最新一期的可得日，`<= as_of`。")
+    last_checked: date | None = Field(None, description="最近一次完整檢查上游的日期；之後釋出的資料不在這裡。")
+    count: int = Field(..., description="`items` 筆數。")
+    items: list[ComtradePeriodValue] = Field(..., description="區間內的每一期，由舊到新。")
+
+
+class ComtradeChange(BaseModel):
+    """一個期間在一個取得日有異動。"""
+
+    frequency: str = Field(..., description="`A` 年、`M` 月。")
+    period: str = Field(..., description="資料期間。")
+    obtained_date: date = Field(..., description="取得日（台北時間）。")
+
+
+class ComtradeChangeListResponse(BaseModel):
+    """`GET /api/comtrade/changes` 回應。"""
+
+    source: str = Field(..., description="引用寫法。")
+    changes: list[ComtradeChange] = Field(..., description="已保存的異動，由舊到新。")
+    last_checked: dict[str, date | None] = Field(..., description="年、月資料最近一次完整檢查上游的日期。")
+
+
+class ComtradeDataset(BaseModel):
+    """一個國家一期資料的申報狀態。"""
+
+    period: str = Field(..., description="資料期間。")
+    period_end: date = Field(..., description="期間最後一天。")
+    reporter_code: int = Field(..., description="申報國 UN 代碼。")
+    reporter_name: str | None = Field(None, description="申報國名稱。")
+    status: Literal["released", "not_reported", "no_data_returned"] = Field(..., description=(
+        "`released` 已釋出；`not_reported` 取得日當天沒有這一期；`no_data_returned` 清單說已釋出，但資料 API 沒有回傳。"))
+    hs_edition: str | None = Field(None, description="HS 版本。")
+    first_released_date: date | None = Field(None, description="官方第一次釋出日。")
+    last_released_date: date | None = Field(None, description="官方最近一次釋出日。")
+    first_available_date: date | None = Field(None, description="第一次釋出的次日。")
+    available_date: date = Field(..., description="這個版本的可得日。")
+    available_basis: str | None = Field(None, description="可得日的依據。")
+    obtained_date: date = Field(..., description="取得日。")
+
+
+class ComtradeChangeItem(_ComtradeValue):
+    """新的、修訂的或撤下的一個數值。"""
+
+    reporter_code: int = Field(..., description="申報國 UN 代碼。")
+    partner_code: int = Field(..., description="夥伴國 UN 代碼；0＝全世界。")
+    partner_name: str | None = Field(None, description="夥伴國名稱。")
+    flow: str = Field(..., description="`M`、`X`、`RX`。")
+    commodity: str = Field(..., description="HS 代碼。")
+
+
+class ComtradeChangesResponse(BaseModel):
+    """`GET /api/comtrade/changes/{frequency}/{period}` 回應。"""
+
+    source: str = Field(..., description="引用寫法。")
+    frequency: str = Field(..., description="`A` 年、`M` 月。")
+    period: str = Field(..., description="資料期間。")
+    obtained_date: date = Field(..., description="取得日。")
+    datasets: list[ComtradeDataset] = Field(..., description="各國的申報狀態。")
+    items: list[ComtradeChangeItem] = Field(..., description="數值。")
+
+
 class UsMacroVersion(BaseModel):
     """某一天的值的一個版本。"""
 
@@ -885,6 +1069,67 @@ class MarketMaterialInfoResponse(BaseModel):
     count: int = Field(..., description="公告則數。")
     items: list[MaterialInfoItem] = Field(..., description="全市場當日公告，依發言時間排序。")
     source: str = Field(..., description="資料來源。")
+
+
+class OpenFunCoverageGap(BaseModel):
+    """歐噴缺漏的時段（台北時間）。"""
+
+    model_config = ConfigDict(populate_by_name=True)
+    start: str = Field(..., alias="from", description="起（`HH:MM`）。")
+    to: str = Field(..., description="迄（`HH:MM`）。")
+
+
+class OpenFunMaterialInfoItem(BaseModel):
+    """歐噴公告歷史庫的單則重大訊息。"""
+
+    stock_id: str = Field(..., description="公司代號。")
+    company_name: str = Field(..., description="公司簡稱（歐噴收錄時的名稱）。")
+    openfun_market: str | None = Field(None, description="歐噴的市場別原值；2026-07-27 起多為 null，不可用來篩選。")
+    listing_basis: str = Field(..., description=(
+        "判定公告當天已上市櫃的依據：`official_list` 官方名單與上市櫃／終止日期；`openfun_market` 官方名單無法判定，改採歐噴的市場別。"))
+    spoke_date: date = Field(..., description="發言日期（公開日）。")
+    spoke_time: str = Field(..., description="發言時間 `HH:MM:SS`（台北時間）。")
+    announced_at: datetime = Field(..., description="發言日期＋發言時間（+08:00）：市場得知的時間。")
+    session: str | None = Field(None, description="`before_open`／`trading_hours`／`after_close`，規則同官方版。")
+    seq_no: int = Field(..., description="同一公司當日的發言序號。")
+    subject: str = Field(..., description="主旨（原文，可能含換行）。")
+    correction_type: str | None = Field(None, description="主旨含「更正」或「補充」時標示。更正公告是另一則，原公告保留。")
+    clause: int | None = Field(None, description="符合條款（第幾款）；沒有全文時為 null。")
+    event_date: date | None = Field(None, description="事實發生日，**不是公開日**；沒有全文時為 null。")
+    has_detail: bool = Field(..., description="歐噴是否有全文；false 時 `description`、`clause`、`event_date` 為 null，不代表公司沒寫。")
+    description: str | None = Field(None, description="說明全文；沒有全文時為 null。")
+
+
+class _OpenFunCoverage(BaseModel):
+    is_settled: bool = Field(..., description="發言日是否已過 3 天；全文會晚一點才補上。")
+    coverage_status: str = Field(..., description=(
+        "`gap_confirmed` 與官方比對確認缺漏；`gap_suspected` 有異常長的空白時段；`no_gap_found` 沒有發現（不保證完整）。"))
+    coverage_gaps: list[OpenFunCoverageGap] = Field(..., description="缺漏或可疑的時段；這段時間沒有資料不等於沒有公告。")
+    late_night_incomplete: bool = Field(..., description="2022-07-01 起為 true：歐噴幾乎沒有 23:50 之後的公告。")
+    count: int = Field(..., description="公告則數。")
+    items: list[OpenFunMaterialInfoItem] = Field(..., description="當日公告，依發言時間排序。")
+    scope: str = Field(..., description="收錄範圍的限制。")
+    source: str = Field(..., description="資料來源與授權標示。")
+
+
+class OpenFunCompanyMaterialInfoResponse(_OpenFunCoverage):
+    """`GET /api/company/{stock_id}/material-information/openfun` 回應。"""
+
+    found: bool = Field(..., description="該公司當日是否有重大訊息。")
+    stock_id: str = Field(..., description="查詢股票代號。")
+    as_of: date = Field(..., description="查詢日（發言日期）。")
+    data_date: date | None = Field(None, description="資料日；成功時等於 `as_of`。")
+
+
+class OpenFunMarketMaterialInfoResponse(_OpenFunCoverage):
+    """`GET /api/market-material-information/openfun` 回應。"""
+
+    found: bool = Field(..., description="當日是否有任何公告；false 時先看 `coverage_status`。")
+    date: str = Field(..., description="查詢日（發言日期，`YYYY-MM-DD`）。")
+    data_date: str | None = Field(None, description="資料日；當日沒有公告時為 null。")
+    no_detail_count: int = Field(..., description="沒有全文的則數。")
+    excluded_count: int = Field(..., description="公告當天不是上市櫃公司而排除的則數（多為興櫃）。")
+    all_types_count: int = Field(..., description="歐噴當日所有類別的公告數（含未收錄的財報、年報等連結）。")
 
 
 class RevenueResponse(BaseModel):

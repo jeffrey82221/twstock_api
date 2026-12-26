@@ -115,7 +115,9 @@ import sys
 import time
 import urllib.error
 import urllib.request
-from typing import Iterator
+from datetime import date, timedelta
+from functools import lru_cache
+from typing import Iterator, Optional
 
 import psycopg
 import pytest
@@ -409,6 +411,28 @@ def _prepare_sec(view: str) -> None:
         assert json.load(resp)["count"] == 1
 
 
+@lru_cache(maxsize=1)
+def _load_us_trade() -> str:
+    """Wait until the API has loaded the US trade years; returns what went wrong ("" = nothing). The endpoint answers
+    200 with `source_errors` when only a part failed, which the views do not show."""
+    deadline, problem = time.time() + 180, ""
+    while time.time() < deadline:
+        try:
+            with urllib.request.urlopen(f"http://127.0.0.1:{APP_PORT}/api/us-trade/changes", timeout=60) as resp:
+                body = json.load(resp)
+            problem = "; ".join(body["source_errors"])
+            if not problem and not body["years_to_load"]:
+                return ""
+        except urllib.error.HTTPError as exc:
+            problem = f"HTTP {exc.code}: {exc.read()[:300]!r}"
+        except (urllib.error.URLError, OSError) as exc:
+            problem = type(exc).__name__
+        if problem and "request budget" not in problem:
+            return problem
+        time.sleep(3)
+    return problem or "still loading after 180 s"
+
+
 def _timeout_hint(view: str, where_clause) -> str:
     where_arg = f", where={where_clause!r}" if where_clause else ""
     return (
@@ -452,7 +476,31 @@ def _app_server_alive() -> bool:
 
 
 @pytest.fixture(scope="module")
-def live_app_server(tmp_path_factory) -> Iterator[None]:
+def live_comtrade(tmp_path_factory, request) -> Iterator[Optional[dict]]:
+    """UN Comtrade views read a local store. Where there is none (CI), download a very small one for the API that
+    `live_app_server` starts. Yields {"expected", "requests"}, {"problem": the skip or failure}, or None: use what
+    this machine has. The problem is raised by the comtrade views only."""
+    from tests import comtrade_live
+    from tests.ci_groups import live_sql_group
+
+    wanted = any(live_sql_group(item.callspec.params["sql_path"]) == "comtrade" for item in request.session.items
+                 if "sql_path" in getattr(getattr(item, "callspec", None), "params", {}))
+    if not wanted or comtrade_live.src._path().exists() or _app_server_alive():
+        yield None
+        return
+    folder = tmp_path_factory.mktemp("comtrade")
+    with pytest.MonkeyPatch.context() as patch:
+        try:
+            used = comtrade_live.fetch_small(folder, patch, frozenset({comtrade_live.src.TAIWAN}), comtrade_live.MAX_REQUESTS["views"])
+            result = {"expected": comtrade_live.expected_counts(folder), "requests": used}
+        except (pytest.skip.Exception, pytest.fail.Exception) as exc:
+            result = {"problem": exc}
+        patch.setenv("COMTRADE_DIR", str(folder))
+        yield result
+
+
+@pytest.fixture(scope="module")
+def live_app_server(tmp_path_factory, live_comtrade) -> Iterator[None]:
     """Ensure `app/main.py` is serving on port 5002. Reuses an already-
     running server (started manually, or by another test session) as-is;
     otherwise starts `uvicorn app.main:app --host 0.0.0.0 --port 5002` as a
@@ -470,7 +518,11 @@ def live_app_server(tmp_path_factory) -> Iterator[None]:
     # process is killed. PYTHONFAULTHANDLER: on SIGABRT (sent below when
     # startup times out) dump every thread's stack into the log, so a hang
     # shows exactly where it was stuck instead of a bare timeout.
-    env = {**os.environ, "PYTHONUNBUFFERED": "1", "PYTHONFAULTHANDLER": "1"}
+    env = {**os.environ, "PYTHONUNBUFFERED": "1", "PYTHONFAULTHANDLER": "1",
+           # an empty folder, so that stored data cannot hide an upstream failure, and only the recent year(s)
+           "US_TRADE_DIR": str(tmp_path_factory.mktemp("us_trade")),
+           "US_TRADE_LOAD_FROM_YEAR": str((date.today() - timedelta(days=130)).year)}
+    env.pop("COMTRADE_API_KEY", None)  # the API only reads the store
     proc = subprocess.Popen(
         [sys.executable, "-m", "uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", str(APP_PORT)],
         cwd=REPO_ROOT,
@@ -714,7 +766,8 @@ def live_prewarm(live_app_server, request) -> Iterator[dict]:
 # ---------------------------------------------------------------------------
 
 
-def test_view_select_one_row_succeeds(live_app_server, live_poc_schema, live_group_deps_warm, live_prewarm, sql_path):
+def test_view_select_one_row_succeeds(live_app_server, live_poc_schema, live_group_deps_warm, live_prewarm, live_comtrade,
+                                     record_property, sql_path):
     """`SELECT * FROM poc.<view> LIMIT 1` must succeed and return one real
     row -- confirming the full HTTP-backed pipeline actually works end to
     end for this view, not just that its SQL is syntactically valid. For
@@ -732,6 +785,31 @@ def test_view_select_one_row_succeeds(live_app_server, live_poc_schema, live_gro
     _ = live_app_server, live_group_deps_warm
     view = sql_path[: -len(".sql")]
     _prepare_sec(view)
+    if "openfun" in view:  # counts only: a row or the API log would put announcements into the public CI log
+        from tests.openfun_live import check_view
+
+        check_view(view, lambda sql: _select_one(live_poc_schema._db_tool._dsn, sql, DEFAULT_TIMEOUT_S))
+        return
+    if "us_trade" in view:
+        from tests.upstream_block import skip_without_census_key
+
+        skip_without_census_key()
+        problem = _load_us_trade()
+        assert not problem, f"{problem}\n\n--- API running log ---\n{_api_log_tail()}"
+    if "comtrade" in view:
+        from tests import comtrade_live
+        from tests.upstream_block import skip_without_comtrade
+
+        if live_comtrade is None:
+            skip_without_comtrade("data")
+        elif "problem" in live_comtrade:
+            raise live_comtrade["problem"]
+        else:  # counts only: the row itself must not be printed
+            rows, filled = comtrade_live.check_view(
+                lambda sql: _select_one(live_poc_schema._db_tool._dsn, sql, DEFAULT_TIMEOUT_S)[2], view, live_comtrade["expected"])
+            record_property("live", f"UN Comtrade views: {live_comtrade['requests']} requests in total")
+            record_property("live", f"poc.{view}: {rows} rows, {filled} with content, same as the download")
+            return
     where_clauses = _VIEW_WHERE_OVERRIDES.get(view) or [None]
     timeout_s = _VIEW_TIMEOUT_OVERRIDES_S.get(view, DEFAULT_TIMEOUT_S)
     if view in live_prewarm:

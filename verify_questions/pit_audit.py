@@ -63,6 +63,10 @@ _MONTH_END = "(date_trunc('month', {m}) + INTERVAL '1 month' - INTERVAL '1 day')
 #   event_key — 沒有 as_of（或 as_of 其實是事件鍵）：只檢查 K2，報告裡列出查詢端必須套用的 known 規則
 #   entity    — 屬性表（沒有時間維度）：列出歷史視角風險
 # known_src：column（表裡就有公告時間）／derived（由規則推）／close（交易日收盤後即公開）
+# comtrade_trade.period is "YYYY" (annual) or "YYYYMM"
+_COMTRADE_PERIOD_END = ("(make_date(left(period, 4)::INT, COALESCE(NULLIF(substr(period, 5), '')::INT, 12), 1) "
+                        "+ INTERVAL '1 month' - INTERVAL '1 day')::date")
+
 PIT_REGISTRY: dict[str, dict] = {
     "monthly_revenue_twse": dict(kind="snapshot", as_of="as_of",
         event=_MONTH_END.format(m="to_date(latest_month_label, 'YYYY/MM')"), known="available_date", known_src="column",
@@ -108,6 +112,13 @@ PIT_REGISTRY: dict[str, dict] = {
         rule="發言日期＋發言時間（announced_at，台北時間）；event_date（事實發生日）只是事件日，可早於或晚於公告，不能當公開日。"
              "after_close 的公告成交用下一個交易日；company_name、market 是 MOPS 現在的值",
         raw="raw_market_material_info", endpoint="/market-material-information"),
+    "openfun_material_info": dict(kind="snapshot", as_of="as_of", event="spoke_date", known="spoke_date", known_src="column",
+        rule="與 material_info 相同：發言日期＋發言時間（announced_at，台北時間），after_close 用下一個交易日；event_date 不是公開日。"
+             "不含 2025 年底以前下市的公司（存活者偏誤），不含上市櫃前的公告",
+        raw="raw_openfun_material_info", endpoint="/market-material-information/openfun"),
+    "openfun_material_info_day": dict(kind="event_key", event="spoke_date", known="spoke_date", known_src="close",
+        rule="歐噴單日收錄狀況（資料品質標記，不是市場資訊）；筆數在發言日結束後才固定",
+        raw="raw_openfun_material_info", endpoint="/market-material-information/openfun"),
     "finmind_news": dict(kind="snapshot", as_of="as_of", event="news_date", known="news_date", known_src="close",
         rule="新聞發布時點（只有日期，沒有時分）", raw="raw_finmind_news", endpoint="/news/finmind"),
     "finmind_news_daily": dict(kind="snapshot", as_of="as_of", event="news_date", known="news_date", known_src="close",
@@ -137,6 +148,18 @@ PIT_REGISTRY: dict[str, dict] = {
         rule="available_date＝台灣可得日：本系統取得日（obtained），或依發布時程推算（release_schedule）／推定（assumed），見 app/pit.py "
              "h15_available_date、eia_spot_available_date。observation_date 是美國日期。查詢取 available_date ≤ T，每個資料日取最新版本",
         raw="raw_us_macro", endpoint="/us-macro"),
+    "us_trade_hs4_monthly": dict(kind="event_key", event="(data_month + INTERVAL '1 month' - INTERVAL '1 day')::date",
+        known="available_date", known_src="column",
+        rule="available_date＝FT-900 報告上印的公布日（official_release，台灣時間當天 20:30／21:30，已收盤），或本系統取得日（obtained）。"
+             "is_revised_history 的值含事後的年度修正，嚴格回測改用 vintage_date。查詢取 available_date ≤ T，每個鍵取最新版本",
+        raw="raw_us_trade", endpoint="/us-trade"),
+    "comtrade_dataset": dict(kind="event_key", event="period_end", known="available_date", known_src="column",
+        rule="available_date＝這個版本官方釋出日（lastReleased）的次日，見 app/pit.py comtrade_available_date；status <> 'released' 的列＝"
+             "取得日當天沒有這一期。official_revision：重新釋出過，first_available_date 到 available_date 之間的數值看不到",
+        raw="raw_comtrade", endpoint="/comtrade"),
+    "comtrade_trade": dict(kind="event_key", event=_COMTRADE_PERIOD_END, known="available_date", known_src="column",
+        rule="同 comtrade_dataset；修訂過的數值另有一列，查詢取 available_date ≤ T 的最新一列。period 的月底不是可得日",
+        raw="raw_comtrade", endpoint="/comtrade"),
     "sec_filing": dict(kind="event_key", event="filing_date", known="available_date", known_src="column",
         rule="available_date＝公眾可讀到申報的台北日期（available_at），由 SEC 收件時間推得（app/pit.py sec_available_at）；收件晚於當天發布時段的，"
              "取申報日美東 06:00。filing_date 是美東日期。美股盤後申報是台灣隔天清晨",

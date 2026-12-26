@@ -1171,13 +1171,14 @@ resultEl.addEventListener('click', (e) => {
 })();
 
 // ============================================================================
-// MOPS 個股重大訊息（GET /api/company/{stock_id}/material-information）
+// 個股重大訊息：MOPS 官方版（/material-information）與歐噴歷史庫（/material-information/openfun）
 // ============================================================================
-(function initMaterialInfo() {
-  const form = document.getElementById("materialInfoForm");
-  const stk = document.getElementById("materialInfoStk");
-  const day = document.getElementById("materialInfoDate");
-  const result = document.getElementById("materialInfoResult");
+["materialInfo", "openfunInfo"].forEach(function initMaterialInfo(prefix) {
+  const path = prefix === "openfunInfo" ? "material-information/openfun" : "material-information";
+  const form = document.getElementById(`${prefix}Form`);
+  const stk = document.getElementById(`${prefix}Stk`);
+  const day = document.getElementById(`${prefix}Date`);
+  const result = document.getElementById(`${prefix}Result`);
   if (!form || !stk || !day || !result) return;
 
   const SESSIONS = { before_open: "開盤前", trading_hours: "盤中", after_close: "收盤後" };
@@ -1191,10 +1192,12 @@ resultEl.addEventListener('click', (e) => {
     button.disabled = true;
     result.innerHTML = `<div class="inst-empty">查詢中 ...</div>`;
     try {
-      const response = await fetch(api(`/api/company/${encodeURIComponent(code)}/material-information?as_of=${encodeURIComponent(day.value)}`));
+      const response = await fetch(api(`/api/company/${encodeURIComponent(code)}/${path}?as_of=${encodeURIComponent(day.value)}`));
       const body = await response.json().catch(() => ({}));
       if (response.status === 404) {
-        result.innerHTML = message(`${code} 在 ${day.value} 沒有發布重大訊息。`);
+        const gap = String(body.detail || "").includes("may be missing");
+        result.innerHTML = message(gap ? `歐噴沒有 ${code} 在 ${day.value} 的重大訊息，但這天有漏抓的時段，請改查官方版。`
+          : prefix === "openfunInfo" ? `歐噴沒有收錄 ${code} 在 ${day.value} 的重大訊息。` : `${code} 在 ${day.value} 沒有發布重大訊息。`);
         return;
       }
       if (!response.ok) {
@@ -1205,7 +1208,7 @@ resultEl.addEventListener('click', (e) => {
       const rows = body.items.map((item) => `
         <tr>
           <td>${escapeHtml(item.spoke_time || "—")}<br />${escapeHtml(SESSIONS[item.session] || "")}</td>
-          <td><details><summary>${escapeHtml(item.subject)}</summary><pre style="white-space:pre-wrap">${escapeHtml(item.description)}</pre></details></td>
+          <td><details><summary>${escapeHtml(item.subject)}</summary><pre style="white-space:pre-wrap">${escapeHtml(item.description ?? "歐噴沒有這則公告的全文，請改查官方版。")}</pre></details></td>
           <td>${item.clause == null ? "—" : `第 ${escapeHtml(String(item.clause))} 款`}</td>
           <td>${escapeHtml(item.event_date || "—")}</td>
           <td>${escapeHtml(item.correction_type || "")}</td>
@@ -1213,9 +1216,68 @@ resultEl.addEventListener('click', (e) => {
       result.innerHTML = `
         <div class="inst-card">
           <div class="head"><span class="name">${escapeHtml(body.items[0].company_name)}</span><span class="code">${escapeHtml(body.stock_id)}</span><span class="meta">${escapeHtml(body.as_of)} 發布 ${body.count} 則</span></div>
-          ${body.is_complete ? "" : `<div class="fo-notice">今天還沒結束，之後可能還有新公告。</div>`}
+          ${body.is_complete === false ? `<div class="fo-notice">今天還沒結束，之後可能還有新公告。</div>` : ""}
+          ${(body.coverage_gaps || []).map((gap) => `<div class="fo-notice">歐噴這天 ${escapeHtml(gap.from)}–${escapeHtml(gap.to)} ${body.coverage_status === "gap_confirmed" ? "有" : "可能有"}漏抓的公告。</div>`).join("")}
+          ${body.scope ? `<div class="fo-notice">${escapeHtml(body.scope)}。</div>` : ""}
           <div class="mv-table-wrap"><table class="mv-table"><thead><tr><th>發言時間</th><th>主旨（點開看全文）</th><th>符合條款</th><th>事實發生日</th><th>更正／補充</th></tr></thead><tbody>${rows}</tbody></table></div>
           <div class="inst-source">資料來源：${escapeHtml(body.source)}</div>
+        </div>`;
+    } catch (error) {
+      result.innerHTML = message(`請求失敗：${error.message}`);
+    } finally {
+      button.disabled = false;
+    }
+  });
+});
+
+// ============================================================================
+// 美國 HS4 品項貿易（GET /api/us-trade/hs4/{hs4}）
+// ============================================================================
+(function initUsTrade() {
+  const form = document.getElementById("usTradeForm");
+  const flow = document.getElementById("usTradeFlow");
+  const hs4 = document.getElementById("usTradeHs4");
+  const day = document.getElementById("usTradeDate");
+  const result = document.getElementById("usTradeResult");
+  if (!form || !flow || !hs4 || !day || !result) return;
+
+  const BASIS = { official_release: "官方公布日", obtained: "本系統取得日" };
+  const message = (text) => `<div class="inst-card"><div class="inst-empty">${escapeHtml(text)}</div></div>`;
+  const millions = (value) => value == null ? "—" : (value / 1e6).toLocaleString("en-US", { maximumFractionDigits: 1 });
+  const percent = (value) => value == null ? "—" : `${value.toFixed(2)}%`;
+
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (!day.value) return;
+    const button = form.querySelector("button");
+    button.disabled = true;
+    result.innerHTML = `<div class="inst-empty">查詢中 ...</div>`;
+    try {
+      const start = `${Number(day.value.slice(0, 4)) - 2}${day.value.slice(4, 7)}-01`;
+      const query = new URLSearchParams({ flow: flow.value, as_of: day.value, start });
+      const response = await fetch(api(`/api/us-trade/hs4/${encodeURIComponent(hs4.value)}?${query}`));
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        const detail = typeof body.detail === "string" ? body.detail : `HTTP ${response.status}`;
+        result.innerHTML = message(`錯誤：${detail}`);
+        return;
+      }
+      const rows = body.items.slice().reverse().map((item) => `
+        <tr>
+          <td>${escapeHtml(item.data_month.slice(0, 7))}</td>
+          <td>${millions(item.taiwan_value_usd)}</td>
+          <td>${millions(item.all_countries_value_usd)}</td>
+          <td>${percent(item.taiwan_share_pct)}</td>
+          <td>${escapeHtml(item.available_date)}（${escapeHtml(BASIS[item.available_basis] || item.available_basis)}）</td>
+          <td>${item.is_revised_history ? `含 ${escapeHtml(item.vintage_date)} 的修正` : "否"}</td>
+        </tr>`).join("");
+      const notice = body.source_errors.length ? `<div class="fo-notice">檢查新月份失敗，以下是已保存的資料：${escapeHtml(body.source_errors[0])}</div>` : "";
+      result.innerHTML = `
+        <div class="inst-card">
+          <div class="head"><span class="name">${escapeHtml(body.hs4_name)}</span><span class="code">HS ${escapeHtml(body.hs4)}</span><span class="meta">查詢日 ${escapeHtml(body.as_of)}，最新資料月份 ${escapeHtml(body.data_month.slice(0, 7))}，台灣占比 ${percent(body.taiwan_share_pct)}</span></div>
+          ${notice}
+          <div class="mv-table-wrap"><table class="mv-table"><thead><tr><th>月份</th><th>台灣（百萬美元）</th><th>全部國家（百萬美元）</th><th>台灣占比</th><th>可得日</th><th>值含事後修正</th></tr></thead><tbody>${rows}</tbody></table></div>
+          <div class="inst-source">資料來源：${escapeHtml(body.source)}。${escapeHtml(body.notice)}</div>
         </div>`;
     } catch (error) {
       result.innerHTML = message(`請求失敗：${error.message}`);
@@ -1321,6 +1383,60 @@ resultEl.addEventListener('click', (e) => {
           ${body.is_estimated ? `<div class="fo-notice">財政部當時沒有公布 30 年期，這是 H.15 的推估值。</div>` : ""}
           <div class="mv-table-wrap"><table class="mv-table"><thead><tr><th>資料日（美國）</th><th>數值</th><th>台灣可得日</th><th>可得日依據</th></tr></thead><tbody>${rows}</tbody></table></div>
           <div class="inst-source">資料來源：${escapeHtml(body.source)}</div>
+        </div>`;
+    } catch (error) {
+      result.innerHTML = message(`請求失敗：${error.message}`);
+    } finally {
+      button.disabled = false;
+    }
+  });
+})();
+
+// ============================================================================
+// UN Comtrade 各國雙邊貿易（GET /api/comtrade/trade）
+// ============================================================================
+(function initComtrade() {
+  const form = document.getElementById("comtradeForm");
+  const series = document.getElementById("comtradeSeries");
+  const commodity = document.getElementById("comtradeCommodity");
+  const day = document.getElementById("comtradeDate");
+  const result = document.getElementById("comtradeResult");
+  if (!form || !series || !commodity || !day || !result) return;
+
+  day.value = new Date().toISOString().slice(0, 10);
+  const STATUS = { not_listed: "沒有紀錄", code_not_in_edition: "當時的 HS 沒有這個代碼", not_reported: "尚未公布或缺報" };
+  const BASIS = { official_release: "官方釋出", official_revision: "官方重新釋出（先前的值看不到）", obtained: "本系統取得日" };
+  const message = (text) => `<div class="inst-card"><div class="inst-empty">${escapeHtml(text)}</div></div>`;
+  const usd = (value) => `${(value / 1e6).toLocaleString("en-US", { maximumFractionDigits: 1 })} 百萬美元`;
+
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (!day.value) return;
+    const button = form.querySelector("button");
+    button.disabled = true;
+    result.innerHTML = `<div class="inst-empty">查詢中 ...</div>`;
+    try {
+      const [reporter, partner, flow, frequency] = series.value.split(",");
+      const query = new URLSearchParams({ reporter, partner, flow, frequency, commodity: commodity.value, as_of: day.value });
+      const response = await fetch(api(`/api/comtrade/trade?${query}`));
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        const detail = typeof body.detail === "string" ? body.detail : `HTTP ${response.status}`;
+        result.innerHTML = message(`錯誤：${detail}`);
+        return;
+      }
+      const rows = body.items.slice().reverse().map((item) => `
+        <tr>
+          <td>${escapeHtml(item.period)}</td>
+          <td>${item.status === "reported" ? usd(item.value_usd) : escapeHtml(STATUS[item.status] || item.status)}</td>
+          <td>${escapeHtml(item.available_date || "—")}</td>
+          <td>${escapeHtml(BASIS[item.available_basis] || "—")}</td>
+        </tr>`).join("");
+      result.innerHTML = `
+        <div class="inst-card">
+          <div class="head"><span class="name">${escapeHtml(series.selectedOptions[0].text)}</span><span class="code">${body.data_period ? usd(body.value_usd) : "沒有數值"}</span><span class="meta">${escapeHtml(body.commodity)} ${escapeHtml(body.commodity_name)}，查詢日 ${escapeHtml(body.as_of)}，資料期間 ${escapeHtml(body.data_period || "—")}</span></div>
+          <div class="mv-table-wrap"><table class="mv-table"><thead><tr><th>期間</th><th>金額</th><th>可得日</th><th>可得日依據</th></tr></thead><tbody>${rows}</tbody></table></div>
+          <div class="inst-source">${escapeHtml(body.source)}，不得對外散布。最近一次檢查上游：${escapeHtml(body.last_checked || "尚未完整檢查")}</div>
         </div>`;
     } catch (error) {
       result.innerHTML = message(`請求失敗：${error.message}`);

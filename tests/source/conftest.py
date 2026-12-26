@@ -5,8 +5,9 @@ import asyncio
 import pytest
 
 from app import (
-    delisted_source, factory_registry_source, mops_annual_statements, mops_financial_analysis, mops_material_info_source,
-    mops_quarterly_financials, mopsov_client, sec_client, sec_edgar_source, sources, us_macro_source,
+    comtrade_source, delisted_source, factory_registry_source, mops_annual_statements, mops_financial_analysis, mops_material_info_source,
+    mops_quarterly_financials, mopsov_client, openfun_announcements_source, openfun_client, sec_client, sec_edgar_source, sources,
+    us_macro_source, us_trade_source,
 )
 
 
@@ -47,6 +48,35 @@ def _isolated_us_macro(tmp_path, monkeypatch):
     """Old versions cannot be downloaded again: tests must never touch the real folder."""
     monkeypatch.setattr(us_macro_source, "STORE_DIR", tmp_path / "us_macro")
     monkeypatch.setattr(us_macro_source, "_locks", {key: asyncio.Lock() for key in us_macro_source.SOURCES})
+
+
+@pytest.fixture(autouse=True)
+def _isolated_us_trade(tmp_path, monkeypatch):
+    """No test reads the real key or the real folder (old versions cannot be downloaded again)."""
+    monkeypatch.setattr(us_trade_source, "STORE_DIR", tmp_path / "us_trade")
+    monkeypatch.setattr(us_trade_source, "_lock", asyncio.Lock())
+    monkeypatch.setattr(us_trade_source, "_failed", None)
+    monkeypatch.delenv(us_trade_source.KEY_NAME, raising=False)
+    monkeypatch.setenv("TWSTOCK_ENV_FILE", str(tmp_path / "no-such.env"))
+
+
+@pytest.fixture(autouse=True)
+def _isolated_comtrade(tmp_path, monkeypatch):
+    """Tests must never touch the real store, the real key or the real quota."""
+    monkeypatch.setattr(comtrade_source, "STORE_DIR", tmp_path / "comtrade")
+    monkeypatch.setattr(comtrade_source, "MIN_INTERVAL_S", 0.0)
+    monkeypatch.setattr(comtrade_source, "_env_files", lambda: [])
+    monkeypatch.delenv(comtrade_source.KEY_NAME, raising=False)
+
+
+@pytest.fixture(autouse=True)
+def _isolated_openfun(tmp_path, monkeypatch):
+    """Tests must never read the owner's token or cache."""
+    monkeypatch.delenv(openfun_client.TOKEN_NAME, raising=False)
+    monkeypatch.setattr(openfun_client, "_env_files", lambda: [])
+    monkeypatch.setattr(openfun_client, "MIN_REQUEST_INTERVAL_S", 0.0)
+    monkeypatch.setattr(openfun_announcements_source, "CACHE_ROOT", tmp_path / "openfun")
+    openfun_announcements_source._recent.clear()
 
 
 @pytest.fixture(autouse=True)

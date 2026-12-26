@@ -408,6 +408,86 @@ def test_us_macro_file_contract(key):
         assert max(valued) >= today - timedelta(days=14), f"{url}: {series_id} stops on {max(valued)}"
 
 
+# ---- 美國 HS4 貿易（app/us_trade_source.py，需要 CENSUS_API_KEY）-------------------------------------
+
+@pytest.mark.parametrize("flow", ["imports", "exports"])
+def test_us_trade_year_contract(flow):
+    """One complete year: the adapter's checks pass (HS4 rows add up to the total) and the main items are there.
+    Two requests; the newest months are read by tests/live_sql."""
+    import asyncio
+
+    from app import us_trade_source
+    from tests.upstream_block import skip_without_census_key
+
+    skip_without_census_key()
+    assert us_trade_source.API_URL == "https://api.census.gov/data/timeseries/intltrade"
+    year = us_trade_source.taipei_today().year - 1
+    rows = asyncio.run(us_trade_source._fetch_year(flow, year))
+    values = {(month, country, hs4): value for month, country, hs4, value, _, _ in rows}
+    for hs4 in ("8542", "8471", "8473", "8517"):
+        assert values[f"{year}-06", us_trade_source.ALL_COUNTRIES, hs4] > values[f"{year}-06", us_trade_source.TAIWAN, hs4] > 0
+
+
+# ---- UN Comtrade（app/comtrade_source.py，需要 COMTRADE_API_KEY；輸出不含資料，見 tests/comtrade_live.py）----------
+
+def test_comtrade_contract(tmp_path, monkeypatch, record_property):
+    """Five requests: the release list and one closed year of three countries in all slices. The area names need no key."""
+    from app import comtrade_source
+    from tests import comtrade_live as live
+
+    assert comtrade_source.API_URL.startswith("https://comtradeapi.un.org/data/v1/get")
+    assert comtrade_source.AVAILABILITY_URL.startswith("https://comtradeapi.un.org/data/v1/getDa")
+    assert comtrade_source.AREAS_URL == "https://comtradeapi.un.org/files/v1/app/reference/partnerAreas.json"
+    countries = frozenset({comtrade_source.TAIWAN, comtrade_source.USA, live.MEXICO})
+    used = live.fetch_small(tmp_path, monkeypatch, countries, live.MAX_REQUESTS["contract"])
+    values = live.check_values(tmp_path)
+    with live.private():
+        body = comtrade_source.get_trade("A", "TWN", "USA", "8542", "X", comtrade_source.taipei_today(), live.YEAR, live.YEAR)
+        large = body["items"][0]["status"] == "reported" and body["items"][0]["value_usd"] > 1e9
+    live.check(large, "Taiwan's exports of 8542 to the US are missing or far too small")
+    record_property("live", f"UN Comtrade contract: {used} requests, {values} values checked, all relations hold")
+
+
+# ---- 歐噴 OpenFun 公告歷史庫（需要 OPENFUN_TOKEN；共 4 次請求，失敗訊息只有筆數，見 tests/openfun_live.py）--------
+
+def test_openfun_day_contract():
+    """One request: the token may read the archive, and a known day has the known rows and fields."""
+    from app import openfun_announcements_source as openfun
+    from tests import openfun_live as live
+
+    live.report(live.day_problems(live.call(lambda: openfun._fetch_day(live.DAY))))
+
+
+def test_openfun_paging_contract(monkeypatch):
+    """Two requests: `search_after` continues after a full page without losing or repeating a row."""
+    from app import openfun_announcements_source as openfun
+    from tests import openfun_live as live
+
+    monkeypatch.setattr(openfun, "PAGE_SIZE", 3)
+    live.report(live.day_problems(live.call(lambda: openfun._fetch_day(live.DAY))))
+
+
+def test_openfun_window_limit_contract():
+    """One request: asking for more rows than the limit is refused, not cut short."""
+    from app import openfun_announcements_source as openfun, openfun_client
+    from app.errors import UpstreamFetchError
+    from tests import openfun_live as live
+
+    assert openfun.PAGE_SIZE <= live.WINDOW_LIMIT
+    body = {"size": live.WINDOW_LIMIT + 1, "_source": False, "query": openfun._query(live.DAY, None)["query"]}
+
+    async def refused():
+        try:
+            await openfun_client.request_json("POST", openfun.SEARCH_URL, json=body)
+        except UpstreamFetchError as exc:
+            if live.error_label(exc) != "UpstreamFetchError (400)":
+                raise
+            return True
+        return False
+
+    live.report([] if live.call(refused) else [f"{live.WINDOW_LIMIT + 1} rows were accepted, the limit has changed"])
+
+
 # ---- SEC EDGAR（app/sec_edgar_source.py，需要 SEC_USER_AGENT；公司的聯絡資訊只由 app/sec_client.py 送出）--------
 
 def _sec_json(url):

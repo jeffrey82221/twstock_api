@@ -80,7 +80,11 @@ RAW = {
     "raw_taifex_derivatives": ("taifex_derivatives", "taifex_derivatives_day_list", {"trade_date": "trade_date"}),
     # 國定假日同上；算不出來的日子是 200 + reason（不是 NULL），不會被當成失敗重打。
     "raw_taiwan_vix_estimate": ("taiwan_vix_estimate", "taiwan_vix_estimate_day_list", {"trade_date": "trade_date"}),
+    "raw_comtrade": ("comtrade", "comtrade_change_list",
+                     {"frequency": "frequency", "period": "period", "obtained_date": "obtained_date"}),
     # 沒有公告的日子是 200 + items=[]（不是 NULL），所以 NULL 一定是上游失敗（502）。
+    "raw_us_trade": ("us_trade", "us_trade_change_list",
+                     {"flow": "flow", "data_month": "data_month", "obtained_date": "obtained_date"}),
     "raw_us_macro": ("us_macro", "us_macro_change_list", {"series_id": "series_id", "obtained_date": "obtained_date"}),
     # 只讀本機已下載的內容，沒有新內容是 200 + items=[]，所以 NULL 是 API 沒開或下載資料被移走。
     "raw_sec_company": ("sec_company", "sec_update_list", {"cik": "cik", "obtained_date": "obtained_date"}),
@@ -88,6 +92,8 @@ RAW = {
     "raw_sec_financial": ("sec_financial", "sec_update_list", {"cik": "cik", "obtained_date": "obtained_date"}),
     "raw_factory_registry": ("factory_registry", "factory_registry_snapshot_list", {"available_date": "available_date"}),
     "raw_market_material_info": ("material_info", "market_material_info_day_list", {"spoke_date": "spoke_date"}),
+    # 同上：NULL 是沒有 Token、被限流或上游失敗（503）。
+    "raw_openfun_material_info": ("material_info", "openfun_material_info_day_list", {"spoke_date": "spoke_date"}),
     "raw_market_valuation_summary": ("market_valuation_summary", "market_valuation_date_list",
                                      {"valuation_date": "valuation_date"}),
 }
@@ -109,6 +115,7 @@ NOT_RETRIED = {
 # raw view -> (正規化表, 正規化欄位, raw JSON 頂層鍵)；一對多（unnest）的表不登記：空清單本來就沒有列。
 DERIVED = {
     "raw_market_material_info": ("material_info", "data_date", "data_date"),
+    "raw_openfun_material_info": ("openfun_material_info_day", "coverage_status", "coverage_status"),
     "raw_company_valuation": ("company_valuation", "data_date", "data_date"),
     "raw_financial_analysis": ("financial_analysis", "stock_id", "stock_id"),
     "raw_finmind_news": ("finmind_news", "stock_id", "stock_id"),
