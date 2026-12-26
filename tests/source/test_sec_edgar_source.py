@@ -223,15 +223,17 @@ def test_updates_add_up_to_everything_and_old_ones_do_not_change(upstream, monke
         src.get_update(1, D("2026-12-27"), "filings")
 
 
-def test_a_fresh_report_without_numbers_yet_waits(upstream):
-    upstream.now = datetime(2026, 5, 21, 12, tzinfo=timezone(timedelta(hours=8)))
+def test_numbers_that_upstream_adds_late_are_an_update_of_their_own(upstream):
     usd = upstream.facts["facts"]["us-gaap"]["Revenues"]["units"]
     everything, usd["USD"] = usd["USD"], [f for f in usd["USD"] if f["accn"] != d.NEXT]
-    get("2026-05-21")
-    assert d.NEXT not in {f["accession_number"] for f in src.stored_filings(1)}
+    get()
+    assert d.NEXT in {f["accession_number"] for f in src.stored_filings(1)}
     usd["USD"] = everything
-    upstream.now += timedelta(hours=7)
-    assert get("2026-05-21")[0]["accession_number"] == d.NEXT
+    upstream.now += timedelta(days=4)
+    assert get("2026-12-30")[0]["accession_number"] == d.NEXT
+    late = src.get_update(1, D("2026-12-30"), "financials")["items"]
+    assert rows(late, "value", "available_date") == [(250, "2026-05-21")]       # public since then, whenever upstream added it
+    assert src.get_update(1, D("2026-12-30"), "filings")["count"] == 0
 
 
 # ---------- reading upstream ----------

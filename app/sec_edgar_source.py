@@ -5,7 +5,8 @@ and `companyfacts` (every number of every XBRL report, each with its accession n
 
 What is kept: STORE_DIR/<cik>/, only the parts used here.
   filings.json.gz   periodic and current reports (FORMS)       facts.json.gz   the concepts of METRICS
-  obtained.json     accession number -> Taipei date it was obtained: one date of one company is one "update"
+  obtained.json     when each filing (`filings`) and its numbers (`facts`) were obtained, Taipei date by accession number:
+                    one date of one company is one "update". Upstream adds the numbers of some reports late, or never.
   profile/<date>.json   the profile, written only when it changed; older ones cannot be downloaded again
 SCOPE_FILE lists the companies of the database (tools/sec_update.py downloads them). Any other company with a ticker
 can be asked for by the per-company routes, which download it when needed.
@@ -220,30 +221,30 @@ def _is_fresh(cik: int) -> bool:
     return _read(_folder(cik) / "last_check.json").get("concepts") == CONCEPTS_KEY
 
 
+def _obtained(cik: int) -> dict[str, dict[str, str]]:
+    return _load(cik, "obtained.json")
+
+
 def _store(cik: int, profile: dict, filings: list[dict], facts: dict) -> int:
-    """Returns how many filings are new. A filing whose numbers upstream has not processed yet is left for next time."""
+    """Returns how many filings are new."""
     folder, today = _folder(cik), taipei_today().isoformat()
     try:
-        obtained = _read(folder / "obtained.json")
+        old = _read(folder / "obtained.json")
     except FileNotFoundError:
-        obtained = {}
-    listed = {f["accession_number"] for f in filings}
-    with_facts = {row[3] for units in facts.values() for rows in units.values() for row in rows}
-    if len(set(obtained) - listed - with_facts) > max(5, len(obtained) * 0.01):
-        raise ValueError(f"CIK {cik}: known filings are missing upstream")
-    recent = (taipei_today() - timedelta(days=5)).isoformat()
-    new = [f["accession_number"] for f in filings if f["accession_number"] not in obtained and not (
-        f["is_xbrl"] and re.match(r"10-|20-F|40-F", f["form"]) and f["filing_date"] >= recent
-        and f["accession_number"] not in with_facts)]
-    new += sorted(with_facts - listed - set(obtained))      # numbers of a form outside FORMS (a prospectus ...)
+        old = {"filings": {}, "facts": {}}
+    now = {"filings": [f["accession_number"] for f in filings],
+           "facts": sorted({row[3] for units in facts.values() for rows in units.values() for row in rows})}
+    for part, known in old.items():
+        if len(set(known) - set(now[part])) > max(5, len(known) * 0.01):
+            raise ValueError(f"CIK {cik}: known {part} are missing upstream")
     profiles = profile_dates(cik)
     if not profiles or _read(folder / "profile" / f"{profiles[-1]}.json") != profile:
         _write(folder / "profile" / f"{today}.json", profile)
     _write(folder / "filings.json.gz", filings)
     _write(folder / "facts.json.gz", facts)
-    _write(folder / "obtained.json", {**obtained, **dict.fromkeys(new, today)})
+    _write(folder / "obtained.json", {part: {**dict.fromkeys(now[part], today), **old[part]} for part in now})
     _write(folder / "last_check.json", {"checked_at": _now().isoformat(timespec="seconds"), "concepts": CONCEPTS_KEY})
-    return len(new)
+    return len(set(now["filings"]) - set(old["filings"]))
 
 
 def profile_dates(cik: int) -> list[str]:
@@ -315,11 +316,9 @@ def _cached_read(path: Path, _mtime: int) -> Any:
 
 def stored_filings(cik: int) -> list[dict]:
     """Every stored report with its Taipei availability, oldest first."""
-    obtained = _load(cik, "obtained.json")
+    obtained = _obtained(cik)["filings"]
     out = []
     for f in _load(cik, "filings.json.gz"):
-        if f["accession_number"] not in obtained:
-            continue
         accepted = datetime.fromisoformat(f["accepted_at"]) if f["accepted_at"] else None
         available, basis = sec_available_at(accepted, date.fromisoformat(f["filing_date"]))
         out.append({**{k: f[k] for k in ("accession_number", "form", "filing_date", "report_date", "accepted_at", "items")},
@@ -476,11 +475,9 @@ def versions(cik: int) -> tuple[dict, ...]:
 
 @lru_cache(maxsize=8)
 def _versions(folder: Path, cik: int, _stamp: tuple) -> tuple[dict, ...]:
-    obtained = _load(cik, "obtained.json")
-    waiting = {f["accession_number"] for f in _load(cik, "filings.json.gz")} - set(obtained)
-    facts = {c: {u: [r for r in rows if r[3] not in waiting] for u, rows in units.items()}
-             for c, units in _load(cik, "facts.json.gz").items()}
-    return tuple({**r, "obtained_date": obtained[r["accession_number"]]} for r in build_versions(facts, stored_filings(cik)))
+    obtained = _obtained(cik)["facts"]
+    return tuple({**r, "obtained_date": obtained[r["accession_number"]]}
+                 for r in build_versions(_load(cik, "facts.json.gz"), stored_filings(cik)))
 
 
 # ---------- queries ----------
@@ -520,12 +517,16 @@ async def get_financials(company: str, as_of: date, metrics: Optional[list[str]]
     return {"company": _company(cik), "as_of": as_of, "count": len(items), "items": items}
 
 
+def _update_days(cik: int) -> set[str]:
+    return {day for part in _obtained(cik).values() for day in part.values()} | set(profile_dates(cik))
+
+
 def list_updates() -> dict:
     """Every (company of SCOPE_FILE, day on which something new was obtained). Never reads upstream."""
     updates, missing = [], []
     for cik, row in scope().items():
         try:
-            days = set(_load(cik, "obtained.json").values()) | set(profile_dates(cik))
+            days = _update_days(cik)
         except NoData:
             missing.append(row.ticker)
             continue
@@ -536,7 +537,7 @@ def list_updates() -> dict:
 def get_update(cik: int, obtained_date: date, kind: str) -> dict:
     """What one update added: `profile` (0 or 1 item), `filings` or `financials`. Never reads upstream."""
     day = obtained_date.isoformat()
-    if day not in set(_load(cik, "obtained.json").values()) | set(profile_dates(cik)):
+    if day not in _update_days(cik):
         raise NoData(f"nothing was obtained for CIK {cik} on {day}")
     if kind == "profile":
         row = scope().get(cik)
