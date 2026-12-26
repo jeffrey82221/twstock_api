@@ -1318,7 +1318,7 @@ resultEl.addEventListener('click', (e) => {
       const instHtml = inst
         ? `<div class="mv-table-wrap"><table class="mv-table"><thead><tr><th>臺股期貨</th><th>多方未平倉</th><th>空方未平倉</th><th>淨未平倉</th><th>淨交易口數</th></tr></thead><tbody>${futRows}</tbody></table></div>
            <div class="mv-table-wrap"><table class="mv-table"><thead><tr><th>臺指選擇權</th><th>身份別</th><th>買方未平倉</th><th>賣方未平倉</th><th>淨未平倉</th></tr></thead><tbody>${optRows}</tbody></table></div>`
-        : `<div class="fo-notice">三大法人：${body.institutional_status === "outside_window" ? `TAIFEX 只提供 ${escapeHtml(body.institutional_window_start)} 以後（交易日前三年）的資料` : "該日無資料"}。</div>`;
+        : `<div class="fo-notice">三大法人：${body.institutional_status === "outside_window" ? `${escapeHtml(body.institutional_window_start)} 以前沒有免費的資料來源` : "該日無資料"}。</div>`;
       result.innerHTML = `
         <div class="inst-card">
           <div class="head"><span class="name">TX ${escapeHtml(f.contract_month || "")}</span><span class="code">TAIFEX</span><span class="meta">實際交易日 ${escapeHtml(body.data_date || "—")}</span></div>

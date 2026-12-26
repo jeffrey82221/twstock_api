@@ -228,7 +228,7 @@ Swagger UI: http://localhost:5000/docs
   3. **期交所網站 CSV 下載**（`taifex_download`）：2026-12-25 起對程式回 Cloudflare 驗證頁，預設關閉，`TAIFEX_DOWNLOAD=1` 開啟；遇到驗證頁後 6 小時內所有資料表都不再發請求。
   - **Put/Call 比**：`put_volume`～`put_call_oi_ratio_pct` 只放期交所公布值，超過 OpenAPI 範圍的舊日期為 null；`quotes_*`、`pcr_*` 是本服務由逐履約價行情計算。
   - **比對**（2026-12-26）：FinMind 與先前從期交所下載的全部資料相比，1998 年起 7,052 個交易日完全一致，期貨 122,180 個值、三大法人 725 天 63,075 個值、選擇權 304 天（含 64 個結算日）2,736 個值都沒有差異。
-  - 三大法人仍只提供交易日前三年（`institutional_status`），更早的日期沒有擴大。
+  - 三大法人從 2018-06-05 起（FinMind 的第一天，到 2026-12-24 共 2,085 個交易日沒有缺漏），固定不移動；更早沒有免費來源，`institutional_status=outside_window`。
 - **登記工廠名錄**（2026-12-25 實測）：經濟部產業發展署，[data.gov.tw/dataset/6569](https://data.gov.tw/dataset/6569)，政府資料開放授權條款第 1 版，免費、免 API key。`serv.gcis.nat.gov.tw` 的 ZIP（約 6 MB），內含一份 UTF-8 CSV，全國 101,674 間工廠；以統一編號對到上市櫃 1,180 家、2,873 間。
   - **只有現況**：上游直接覆蓋舊檔，沒有歷史。服務把每個新版本存成快照，`available_date` 是取得日；每天最多下載一次，內容相同不重複存。早於第一份快照的日期沒有資料，不回填。核准日期不是市場得知的時間。
   - **涵蓋範圍**：只列現存工廠，歇業或註銷的會從下一版消失。不含海外工廠；子公司、分公司以自己的統編登記，不算在母公司。沒有產能或產值；主要產品是分類名稱。TDR 的統編都是 `00000000`，無法比對，回 `reason=no_tax_id`。
@@ -290,6 +290,8 @@ twstock_api/
 - 期交所網站的 CSV 下載被 Cloudflare 驗證頁擋下，改為預設關閉的選項；最新交易日用 OpenAPI 並永久保存，其他日期用 FinMind。
 - 回應新增 `sources`，標明每張表的來源；FinMind 沒有公布值 Put/Call 比，該欄位為 null，不以計算值代替。
 - 過去的日子若所有來源都還沒有資料、又不能確定休市，回 502 而不是 404，避免被當成休市存下來。
+- 三大法人從「交易日前三年」擴大到 2018-06-05 起。已入庫的舊列用 `tools/taifex_add_institutional.py` 補，保留公布的 Put/Call 比（步驟見 `db/poc/README.md`）。
+- `setup_schedules()` 不再替 `taifex_derivatives_day_list` 建排程。
 - `taifex_derivatives_daily` 欄位不變；要在資料庫看來源，用 `raw_taifex_derivatives.taifex_derivatives->'sources'`（這版以前的列沒有這個鍵，都來自網站下載）。
 
 ### v0.0.14 — 2026-12-25

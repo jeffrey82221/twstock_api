@@ -424,12 +424,12 @@ def test_before_options_listing_has_no_options_section(monkeypatch):
     assert r["options"] is None and r["institutional_status"] == "outside_window" and r["institutional"] is None
 
 
-def test_institutional_outside_three_year_window(monkeypatch):
+def test_institutional_before_the_first_day(monkeypatch):
     calls = []
-    _month_data(monkeypatch, {"futures": {"2023-12-19": FUT}, "pcr": {"2023-12-19": PCR},
-                              "options": {"2023-12-19": QUOTES}}, calls)
-    r = asyncio.run(tx.get_market_derivatives_summary(date(2023, 12, 19), now=_noon(2026, 12, 20)))
-    assert r["institutional_status"] == "outside_window" and r["institutional_window_start"] == "2023-12-20"
+    _month_data(monkeypatch, {"futures": {"2018-06-04": FUT}, "pcr": {"2018-06-04": PCR},
+                              "options": {"2018-06-04": QUOTES}}, calls)
+    r = asyncio.run(tx.get_market_derivatives_summary(date(2018, 6, 4), now=_noon(2026, 12, 20)))
+    assert r["institutional_status"] == "outside_window" and r["institutional_window_start"] == "2018-06-05"
     assert not any(c[0].startswith("inst_") for c in calls)
 
 

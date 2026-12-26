@@ -17,7 +17,8 @@ FinMind against everything the download had delivered (2026-12-26): the same 7,0
 difference in 122,180 futures values (after the `change` rule of the first day), 63,075 三大法人 values, or the
 option sums of 304 days.
 
-三大法人 are served for the last three years, as the TAIFEX download does; FinMind has them from 2018-06-05.
+三大法人 are served from 2018-06-05, the first day FinMind has (every trading day since, checked 2026-12-26). That start
+is fixed; only the TAIFEX download is limited to the last three years, which move on every day.
 
 Point in time: TAIFEX publishes a trading day's quotes after the regular session closes (13:45) and the
 三大法人 tables around 15:00. The after-hours session (盤後, since 2017-05-15) that runs from 15:00 on the
@@ -56,7 +57,8 @@ TAIPEI = ZoneInfo("Asia/Taipei")
 
 FUTURES_MIN_DATE = date(1998, 7, 21)   # 臺股期貨 TX first trading day (probe: 1998/07 download starts 07/21)
 OPTIONS_MIN_DATE = date(2001, 12, 24)  # 臺指選擇權 TXO first trading day; pcRatioDown also starts here
-INSTITUTIONAL_WINDOW_YEARS = 3         # 三大法人 tables: trading days of the last three years only
+INSTITUTIONAL_MIN_DATE = date(2018, 6, 5)  # first day of 三大法人 in FinMind; nothing free is older
+INSTITUTIONAL_WINDOW_YEARS = 3         # 三大法人 of the download only: trading days of the last three years
 MAX_LOOKBACK_DAYS = 14                 # longest TAIFEX closure (Lunar New Year) is under two weeks
 CACHE_ROOT = Path("/tmp/taifex_cache/v2")  # v2: options cached per expiry
 CURRENT_MONTH_TTL_S = 30 * 60
@@ -110,7 +112,7 @@ def taipei_today() -> date:
 
 
 def institutional_floor(today: Optional[date] = None) -> date:
-    """First date the 三大法人 tables still serve: the same calendar day three years ago."""
+    """First date the 三大法人 *download* still serves: the same calendar day three years ago."""
     today = today or taipei_today()
     try:
         return today.replace(year=today.year - INSTITUTIONAL_WINDOW_YEARS)
@@ -546,10 +548,10 @@ async def finmind_days(dataset: str, day: date, today: date) -> dict[str, Any]:
     if hit and time.monotonic() - hit[0] < CURRENT_MONTH_TTL_S:
         return hit[1]
     days = PARSERS[dataset](await taifex_finmind.fetch(dataset, start, end))
-    if final and not days and dataset == "futures":
-        message = f"no TX rows for the whole of {start}..{end}"
+    if final and not days and dataset != "options":  # a third of a month can be one long closure
+        message = f"no rows for the whole of {start}..{end}"
         _record_source_error(SourceError(source="FinMind", url=taifex_finmind.FINMIND_URL, status_code=None, message=message))
-        raise UpstreamFetchError(f"FinMind futures: {message}")
+        raise UpstreamFetchError(f"FinMind {dataset}: {message}")
     if final and days:
         _cache_write(path, {"days": days})
     else:
@@ -583,7 +585,7 @@ async def day_record(dataset: str, day: date, today: date) -> tuple[Any, Optiona
             failure = exc
         if record is not None:
             return record, FINMIND
-    if download_enabled():
+    if download_enabled() and (DATASETS[dataset]["min_date"] or day >= institutional_floor(today)):
         try:
             record = (await fetch_month(dataset, day.year, day.month, today,
                                         end_cap=day if dataset.startswith("inst_") else None)).get(day.isoformat())
@@ -662,6 +664,17 @@ async def get_market_derivatives_summary(
     return {"found": False, "date": d.isoformat(), "data_date": None, "reason": "no_market_data", "source": SOURCE}
 
 
+def institutional_payload(inst_fut: Optional[list], inst_opt: Optional[list]) -> dict[str, Any]:
+    """`institutional` of the answer, from one day of the two 三大法人 tables."""
+    return {
+        "futures": inst_fut or [], "options": inst_opt or [],
+        # keyed copies for flat lookups (db/poc reads them with ->'foreign'->>…; no GROUP BY in pg_ivm)
+        "futures_by_identity": {r["identity_en"]: r for r in inst_fut or []},
+        "options_by_identity": {
+            cp: {r["identity_en"]: r for r in inst_opt or [] if r["call_put"] == cp} for cp in ("CALL", "PUT")},
+    }
+
+
 async def _assemble(
     d: date, day: date, futures: dict, pcr: Optional[dict], today: date, sources: dict[str, Optional[str]],
 ) -> dict[str, Any]:
@@ -699,9 +712,8 @@ async def _assemble(
             "pcr_oi": _ratio(q.get("put_open_interest"), q.get("call_open_interest")),
         })
 
-    inst_floor = institutional_floor(today)
     institutional = None
-    if day < inst_floor:
+    if day < INSTITUTIONAL_MIN_DATE:
         institutional_status = "outside_window"
     else:
         inst_fut, sources["institutional_futures"] = await day_record("inst_futures", day, today)
@@ -713,13 +725,7 @@ async def _assemble(
             missing.append("institutional")
         else:
             institutional_status = "ok"
-            institutional = {
-                "futures": inst_fut or [], "options": inst_opt or [],
-                # keyed copies for flat lookups (db/poc reads them with ->'foreign'->>…; no GROUP BY in pg_ivm)
-                "futures_by_identity": {r["identity_en"]: r for r in inst_fut or []},
-                "options_by_identity": {
-                    cp: {r["identity_en"]: r for r in inst_opt or [] if r["call_put"] == cp} for cp in ("CALL", "PUT")},
-            }
+            institutional = institutional_payload(inst_fut, inst_opt)
 
     return {
         "found": True,
@@ -731,7 +737,7 @@ async def _assemble(
         "options": options,
         "institutional": institutional,
         "institutional_status": institutional_status,
-        "institutional_window_start": inst_floor.isoformat(),
+        "institutional_window_start": INSTITUTIONAL_MIN_DATE.isoformat(),
         "missing": missing,
     }
 

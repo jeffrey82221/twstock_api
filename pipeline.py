@@ -27,9 +27,12 @@ ON_DEMAND_SEEDS = frozenset({
     'product_revenue_filer_list',               # t05st08
     'product_revenue_filer_scope_list',         # t05st08 filer lists
 })
-# Not scheduled either, for another reason: one row per month at most (a new registry snapshot), and whether to
-# automate it is the repo owner's decision. db/poc/README.md factory_registry_snapshot_list has the monthly step.
-MANUAL_SEEDS = frozenset({'factory_registry_snapshot_list'})
+# Not scheduled either, by the repo owner's decision; filled by hand (db/poc/README.md, section of each seed).
+# Unlike ON_DEMAND_SEEDS, nothing forbids reading their sources, so the other methods treat them like any seed.
+MANUAL_SEEDS = frozenset({
+    'factory_registry_snapshot_list',   # one row per month at most (a new registry snapshot)
+    'taifex_derivatives_day_list',      # decided 2026-12-26: missing days are filled from FinMind when needed
+})
 class ViewExecutor:
     def __init__(self, results: List[str]):
         self.results = results
@@ -901,7 +904,7 @@ class Pipeline:
                 print(f'[setup_schedules] {table}: on demand only, not scheduled')
                 continue
             if table in MANUAL_SEEDS:
-                print(f'[setup_schedules] {table}: filled by hand once a month, not scheduled')
+                print(f'[setup_schedules] {table}: filled by hand, not scheduled')
                 continue
             resolved_period = period_seconds
             resolved_row_cnt = row_cnt

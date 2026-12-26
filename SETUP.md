@@ -263,6 +263,8 @@ p.setup_schedules()
 > 排程建立後可用 `p.prune_and_report_seed_cron_jobs()` 檢查各 seed 最近一段時間的實際 insert 量，
 > 找出「已回填完畢、cron 一直 insert 0 列」的 seed 並自動 unschedule，避免空轉浪費排程資源。
 
+**期交所資料不排程**（`pipeline.MANUAL_SEEDS`：`taifex_derivatives_day_list`，使用者 2026-12-26 決定）。缺的日子需要時用 `crawl_insert_filtered` 補，由 FinMind 提供；見 [`db/poc/README.md`](db/poc/README.md#taifex_derivatives_day_list)。
+
 **登記工廠名錄不排程，每月手動保存一份**（`pipeline.MANUAL_SEEDS`：`factory_registry_snapshot_list`）。上游只有現況，漏掉的月份之後補不回來；做法見 [`db/poc/README.md`](db/poc/README.md#factory_registry_snapshot_list)。快照存在 `~/.local/share/twstock_api/factory_registry`（可用 `FACTORY_REGISTRY_DIR` 改），不是快取，刪掉就無法重新下載，換電腦時要一起搬。
 
 **讀 `mopsov.twse.com.tw` 的 6 個 seed 不排程、不測速**（`pipeline.ON_DEMAND_SEEDS`）：`financial_analysis_year_list`、`financial_month_twse_list`、`market_material_info_day_list`、`mops_quarterly_financials_quarter_list`、`product_revenue_filer_list`、`product_revenue_filer_scope_list`。該網站的 robots.txt 禁止自動擷取，所以只在研究需要時用 MCP `crawl_insert_filtered` 補，範圍由研究決定，可以是全市場與長期歷史；所有 mopsov 請求共用至少 3 秒的間隔，已存的不重抓；範圍大時先用 `tools/mopsov_prefetch.py` 下載頁面，再寫入資料庫（指令見 [§8.4](verify_questions/README.md#84-mopsov-只按需爬取)；舊版放在 `/tmp` 的頁面用 `tools/mopsov_prefetch.py import-cache` 複製過來）；資料只放本機資料庫，不進 repo；遇到驗證碼或封鎖就停下回報，不繞過。完整規則見 [`verify_questions/README.md` §8.4](verify_questions/README.md#84-mopsov-只按需爬取)。

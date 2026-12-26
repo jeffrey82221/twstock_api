@@ -43,7 +43,7 @@ def _summary(d, data_date, institutional=True, options=True):
                          "net_open_interest_amount_thousand": -41923}],
         },
         "institutional_status": "ok" if institutional else "outside_window",
-        "institutional_window_start": "2023-12-20",
+        "institutional_window_start": "2018-06-05",
         "missing": [],
     }
 
@@ -161,7 +161,7 @@ def test_openapi_documents_route_and_earliest_date(client):
     spec = client.get("/openapi.json").json()
     op = spec["paths"][PATH]["get"]
     assert "1998-07-21" in op["description"] and "2001-12-24" in op["description"]
-    assert "交易日前三年" in op["description"]
+    assert "三大法人自 `2018-06-05` 起" in op["description"]
     assert op["responses"]["200"]["content"]["application/json"]["schema"]["$ref"].endswith("MarketDerivativesSummaryResponse")
     names = {p["name"] for p in op["parameters"]}
     assert names == {"date", "max_lookback_days"}

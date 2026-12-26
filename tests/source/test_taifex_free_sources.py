@@ -154,12 +154,37 @@ def test_old_day_comes_from_finmind_and_has_no_published_ratio(net):
     assert set(net.hosts()) == {"api.finmindtrade.com"}
 
 
-def test_institutional_window_is_not_extended(net):
-    old = date(2028, 2, 18)
+def test_institutional_starts_on_a_fixed_day_that_does_not_move(net):
+    first, before = date(2018, 6, 5), date(2018, 6, 4)                          # `today` is 2031: far outside three years
+    for name in net.finmind:
+        net.finmind[name] = [date(2018, 5, 31), before, first]
+    result = _ask(first)
+    assert result["institutional_status"] == "ok" and result["sources"]["institutional_options"] == tx.FINMIND
+    assert result["institutional"]["futures_by_identity"]["foreign"]["net_open_interest"] == -30
+    _forget()
+    net.sent.clear()
+    earlier = _ask(before)
+    assert (earlier["institutional_status"], earlier["institutional_window_start"]) == ("outside_window", "2018-06-05")
+    assert earlier["institutional"] is None and "institutional" not in earlier["missing"]
+    assert not any("Institutional" in str(r.url) for r in net.sent)
+
+
+@pytest.mark.parametrize("broken", [httpx.Response(500), []], ids=["error", "empty month"])
+@pytest.mark.parametrize("download", ["0", "1"])
+def test_institutional_older_than_the_download_window_is_an_error_not_a_stored_gap(net, monkeypatch, broken, download):
+    """The download has nothing older than three years; asking it must not turn a FinMind failure into "missing"."""
+    monkeypatch.setenv("TAIFEX_DOWNLOAD", download)
+    old = date(2026, 5, 15)
     for name in net.finmind:
         net.finmind[name] = [old]
-    assert _ask(old)["institutional_status"] == "outside_window"
-    assert not any("Institutional" in str(r.url) for r in net.sent)
+    net.finmind["inst_futures"] = broken
+
+    async def published(*_, **__):
+        return {}
+
+    monkeypatch.setattr(tx, "fetch_month", published)
+    with pytest.raises(UpstreamFetchError, match="FinMind"):
+        _ask(old)
 
 
 def test_openapi_failure_falls_back_to_finmind_but_never_drops_the_published_ratio(net):
@@ -333,7 +358,7 @@ def test_own_share_of_the_quota(net, monkeypatch):
     (httpx.Response(200, json={"status": 200, "data": [{"date": "2030-05-17"}]}), "layout changed"),
     (httpx.Response(200, json={"status": 200, "data": _fm_rows("futures", date(2029, 1, 2))}), "asked for"),
     (httpx.Response(200, json={"status": 200, "data": [{**_fm_rows("futures", date(2030, 5, 17))[0], "trading_session": "x"}]}), "unknown"),
-    (httpx.Response(200, json={"status": 200, "data": []}), "no TX rows"),
+    (httpx.Response(200, json={"status": 200, "data": []}), "no rows for the whole"),
 ])
 def test_bad_finmind_answers_are_errors_and_not_stored(net, answer, message):
     net.finmind["futures"] = answer
