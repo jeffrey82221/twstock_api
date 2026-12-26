@@ -84,7 +84,7 @@ UPSTREAM_GROUP=comtrade RUN_UPSTREAM_CONTRACT_TESTS=1 pytest tests/upstream/ -m 
 
 ### SEC EDGAR 的即時測試需要聯絡資訊
 
-SEC 要求程式在 User-Agent 附聯絡方式。CI 從 repository secret `SEC_USER_AGENT` 讀取，只傳給 `sec` 組；沒有設定時（來自 fork 的 PR 一定沒有），`sec` 的 contract 與 live view 測試會略過並標示 `NOT VERIFIED`，不算驗證通過。本機設定後（環境變數或 `envs/.env`）用 4 次請求：
+SEC 要求程式在 User-Agent 附聯絡方式。CI 從 repository secret `SEC_USER_AGENT` 讀取，只傳給 `sec` 組；沒有設定時（來自 fork 的 PR 一定沒有），`sec` 的 contract 與 live view 測試會略過並標示 `NOT VERIFIED`，不算驗證通過。兩個 job 平常合計約 15 次請求（本機實測 8 次與 7 次）；`SEC_MAX_REQUESTS` 強制上限 9 次與 11 次（含重試），合計不超過 20 次，超過就失敗，每個 job 最後會印出實際次數。CI 只讀 NVDA 的少量文件，準確度在本機抽樣檢查。本機設定後（環境變數或 `envs/.env`）用 8 次請求：
 
 ```bash
 UPSTREAM_GROUP=sec RUN_UPSTREAM_CONTRACT_TESTS=1 pytest tests/upstream/ -m upstream_contract -q
@@ -153,7 +153,7 @@ RUN_POC_VIEW_SELECT_TESTS=1 pytest -m poc_view_select tests/live_sql/ -v
 
 # TWStock Query · 台灣上市櫃公司查詢平台
 
-> **Version: v0.0.21**
+> **Version: v0.0.23**
 
 整合免費公開資料源（TWSE OpenAPI、TPEx OpenAPI、FinMind v4、經濟部商工 API），
 提供任一上市/上櫃公司的基本資料、主要營業項目、EPS、營收、淨利、股利、營業利潤率、營收成長率、總經理等資訊。
@@ -334,6 +334,14 @@ Swagger UI: http://localhost:5000/docs
   - **上游缺漏**：少數定期報告在 `companyfacts` 沒有數字，2026-12-26 清單公司有 9 份，包括 TSMC 與 UMC 在 2026-04 申報的 20-F。20-F 公司只有年資料。XBRL 從 2009 年起，更早只有申報清單。
   - **單位錯誤**：部分公司把股數或金額填錯一千倍。數值照申報原樣，和前一版或淨利 ÷ EPS 相差約千倍時標 `scale_suspect`。
   - **保存位置**：`~/.local/share/twstock_api/sec_edgar`（可用 `SEC_EDGAR_DIR` 改），約 11 MB。數字與申報可以重新下載，但取得日與舊的公司基本資料不行，不要當快取清掉。
+- **SEC EDGAR 申報文字**（2026-12-26 查閱與實測）：全文搜尋、申報裡提到的台灣公司、8-K 重大合約。規範與聯絡資訊同上。
+  - **全文搜尋**：[EDGAR Full-Text Search](https://www.sec.gov/edgar/search/)，涵蓋 2001 年起。使用的查詢端點 `efts.sec.gov/LATEST/search-index` 是該網頁自己用的，SEC 沒有提供文件，格式可能改變。單次最多取到 10,000 份；偶爾回 HTTP 500。
+  - **失敗不當成沒有結果**：HTTP 500、逾時或只有部分索引回應，重試後仍失敗就回 503。達到上限時 `total_is_lower_bound = true`，只回一部分時 `is_truncated = true`。批次掃描要收齊每一份才算搜尋過，分頁漏件時自動對半切日期重查。
+  - **台灣公司名稱**：經濟部國際貿易署[出進口廠商登記資料](https://data.gov.tw/dataset/79641)（政府資料開放授權條款第 1 版，每日更新），用統一編號對應；不足的由 [`app/tw_company_aliases.csv`](app/tw_company_aliases.csv) 補，每列有來源。共 2,015 家有名稱可搜尋，其餘沒有搜尋。換過公司的簡稱（例：`Powerchip` 是舊力晶 5346 還是力積電 6770）依申報日歸屬，日期不確定的不歸屬。
+  - **提到不等於供應關係**：`relation` 只在句型規則（`app/sec_relations.py`）明確成立時有值，其餘是未分類；不使用 AI。每句附文件連結、段落位置與短證據句，不保存全文。
+  - **搜尋範圍**：清單公司 2001 年起的 10-K、20-F、40-F、8-K 與附件。10-Q、6-K 不搜尋。
+  - **8-K 事件**：由 Item 代碼決定（重大契約是 1.01），不靠關鍵字。
+  - **保存位置**：和上面相同，另加約 7 MB。
 - **MOPS 重大訊息（t05st02）**（2026-12-24 實測）：`POST https://mopsov.twse.com.tw/mops/web/ajax_t05st02`，`TYPEK=all` 一次回傳全市場一天的全文（UTF-8 HTML，忙碌日約 2.6 MB、約 1 秒），免費、免 API key。
   - **日界**：頁面寫明「本日重大訊息包含前一日17:30以後之訊息」，服務只取發言日期等於查詢日的公告。
   - **最早**：`1992-12-29`；往前連續 60 個非週日都明確回「查無」。1990 年代初部分發言時間是整點，可能是事後補登；少數時間是 `0`（沒有記錄），回傳 `null`；事實發生日也多半空白。
@@ -369,6 +377,16 @@ twstock_api/
 ```
 
 ## 版本紀錄
+
+### v0.0.23 — 2026-12-27
+
+**新增 SEC 申報文字：全文搜尋、台灣公司提及、8-K 重大合約**
+
+- 新增 `GET /api/sec/search`、`GET /api/sec/tw-mentions`、`GET /api/sec/tw-aliases`、`GET /api/sec/text-updates`、`GET /api/sec/text-updates/{cik}/mentions|agreements|scans`；`tools/sec_update.py` 新增 `aliases`、`mentions`、`agreements`。
+- 程式：`app/sec_text_search.py`（搜尋）、`app/sec_text.py`（段落、Item、句子）、`app/sec_aliases.py` 與 `app/tw_company_aliases.csv`（名稱）、`app/sec_relations.py`（關係規則）、`app/sec_filing_text.py`（掃描與保存）。
+- db/poc：`sec_text_update_list` → `raw_sec_tw_mention`、`raw_sec_agreement`、`raw_sec_filing_scan` → `sec_tw_mention`、`sec_agreement`、`sec_filing_scan`；`sec_tw_alias_list`；`raw_sec_filing` → `sec_event`。
+- 首頁新增「美國公司申報裡的台灣公司」。
+- 測試：`tests/source/test_sec_text.py`、`test_sec_text_search.py`、`test_sec_filing_text.py`、`tests/endpoint/test_sec_text_endpoint.py`、`tests/sql/test_sec_text_sql.py`（都是虛構資料）；`tests/upstream/` 新增 3 個 sec contract；題目草稿 Q139、Q140。
 
 ### v0.0.21 — 2026-12-26
 

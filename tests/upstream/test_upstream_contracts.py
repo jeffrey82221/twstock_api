@@ -546,3 +546,52 @@ def test_sec_ticker_list_contract():
     listed = {row[0] for row in table["data"]}
     gone = [r.ticker for r in sec.scope().values() if r.note != "predecessor" and r.cik not in listed]
     assert len(gone) <= 10, f"no longer listed, update {sec.SCOPE_FILE.name}: {gone}"
+
+
+def test_sec_full_text_search_contract():
+    """Every page arrives, and the sentence that NVIDIA's 10-K of fiscal 2024 has about TSMC is found and classified."""
+    import asyncio
+    from datetime import date
+
+    from app import sec_aliases, sec_client, sec_filing_text as text, sec_text_search
+    from tests.upstream_block import skip_without_sec_contact
+
+    skip_without_sec_contact()
+    rows = asyncio.run(sec_text_search.search_all('"TSMC" OR "Taiwan Semiconductor Manufacturing"', date(2023, 1, 1),
+                                                  date(2024, 12, 31), ["10-K"], [1045810]))
+    annual = {r["document"]: r for r in rows if r["document_type"] == "10-K"}
+    assert "nvda-20240128.htm" in annual and all(r["form"] == "10-K" for r in annual.values())
+    row = annual["nvda-20240128.htm"]
+    found = text.read_document(asyncio.run(sec_client.fetch(row["url"])), text.Matcher(sec_aliases.build([])), "10-K",
+                               row["filing_date"])
+    assert ("2330", "supplier") in {(m["stock_id"], m["relation"]) for m in found}
+
+
+def test_sec_agreement_contract():
+    """The Item code of the filing list leads to the section with the agreement."""
+    import asyncio
+
+    from app import sec_edgar_source as sec, sec_filing_text as text
+
+    body = _sec_json(sec.SUBMISSIONS_URL + "CIK0001045810.json")
+    filing = next(f for f in sec.parse_filings([body["filings"]["recent"]]) if f["form"] == "8-K" and "1.01" in f["items"])
+    answer = asyncio.run(text.fetch_agreement({**filing, "url": sec.filing_url(1045810, filing)}))
+    assert answer["status"] in ("extracted", "shared_section", "refers_elsewhere") and answer["excerpt"]
+
+
+def test_sec_name_registry_contract():
+    """The first lines of the registry of importers and exporters (100 MB, so not all of it): columns and a row."""
+    import httpx
+
+    from app import sec_aliases
+
+    head = b""
+    with httpx.stream("GET", sec_aliases.REGISTRY_URL, timeout=60, follow_redirects=True) as resp:
+        assert resp.status_code == 200
+        for part in resp.iter_bytes(65536):
+            head += part
+            if len(head) > 200_000:
+                break
+    lines = head.decode("utf-8-sig", errors="ignore").splitlines()[:-1]
+    assert len(sec_aliases.parse_registry(lines, {}) or []) == 0          # raises when a column is missing
+    assert len(lines) > 500

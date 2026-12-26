@@ -398,7 +398,8 @@ def _skip_if_taifex_blocked(view: str, log_offset: int) -> None:
 
 
 def _prepare_sec(view: str) -> None:
-    """The sec views read only what the API has downloaded: have it download one company first (3 requests to the SEC).
+    """The sec views read only what was downloaded: have the API download one company first (3 requests to the SEC), then
+    read a few of its filings (tests/sec_live.py, 5 requests; the API reads the same folder).
     Without SEC_USER_AGENT nothing can be checked."""
     from tests.ci_groups import live_sql_group
     from tests.upstream_block import skip_without_sec_contact
@@ -409,6 +410,9 @@ def _prepare_sec(view: str) -> None:
     url = f"http://127.0.0.1:{APP_PORT}/api/sec/companies/NVDA/filings?limit=1"
     with urllib.request.urlopen(url, timeout=60) as resp:
         assert json.load(resp)["count"] == 1
+    from tests.sec_live import scan_one_company
+
+    scan_one_company()
 
 
 @lru_cache(maxsize=1)

@@ -1341,6 +1341,61 @@ resultEl.addEventListener('click', (e) => {
 })();
 
 // ============================================================================
+// 美國公司申報裡的台灣公司（GET /api/sec/tw-mentions）
+// ============================================================================
+(function initSecTw() {
+  const form = document.getElementById("secTwForm");
+  const stock = document.getElementById("secTwStock");
+  const relation = document.getElementById("secTwRelation");
+  const day = document.getElementById("secTwDate");
+  const result = document.getElementById("secTwResult");
+  if (!form || !stock || !relation || !day || !result) return;
+
+  const RELATIONS = { supplier: "供應商", customer: "客戶", competitor: "競爭者", joint_venture: "合資" };
+  const message = (text) => `<div class="inst-card"><div class="inst-empty">${escapeHtml(text)}</div></div>`;
+
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const button = form.querySelector("button");
+    button.disabled = true;
+    result.innerHTML = `<div class="inst-empty">查詢中 ...</div>`;
+    try {
+      const query = new URLSearchParams({ stock_id: stock.value.trim(), as_of: day.value, limit: "50" });
+      if (relation.value) query.append("relation", relation.value);
+      const response = await fetch(api(`/api/sec/tw-mentions?${query}`));
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        result.innerHTML = message(`錯誤：${typeof body.detail === "string" ? body.detail : `HTTP ${response.status}`}`);
+        return;
+      }
+      if (!body.items.length) {
+        result.innerHTML = message("已搜尋的申報沒有提到這家公司，或這家公司沒有可搜尋的英文名稱（見 /api/sec/tw-aliases）。");
+        return;
+      }
+      const rows = body.items.map((item) => `
+        <tr>
+          <td>${escapeHtml(item.available_at.replace("T", " "))}</td>
+          <td>${escapeHtml(item.ticker || String(item.cik))}</td>
+          <td><a href="${escapeHtml(item.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(item.form)}${item.document_type === item.form ? "" : ` ${escapeHtml(item.document_type)}`}</a></td>
+          <td>${escapeHtml(RELATIONS[item.relation] || "未分類")}</td>
+          <td>${escapeHtml(item.evidence)}</td>
+          <td>第 ${escapeHtml(String(item.paragraph_number))}／${escapeHtml(String(item.paragraph_count))} 段${item.section ? `，Item ${escapeHtml(item.section)}` : ""}</td>
+        </tr>`).join("");
+      result.innerHTML = `
+        <div class="inst-card">
+          <div class="head"><span class="name">${escapeHtml(body.items[0].company_name || "")}</span><span class="code">${escapeHtml(body.items[0].stock_id)}</span><span class="meta">共 ${escapeHtml(String(body.total))} 句，顯示最新 ${escapeHtml(String(body.items.length))} 句</span></div>
+          <div class="mv-table-wrap"><table class="mv-table"><thead><tr><th>台灣可得時間</th><th>申報公司</th><th>文件</th><th>關係</th><th>證據句</th><th>位置</th></tr></thead><tbody>${rows}</tbody></table></div>
+          <div class="inst-source">資料來源：${escapeHtml(body.source)}</div>
+        </div>`;
+    } catch (error) {
+      result.innerHTML = message(`請求失敗：${error.message}`);
+    } finally {
+      button.disabled = false;
+    }
+  });
+})();
+
+// ============================================================================
 // 美國公債殖利率 / WTI 原油（GET /api/us-macro/series/{series_id}）
 // ============================================================================
 (function initUsMacro() {
