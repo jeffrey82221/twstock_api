@@ -137,6 +137,7 @@ jobs:
         id: live
         env:
           LIVE_SQL_GROUP: ${{ matrix.group }}
+          CENSUS_API_KEY: ${{ matrix.group == 'us-trade' && secrets.CENSUS_API_KEY || '' }}  # only the us-trade group gets it; a fork's PR never does
         # exit code 5 = this group selected no tests (e.g. "other" while every view has a group)
         run: RUN_POC_VIEW_SELECT_TESTS=1 pytest tests/live_sql/ -vv || test $? -eq 5
 
@@ -164,6 +165,7 @@ jobs:
         env:
           RUN_UPSTREAM_CONTRACT_TESTS: "1"
           UPSTREAM_GROUP: ${{ matrix.group }}
+          CENSUS_API_KEY: ${{ matrix.group == 'us-trade' && secrets.CENSUS_API_KEY || '' }}  # only the us-trade group gets it; a fork's PR never does
         # exit code 5 = this group selected no tests (e.g. "other" while every test has a group)
         run: pytest tests/upstream/ -m upstream_contract -q || test $? -eq 5
 
@@ -178,8 +180,8 @@ jobs:
     steps:
       - run: echo "TAIFEX live-sql and upstream contract tests all ran against the real sources and passed."
 
-  # The Census API needs a key, which CI does not have: the us-trade tests above are then skipped, and their green
-  # check does not mean the data was checked. "Skipped" = NOT verified.
+  # The Census API needs a key. It is the repository secret CENSUS_API_KEY; without it (a fork's PR never has it) the
+  # us-trade tests above are skipped, and their green check does not mean the data was checked. "Skipped" = NOT verified.
   us-trade-live-verified:
     name: "us-trade live data verified (skipped = NOT verified, needs CENSUS_API_KEY)"
     needs: [test-live-sql, test-upstream]

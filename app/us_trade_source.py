@@ -50,6 +50,7 @@ STORE_DIR = Path(os.environ.get("US_TRADE_DIR") or Path.home() / ".local" / "sha
 KEY_NAME = "CENSUS_API_KEY"
 
 FIRST_YEAR = 2010
+LOAD_FROM_YEAR = int(os.environ.get("US_TRADE_LOAD_FROM_YEAR") or FIRST_YEAR)  # later only in live tests, to send few requests
 FLOWS = {"imports": ("I_COMMODITY", ("GEN_VAL_MO", "CON_VAL_MO")), "exports": ("E_COMMODITY", ("ALL_VAL_MO",))}
 TAIWAN, ALL_COUNTRIES = "5830", "-"          # "-" is upstream's total; it is not a sum over the country groupings
 COUNTRIES = {TAIWAN: "TAIWAN", ALL_COUNTRIES: "TOTAL FOR ALL COUNTRIES"}
@@ -120,7 +121,7 @@ async def _get(flow: str, params: dict) -> list[dict]:
         status, response = None, None
         try:
             response = await _send(url, {**params, "key": key})
-        except httpx.HTTPError as exc:
+        except Exception as exc:                    # any kind: its text or traceback can show the URL, and so the key
             problem = type(exc).__name__
         if response is not None:
             status = response.status_code
@@ -287,7 +288,7 @@ def _due(state: dict, today: date) -> list[tuple[str, int]]:
         return []
     last = int(state["newest"][:4])
     out = []
-    for year in range(last, FIRST_YEAR - 1, -1):
+    for year in range(last, LOAD_FROM_YEAR - 1, -1):
         for flow in FLOWS:
             done = state["years"].get(f"{flow}-{year}")
             if (done is None or (year >= last - REVISED_YEARS and done != state["newest"])) \

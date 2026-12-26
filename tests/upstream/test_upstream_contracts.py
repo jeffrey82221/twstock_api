@@ -412,7 +412,8 @@ def test_us_macro_file_contract(key):
 
 @pytest.mark.parametrize("flow", ["imports", "exports"])
 def test_us_trade_year_contract(flow):
-    """One complete year: the adapter's checks pass (HS4 rows add up to the total) and the main items are there."""
+    """One complete year: the adapter's checks pass (HS4 rows add up to the total) and the main items are there.
+    Two requests; the newest months are read by tests/live_sql."""
     import asyncio
 
     from app import us_trade_source
@@ -425,5 +426,3 @@ def test_us_trade_year_contract(flow):
     values = {(month, country, hs4): value for month, country, hs4, value, _, _ in rows}
     for hs4 in ("8542", "8471", "8473", "8517"):
         assert values[f"{year}-06", us_trade_source.ALL_COUNTRIES, hs4] > values[f"{year}-06", us_trade_source.TAIWAN, hs4] > 0
-    newest = asyncio.run(us_trade_source._newest_month())
-    assert newest >= f"{year}-06", f"upstream stops at {newest}"

@@ -48,7 +48,7 @@ pytest tests/ -m "not upstream_contract and not poc_view_select" -q
 
 ## 上游 contract 測試
 
-`tests/upstream/test_upstream_contracts.py` 驗證 TWSE、TPEx、FinMind、GCIS、IC Chain、yfinance、外資持股、法人買賣、OHLCV、valuation 、TAIFEX（期貨／選擇權行情、Put/Call 比、三大法人，含 OpenAPI 交叉比對）、登記工廠名錄、美國 H.15 殖利率與 EIA 原油、美國普查局 HS4 貿易（要設 `CENSUS_API_KEY`，沒有就略過並標示 NOT VERIFIED）、重大訊息 OpenAPI 的官方 response shape。此測試會連線至上游服務，可能受 rate limit、暫時 outage 或上游資料變動影響；`test-upstream` workflow job 會在每次 PR 自動執行。本機執行方式：
+`tests/upstream/test_upstream_contracts.py` 驗證 TWSE、TPEx、FinMind、GCIS、IC Chain、yfinance、外資持股、法人買賣、OHLCV、valuation 、TAIFEX（期貨／選擇權行情、Put/Call 比、三大法人，含 OpenAPI 交叉比對）、登記工廠名錄、美國 H.15 殖利率與 EIA 原油、美國普查局 HS4 貿易、重大訊息 OpenAPI 的官方 response shape。此測試會連線至上游服務，可能受 rate limit、暫時 outage 或上游資料變動影響；`test-upstream` workflow job 會在每次 PR 自動執行。本機執行方式：
 
 ```bash
 RUN_UPSTREAM_CONTRACT_TESTS=1 pytest tests/upstream/ -m upstream_contract -q
@@ -85,6 +85,14 @@ UPSTREAM_GROUP=taifex RUN_UPSTREAM_CONTRACT_TESTS=1 pytest tests/upstream/ -m up
 ```
 
 Live contract 應驗證 HTTP status、JSON／CSV／HTML 類型、頂層結構、至少一筆資料及 endpoint 必要欄位；錯誤訊息應包含 URL、dataset／參數、缺少欄位與實際 schema，且不可把 outage、空交易日或 rate limit 誤判為 spec change。
+
+### 美國普查局 HS4 貿易的即時測試
+
+- CI 用 repo secret `CENSUS_API_KEY`，只傳給 `us-trade` 分組（`test-live-sql` 與 `test-upstream`）。
+- **沒有金鑰**（例如 fork 的 PR）：skip，標 `NOT VERIFIED`，`us-trade live data verified` 不會是綠色。
+- **有金鑰**：金鑰無效、上游錯誤、逾時或資料不符都是失敗，不略過。
+- 請求數：contract 讀去年一整年，4 次；live-sql 用空的資料夾，只讀近期年份（`US_TRADE_LOAD_FROM_YEAR`），5 次，每年約 1 到 5 月跨兩個年度時 9 到 10 次。逾時與 5xx 每個請求最多重試 2 次。
+- log 公開：金鑰只在送出請求時使用，錯誤訊息、httpx log 與 pytest 輸出都不含金鑰（`tests/source/test_upstream_block.py`、`test_us_trade_source.py` 檢查）。
 
 ## SQL 測試
 

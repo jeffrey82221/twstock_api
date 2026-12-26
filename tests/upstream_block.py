@@ -28,7 +28,7 @@ def skip_not_verified(detail: str) -> None:
 
 
 def skip_without_census_key() -> None:
-    """The Census API answers nobody without a key, and CI has none."""
+    """The Census API answers nobody without a key, and a fork's PR has none. With a key, every problem must fail."""
     from app.errors import UpstreamFetchError
     from app.us_trade_source import KEY_NAME, _api_key
 
