@@ -1,28 +1,30 @@
 """TAIFEX daily market summary for 臺股期貨 (TX) and 臺指選擇權 (TXO).
 
-Five official, free, key-less CSV downloads of 臺灣期貨交易所 (TAIFEX), each queried by a date range
-of at most one month (a longer range returns an HTML page with `alert("日期時間錯誤")`):
+Five tables: `futures` / `options` (每日交易行情), `pcr` (Put/Call 比 published by TAIFEX), `inst_futures` /
+`inst_options` (三大法人). Each day of each table comes from the first of these that has it, and the answer names it
+in `sources`:
 
-* `futDataDown`          期貨每日交易行情（TX, every contract month and session）— from 1998-07-21
-* `optDataDown`          選擇權每日交易行情（TXO, every strike / expiry / session）— from 2001-12-24
-* `pcRatioDown`          臺指選擇權 Put/Call 比（market totals published by TAIFEX）— from 2001-12-24
-* `futContractsDateDown` 三大法人 — 區分各期貨契約（TXF）
-* `callsAndPutsDateDown` 三大法人 — 選擇權買賣權分計（TXO）
+1. `taifex_openapi`: the official OpenAPI (`taifex_openapi`), latest day only. Kept for good once fetched.
+2. `finmind`: FinMind (`taifex_finmind`), for the other days. It has no Put/Call table.
+3. `taifex_download`: the CSV download of www.taifex.com.tw, one month per request. Off unless
+   `TAIFEX_DOWNLOAD=1`: since 2026-12-25 the site answers programs with a Cloudflare challenge. After one, nothing is
+   sent to it for 6 hours, whatever the table.
 
-三大法人 tables are served only for the trading days of the last three years ("本表資料自2012年5月1日起，
-提供交易日前三年之資料供查詢"); older dates return `alert("無法查詢 YYYY/MM/DD 日以前資料")`. Rows that
-fall out of that window can no longer be fetched for free, so what pop has stored is the only copy.
+Published and computed Put/Call numbers are never mixed: `put_volume` … `put_call_oi_ratio_pct` are TAIFEX's own and
+null when its table is not available; `quotes_*`, `pcr_volume` and `pcr_oi` are computed here from the quotes.
 
-The TAIFEX OpenAPI (`openapi.taifex.com.tw/v1/...`) carries the same tables but only the latest day
-(`DailyMarketReportFut`) or about 30 days (`PutCallRatio`) and has no date parameter, so it cannot answer
-an `as_of` query; it is used as an independent interface in the upstream contract test and the
-verify_questions cross-checks.
+FinMind against everything the download had delivered (2026-12-26): the same 7,052 trading days since 1998, no
+difference in 122,180 futures values (after the `change` rule of the first day), 63,075 三大法人 values, or the
+option sums of 304 days.
+
+三大法人 are served for the last three years, as the TAIFEX download does; FinMind has them from 2018-06-05.
 
 Point in time: TAIFEX publishes a trading day's quotes after the regular session closes (13:45) and the
 三大法人 tables around 15:00. The after-hours session (盤後, since 2017-05-15) that runs from 15:00 on the
 previous trading day to 05:00 is reported under the next trading day, as TAIFEX does. A day's data is
 therefore known on its `data_date`, after the close. For today (Taipei), a day without the regular
-session rows or without the Put/Call row is still incomplete: it is skipped and nothing is cached.
+session rows or without the Put/Call row is still incomplete: it is skipped and nothing is cached. A past day that
+no source has yet is an error (retry later), not a holiday: see `_is_closed`.
 """
 from __future__ import annotations
 
@@ -31,6 +33,7 @@ import csv
 import gzip
 import io
 import json
+import os
 import re
 import time
 from calendar import monthrange
@@ -41,11 +44,14 @@ from zoneinfo import ZoneInfo
 
 import httpx
 
+from . import taifex_finmind, taifex_openapi, taifex_store
 from .errors import CHALLENGE_MARKER, UpstreamBlockedError, is_cloudflare_challenge
 from .sources import SourceError, UpstreamFetchError, _classify_http_exc, _record_source_error
 
 BASE_URL = "https://www.taifex.com.tw/cht/3/"
-SOURCE = "TAIFEX 臺灣期貨交易所（futDataDown / optDataDown / pcRatioDown / futContractsDateDown / callsAndPutsDateDown）"
+HOST = "www.taifex.com.tw"
+SOURCE = "TAIFEX 臺灣期貨交易所（實際取得管道見 sources）"
+OPENAPI, FINMIND, DOWNLOAD = "taifex_openapi", "finmind", "taifex_download"
 TAIPEI = ZoneInfo("Asia/Taipei")
 
 FUTURES_MIN_DATE = date(1998, 7, 21)   # 臺股期貨 TX first trading day (probe: 1998/07 download starts 07/21)
@@ -56,11 +62,9 @@ CACHE_ROOT = Path("/tmp/taifex_cache/v2")  # v2: options cached per expiry
 CURRENT_MONTH_TTL_S = 30 * 60
 MIN_REQUEST_INTERVAL_S = 1.0
 RETRIES = 3
-# TAIFEX sits behind Cloudflare; a bare client User-Agent sometimes gets "error code: 520".
-USER_AGENT = (
-    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) "
-    "Chrome/120 Safari/537.36 twstock_api"
-)
+RECENT_DAYS = 14                       # a day this recent may still be missing because a source is late
+CLOSED_AFTER_HOUR = 6                  # next morning: a day the OpenAPI does not have by then was no trading day
+TOTAL_BUDGET_S = 40.0                  # below Postgres' 45 s http.timeout_msec
 
 DATASETS: dict[str, dict[str, Any]] = {
     "futures": {
@@ -407,7 +411,8 @@ def _cache_write(path: Path, payload: dict[str, Any]) -> None:
 
 
 async def _post(dataset: str, start: date, end: date) -> bytes:
-    """One polite POST (serialised, ≥ 1 s apart) with retries on 5xx / Cloudflare 520 / timeouts."""
+    """One polite POST (serialised, ≥ 1 s apart) with retries on 5xx / Cloudflare 520 / timeouts. After a challenge
+    page nothing is sent for `taifex_store.COOLDOWN_S`."""
     global _last_request_at
     spec = DATASETS[dataset]
     url = BASE_URL + spec["path"]
@@ -415,17 +420,24 @@ async def _post(dataset: str, start: date, end: date) -> bytes:
     last_exc: Optional[Exception] = None
     for attempt in range(RETRIES):
         async with _request_lock:
+            until = taifex_store.cooldown_until(HOST)
+            if until:
+                message = f"{CHALLENGE_MARKER} left alone until {until:%Y-%m-%d %H:%M}Z after a challenge page"
+                _record_source_error(SourceError(source="TAIFEX", url=f"{url} {data}", status_code=403,
+                                                 message=message, is_rate_limited=True))
+                raise UpstreamBlockedError(f"TAIFEX {spec['path']} {start}..{end}: {message}")
             wait = MIN_REQUEST_INTERVAL_S - (time.monotonic() - _last_request_at)
             if wait > 0:
                 await asyncio.sleep(wait)
             try:
-                async with httpx.AsyncClient(timeout=60, follow_redirects=True,
-                                             headers={"User-Agent": USER_AGENT}) as client:
+                async with httpx.AsyncClient(timeout=60, follow_redirects=True) as client:
                     response = await client.post(url, data=data)
                     response.raise_for_status()
                     return response.content
             except (httpx.TimeoutException, httpx.TransportError, httpx.HTTPStatusError) as exc:
                 last_exc = exc
+                if isinstance(exc, httpx.HTTPStatusError) and is_cloudflare_challenge(exc.response):
+                    taifex_store.start_cooldown(HOST)
                 status = exc.response.status_code if isinstance(exc, httpx.HTTPStatusError) else None
                 if status is not None and status < 500:
                     break
@@ -454,7 +466,7 @@ def month_window(dataset: str, year: int, month: int, today: date) -> Optional[t
 async def fetch_month(
     dataset: str, year: int, month: int, today: Optional[date] = None, end_cap: Optional[date] = None,
 ) -> dict[str, Any]:
-    """Per-day summaries of one dataset for one calendar month (cached).
+    """Per-day summaries of one dataset for one calendar month of the CSV download (cached).
 
     Months that ended before today are immutable: cached on disk forever. The current month is kept in
     memory for 30 minutes, because today's rows appear in the afternoon. `end_cap` (current month only)
@@ -503,37 +515,168 @@ async def fetch_month(
     return days
 
 
+# ----------------------------------------------------------------------------- which source has a day
+
+def download_enabled() -> bool:
+    return os.environ.get("TAIFEX_DOWNLOAD") == "1"
+
+
+def _window(dataset: str, day: date) -> tuple[date, date]:
+    """The FinMind request `day` belongs to: its month, or a third of it for options (33 MB per month in 2026)."""
+    last = monthrange(day.year, day.month)[1]
+    if dataset != "options":
+        return day.replace(day=1), day.replace(day=last)
+    third = min((day.day - 1) // 10, 2)
+    return day.replace(day=third * 10 + 1), day.replace(day=last if third == 2 else third * 10 + 10)
+
+
+async def finmind_days(dataset: str, day: date, today: date) -> dict[str, Any]:
+    """Per-day summaries of the FinMind request `day` belongs to. On disk once every day in it is old enough to be
+    final; in memory for 30 minutes before that."""
+    start, end = _window(dataset, day)
+    final = end < today - timedelta(days=RECENT_DAYS)
+    end = min(end, today)
+    path = _cache_path(f"finmind_{dataset}", start, end)
+    if final:
+        cached = _cache_read(path)
+        if cached is not None:
+            return cached["days"]
+    key = (f"finmind_{dataset}", start, end)
+    hit = _memory_cache.get(key)
+    if hit and time.monotonic() - hit[0] < CURRENT_MONTH_TTL_S:
+        return hit[1]
+    days = PARSERS[dataset](await taifex_finmind.fetch(dataset, start, end))
+    if final and not days and dataset == "futures":
+        message = f"no TX rows for the whole of {start}..{end}"
+        _record_source_error(SourceError(source="FinMind", url=taifex_finmind.FINMIND_URL, status_code=None, message=message))
+        raise UpstreamFetchError(f"FinMind futures: {message}")
+    if final and days:
+        _cache_write(path, {"days": days})
+    else:
+        _memory_cache[key] = (time.monotonic(), days)
+    return days
+
+
+async def day_record(dataset: str, day: date, today: date) -> tuple[Any, Optional[str]]:
+    """(summary of `day`, source name), or (None, None) when no source has it. Raises when a source that should
+    know could not be asked."""
+    def kept() -> Any:
+        rows = taifex_openapi.kept_rows(dataset, day)
+        return None if rows is None else PARSERS[dataset](rows).get(day.isoformat())
+
+    record = kept()
+    reach = taifex_openapi.PCR_LIST_DAYS if dataset == "pcr" else RECENT_DAYS
+    failure: Optional[UpstreamFetchError] = None
+    if record is None and (today - day).days <= reach:
+        try:
+            await taifex_openapi.refresh(dataset)
+            record = kept()
+        except UpstreamFetchError as exc:
+            failure = exc
+    if record is not None:
+        return record, OPENAPI
+    if dataset in taifex_finmind.DATASETS:
+        try:
+            record = (await finmind_days(dataset, day, today)).get(day.isoformat())
+            failure = None
+        except UpstreamFetchError as exc:
+            failure = exc
+        if record is not None:
+            return record, FINMIND
+    if download_enabled():
+        try:
+            record = (await fetch_month(dataset, day.year, day.month, today,
+                                        end_cap=day if dataset.startswith("inst_") else None)).get(day.isoformat())
+            failure = None
+        except UpstreamFetchError as exc:
+            # An old Put/Call row is an extra: only the download has it. Everything else is needed.
+            failure = failure or (None if dataset == "pcr" else exc)
+        if record is not None:
+            return record, DOWNLOAD
+    if failure is not None:
+        raise failure
+    return None, None
+
+
+async def _is_closed(day: date, now: datetime) -> bool:
+    """Whether `day`, for which no source has futures, was certainly no trading day. A late source looks the same as
+    a holiday, and the caller stores a holiday for good, so: old enough, a weekend (no Saturday session since 2019),
+    inside a Put/Call list that skips it, followed by a day FinMind already has, or absent from the OpenAPI the next
+    morning."""
+    today = now.date()
+    if (today - day).days > RECENT_DAYS or (day.weekday() >= 5 and day.year >= 2019):
+        return True
+    if taifex_openapi.calendar(day, day) is not None:
+        return True
+    later = {day, min(today, (day.replace(day=1) + timedelta(days=32)).replace(day=1))}
+    for probe in sorted(later):
+        if any(known > day.isoformat() for known in await finmind_days("futures", probe, today)):
+            return True
+    latest = await taifex_openapi.refresh("futures")
+    next_morning = datetime.combine(day + timedelta(days=1), datetime.min.time(), TAIPEI) + timedelta(hours=CLOSED_AFTER_HOUR)
+    return latest is not None and latest < day and now >= next_morning
+
+
+async def _trading_days(day: date, today: date) -> set[str]:
+    """Trading days before `day`, far enough back for `expires_on` (no holiday closure is longer than two weeks)."""
+    known = taifex_openapi.calendar(day - timedelta(days=MAX_LOOKBACK_DAYS), day)
+    if known is not None:
+        return known
+    days = set(await finmind_days("futures", day, today))
+    previous = day.replace(day=1) - timedelta(days=1)
+    if day.day <= MAX_LOOKBACK_DAYS + 1 and previous >= FUTURES_MIN_DATE:
+        days |= set(await finmind_days("futures", previous, today))
+    return days
+
+
+def _not_yet(what: str, day: date) -> UpstreamFetchError:
+    message = f"{what} of {day} not available from any source yet"
+    _record_source_error(SourceError(source="TAIFEX", url=BASE_URL, status_code=None, message=message))
+    return UpstreamFetchError(message)
+
+
 async def get_market_derivatives_summary(
-    d: date, max_lookback_days: int = MAX_LOOKBACK_DAYS, today: Optional[date] = None,
+    d: date, max_lookback_days: int = MAX_LOOKBACK_DAYS, now: Optional[datetime] = None,
 ) -> dict[str, Any]:
     """TX / TXO market summary of the latest trading day on or before `d` (within `max_lookback_days`)."""
-    today = today or taipei_today()
+    now = now or datetime.now(TAIPEI)
+    today = now.date()
     floor = max(FUTURES_MIN_DATE, d - timedelta(days=max(max_lookback_days, 0)))
     day = min(d, today)
     while day >= floor:
-        futures = (await fetch_month("futures", day.year, day.month, today)).get(day.isoformat())
+        sources: dict[str, Optional[str]] = {}
+        futures, sources["futures"] = await day_record("futures", day, today)
         pcr = None
-        if futures is not None and day >= OPTIONS_MIN_DATE:
-            pcr = (await fetch_month("pcr", day.year, day.month, today)).get(day.isoformat())
+        if futures is None:
+            if day < today and not await _is_closed(day, now):
+                raise _not_yet("futures quotes", day)
+        elif day >= OPTIONS_MIN_DATE:
+            pcr, sources["pcr"] = await day_record("pcr", day, today)
+            if pcr is None and day < today and (today - day).days <= RECENT_DAYS and \
+                    taifex_openapi.calendar(day, day) is None:
+                raise _not_yet("Put/Call ratio", day)
         if futures is None or (day >= OPTIONS_MIN_DATE and pcr is None and day >= today):
             day -= timedelta(days=1)  # holiday, weekend, or today not yet complete
             continue
-        return await _assemble(d, day, futures, pcr, today)
+        return await _assemble(d, day, futures, pcr, today, sources)
     return {"found": False, "date": d.isoformat(), "data_date": None, "reason": "no_market_data", "source": SOURCE}
 
 
-async def _assemble(d: date, day: date, futures: dict, pcr: Optional[dict], today: date) -> dict[str, Any]:
+async def _assemble(
+    d: date, day: date, futures: dict, pcr: Optional[dict], today: date, sources: dict[str, Optional[str]],
+) -> dict[str, Any]:
     key = day.isoformat()
     missing: list[str] = []
     options = None
+    late = day < today and (today - day).days <= RECENT_DAYS   # an absent table is late, not absent for good
+    sources = {"futures": sources["futures"], "options_quotes": None, "pcr": sources.get("pcr"),
+               "institutional_futures": None, "institutional_options": None}
     if day >= OPTIONS_MIN_DATE:
-        quotes = (await fetch_month("options", day.year, day.month, today)).get(key)
+        quotes, sources["options_quotes"] = await day_record("options", day, today)
         if quotes is not None:
-            prev = date(day.year, day.month, 1) - timedelta(days=1)
-            trading_days = set(await fetch_month("futures", day.year, day.month, today))
-            if prev >= FUTURES_MIN_DATE:
-                trading_days |= set(await fetch_month("futures", prev.year, prev.month, today))
-            quotes = summarize_options(quotes, day, trading_days)
+            quotes = summarize_options(quotes, day, await _trading_days(day, today))
+        elif late:
+            raise _not_yet("option quotes", day)
         if pcr is None:
             missing.append("pcr")
         if quotes is None:
@@ -561,8 +704,10 @@ async def _assemble(d: date, day: date, futures: dict, pcr: Optional[dict], toda
     if day < inst_floor:
         institutional_status = "outside_window"
     else:
-        inst_fut = (await fetch_month("inst_futures", day.year, day.month, today, end_cap=day)).get(key)
-        inst_opt = (await fetch_month("inst_options", day.year, day.month, today, end_cap=day)).get(key)
+        inst_fut, sources["institutional_futures"] = await day_record("inst_futures", day, today)
+        inst_opt, sources["institutional_options"] = await day_record("inst_options", day, today)
+        if late and (inst_fut is None or inst_opt is None):
+            raise _not_yet("三大法人", day)
         if inst_fut is None and inst_opt is None:
             institutional_status = "missing"
             missing.append("institutional")
@@ -581,6 +726,7 @@ async def _assemble(d: date, day: date, futures: dict, pcr: Optional[dict], toda
         "date": d.isoformat(),
         "data_date": key,
         "source": SOURCE,
+        "sources": sources,
         "futures": drop_zero_prices(futures),
         "options": options,
         "institutional": institutional,

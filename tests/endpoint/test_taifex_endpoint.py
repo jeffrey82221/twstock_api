@@ -8,6 +8,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app import icchain, main, taifex_source
+from app.errors import UpstreamQuotaError
 from app.sources import UpstreamFetchError
 
 PATH = "/api/market-derivatives-summary"
@@ -138,6 +139,22 @@ def test_upstream_failure_is_502_not_cached_4xx(client, monkeypatch):
     response = client.get(PATH, params={"date": "2024-12-02"})
     assert response.status_code == 502
     assert "TAIFEX upstream error" in response.json()["detail"]
+
+
+def test_used_up_quota_is_503_with_retry_after(client, monkeypatch):
+    def boom(d, lb):
+        raise UpstreamQuotaError("FinMind quota used up")
+
+    _mock(monkeypatch, boom)
+    response = client.get(PATH, params={"date": "2024-12-02"})
+    assert response.status_code == 503 and response.headers["retry-after"] == "900"
+
+
+def test_sources_are_in_the_response(client, monkeypatch):
+    sources = {"futures": "finmind", "options_quotes": "finmind", "pcr": None,
+               "institutional_futures": "taifex_openapi", "institutional_options": "taifex_openapi"}
+    _mock(monkeypatch, lambda d, lb: {**_summary(d, "2024-12-02"), "sources": sources})
+    assert client.get(PATH, params={"date": "2024-12-02"}).json()["sources"] == sources
 
 
 def test_openapi_documents_route_and_earliest_date(client):

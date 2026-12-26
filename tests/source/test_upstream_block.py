@@ -13,6 +13,7 @@ import httpx
 import pytest
 
 import app.taifex_source as tx
+from app import taifex_store
 from app.errors import CHALLENGE_MARKER, UpstreamBlockedError, UpstreamFetchError, is_cloudflare_challenge
 from tests.upstream_block import NOT_VERIFIED, publish, taifex_block_in_api_log
 
@@ -33,6 +34,11 @@ def _load(relative: str):
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
+
+
+@pytest.fixture(autouse=True)
+def _own_store(tmp_path, monkeypatch):
+    monkeypatch.setattr(taifex_store, "STORE_DIR", tmp_path / "store")
 
 
 @pytest.fixture()
@@ -74,10 +80,10 @@ def test_only_the_challenge_page_is_a_block():
 
 def test_blocked_contract_tests_skip_as_not_verified_after_one_request(contracts, upstream):
     sent = upstream(CHALLENGE)
-    for test in (contracts.test_taifex_quotes_and_put_call_contracts,
-                 contracts.test_taifex_institutional_contracts_inside_three_year_window,
-                 contracts.test_taifex_institutional_rejects_dates_before_window,
-                 contracts.test_taifex_put_call_open_interest_excludes_contracts_settled_that_day):
+    for test in (contracts.test_taifex_download_quotes_and_put_call_contracts,
+                 contracts.test_taifex_download_institutional_contracts_inside_three_year_window,
+                 contracts.test_taifex_download_institutional_rejects_dates_before_window,
+                 contracts.test_taifex_download_put_call_open_interest_excludes_contracts_settled_that_day):
         with pytest.raises(Skipped, match=NOT_VERIFIED):
             test()
     assert len(sent) == 1
@@ -94,7 +100,7 @@ def test_blocked_contract_tests_skip_as_not_verified_after_one_request(contracts
 def test_everything_else_fails_the_contract_test(contracts, upstream, answer, message):
     upstream(answer)
     with pytest.raises(UpstreamFetchError, match=message) as caught:
-        contracts.test_taifex_quotes_and_put_call_contracts()
+        contracts.test_taifex_download_quotes_and_put_call_contracts()
     assert not isinstance(caught.value, UpstreamBlockedError)
 
 
@@ -102,20 +108,19 @@ def test_csv_without_rows_fails_the_contract_test(contracts, upstream):
     header = ",".join(tx.DATASETS["futures"]["required"])
     upstream(dict(status_code=200, content=(header + "\n").encode("cp950")))
     with pytest.raises(KeyError):
-        contracts.test_taifex_quotes_and_put_call_contracts()
+        contracts.test_taifex_download_quotes_and_put_call_contracts()
 
 
 @pytest.mark.parametrize("answer, outcome", [
     (CHALLENGE, Skipped),
-    (OTHER_403["plain"], httpx.HTTPStatusError),
-    (dict(status_code=200, json=[]), AssertionError),
-    (dict(status_code=200, json=[{"Date": "20240102"}]), AssertionError),
+    (OTHER_403["plain"], UpstreamFetchError),
+    (dict(status_code=200, json=[]), ValueError),
+    (dict(status_code=200, json=[{"Date": "20240102"}]), ValueError),
 ])
-def test_openapi_contract_outcomes(contracts, monkeypatch, answer, outcome):
-    monkeypatch.setattr(contracts.httpx, "get", lambda url, **kw: httpx.Response(
-        **answer, request=httpx.Request("GET", url)))
+def test_openapi_contract_outcomes(contracts, upstream, answer, outcome):
+    upstream(answer)
     with pytest.raises(outcome):
-        contracts.test_taifex_openapi_put_call_contract()
+        contracts.test_taifex_openapi_contract("pcr")
 
 
 # ------------------------------------------------------------- live-sql: the reason comes from the API log
@@ -129,6 +134,7 @@ def _error_line(upstream, caplog, answer) -> str:
     import asyncio
 
     upstream(answer)
+    (taifex_store.STORE_DIR / "cooldown.json").unlink(missing_ok=True)
     caplog.clear()
     with pytest.raises(UpstreamFetchError):
         asyncio.run(tx._post("futures", date(1998, 7, 21), date(1998, 7, 31)))
