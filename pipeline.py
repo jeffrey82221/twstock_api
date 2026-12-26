@@ -33,6 +33,7 @@ ON_DEMAND_SEEDS = frozenset({
 MANUAL_SEEDS = frozenset({
     'comtrade_change_list',             # decided 2026-12-26: fetched by hand (tools/comtrade_fetch.py), 500 requests a day
     'factory_registry_snapshot_list',   # one row per month at most (a new registry snapshot)
+    'finnhub_news_update_list',         # reads only what tools/finnhub_update.py has downloaded; personal use only
     'sec_update_list',                  # reads only what tools/sec_update.py has downloaded; run that first
     'taifex_derivatives_day_list',      # decided 2026-12-26: missing days are filled from FinMind when needed
     'taiwan_vix_estimate_day_list',     # same decision; three FinMind requests per month of data
