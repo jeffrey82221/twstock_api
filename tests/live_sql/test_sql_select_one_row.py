@@ -770,6 +770,11 @@ def test_view_select_one_row_succeeds(live_app_server, live_poc_schema, live_gro
     """
     _ = live_app_server, live_group_deps_warm
     view = sql_path[: -len(".sql")]
+    if "openfun" in view:  # counts only: a row or the API log would put announcements into the public CI log
+        from tests.openfun_live import check_view
+
+        check_view(view, lambda sql: _select_one(live_poc_schema._db_tool._dsn, sql, DEFAULT_TIMEOUT_S))
+        return
     if "us_trade" in view:
         from tests.upstream_block import skip_without_census_key
 

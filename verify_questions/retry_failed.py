@@ -88,6 +88,8 @@ RAW = {
     "raw_us_macro": ("us_macro", "us_macro_change_list", {"series_id": "series_id", "obtained_date": "obtained_date"}),
     "raw_factory_registry": ("factory_registry", "factory_registry_snapshot_list", {"available_date": "available_date"}),
     "raw_market_material_info": ("material_info", "market_material_info_day_list", {"spoke_date": "spoke_date"}),
+    # 同上：NULL 是沒有 Token、被限流或上游失敗（503）。
+    "raw_openfun_material_info": ("material_info", "openfun_material_info_day_list", {"spoke_date": "spoke_date"}),
     "raw_market_valuation_summary": ("market_valuation_summary", "market_valuation_date_list",
                                      {"valuation_date": "valuation_date"}),
 }
@@ -109,6 +111,7 @@ NOT_RETRIED = {
 # raw view -> (正規化表, 正規化欄位, raw JSON 頂層鍵)；一對多（unnest）的表不登記：空清單本來就沒有列。
 DERIVED = {
     "raw_market_material_info": ("material_info", "data_date", "data_date"),
+    "raw_openfun_material_info": ("openfun_material_info_day", "coverage_status", "coverage_status"),
     "raw_company_valuation": ("company_valuation", "data_date", "data_date"),
     "raw_financial_analysis": ("financial_analysis", "stock_id", "stock_id"),
     "raw_finmind_news": ("finmind_news", "stock_id", "stock_id"),

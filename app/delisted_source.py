@@ -219,8 +219,15 @@ async def load_delisted_table() -> dict[str, dict]:
         if short:
             logger.warning("delisted-company list incomplete: %s", short)
             raise UpstreamFetchError(f"delisted-company list is incomplete: {short}")
+        _cache["left_tpex"] = {r["stk_code"]: r["delisting_date"] for r in rows if r["stk_code"] in current_table}
         _cache["merged"] = merged
         return merged
+
+
+async def left_tpex_on(stock_id: str) -> Optional[str]:
+    """現行公司曾經終止上櫃的日期（ISO；多半是轉上市）；沒有 → None。現行清單的上市日看不出更早的上櫃期間。"""
+    await load_delisted_table()
+    return _cache.get("left_tpex", {}).get(stock_id)
 
 
 def loading_source() -> str:

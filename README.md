@@ -48,7 +48,7 @@ pytest tests/ -m "not upstream_contract and not poc_view_select" -q
 
 ## 上游 contract 測試
 
-`tests/upstream/test_upstream_contracts.py` 驗證 TWSE、TPEx、FinMind、GCIS、IC Chain、yfinance、外資持股、法人買賣、OHLCV、valuation 、TAIFEX（期貨／選擇權行情、Put/Call 比、三大法人，含 OpenAPI 交叉比對）、登記工廠名錄、美國 H.15 殖利率與 EIA 原油、美國普查局 HS4 貿易、重大訊息 OpenAPI 的官方 response shape。此測試會連線至上游服務，可能受 rate limit、暫時 outage 或上游資料變動影響；`test-upstream` workflow job 會在每次 PR 自動執行。本機執行方式：
+`tests/upstream/test_upstream_contracts.py` 驗證 TWSE、TPEx、FinMind、GCIS、IC Chain、yfinance、外資持股、法人買賣、OHLCV、valuation 、歐噴 OpenFun、TAIFEX（期貨／選擇權行情、Put/Call 比、三大法人，含 OpenAPI 交叉比對）、登記工廠名錄、美國 H.15 殖利率與 EIA 原油、美國普查局 HS4 貿易、重大訊息 OpenAPI 的官方 response shape。此測試會連線至上游服務，可能受 rate limit、暫時 outage 或上游資料變動影響；`test-upstream` workflow job 會在每次 PR 自動執行。本機執行方式：
 
 ```bash
 RUN_UPSTREAM_CONTRACT_TESTS=1 pytest tests/upstream/ -m upstream_contract -q
@@ -145,7 +145,7 @@ RUN_POC_VIEW_SELECT_TESTS=1 pytest -m poc_view_select tests/live_sql/ -v
 
 # TWStock Query · 台灣上市櫃公司查詢平台
 
-> **Version: v0.0.19**
+> **Version: v0.0.20**
 
 整合免費公開資料源（TWSE OpenAPI、TPEx OpenAPI、FinMind v4、經濟部商工 API），
 提供任一上市/上櫃公司的基本資料、主要營業項目、EPS、營收、淨利、股利、營業利潤率、營收成長率、總經理等資訊。
@@ -218,6 +218,7 @@ uvicorn app.main:app --host 0.0.0.0 --port 5000
 - `GET /api/company/{stock_id}/product-revenue?as_of=YYYY-MM-DD` 主要產品比重（MOPS）
 - `GET /api/company/{stock_id}/material-information?as_of=YYYY-MM-DD` 個股當日重大訊息全文，含發言時間、符合條款、事實發生日（MOPS t05st02）；最早 `1992-12-29`，不補值、不回溯：當日沒有公告回 404，上游失敗回 502
 - `GET /api/market-material-information?date=YYYY-MM-DD` 全市場單日重大訊息；當日沒有公告回 200 與空陣列（`found=false`），上游失敗回 502
+- `GET /api/market-material-information/openfun?date=YYYY-MM-DD`、`GET /api/company/{stock_id}/material-information/openfun?as_of=YYYY-MM-DD` 歐噴（OpenFun）公告歷史庫的重大訊息全文，2013-01-01 起；需要 `OPENFUN_TOKEN`，沒有 Token 或上游失敗回 503。**不含 2025 年底以前下市、下櫃的公司，也不含公司上市櫃前的公告**；漏抓的時段看 `coverage_status`／`coverage_gaps`，沒有全文看 `has_detail`
 - `GET /api/company/{stock_id}/factories?as_of=YYYY-MM-DD` 個股在台灣的登記工廠（經濟部登記工廠名錄）：登記編號、名稱、地址、狀態、產業類別、主要產品、核准日期。使用取得日 `available_date <= as_of` 的最新快照；沒有工廠回 200、`found=false`，早於第一份快照回 404，下載失敗回 503
 - `GET /api/factory-registry/snapshots` 已保存的名錄快照（呼叫時檢查上游，每天最多一次）；`GET /api/factory-registry/listed-factories?available_date=YYYY-MM-DD` 一份快照的全部上市櫃公司與工廠
 - `GET /api/us-macro/series/{series_id}?as_of=YYYY-MM-DD&start=&end=` 美國 2／10／30 年期公債殖利率（`US2Y`、`US10Y`、`US30Y`，年利率 %）與 WTI 原油現貨價（`WTI`，美元／桶，可為負值）。`as_of` 是台北日期，回傳當天已公布的最新值，以 `data_date`（美國日期）與 `available_date`（台灣可得日）標示；給 `start`／`end` 另回區間明細。沒有值的日子不回列、不補 0；早於最早可得日回 400，上游失敗回 503
@@ -318,6 +319,15 @@ Swagger UI: http://localhost:5000/docs
   - **其他官方出口**：`t05st01`（個股、可查整年，只有主旨清單，已停止公開發行的公司查不到）、TWSE OpenAPI `/opendata/t187ap04_L` 與 TPEx OpenAPI `/mopsfin_t187ap04_O`（沒有日期參數，只有前一日）。2026-12-22 的上市 163 則、上櫃 69 則與 t05st02 完全相同；兩者用於 contract 測試（和 t05st02 逐列比對的部分只在本機手動執行）。
   - **使用限制**：`mopsov.twse.com.tw/robots.txt` 對一般 user agent 是 `Disallow: /`，證交所網站條款也限制未經同意的自動下載；OpenAPI 的每日資料則列在政府資料開放平臺（資料集 18415、18418）。repo 擁有者已知悉並接受（2026-12-24），資料只依研究需要抓取，範圍由研究決定，不排程。所有 mopsov 請求共用 ≥ 3 秒的間隔、已結束的日子只抓一次、遇封鎖頁就停止全部 mopsov 請求，等人確認。
   - **為什麼不用 OpenAPI 當來源**：OpenAPI 只給前一日，必須每天收錄，漏抓就永久缺少。t05st02 可用日期查詢任何一天，漏掉的日子之後再補即可，不需要每日排程；代價是上一項的使用限制。
+- **歐噴 OpenFun 公告歷史庫**（2026-12-26 實測）：`POST https://elastic-mopsov.api.openfun.app/mopsov_announcements/_search`，原始來源是 MOPS「公告快易查」。資料集「elastic-mopsov 公告快易查搜尋」© OpenFun 歐噴有限公司，[CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/)，[說明](https://data.openfun.tw/datasets/tw.openfun~api~elastic-mopsov/skill.md)、[條款](https://data.openfun.tw/terms)。
+  - **用途**：省下從 MOPS 逐日抓全市場歷史；做事件研究與關鍵字查詢。上游沒有對全文建索引，查全文要先存進本機資料庫。
+  - **範圍**：只收重大訊息（連結含 `ajax_t05sr01_1`，763,439 則，約 95% 有全文）。其他公告類別約 240 萬筆只有連結、沒有內容，而財報、月營收、年報已有自己的資料源，所以不納入。
+  - **和官方版的關係**：分開存放，兩邊都有時以官方版為準。與官方逐日頁比對的結果見 [`db/poc/README.md`](db/poc/README.md#openfun_material_info)。
+  - **Token**：放在環境變數或 `envs/.env` 的 `OPENFUN_TOKEN`（worktree 會改讀主目錄的 `envs/.env`；其他位置用 `OPENFUN_ENV_FILE` 指定）。只用 header 傳送，不會出現在 log、錯誤訊息或快取。條款規定 Token 不得共享、不得規避流量管理：每秒最多一次請求，遇到 401／402／403／429 就停止，不重試。
+  - **免費期**：手機認證後免費到 2027-02-28，之後價格未公布。之後沒有續用時，已存進資料庫與磁碟快取的日子仍可使用，沒抓過的日子與新公告抓不到，要改用官方版。
+  - **CI 即時測試**：`test-upstream (openfun)` 4 次請求、`test-live-sql (openfun)` 1 次，每次 CI 共 5 次（上游 5xx 時每次最多重試一次）；只讀 2018-06-16（5 則重大訊息）。Token 是 repo secret `OPENFUN_TOKEN`，只傳給 openfun 群組。沒有 secret 時（例如 fork 的 PR）標示 NOT VERIFIED，`openfun-live-verified` 會略過；Token 失效、權限不足、上游錯誤或資料不符則失敗。公開 log 只有筆數與狀態碼，沒有公告內容（`tests/openfun_live.py`）。條款（v.2026.6.8）沒有禁止自動化，只禁止規避流量管理與共享 Token；API 主機沒有 robots.txt。
+  - **查詢上限**：一次最多 10,000 筆，超過回 400，不會默默截斷；本服務每頁 1,000 筆，用 `search_after` 換頁。
+  - **保存位置**：`~/.cache/twstock_api/openfun`。內容屬 MOPS，只存本機、不進 repo、不排程。歐噴補齊缺口後要重讀某一天：先刪掉那天的快取檔，再用 `crawl_delete_rows` 刪掉 seed 列，最後 `crawl_insert_filtered` 重爬。直接 `DELETE` seed 會留下孤兒列，不要用。
 
 ## 結構
 
@@ -337,6 +347,16 @@ twstock_api/
 ```
 
 ## 版本紀錄
+
+### v0.0.20 — 2026-12-26
+
+**新增歐噴（OpenFun）公告歷史庫：2013 年起上市櫃公司的重大訊息全文**
+
+- 新增 `GET /api/market-material-information/openfun?date=`、`GET /api/company/{stock_id}/material-information/openfun?as_of=`（`app/openfun_announcements_source.py`、`app/openfun_client.py`）。
+- 是否收錄依官方上市櫃名單與上市櫃／終止日期判斷，不用歐噴的市場別（2026-07-27 起多為空白，且混入興櫃公司）。
+- 漏抓的時段標記在 `coverage_status`：已與官方確認 2022-11-10 17:10–17:30、2026-11-12 10:20–16:00。
+- db/poc：`openfun_material_info_day_list` → `raw_openfun_material_info` → `openfun_material_info`（每則公告一列）、`openfun_material_info_day`（每天一列的收錄狀況）；不排程。
+- 離線測試全部用虛構資料；CI 的 `openfun` 群組每次以 5 個請求驗證真實上游（需要 repo secret `OPENFUN_TOKEN`）。題目草稿 Q135、Q136。
 
 ### v0.0.19 — 2026-12-26
 

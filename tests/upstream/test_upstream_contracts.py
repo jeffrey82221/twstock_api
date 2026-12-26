@@ -446,3 +446,43 @@ def test_comtrade_contract(tmp_path, monkeypatch, record_property):
         large = body["items"][0]["status"] == "reported" and body["items"][0]["value_usd"] > 1e9
     live.check(large, "Taiwan's exports of 8542 to the US are missing or far too small")
     record_property("live", f"UN Comtrade contract: {used} requests, {values} values checked, all relations hold")
+
+
+# ---- 歐噴 OpenFun 公告歷史庫（需要 OPENFUN_TOKEN；共 4 次請求，失敗訊息只有筆數，見 tests/openfun_live.py）--------
+
+def test_openfun_day_contract():
+    """One request: the token may read the archive, and a known day has the known rows and fields."""
+    from app import openfun_announcements_source as openfun
+    from tests import openfun_live as live
+
+    live.report(live.day_problems(live.call(lambda: openfun._fetch_day(live.DAY))))
+
+
+def test_openfun_paging_contract(monkeypatch):
+    """Two requests: `search_after` continues after a full page without losing or repeating a row."""
+    from app import openfun_announcements_source as openfun
+    from tests import openfun_live as live
+
+    monkeypatch.setattr(openfun, "PAGE_SIZE", 3)
+    live.report(live.day_problems(live.call(lambda: openfun._fetch_day(live.DAY))))
+
+
+def test_openfun_window_limit_contract():
+    """One request: asking for more rows than the limit is refused, not cut short."""
+    from app import openfun_announcements_source as openfun, openfun_client
+    from app.errors import UpstreamFetchError
+    from tests import openfun_live as live
+
+    assert openfun.PAGE_SIZE <= live.WINDOW_LIMIT
+    body = {"size": live.WINDOW_LIMIT + 1, "_source": False, "query": openfun._query(live.DAY, None)["query"]}
+
+    async def refused():
+        try:
+            await openfun_client.request_json("POST", openfun.SEARCH_URL, json=body)
+        except UpstreamFetchError as exc:
+            if live.error_label(exc) != "UpstreamFetchError (400)":
+                raise
+            return True
+        return False
+
+    live.report([] if live.call(refused) else [f"{live.WINDOW_LIMIT + 1} rows were accepted, the limit has changed"])

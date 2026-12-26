@@ -96,6 +96,8 @@ poc schema 的 SQL 會經 `pipeline.py` 展開成 pop schema 的 [pg_ivm](https:
 - 新增讀 mopsov 的 view 時，把上游 seed 加進 `ON_DEMAND_SEEDS`（`tests/pipeline/test_on_demand_seeds.py` 會檢查）。
 - 改這些 view 的 SQL 會讓 `update_mat_views` 對已爬的列重打 mopsov：先看 `dry_run` 的列數，只改正規化 SQL 時用 `pin_seed_responses`（[verify_questions §10.5](../../verify_questions/README.md#105-上游失敗被凍結retry_failedpy)）。
 
+歐噴 OpenFun 的 `openfun_material_info_day_list` 也列在 `ON_DEMAND_SEEDS`：不連 mopsov，但內容是 MOPS 公告，同樣不排程、只存本機（見該節）。
+
 ### 估算方法
 
 - **母體列數**：直接 count `hidden.<seed>`（= 目前 SQL 定義下的母體）。依賴 `company_basic_info_list` 的 seed 在 hidden 中只看得到已爬到的公司，因此乘上「估計公司數 ÷ 已爬公司數」換算全量；估計公司數 = `chain_info_list` 的 DISTINCT `stk_code`（全量 2,250 家）× 基本資料可得率（約 83%，其餘公司 TWSE/TPEx OpenAPI 查無資料）。事件型 seed（`dividend_event_*`、`financial_quarter_yfinance_list`）以「已爬上游公司數」同理換算。
@@ -262,6 +264,10 @@ ESTIMATE_OBSERVE_MINUTES=60 .venv/bin/python db/poc/scripts/estimate_seed_fill_a
 83. [raw_comtrade](#raw_comtrade)
 84. [comtrade_dataset](#comtrade_dataset)
 85. [comtrade_trade](#comtrade_trade)
+86. [openfun_material_info_day_list](#openfun_material_info_day_list)
+87. [raw_openfun_material_info](#raw_openfun_material_info)
+88. [openfun_material_info](#openfun_material_info)
+89. [openfun_material_info_day](#openfun_material_info_day)
 
 ---
 
@@ -284,6 +290,7 @@ ESTIMATE_OBSERVE_MINUTES=60 .venv/bin/python db/poc/scripts/estimate_seed_fill_a
 | `GET /taiwan-vix-estimate`（臺指 VIX 試算值，非官方，v0.0.17） | [taiwan_vix_estimate_day_list](#taiwan_vix_estimate_day_list) | [raw_taiwan_vix_estimate](#raw_taiwan_vix_estimate) | [taiwan_vix_estimate](#taiwan_vix_estimate) |
 | `GET /us-trade/changes`（美國 HS4 進出口，普查局，v0.0.18） | [us_trade_change_list](#us_trade_change_list) | [raw_us_trade](#raw_us_trade) | [us_trade_hs4_monthly](#us_trade_hs4_monthly) |
 | `GET /market-material-information`（MOPS 重大訊息 t05st02，v0.0.13） | [market_material_info_day_list](#market_material_info_day_list) | [raw_market_material_info](#raw_market_material_info) | [material_info](#material_info) |
+| `GET /market-material-information/openfun`（歐噴公告歷史庫，v0.0.20） | [openfun_material_info_day_list](#openfun_material_info_day_list) | [raw_openfun_material_info](#raw_openfun_material_info) | [openfun_material_info](#openfun_material_info)、[openfun_material_info_day](#openfun_material_info_day) |
 
 **設計取捨**：
 
@@ -1943,3 +1950,107 @@ ESTIMATE_OBSERVE_MINUTES=60 .venv/bin/python db/poc/scripts/estimate_seed_fill_a
 | `hs_edition` | TEXT | HS 版本 | `items[].hs_edition` |
 | `available_date` / `available_basis` | DATE / TEXT | 可得日與依據，同 `comtrade_dataset` | `items[].available_date/available_basis` |
 | `obtained_date` | DATE | 本系統取得日 | `raw_comtrade.obtained_date` |
+
+---
+
+## openfun_material_info_day_list
+
+- **上游 SQL**：無（最上層 `_list`，純日期產生器）
+- **HTTP API endpoint**：無
+- 對應 [`/api/market-material-information/openfun`](../../app/main.py)：歐噴 OpenFun「公告快易查」歷史庫（CC-BY-4.0），原始來源 MOPS；只收重大訊息。
+- **邊界（rule 13）**：`2013-01-01` 到 3 天前。留 3 天是因為歐噴的全文比公告晚補，太早寫入會凍結成沒有全文。
+- **按需爬取，不排程**（`pipeline.ON_DEMAND_SEEDS`）：內容是 MOPS 公告，規則同「[mopsov 只按需爬取](#mopsov-只按需爬取)」；需要 `OPENFUN_TOKEN`。用 `crawl_insert_filtered` 給日期範圍。
+- **填滿估計**（2026-12-26）：母體 5,105 天，約 5,200 次請求（超過 1,000 則的日子 2 次）；實測每天 1.4 秒（一般月份）到 2.5 秒（忙碌日），全部約 2–3.5 小時；資料庫約 1.4 GB，磁碟快取約 0.2 GB。`batch_size.json` 每批 15 天。
+- **沒有 Token 或被拒絕（503）時 raw 會是 NULL**：先確認 Token 可用再寫入；補救用 `retry_failed.py --apply raw_openfun_material_info`。
+
+| 欄位 | 型別 | 中文描述 | 來源 |
+| --- | --- | --- | --- |
+| `spoke_date` | DATE | 發言日期（含週末） | `generate_series` |
+
+---
+
+## raw_openfun_material_info
+
+- **上游 SQL**：[openfun_material_info_day_list](#openfun_material_info_day_list)
+- **HTTP API endpoint**：`GET http://host.docker.internal:5002/api/market-material-information/openfun?date={spoke_date}`
+- 沒有公告 → `found=false`、`items=[]`；沒有 Token 或上游失敗（503）→ `material_info` 為 NULL。
+
+| 欄位 | 型別 | 中文描述 | 來源 |
+| --- | --- | --- | --- |
+| `spoke_date` | DATE | 發言日期 | `openfun_material_info_day_list.spoke_date` |
+| `material_info` | JSONB | endpoint 回傳整包 JSON（含 `items[]` 與收錄狀況） | `custom.http_get_content(url)` |
+
+---
+
+## openfun_material_info
+
+- **上游 SQL**：[raw_openfun_material_info](#raw_openfun_material_info)
+- **HTTP API endpoint**：無（純 JSON 攤平，每則公告一列）
+- **主鍵**：`(stk_code, spoke_date, spoke_time, seq_no)`。更正／補充公告是獨立的一列。
+- **PIT**：同 [material_info](#material_info)，`known = announced_at`；`session = 'after_close'` 最早用下一個交易日；`event_date` 不是公開日。
+- **與官方版分開存放，沒有合併的 view**：官方版只有爬過的日子才有資料，合併後分不出「官方沒有」和「還沒爬」。需要合併時先讀 `material_info`，那天沒有載入官方版再讀本表。
+- **範圍限制，不能直接回測全市場**：
+  - 2013–2025 年下市、下櫃的 161 家公司完全沒有資料（存活者偏誤）。2026 年下市的 10 家有資料，但 3426、3454、4987、6806 在下市前幾個月就斷了。要這些公司的公告，用官方版。
+  - 不含公司上市櫃前（例如興櫃時期）的公告。
+- **是否上市櫃由官方名單判斷**：歐噴的市場別 2026-07-27 起多為 NULL，並混入興櫃公司。endpoint 用現行名單的上市櫃日、終止名單、上櫃轉上市日期判斷，不是上市櫃的不收，則數在 `excluded_count`。
+- **查不到不等於沒有公告**：先看 [openfun_material_info_day](#openfun_material_info_day)。
+
+**與官方逐日頁比對**（2026-12-26；鍵＝公司、發言時間、序號）：
+
+| 項目 | 結果 |
+| --- | --- |
+| 抽樣 | 2013–2026 每年 4 天共 56 天：2 天隨機平日、重大訊息最多的一天、總公告最多的一天 |
+| 吻合率 | 25,787／25,846 = **99.77%**。分母是「公告當天已上市櫃」：當天在 TWSE／TPEx 行情表（25,801），加上當天停牌（45） |
+| 各年 | 99.5%–100%，只有 **2022 年 97.98%**（2022-11-10 漏了一段；不計那天是 100%） |
+| 用現在的上市櫃公司當分母 | 95.6%；差的 1,119 則都是上市櫃前的公告，歐噴一則都沒有 |
+| 歐噴多出來的 | 0 則 |
+| 主旨、發言時間、事實發生日、條款 | 全部相同 |
+| 全文 | 99.7% 相同。不同的多半是 `>` 變成 `?`、特殊字元不同；約 0.06% 遇到 `<` 之後的內容被截掉 |
+| 沒有全文 | 約 4%（全期間約 5%），`has_detail = false` |
+
+**已知缺漏**：
+
+| 類型 | 內容 | 標記 |
+| --- | --- | --- |
+| 整段漏抓 | 2022-11-10 17:10–17:30（28 則）、2026-11-12 10:20–16:00（官方 774 則缺 209 則：15:10 以前全空，15:10–16:00 缺約四成） | `coverage_status = 'gap_confirmed'` |
+| 自動偵測 | 忙碌時段中間出現異常長的空白。全期間 5,105 天只抓到上面 2 天，以及 8 天經官方核對是 MOPS 本身的空檔 | `gap_suspected`（之後的新資料才會出現） |
+| 深夜 | 2022-07 起 23:50 以後的公告幾乎都沒有，每年約 20 則 | `late_night_incomplete` |
+| 單日 1,000 筆截斷 | 歐噴說明有 864 個日期檔待回補。抽查 36 個超過 1,000 筆的日子，官方 22,538 則缺 45 則，其中 30 則在 2022-11-10，其餘看不出截斷 | 無法逐日確認，**零星漏抓不會被標記** |
+
+| 欄位 | 型別 | 中文描述 | 來源 JSON 路徑 |
+| --- | --- | --- | --- |
+| `stk_code` | TEXT | 公司代號 | `items[].stock_id` |
+| `as_of` | DATE | 查詢日（= seed） | `raw_openfun_material_info.spoke_date` |
+| `spoke_date` / `spoke_time` | DATE / TEXT | 發言日期、時間 | `items[].spoke_date/spoke_time` |
+| `announced_at` | TIMESTAMP | 市場得知的時間（台北時間） | 由上兩欄組成 |
+| `session` | TEXT | `before_open`／`trading_hours`／`after_close` | `items[].session` |
+| `seq_no` | INT | 同公司當日序號 | `items[].seq_no` |
+| `company_name` | TEXT | 公司簡稱 | `items[].company_name` |
+| `openfun_market` | TEXT | 歐噴的市場別原值，不可用來篩選 | `items[].openfun_market` |
+| `listing_basis` | TEXT | 判定當天已上市櫃的依據：`official_list` 或 `openfun_market` | `items[].listing_basis` |
+| `subject` | TEXT | 主旨 | `items[].subject` |
+| `correction_type` | TEXT | 主旨含「更正」「補充」 | `items[].correction_type` |
+| `clause` | INT | 符合條款；沒有全文時 NULL | `items[].clause` |
+| `event_date` | DATE | 事實發生日，不是公開日；沒有全文時 NULL | `items[].event_date` |
+| `has_detail` | BOOLEAN | 是否有全文 | `items[].has_detail` |
+| `description` | TEXT | 說明全文；沒有時 NULL | `items[].description` |
+
+---
+
+## openfun_material_info_day
+
+- **上游 SQL**：[raw_openfun_material_info](#raw_openfun_material_info)
+- **HTTP API endpoint**：無（每天一列的收錄狀況）
+- 用途：判斷「查不到公告」能不能當成「沒有公告」。沒有列 = 還沒爬；`is_loaded = false` = 上游失敗；`coverage_status` 不是 `no_gap_found` = 有漏抓的時段。
+
+| 欄位 | 型別 | 中文描述 | 來源 JSON 路徑 |
+| --- | --- | --- | --- |
+| `spoke_date` | DATE | 發言日期 | `raw_openfun_material_info.spoke_date` |
+| `is_loaded` | BOOLEAN | 是否成功載入 | `material_info` 不是 NULL |
+| `item_count` | INT | 收錄則數 | `count` |
+| `no_detail_count` | INT | 沒有全文的則數 | `no_detail_count` |
+| `excluded_count` | INT | 當天不是上市櫃公司而排除的則數 | `excluded_count` |
+| `all_types_count` | INT | 歐噴當日所有類別的公告數 | `all_types_count` |
+| `coverage_status` | TEXT | `gap_confirmed`、`gap_suspected`、`no_gap_found` | `coverage_status` |
+| `coverage_gaps` | JSONB | 漏抓或可疑的時段 | `coverage_gaps` |
+| `late_night_incomplete` | BOOLEAN | 23:50 以後的公告是否幾乎沒有收錄 | `late_night_incomplete` |

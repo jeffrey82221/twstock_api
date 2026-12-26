@@ -168,7 +168,11 @@ def _deselect_mopsov_views(config, items):
 
     with contextlib.redirect_stdout(io.StringIO()):  # Pipeline() prints SQL; keep `--collect-only` output clean
         blocked = pipeline_module.Pipeline(setup_db=False).on_demand_views
-    drop = [i for i in live if i.callspec.params["sql_path"][: -len(".sql")] in blocked]
+    from tests.ci_groups import live_sql_group
+
+    # The openfun views are on demand too, but read OpenFun, which allows it.
+    drop = [i for i in live if i.callspec.params["sql_path"][: -len(".sql")] in blocked
+            and live_sql_group(i.callspec.params["sql_path"]) != "openfun"]
     if drop:
         config.hook.pytest_deselected(items=drop)
         items[:] = [i for i in items if i not in drop]
@@ -198,7 +202,7 @@ def pytest_collection_modifyitems(config, items):
     upstream fails only its own job. `LIVE_SQL_GROUP` / `UPSTREAM_GROUP` unset means
     every test runs, as before.
 
-    Views that read mopsov.twse.com.tw (`Pipeline.on_demand_views`) are left out of
+    Views that read mopsov.twse.com.tw (`Pipeline.on_demand_views` except openfun's) are left out of
     tests/live_sql unless `RUN_MOPSOV_LIVE_TESTS=1`, which CI never sets: that site
     disallows automated access. Its parsers are covered offline in tests/source.
     """

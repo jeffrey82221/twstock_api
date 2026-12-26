@@ -23,7 +23,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pathlib import Path
 
-from . import comtrade_source, factory_registry_source, finmind_news_source, foreign_ownership_source, icchain, institutional_source, mops_financial_analysis, mops_material_info_source, mops_quarterly_financials, ohlcv_source, taifex_source, taiwan_vix_estimate, twse_sbl_source, us_macro_source, us_trade_source, valuation_source
+from . import comtrade_source, factory_registry_source, finmind_news_source, foreign_ownership_source, icchain, institutional_source, mops_financial_analysis, mops_material_info_source, mops_quarterly_financials, ohlcv_source, openfun_announcements_source, taifex_source, taiwan_vix_estimate, twse_sbl_source, us_macro_source, us_trade_source, valuation_source
 from .request_deadline import run_with_deadline, shared
 from .errors import UpstreamQuotaError
 from .sources import UpstreamFetchError
@@ -55,6 +55,8 @@ from .schemas import (
     UsTradeChangesResponse,
     UsTradeSeriesResponse,
     CompanyMaterialInfoResponse,
+    OpenFunCompanyMaterialInfoResponse,
+    OpenFunMarketMaterialInfoResponse,
     MarketValuationSummaryResponse,
     CompanyValuationResponse,
     FinancialAnalysisResponse,
@@ -966,6 +968,66 @@ async def api_market_material_information(
         return await mops_material_info_source.get_market_day(day)
     except UpstreamFetchError as exc:
         raise HTTPException(status_code=502, detail=f"MOPS upstream error: {exc}")
+
+
+_OPENFUN_NOTES = (
+    "**來源**：歐噴有限公司 OpenFun「公告快易查」歷史庫（CC-BY-4.0，<https://data.openfun.tw>），原始來源是公開資訊觀測站（MOPS）。"
+    "與官方版（`/api/market-material-information`）分開提供；兩邊都有時以官方版為準。只收重大訊息，其他公告類別只有連結、沒有全文，不納入。\n\n"
+    "**需要 Token**：環境變數或 `envs/.env` 的 `OPENFUN_TOKEN`。沒有 Token、被限流或上游失敗時回 HTTP 503，不影響其他端點。"
+    "免費期到 2027-02-28。\n\n"
+    f"**範圍**：{openfun_announcements_source.SCOPE_NOTE}。最早日期 `{openfun_announcements_source.MIN_DATE.isoformat()}`；更早回 HTTP 400。\n\n"
+    "**缺漏要看標記**：`coverage_status`、`coverage_gaps`（漏抓的時段）、`late_night_incomplete`（23:50 之後）、`has_detail`（沒有全文）。"
+    "這些情況都不能當成「沒有公告」。\n\n"
+    "**PIT**：與官方版相同，以 `announced_at` 為準；`session=after_close` 的公告最早用下一個交易日成交；更正／補充公告是獨立的一則。\n\n"
+)
+
+
+def _check_openfun_date(name: str, day: date) -> None:
+    earliest = openfun_announcements_source.MIN_DATE
+    if day < earliest or day > mops_material_info_source.taipei_today():
+        raise HTTPException(status_code=400, detail=f"{name} must be between {earliest.isoformat()} and today (Asia/Taipei)")
+
+
+@app.get(
+    "/api/company/{stock_id}/material-information/openfun",
+    response_model=OpenFunCompanyMaterialInfoResponse,
+    tags=["Company (per-source)"],
+    summary="個股重大訊息（歐噴 OpenFun 歷史庫，2013 年起）",
+    description=(
+        "取得指定公司在 `as_of` 當日發布的重大訊息。\n\n" + _OPENFUN_NOTES
+        + "**狀態碼**：當日沒有該公司的公告回 HTTP 404；當日有缺漏時，404 的訊息會註明。"
+    ),
+)
+async def api_company_material_information_openfun(
+    stock_id: str,
+    as_of: date = Query(..., description="發言日期（`YYYY-MM-DD`）。"),
+):
+    _check_openfun_date("as_of", as_of)
+    result = await openfun_announcements_source.get_company_day(stock_id, as_of)
+    if not result["found"]:
+        gap = "" if result["coverage_status"] == "no_gap_found" else (
+            f"; coverage_status={result['coverage_status']}, so an announcement may be missing")
+        raise HTTPException(status_code=404, detail=(
+            f"OpenFun has no material information for stock_id={stock_id!r} on {as_of.isoformat()}{gap}"))
+    return result
+
+
+@app.get(
+    "/api/market-material-information/openfun",
+    response_model=OpenFunMarketMaterialInfoResponse,
+    tags=["Market Data"],
+    summary="上市櫃單日重大訊息（歐噴 OpenFun 歷史庫，2013 年起）",
+    description=(
+        "取得上市櫃公司在 `date` 當日發布的重大訊息；`db/poc` 以這個 endpoint 逐日入庫。\n\n" + _OPENFUN_NOTES
+        + "**狀態碼**：當日沒有公告回 HTTP 200、`found=false`、`items=[]`。"
+    ),
+)
+async def api_market_material_information_openfun(
+    day: date = Query(..., alias="date", description=(
+        f"發言日期（`YYYY-MM-DD`）；最早 {openfun_announcements_source.MIN_DATE.isoformat()}。")),
+):
+    _check_openfun_date("date", day)
+    return await openfun_announcements_source.get_market_day(day)
 
 
 @app.get(

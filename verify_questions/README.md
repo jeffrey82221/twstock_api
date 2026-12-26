@@ -635,6 +635,7 @@ seed 的 INSERT 要求**所有欄位 NOT NULL**（[`pipeline.py` `_build_seed_in
 | `finmind_news_monthly_list` | `stk_code` | `month_start_date` | `raw_finmind_news`、`finmind_news` | FinMind |
 | `product_revenue_filer_list` | `stk_code`、`ym` | `report_month` | `raw_product_revenue`、`product_revenue` | MOPS t05st08 |
 | `market_material_info_day_list` | —（全市場一天一列，用 `since`／`until`） | `spoke_date` | `raw_market_material_info`、`material_info` | MOPS t05st02 |
+| `openfun_material_info_day_list` | —（上市櫃一天一列，用 `since`／`until`） | `spoke_date` | `raw_openfun_material_info`、`openfun_material_info`、`openfun_material_info_day` | 歐噴 OpenFun（原始來源 MOPS） |
 | `factory_registry_snapshot_list` | —（一份快照一列，`filters: {}`） | `available_date` | `raw_factory_registry`、`listed_company_factory` | 登記工廠名錄（經濟部） |
 | `us_macro_change_list` | —（一次異動一列，`filters: {}`） | `obtained_date` | `raw_us_macro`、`us_macro_daily` | 美國公債殖利率（聯準會理事會 H.15）、WTI 原油（EIA） |
 | `us_trade_change_list` | —（一個方向、月份、取得日一列，`filters: {}`） | `obtained_date` | `raw_us_trade`、`us_trade_hs4_monthly` | 美國 HS4 進出口（普查局） |
@@ -673,6 +674,8 @@ seed 的 INSERT 要求**所有欄位 NOT NULL**（[`pipeline.py` `_build_seed_in
 `mopsov.twse.com.tw` 的 robots.txt 對一般程式是 `Disallow: /`。使用者決定（2026-12-25）：資料可以爬進本機資料庫，但只在研究需要時才爬，而且不放進 repo；研究需要全市場時，可以抓全市場。
 
 適用的 seed（`pipeline.ON_DEMAND_SEEDS`）：`financial_analysis_year_list`、`financial_month_twse_list`、`market_material_info_day_list`、`mops_quarterly_financials_quarter_list`、`product_revenue_filer_list`、`product_revenue_filer_scope_list`。
+
+`openfun_material_info_day_list` 也在 `ON_DEMAND_SEEDS`：它讀歐噴 OpenFun，不連 mopsov，第 4、6 點的 mopsov 間隔與封鎖機制不適用（自己的規則在 `app/openfun_client.py`），但內容是 MOPS 公告，第 1–3、5 點照樣適用。
 
 1. **只按需**：先有研究問題，再用 `crawl_insert_filtered` 或 `crawl_card.py` 補。範圍由研究決定，可以是全市場與長期歷史。不為了盤點、覆蓋率、回歸或測試去爬。
 2. **不排程**：不用 `crawl_set_schedule`。資料庫重建（§10.6、§10.7）時不自動還原這些 seed 的舊範圍，等研究用到再補。

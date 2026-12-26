@@ -6,7 +6,8 @@ import pytest
 
 from app import (
     comtrade_source, delisted_source, factory_registry_source, mops_annual_statements, mops_financial_analysis, mops_material_info_source,
-    mops_quarterly_financials, mopsov_client, sources, us_macro_source, us_trade_source,
+    mops_quarterly_financials, mopsov_client, openfun_announcements_source, openfun_client, sources,
+    us_macro_source, us_trade_source,
 )
 
 
@@ -66,3 +67,13 @@ def _isolated_comtrade(tmp_path, monkeypatch):
     monkeypatch.setattr(comtrade_source, "MIN_INTERVAL_S", 0.0)
     monkeypatch.setattr(comtrade_source, "_env_files", lambda: [])
     monkeypatch.delenv(comtrade_source.KEY_NAME, raising=False)
+
+
+@pytest.fixture(autouse=True)
+def _isolated_openfun(tmp_path, monkeypatch):
+    """Tests must never read the owner's token or cache."""
+    monkeypatch.delenv(openfun_client.TOKEN_NAME, raising=False)
+    monkeypatch.setattr(openfun_client, "_env_files", lambda: [])
+    monkeypatch.setattr(openfun_client, "MIN_REQUEST_INTERVAL_S", 0.0)
+    monkeypatch.setattr(openfun_announcements_source, "CACHE_ROOT", tmp_path / "openfun")
+    openfun_announcements_source._recent.clear()

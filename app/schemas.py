@@ -925,6 +925,67 @@ class MarketMaterialInfoResponse(BaseModel):
     source: str = Field(..., description="資料來源。")
 
 
+class OpenFunCoverageGap(BaseModel):
+    """歐噴缺漏的時段（台北時間）。"""
+
+    model_config = ConfigDict(populate_by_name=True)
+    start: str = Field(..., alias="from", description="起（`HH:MM`）。")
+    to: str = Field(..., description="迄（`HH:MM`）。")
+
+
+class OpenFunMaterialInfoItem(BaseModel):
+    """歐噴公告歷史庫的單則重大訊息。"""
+
+    stock_id: str = Field(..., description="公司代號。")
+    company_name: str = Field(..., description="公司簡稱（歐噴收錄時的名稱）。")
+    openfun_market: str | None = Field(None, description="歐噴的市場別原值；2026-07-27 起多為 null，不可用來篩選。")
+    listing_basis: str = Field(..., description=(
+        "判定公告當天已上市櫃的依據：`official_list` 官方名單與上市櫃／終止日期；`openfun_market` 官方名單無法判定，改採歐噴的市場別。"))
+    spoke_date: date = Field(..., description="發言日期（公開日）。")
+    spoke_time: str = Field(..., description="發言時間 `HH:MM:SS`（台北時間）。")
+    announced_at: datetime = Field(..., description="發言日期＋發言時間（+08:00）：市場得知的時間。")
+    session: str | None = Field(None, description="`before_open`／`trading_hours`／`after_close`，規則同官方版。")
+    seq_no: int = Field(..., description="同一公司當日的發言序號。")
+    subject: str = Field(..., description="主旨（原文，可能含換行）。")
+    correction_type: str | None = Field(None, description="主旨含「更正」或「補充」時標示。更正公告是另一則，原公告保留。")
+    clause: int | None = Field(None, description="符合條款（第幾款）；沒有全文時為 null。")
+    event_date: date | None = Field(None, description="事實發生日，**不是公開日**；沒有全文時為 null。")
+    has_detail: bool = Field(..., description="歐噴是否有全文；false 時 `description`、`clause`、`event_date` 為 null，不代表公司沒寫。")
+    description: str | None = Field(None, description="說明全文；沒有全文時為 null。")
+
+
+class _OpenFunCoverage(BaseModel):
+    is_settled: bool = Field(..., description="發言日是否已過 3 天；全文會晚一點才補上。")
+    coverage_status: str = Field(..., description=(
+        "`gap_confirmed` 與官方比對確認缺漏；`gap_suspected` 有異常長的空白時段；`no_gap_found` 沒有發現（不保證完整）。"))
+    coverage_gaps: list[OpenFunCoverageGap] = Field(..., description="缺漏或可疑的時段；這段時間沒有資料不等於沒有公告。")
+    late_night_incomplete: bool = Field(..., description="2022-07-01 起為 true：歐噴幾乎沒有 23:50 之後的公告。")
+    count: int = Field(..., description="公告則數。")
+    items: list[OpenFunMaterialInfoItem] = Field(..., description="當日公告，依發言時間排序。")
+    scope: str = Field(..., description="收錄範圍的限制。")
+    source: str = Field(..., description="資料來源與授權標示。")
+
+
+class OpenFunCompanyMaterialInfoResponse(_OpenFunCoverage):
+    """`GET /api/company/{stock_id}/material-information/openfun` 回應。"""
+
+    found: bool = Field(..., description="該公司當日是否有重大訊息。")
+    stock_id: str = Field(..., description="查詢股票代號。")
+    as_of: date = Field(..., description="查詢日（發言日期）。")
+    data_date: date | None = Field(None, description="資料日；成功時等於 `as_of`。")
+
+
+class OpenFunMarketMaterialInfoResponse(_OpenFunCoverage):
+    """`GET /api/market-material-information/openfun` 回應。"""
+
+    found: bool = Field(..., description="當日是否有任何公告；false 時先看 `coverage_status`。")
+    date: str = Field(..., description="查詢日（發言日期，`YYYY-MM-DD`）。")
+    data_date: str | None = Field(None, description="資料日；當日沒有公告時為 null。")
+    no_detail_count: int = Field(..., description="沒有全文的則數。")
+    excluded_count: int = Field(..., description="公告當天不是上市櫃公司而排除的則數（多為興櫃）。")
+    all_types_count: int = Field(..., description="歐噴當日所有類別的公告數（含未收錄的財報、年報等連結）。")
+
+
 class RevenueResponse(BaseModel):
     """`GET /api/company/{stock_id}/revenue` 回應。"""
     model_config = ConfigDict(extra="allow")
