@@ -1413,7 +1413,7 @@ class MarketDerivativesSummaryResponse(BaseModel):
     options: Optional[TaifexOptionsSummary] = Field(None, description="臺指選擇權 TXO；2001-12-24 以前為 null。")
     institutional: Optional[TaifexInstitutional] = Field(None, description="三大法人期貨／選擇權；`institutional_status != ok` 時為 null。")
     institutional_status: Optional[str] = Field(None, description=(
-        "`ok`；`outside_window`：`data_date` 早於 `institutional_window_start`（TAIFEX 只免費提供交易日前三年的三大法人資料，"
-        "更早要申購）；`missing`：窗口內但 TAIFEX 沒有該日資料。"))
-    institutional_window_start: Optional[str] = Field(None, description="三大法人可查詢的最早日期（今天的三年前，每天往後移）。")
+        "`ok`；`outside_window`：`data_date` 早於 `institutional_window_start`，"
+        "沒有免費來源；`missing`：起始日之後，但所有來源都沒有該日資料。"))
+    institutional_window_start: Optional[str] = Field(None, description="三大法人可查詢的最早日期，固定是 2018-06-05（FinMind 的第一天）。")
     missing: list[str] = Field(default_factory=list, description="該交易日缺的部分：`pcr`、`options_quotes`、`institutional`。")

@@ -5,7 +5,7 @@
 -- 設計理念（rule 13）：不做 WHERE 過濾，保留 raw 母體所有 rows（國定假日 raw 為 NULL → 全欄 NULL）。
 -- 型別安全：數值一律 `->>` 再 ::NUMERIC（jsonb null → SQL NULL）；日期走 custom.parse_iso_date（rule 22：巢狀路徑在函式內時第一步加括號）。
 -- 三大法人逐身份別的完整明細（交易口數、契約金額、多空口數）保留在 raw_taifex_derivatives 的 JSON；
---   本表只攤平擇時常用的未平倉欄位。`institutional_status` = ok / outside_window（TAIFEX 只提供交易日前三年）/ missing。
+--   本表只攤平擇時常用的未平倉欄位。`institutional_status` = ok / outside_window（2018-06-05 以前沒有免費來源）/ missing。
 SELECT
     trade_date,
     trade_date AS as_of,  -- seed 日期（rule 7，I004）

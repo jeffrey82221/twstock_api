@@ -161,7 +161,7 @@ WHERE data_date IS NOT NULL
 
 ## 已知限制
 - C1 的期待集合是 2024-12 的全部平日；這個月剛好沒有國定假日。換窗口時要扣掉休市日（休市日 raw 為 NULL，view 全欄 NULL）。
-- 三大法人只有「交易日前三年」查得到（TAIFEX 規定）；2024-12 的法人欄位要在 2027-12 前爬進 `pop`，之後上游回 `outside_window`，C4、C5 會變 INCONCLUSIVE。
+- 三大法人自 2018-06-05 起都查得到（2026-12-26 起由 FinMind 提供，起始日不再移動）。
 - C3 的 golden 與 `pcRatioDown` 是 TAIFEX 同一份公布資料的兩個出口（網頁 vs 下載檔），驗的是 adapter 解析與欄位對應，不是 TAIFEX 自己的計算；獨立的跨來源是 C2（逐序列行情加總）。
 - `txo_pcr_oi`（= 賣權 ÷ 買權未平倉，adapter 算的）和 `txo_pc_oi_ratio_pct`（公布值）是互推，不算證據，沒有寫斷言。
 

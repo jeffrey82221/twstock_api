@@ -2,7 +2,7 @@
 
 Rows are returned with the column names of the TAIFEX download, so `taifex_source.PARSERS` reads both.
 FinMind writes 0 where TAIFEX writes `-` (no trade), and has no Put/Call table: that ratio can only be computed
-from the quotes. 三大法人 start on 2018-06-05 (TAIFEX itself: the last three years).
+from the quotes. 三大法人 start on 2018-06-05 (the TAIFEX download: the last three years).
 
 Quota: 300 requests per hour without a token, shared with every other FinMind dataset of this service. This module
 stays below `MAX_REQUESTS_PER_HOUR` and stops for a while after FinMind says the quota is used up (402).
@@ -46,7 +46,7 @@ REQUIRED: dict[str, tuple[str, ...]] = {
 _SESSION = {"position": "一般", "after_market": "盤後"}
 _CALL_PUT = {"call": "買權", "put": "賣權"}
 _INST_CALL_PUT = {"買權": "CALL", "賣權": "PUT"}
-# FinMind's name -> the name TAIFEX uses in the three-year window this service serves
+# FinMind's name -> the name TAIFEX uses
 _IDENTITY = {"自營商": "自營商", "投信": "投信", "外資": "外資及陸資", "外資及陸資": "外資及陸資"}
 
 _lock = asyncio.Lock()

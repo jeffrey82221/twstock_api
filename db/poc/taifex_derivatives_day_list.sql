@@ -14,8 +14,8 @@
 --   月檔（2026-12-21）。清單是常數，不違反 rule 1／3；寫在產生器裡而不是多產生全部週末再過濾（rule 13）。
 --   國定假日仍會產生一列：raw 以 `max_lookback_days=0` 呼叫，非交易日回 404（http_cache 快取 4xx，不重打），
 --   raw 為 NULL、正規化列全欄 NULL，不會把前一交易日的資料重複算成另一天（uniqueness）。
--- 時效（重要）：TAIFEX 三大法人只提供「交易日前三年」，窗口每天往後移；早於窗口的列 institutional 欄位為 NULL。
---   窗口內的列要在掉出窗口前爬進 pop，之後 pop 是唯一免費副本（README §8 補爬時由近往遠排序）。
+-- 三大法人從 2018-06-05 起（FinMind 的第一天，不會移動）；更早的列 institutional 欄位為 NULL。
+-- 不排程（pipeline.MANUAL_SEEDS，使用者 2026-12-26 決定）：缺的日子用 crawl_insert_filtered 補，由 FinMind 提供。
 SELECT
     d::DATE AS trade_date
 FROM generate_series(

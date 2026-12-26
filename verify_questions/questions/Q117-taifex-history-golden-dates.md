@@ -189,8 +189,8 @@ WHERE data_date IS NOT NULL
 ## 已知限制
 - TAIFEX 歷史上有 16 個結算日的公布未平倉含當天結算的契約（見 C4）；`txo_pcr_oi`（本服務算的）在這 16 天與 TAIFEX 公布的比率不同，用公布值 `txo_pc_oi_ratio_pct` 不受影響。
 - golden 與管線的下載檔（futDataDown、pcRatioDown、futContractsDateDown）是 TAIFEX 同一份公布資料的不同出口（網頁 vs CSV），驗的是 adapter 的解析、近月挑選與欄位對應，不是 TAIFEX 自己的計算。獨立的跨來源是 C4（逐序列行情加總，含到期契約排除規則）。
-- 三大法人只有「交易日前三年」查得到：2024-12-02 要在 2027-12-02 前爬進 `pop`；之後 C5 只剩 2026-12-18 一列（可比對 1，PASS 要追少掉的那天）。
-- `institutional_status` 是爬的當下相對三年窗口的狀態，不是資料本身的屬性；C6 只驗它與法人欄位一致。
+- 三大法人自 2018-06-05 起都查得到（2026-12-26 起由 FinMind 提供，起始日不再移動）。
+- 2026-12-26 以前寫入的列，`institutional_status` 是相對當時三年窗口的狀態；C6 只驗它與法人欄位一致。
 - 漲跌：1998-07-21 是 TX 上市第一天，網頁漲跌為「-」，管線為 NULL，決策 SQL 回「資料不足」是預期行為。
 
 ## 歷次結果

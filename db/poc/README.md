@@ -1484,7 +1484,8 @@ ESTIMATE_OBSERVE_MINUTES=60 .venv/bin/python db/poc/scripts/estimate_seed_fill_a
 - 對應 [`/api/market-derivatives-summary`](../../app/main.py)（TAIFEX 臺股期貨 TX、臺指選擇權 TXO、三大法人；市場層級，無 stock_id）。
 - **設計理念（rule 11 / 15）**：Put/Call 比、期貨未平倉是逐交易日的擇時訊號，每個交易日都是事件，格點 = 週一到週五。backend 每天向期交所 OpenAPI 抓一次 5 張表；補歷史時向 FinMind 按月抓並快取（選擇權每月 3 次），一個月約 21 列打 6 次。
 - **邊界（rule 13）**：`1998-07-21`（TX 第一個交易日）到 `CURRENT_DATE − 1`（當天的 Put/Call 比與三大法人下午才公布，insert 即凍結，I021 同型）。週末以 `WHERE ISODOW < 6` 排除（同 `ohlcv_current_day_list`），但 85 個週末交易日列在產生器的常數清單裡（verify_questions I053，2026-12-21）：1998 ～ 2000 年隔週六交易 62 天、2006 ～ 2018 年補行上班日週六交易 23 天（最後一次 2018-12-22；2019 年起補行上班日不交易）。`ohlcv_current_day_list` 同寫法但只產生當月，交易所若再開週六盤要一起改。國定假日仍有一列：raw 以 `max_lookback_days=0` 呼叫，回 404 → NULL，不會把前一交易日重複算一次。
-- **時效**：TAIFEX 三大法人只提供**交易日前三年**（窗口每天往後移）；早於窗口的列三大法人欄為 NULL、`institutional_status = 'outside_window'`。窗口內的日子要在掉出前爬進 pop，之後 pop 是唯一免費副本：補爬時 `order_by` 由近往遠。
+- **三大法人起始日**：`2018-06-05`（FinMind 的第一天，之後每個交易日都有），固定不移動；更早的列三大法人欄為 NULL、`institutional_status = 'outside_window'`。2026-12-26 以前的列是舊規則「交易日前三年」寫入的，補法見 [raw_taifex_derivatives](#raw_taifex_derivatives)。
+- **不排程**（`pipeline.MANUAL_SEEDS`，使用者 2026-12-26 決定）：`setup_schedules()` 會跳過。缺的日子需要時用 `crawl_insert_filtered` 補（例：`filters={"trade_date": ["2026-12-21", "2026-12-22"]}`），由 FinMind 提供。超過最近約 19 個交易日才補的日子沒有期交所公布的 Put/Call 比（`txo_put_*`、`txo_call_*`、`txo_pc_*` 為 NULL），本服務計算的 `txo_quotes_*`、`txo_pcr_*` 仍有值。
 - **填滿估計**：母體約 7,400 列（1998-07 起的平日）。`batch_size.json` 起始 21 列 / tick（約一個月，冷快取打 5 次 TAIFEX、選擇權一個月約 13 MB、7 秒）；全量約 340 個月、2,000 次 FinMind 請求；本服務每小時最多用 120 次，從零填滿約需 17 小時。每列存放推估約 3–4 KB（raw JSON 實測回應約 3.5 KB），填滿後約 25–30 MB。
 
 | 欄位 | 型別 | 中文描述 | 來源 |
@@ -1499,6 +1500,12 @@ ESTIMATE_OBSERVE_MINUTES=60 .venv/bin/python db/poc/scripts/estimate_seed_fill_a
 - **HTTP API endpoint**：`GET http://host.docker.internal:5002/api/market-derivatives-summary?date={trade_date}&max_lookback_days=0`
   - 上游：期交所 OpenAPI（最新一日）→ FinMind（其他日期）→ 期交所網站下載（預設關閉）。每張表實際來源在 JSON 的 `sources`：`futures`、`options_quotes`、`pcr`、`institutional_futures`、`institutional_options`；沒有 `sources` 的列（2026-12-26 以前）都來自網站下載。
   - **舊列不要刪掉重爬**：2026-12-18 以前的列有期交所公布的 Put/Call 比，FinMind 沒有這張表，重爬會變成 NULL（OpenAPI 只涵蓋最近約 19 個交易日）。
+  - **補 2018-06-05 ～ 2023-12-20 的三大法人**：這段在庫是 `outside_window`。用 `tools/taifex_add_institutional.py`：把原列的 JSON 加上 FinMind 的三大法人後寫回，其他內容（含公布的 Put/Call 比）逐列比對必須相同，否則 rollback。
+    1. 確認沒有其他程式在寫這個 seed，並部署這版程式。
+    2. `.venv/bin/python tools/taifex_add_institutional.py`（預設只列出天數與請求數）。
+    3. `.venv/bin/python tools/taifex_add_institutional.py --apply --month 2018-06` 先做一個月，查 `pop.taifex_derivatives_daily` 該月 `institutional_status = 'ok'`、`txo_pc_oi_ratio_pct` 沒有變。
+    4. `--apply` 做其餘月份：約 134 次 FinMind 請求，本服務每小時最多 120 次，額度用完會停，一小時後重跑同一個指令會從缺的月份繼續。
+    5. 原列保存在 `job_control.taifex_before_institutional`，確認後才刪。
 
 | 欄位 | 型別 | 中文描述 | 來源 |
 | --- | --- | --- | --- |
