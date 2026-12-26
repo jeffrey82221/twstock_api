@@ -82,6 +82,22 @@
   </section>
 
   <section class="panel">
+    <h2>美國公債殖利率 / WTI 原油</h2>
+    <p class="sub">查詢日當天在台灣已經公開的最新值，以及最近 30 天的走勢明細。殖利率來自聯準會理事會 H.15，WTI 來自美國能源資訊署 EIA。假日與尚未公布時取最近一筆並標示實際資料日。</p>
+    <form id="usMacroForm" class="search">
+      <select id="usMacroSeries">
+        <option value="US10Y">美國 10 年期公債殖利率</option>
+        <option value="US2Y">美國 2 年期公債殖利率</option>
+        <option value="US30Y">美國 30 年期公債殖利率</option>
+        <option value="WTI">WTI 原油現貨價</option>
+      </select>
+      <input id="usMacroDate" type="date" min="1962-01-10" value="2024-11-12" required />
+      <button type="submit">查詢</button>
+    </form>
+    <div id="usMacroResult" class="inst-result"></div>
+  </section>
+
+  <section class="panel">
     <h2>臺股期貨 / 臺指選擇權每日摘要（TAIFEX）</h2>
     <p class="sub">TX 近月行情與全市場未平倉、TXO Put/Call 比（TAIFEX 公布值與本服務由逐履約價行情計算的 PCR）、三大法人期貨／選擇權未平倉。非交易日回溯並標示實際交易日。期貨最早 1998-07-21、選擇權 2001-12-24；三大法人 2018-06-05。</p>
     <form id="taifexForm" class="search">

@@ -6,5 +6,6 @@
     "chain_info_list": 1024,
     "taifex_derivatives_day_list": 21,
     "taiwan_vix_estimate_day_list": 7,
-    "market_material_info_day_list": 7
+    "market_material_info_day_list": 7,
+    "us_macro_change_list": 4
 }

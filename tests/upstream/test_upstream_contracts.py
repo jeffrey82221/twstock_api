@@ -386,3 +386,23 @@ def test_factory_registry_zip_contract():
     assert {len(r) for r in rows} == {len(header)}
     tax_id = header.index("統一編號")
     assert any(r[tax_id] == "22099131" for r in rows), "no factory of 2330 (tax id 22099131)"
+
+
+# ---- 美國公債殖利率與 WTI（app/us_macro_source.py）-------------------------------------------------
+
+@pytest.mark.parametrize("key", ["h15", "eia"])
+def test_us_macro_file_contract(key):
+    """The whole-history file parses, passes the adapter's checks and is not stale. Default headers, one request."""
+    from datetime import timedelta
+
+    from app import us_macro_source
+
+    url = {"h15": us_macro_source.H15_URL, "eia": us_macro_source.EIA_URL}[key]
+    response = httpx.get(url, timeout=45.0, follow_redirects=True)
+    response.raise_for_status()
+    values, today = us_macro_source.SOURCES[key].parse(response.content), us_macro_source.taipei_today()
+    us_macro_source.check_values(values, today)
+    for series_id, days in values.items():
+        valued = [d for d, v in days.items() if v is not None]
+        assert len(valued) > 9000, f"{url}: {series_id} has only {len(valued)} values"
+        assert max(valued) >= today - timedelta(days=14), f"{url}: {series_id} stops on {max(valued)}"

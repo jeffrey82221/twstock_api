@@ -21,6 +21,9 @@ Rules:
       Q4:      the annual report, three months after year end (03-31 next year)
 
 Weekend / holiday postponement is not modelled (deadlines are never moved earlier).
+
+US daily data (app/us_macro_source.py) has no filing deadline; `h15_available_date` and `eia_spot_available_date`
+turn the publishers' release schedules into the Taipei date a value could first be read.
 """
 from __future__ import annotations
 
@@ -102,3 +105,35 @@ def latest_available_quarter(as_of: date, financial: bool = False, holding: bool
     while quarterly_available_date(year, quarter, financial, holding) > as_of:
         year, quarter = previous_quarter(year, quarter)
     return year, quarter
+
+
+# ---- US daily data: publisher's release schedule -> Taipei date ----
+# Evidence: archived release pages (web.archive.org), read 2026-12-26.
+H15_DAILY_SINCE = date(1997, 10, 15)       # the 1997-10-16 "H.15 Daily Update" is the oldest archived one (data to 10-15)
+EIA_WEEKLY_PAGE_SINCE = date(2005, 11, 9)  # the oldest archived daily spot price page (2005-11-14) ends on this day
+
+
+def h15_available_date(observed: date, next_observed: date | None) -> date | None:
+    """Taipei date on which the Federal Reserve H.15 value for `observed` was public. None = not known yet.
+
+    Daily era: posted at 16:15 US Eastern on the next business day, which is already the following day in Taipei.
+    `next_observed` (the next day with a value) stands for that business day: bond holidays only make it later.
+    Before H15_DAILY_SINCE only the weekly release is assumed: Monday of the next week, Tuesday after a holiday,
+    so Wednesday in Taipei, or later when both days were holidays (Christmas 1973).
+    """
+    daily = next_observed + timedelta(days=1) if next_observed else None
+    if observed < H15_DAILY_SINCE:
+        weekly = observed - timedelta(days=observed.weekday()) + timedelta(days=9)
+        return max(weekly, daily) if daily else weekly
+    return daily
+
+
+def eia_spot_available_date(observed: date) -> date:
+    """Taipei date on which EIA's daily spot price for `observed` was public, by the weekly page.
+
+    The page comes out on Wednesday. Some releases (2015-06-10, 2023-07-12) end on Monday, so a value counts from the
+    first Wednesday at least two days later. A holiday can move the release to Thursday or Friday (US), which is
+    Saturday in Taipei at the latest.
+    """
+    earliest = observed + timedelta(days=2)
+    return earliest + timedelta(days=(2 - earliest.weekday()) % 7 + 3)

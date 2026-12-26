@@ -22,6 +22,7 @@ import re
 
 # (group, regex on the view name, i.e. the db/poc file name without ".sql")
 LIVE_SQL_RULES: list[tuple[str, str]] = [
+    ("us-macro", r"us_macro"),
     ("factory", r"factory"),
     ("material-info", r"material_info"),
     ("taifex", r"taifex|taiwan_vix"),
@@ -38,6 +39,7 @@ LIVE_SQL_RULES: list[tuple[str, str]] = [
 
 # (group, regex on the test function name)
 UPSTREAM_RULES: list[tuple[str, str]] = [
+    ("us-macro", r"us_macro"),
     ("factory", r"factory"),
     ("material-info", r"material_info"),
     ("taifex-download", r"taifex_download"),  # optional source, usually behind a Cloudflare challenge
