@@ -268,6 +268,13 @@ ESTIMATE_OBSERVE_MINUTES=60 .venv/bin/python db/poc/scripts/estimate_seed_fill_a
 87. [raw_openfun_material_info](#raw_openfun_material_info)
 88. [openfun_material_info](#openfun_material_info)
 89. [openfun_material_info_day](#openfun_material_info_day)
+90. [sec_update_list](#sec_update_list)
+91. [raw_sec_company](#raw_sec_company)
+92. [raw_sec_filing](#raw_sec_filing)
+93. [raw_sec_financial](#raw_sec_financial)
+94. [sec_company](#sec_company)
+95. [sec_filing](#sec_filing)
+96. [sec_financial](#sec_financial)
 
 ---
 
@@ -2054,3 +2061,139 @@ ESTIMATE_OBSERVE_MINUTES=60 .venv/bin/python db/poc/scripts/estimate_seed_fill_a
 | `coverage_status` | TEXT | `gap_confirmed`、`gap_suspected`、`no_gap_found` | `coverage_status` |
 | `coverage_gaps` | JSONB | 漏抓或可疑的時段 | `coverage_gaps` |
 | `late_night_incomplete` | BOOLEAN | 23:50 以後的公告是否幾乎沒有收錄 | `late_night_incomplete` |
+
+---
+
+## sec_update_list
+
+- **上游 SQL**：無（DAG 根節點 seed，rule 2 例外，同 `us_macro_change_list`）
+- **HTTP API endpoint**：[`/api/sec/updates`](../../app/main.py)（SEC EDGAR，`app/sec_edgar_source.py`；只讀 API 主機上已下載的資料）
+- **設計理念（rule 11）**：上游一次回傳一家公司的全部歷史，所以母體是「公司 × 取得新內容的日子」。第一次取得日帶全部歷史，之後只有新申報帶來的內容，已入庫的列不必重打。
+- **公司範圍**：[`app/sec_companies.csv`](../../app/sec_companies.csv)，217 家加 3 個改組前的 CIK（Google Inc.、Avago、Broadcom Ltd.）。
+  - `note = sic`：在 Nasdaq 或 NYSE 上市、2024 或 2025 年營收至少 5 億美元，而且 SIC 是電子硬體業（3357、3570–3577、3651–3679 的電子類、3825、3827、5045、5065）。清單來自 SEC 的 `company_tickers_exchange.json`、XBRL `frames` 與 `submissions`。
+  - `note = named`：SIC 或營收門檻篩不到、但和台灣供應鏈有關的公司，人工點名：雲端、汽車、零售通路、鞋服、工具機具、電信、電力設備、EDA，以及台灣公司的 ADR（TSM、UMC、ASX、HIMX、SIMO）。
+  - 這是「可能相關」的範圍，不代表有供應關係。增減公司只改這個檔案，再下載一次。
+- **不排程**（`pipeline.MANUAL_SEEDS`）。補資料的順序：
+  1. `python tools/sec_update.py` 看有多少公司要下載；`download` 下載。第一次 658 次請求、約 2.5 分鐘（2026-12-26 實測，每秒最多 5 次），之後每次 440 次。
+  2. **等下載全部完成**再補這張 seed。清單在資料庫有 1 小時 http 快取，下載前查過的話要等快取過期或用 `http_cache_evict` 清掉。
+  3. 補 seed：220 列，每次 10 列，共約 30 秒，資料庫約增加 130 MB（含 http 快取 23 MB）。連線逾時的批次會整批回滾，重跑即可。
+
+| 欄位 | 型別 | 中文描述 | 來源 |
+| --- | --- | --- | --- |
+| `cik` | INTEGER | SEC 公司代碼 | `updates[].cik` |
+| `obtained_date` | DATE | 本系統取得日（台北時間） | `updates[].obtained_date` |
+
+---
+
+## raw_sec_company
+
+- **上游 SQL**：[sec_update_list](#sec_update_list)
+- **HTTP API endpoint**：`GET http://host.docker.internal:5002/api/sec/updates/{cik}/profile?obtained_date={obtained_date}`（只讀本機資料，不打 SEC）
+- 公司基本資料；2026-12-26 共 220 列、192 kB。NULL 代表 API 失敗；沒有新內容時 `items` 是空陣列。
+
+| 欄位 | 型別 | 中文描述 | 來源 |
+| --- | --- | --- | --- |
+| `cik` / `obtained_date` | INTEGER / DATE | 同 seed | `sec_update_list` |
+| `sec_company` | JSONB | endpoint 回傳整包 JSON（`items[]`） | `custom.http_get_content(url)` |
+
+---
+
+## raw_sec_filing
+
+- **上游 SQL**：[sec_update_list](#sec_update_list)
+- **HTTP API endpoint**：`GET http://host.docker.internal:5002/api/sec/updates/{cik}/filings?obtained_date={obtained_date}`（只讀本機資料，不打 SEC）
+- 申報清單；2026-12-26 共 220 列、4.8 MB。NULL 代表 API 失敗；沒有新內容時 `items` 是空陣列。
+
+| 欄位 | 型別 | 中文描述 | 來源 |
+| --- | --- | --- | --- |
+| `cik` / `obtained_date` | INTEGER / DATE | 同 seed | `sec_update_list` |
+| `sec_filing` | JSONB | endpoint 回傳整包 JSON（`items[]`） | `custom.http_get_content(url)` |
+
+---
+
+## raw_sec_financial
+
+- **上游 SQL**：[sec_update_list](#sec_update_list)
+- **HTTP API endpoint**：`GET http://host.docker.internal:5002/api/sec/updates/{cik}/financials?obtained_date={obtained_date}`（只讀本機資料，不打 SEC）
+- 財報數字的每個版本；2026-12-26 共 220 列、18 MB。NULL 代表 API 失敗；沒有新內容時 `items` 是空陣列。
+
+| 欄位 | 型別 | 中文描述 | 來源 |
+| --- | --- | --- | --- |
+| `cik` / `obtained_date` | INTEGER / DATE | 同 seed | `sec_update_list` |
+| `sec_financial` | JSONB | endpoint 回傳整包 JSON（`items[]`） | `custom.http_get_content(url)` |
+
+---
+
+## sec_company
+
+- **上游 SQL**：[raw_sec_company](#raw_sec_company)
+- **HTTP API endpoint**：無（純 JSON 攤平）
+- 主鍵 `(cik, obtained_date)`。2026-12-26 共 220 列。
+- **不能當歷史資料用**：上游只有現值，每一列只從 `obtained_date` 起有效。T 早於第一列時視為不知道，不要回填。
+- 電話、地址、稅號在解析時就捨棄。
+
+| 欄位 | 型別 | 中文描述 | 來源 JSON 路徑 |
+| --- | --- | --- | --- |
+| `cik` / `obtained_date` | INTEGER / DATE | 公司、取得日 | `raw_sec_company` |
+| `ticker` / `scope_group` | TEXT | 公司清單裡的代號與分組 | `items[].scope_ticker/scope_group` |
+| `company_name` | TEXT | 公司名稱 | `items[].name` |
+| `tickers` | JSONB | 全部代號與交易所 | `items[].tickers` |
+| `sic` / `sic_description` | TEXT | 產業代碼與名稱 | `items[].sic/sic_description` |
+| `fiscal_year_end` | TEXT | 會計年度結束日 `MMDD`；52／53 週制是概略日期 | `items[].fiscal_year_end` |
+| `state_of_incorporation` / `filer_category` | TEXT | 註冊地、申報人類別 | `items[].state_of_incorporation/filer_category` |
+| `former_names` | JSONB | 曾用名稱與起迄 | `items[].former_names` |
+
+---
+
+## sec_filing
+
+- **上游 SQL**：[raw_sec_filing](#raw_sec_filing)
+- **HTTP API endpoint**：無（純 JSON 攤平）
+- 主鍵 `(cik, accession_number)`。2026-12-26 共 79,337 列。只收年報、季報、8-K／6-K、延遲申報通知與它們的修正。
+- **PIT**：取 `available_date <= T`。`filing_date` 是美東日期，不可當成台灣可得日。
+
+| 欄位 | 型別 | 中文描述 | 來源 JSON 路徑 |
+| --- | --- | --- | --- |
+| `cik` | INTEGER | 公司 | `raw_sec_filing.cik` |
+| `accession_number` | TEXT | 申報編號 | `items[].accession_number` |
+| `form` | TEXT | 表格；`/A` 是修正 | `items[].form` |
+| `filing_date` / `report_date` | DATE | 申報日（美東）、報告期間結束日或事件日 | `items[].filing_date/report_date` |
+| `available_at` / `available_date` | TIMESTAMP / DATE | 公眾可以讀到的台北時間與日期 | `items[].available_at/available_date` |
+| `available_basis` | TEXT | `acceptance` 收件時間；`dissemination` 非發布時段收件，次一營業日美東 06:00；`filing_date` 沒有收件時間，用申報日結束 | `items[].available_basis` |
+| `item_codes` | JSONB | 8-K 的 Item 代碼；其他表格是空陣列 | `items[].items` |
+| `url` | TEXT | 主文件連結 | `items[].url` |
+| `obtained_date` | DATE | 本系統取得日 | `raw_sec_filing.obtained_date` |
+
+---
+
+## sec_financial
+
+- **上游 SQL**：[raw_sec_financial](#raw_sec_financial)
+- **HTTP API endpoint**：無（純 JSON 攤平）
+- 主鍵 `(cik, metric, unit, period_start, period_end, accession_number)`，每個數字的每個版本一列。2026-12-26 共 338,823 列、70 MB。
+- **PIT**：取 `available_date <= T`，再取每個 `(cik, metric, unit, period_start, period_end)` 中 `available_at` 最大的一列（寫法見 Q137、Q138）。
+- **科目**：`revenue`、`cost_of_revenue`、`gross_profit`、`research_and_development`、`operating_income`、`net_income`、`net_income_including_nci`、`eps_basic`、`eps_diluted`、`diluted_shares`、`operating_cash_flow`、`capital_expenditure`、`cash`、`receivables`、`inventory`、`current_assets`、`total_assets`、`current_liabilities`、`total_liabilities`、`equity`。對應的 XBRL 科目在 `app/sec_edgar_source.py` 的 `METRICS`，實際採用的寫在 `concept`；沒有對應就沒有列。
+- **科目怎麼選**：依 `METRICS` 的順序；同一份申報有多個候選時，用「營收 − 成本 = 毛利」判斷。成本對不上毛利就不收。附註裡的局部數字不會取代已知的總額。
+- **兩種淨利不可混用**：`net_income` 歸屬母公司股東，算 EPS、本益比、ROE 用這個；`net_income_including_nci` 是合併淨利，含子公司少數股權。公司沒申報的那一種沒有列，不互相填補；缺一種不代表兩者相等，不要用 `COALESCE` 合併。公司標錯時，錯的那一種不收：該申報沒有少數股權損益，而兩種淨利每一期都差三成以上，或金額相同、正負相反；哪一種錯由 EPS × 股數判斷。清單中有 6 家，例如 Ciena 2009–2016 年把部門獲利標成合併淨利，SolarEdge 2025 年的 10-K 則是歸屬母公司那一種標錯。
+- **單季**：`is_derived = true` 是累計數相減，只在兩段口徑相同、有共同科目時才推算。年度重編後，第四季保留原來的推算值，不和新的年度數字相加減。
+- **跨公司比較**用 `calendar_period`（期間中點所在的曆季）。12／16 週制的公司（例如 Costco）偶爾有兩季落在同一個曆季。
+- **先排除 `scale_suspect = true`**（2026-12-26 共 345 列，多半是股數）：申報的單位可能錯一千倍。
+- **不同幣別不可相加**：20-F 公司可能是 TWD、EUR、CNY，部分另有 USD 便利換算。
+- **EPS 遇到股票分割**：分割後的申報會重編以前的 EPS，成為新版本；計算成長率時兩期要取自同一個 T。
+
+| 欄位 | 型別 | 中文描述 | 來源 JSON 路徑 |
+| --- | --- | --- | --- |
+| `cik` | INTEGER | 公司 | `raw_sec_financial.cik` |
+| `metric` | TEXT | 科目 | `items[].metric` |
+| `period_type` | TEXT | `quarter`、`ytd_6m`、`ytd_9m`、`annual`、`instant`（時點）、`other` | `items[].period_type` |
+| `period_start` / `period_end` | DATE | 期間起迄；時點數字沒有起日。**不是可得日** | `items[].period_start/period_end` |
+| `calendar_period` | TEXT | 曆季 `2026Q3` 或曆年 `2026` | `items[].calendar_period` |
+| `fiscal_year_start` / `fiscal_quarter` | DATE / INTEGER | 會計年度第一天、會計季 1–4；由期間長度判斷，不用上游的 `fy`、`fp` | `items[].fiscal_year_start/fiscal_quarter` |
+| `value` / `unit` | NUMERIC / TEXT | 數值（未換算）與單位 | `items[].value/unit` |
+| `concept` / `alternatives` | TEXT / JSONB | 採用的 XBRL 科目、同一份申報裡數值不同的其他候選 | `items[].concept/alternatives` |
+| `is_derived` / `derivation` / `derived_from_accession` | BOOLEAN / TEXT / TEXT | 是否推算、算式、前一段累計數的申報編號 | `items[].is_derived/derivation/derived_from_accession` |
+| `scale_suspect` | BOOLEAN | 單位可能錯一千倍 | `items[].scale_suspect` |
+| `change_type` / `previous_value` | TEXT / NUMERIC | `first`、`revised`、`concept_changed`、`derivation_changed`；前一版的值 | `items[].change_type/previous_value` |
+| `accession_number` / `form` / `filing_date` | TEXT / TEXT / DATE | 這個版本所在的申報 | `items[].accession_number/form/filing_date` |
+| `available_at` / `available_date` / `available_basis` | TIMESTAMP / DATE / TEXT | 同 `sec_filing` | `items[].available_at/available_date/available_basis` |
+| `obtained_date` | DATE | 本系統取得日 | `raw_sec_financial.obtained_date` |

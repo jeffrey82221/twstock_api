@@ -25,10 +25,12 @@ Weekend / holiday postponement is not modelled (deadlines are never moved earlie
 US daily data (app/us_macro_source.py) has no filing deadline; `h15_available_date` and `eia_spot_available_date`
 turn the publishers' release schedules into the Taipei date a value could first be read.
 UN Comtrade (app/comtrade_source.py) publishes the release time of every dataset; see `comtrade_available_date`.
+SEC filings (app/sec_edgar_source.py) carry their own acceptance time; `sec_available_at` turns it into Taipei time.
 """
 from __future__ import annotations
 
-from datetime import date, timedelta
+from datetime import date, datetime, time, timedelta
+from zoneinfo import ZoneInfo
 
 REVENUE_DEADLINE_DAY = 10
 
@@ -146,3 +148,27 @@ def comtrade_available_date(released: date) -> date:
     The release time carries no time zone. Even 23:59 in New York is still the next day in Taipei.
     """
     return released + timedelta(days=1)
+
+
+# ---- SEC EDGAR filings: when a filing could first be read, as a Taipei time ----
+# Evidence, read 2026-12-26: sec.gov "Accessing EDGAR Data". Filings are disseminated on business days from 06:00 to
+# 22:00 US Eastern; some that arrive after 17:30 go out on the next business day, which is then their filing date.
+_US_EASTERN = ZoneInfo("America/New_York")
+_TAIPEI = ZoneInfo("Asia/Taipei")
+
+
+def sec_available_at(accepted_at: datetime | None, filing_date: date) -> tuple[datetime, str]:
+    """(Taipei time, basis). `accepted_at` is EDGAR's acceptance time with its time zone.
+
+    acceptance     accepted on its filing date: public at once
+    dissemination  accepted earlier than its filing date: public when that day's dissemination starts, 06:00 Eastern
+    filing_date    no acceptance time: the end of the filing date, 22:00 Eastern, the latest it can be
+    """
+    if accepted_at is None:
+        moment, basis = datetime.combine(filing_date, time(22), _US_EASTERN), "filing_date"
+    else:
+        moment, basis = accepted_at, "acceptance"
+        opening = datetime.combine(filing_date, time(6), _US_EASTERN)
+        if accepted_at < opening and accepted_at.astimezone(_US_EASTERN).date() < filing_date:
+            moment, basis = opening, "dissemination"
+    return moment.astimezone(_TAIPEI), basis

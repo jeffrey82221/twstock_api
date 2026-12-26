@@ -160,6 +160,17 @@ PIT_REGISTRY: dict[str, dict] = {
     "comtrade_trade": dict(kind="event_key", event=_COMTRADE_PERIOD_END, known="available_date", known_src="column",
         rule="同 comtrade_dataset；修訂過的數值另有一列，查詢取 available_date ≤ T 的最新一列。period 的月底不是可得日",
         raw="raw_comtrade", endpoint="/comtrade"),
+    "sec_filing": dict(kind="event_key", event="filing_date", known="available_date", known_src="column",
+        rule="available_date＝公眾可讀到申報的台北日期（available_at），由 SEC 收件時間推得（app/pit.py sec_available_at）；收件晚於當天發布時段的，"
+             "取申報日美東 06:00。filing_date 是美東日期。美股盤後申報是台灣隔天清晨",
+        raw="raw_sec_filing", endpoint="/sec/updates"),
+    "sec_financial": dict(kind="event_key", event="period_end", known="available_date", known_src="column",
+        rule="available_date＝該數字所在申報的可得日（同 sec_filing）。查詢取 available_date ≤ T，每個科目與期間取 available_at 最大的版本。"
+             "財報新聞稿（8-K）通常更早公開，這裡從 10-Q／10-K 起算，只會晚不會早",
+        raw="raw_sec_financial", endpoint="/sec/updates"),
+    "sec_company": dict(kind="event_key", event="obtained_date", known="obtained_date", known_src="column",
+        rule="上游只有現值：每一列只從 obtained_date（本系統取得日）起有效，不可回填到更早的日期",
+        raw="raw_sec_company", endpoint="/sec/updates"),
     "company_basic_info_list": dict(kind="entity",
         rule="現行上市櫃清單（OpenAPI t187ap03）：沒有已下市公司（存活者偏差，K4）；產業別、公司名稱、實收資本額都是現在的值，"
              "套到歷史會有事後視角（I033、I034）"),

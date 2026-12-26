@@ -397,6 +397,20 @@ def _skip_if_taifex_blocked(view: str, log_offset: int) -> None:
         skip_not_verified(f"poc.{view}: {blocked}")
 
 
+def _prepare_sec(view: str) -> None:
+    """The sec views read only what the API has downloaded: have it download one company first (3 requests to the SEC).
+    Without SEC_USER_AGENT nothing can be checked."""
+    from tests.ci_groups import live_sql_group
+    from tests.upstream_block import skip_without_sec_contact
+
+    if live_sql_group(view) != "sec":
+        return
+    skip_without_sec_contact()
+    url = f"http://127.0.0.1:{APP_PORT}/api/sec/companies/NVDA/filings?limit=1"
+    with urllib.request.urlopen(url, timeout=60) as resp:
+        assert json.load(resp)["count"] == 1
+
+
 @lru_cache(maxsize=1)
 def _load_us_trade() -> str:
     """Wait until the API has loaded the US trade years; returns what went wrong ("" = nothing). The endpoint answers
@@ -770,6 +784,7 @@ def test_view_select_one_row_succeeds(live_app_server, live_poc_schema, live_gro
     """
     _ = live_app_server, live_group_deps_warm
     view = sql_path[: -len(".sql")]
+    _prepare_sec(view)
     if "openfun" in view:  # counts only: a row or the API log would put announcements into the public CI log
         from tests.openfun_live import check_view
 

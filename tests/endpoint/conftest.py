@@ -6,7 +6,7 @@ import pytest
 
 from app import (
     comtrade_source, delisted_source, factory_registry_source, mops_annual_statements, mops_financial_analysis, mops_material_info_source,
-    mops_quarterly_financials, mopsov_client, openfun_announcements_source, openfun_client, sources,
+    mops_quarterly_financials, mopsov_client, openfun_announcements_source, openfun_client, sec_client, sec_edgar_source, sources,
     us_macro_source, us_trade_source,
 )
 
@@ -77,3 +77,13 @@ def _isolated_openfun(tmp_path, monkeypatch):
     monkeypatch.setattr(openfun_client, "MIN_REQUEST_INTERVAL_S", 0.0)
     monkeypatch.setattr(openfun_announcements_source, "CACHE_ROOT", tmp_path / "openfun")
     openfun_announcements_source._recent.clear()
+
+
+@pytest.fixture(autouse=True)
+def _isolated_sec(tmp_path, monkeypatch):
+    """No contact, no shared state, no stored company: a test that wants one sets it up."""
+    monkeypatch.setattr(sec_client, "CACHE_DIR", tmp_path / "sec_cache")
+    monkeypatch.setattr(sec_edgar_source, "STORE_DIR", tmp_path / "sec_edgar")
+    monkeypatch.setattr(sec_edgar_source, "_locks", {})
+    monkeypatch.delenv(sec_client.CONTACT_NAME, raising=False)
+    monkeypatch.setenv("TWSTOCK_ENV_FILE", str(tmp_path / "no.env"))

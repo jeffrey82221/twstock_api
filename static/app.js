@@ -1288,6 +1288,59 @@ resultEl.addEventListener('click', (e) => {
 })();
 
 // ============================================================================
+// 美國公司財報（GET /api/sec/companies/{company}/financials）
+// ============================================================================
+(function initSec() {
+  const form = document.getElementById("secForm");
+  const company = document.getElementById("secCompany");
+  const metric = document.getElementById("secMetric");
+  const day = document.getElementById("secDate");
+  const result = document.getElementById("secResult");
+  if (!form || !company || !metric || !day || !result) return;
+
+  const message = (text) => `<div class="inst-card"><div class="inst-empty">${escapeHtml(text)}</div></div>`;
+  const amount = (item) => item.unit.includes("/")
+    ? `${item.value} ${item.unit}`
+    : `${(item.value / 1e6).toLocaleString("en-US", { maximumFractionDigits: 1 })} 百萬 ${item.unit}`;
+
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const button = form.querySelector("button");
+    button.disabled = true;
+    result.innerHTML = `<div class="inst-empty">查詢中 ...</div>`;
+    try {
+      const query = new URLSearchParams({ as_of: day.value, metric: metric.value });
+      for (const type of ["quarter", "annual", "instant"]) query.append("period_type", type);
+      const response = await fetch(api(`/api/sec/companies/${encodeURIComponent(company.value.trim())}/financials?${query}`));
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        result.innerHTML = message(`錯誤：${typeof body.detail === "string" ? body.detail : `HTTP ${response.status}`}`);
+        return;
+      }
+      const rows = body.items.slice(0, 16).map((item) => `
+        <tr>
+          <td>${escapeHtml(item.period_start || "")}${item.period_start ? " ～ " : ""}${escapeHtml(item.period_end)}${item.period_type === "annual" ? "（全年）" : ""}</td>
+          <td>${escapeHtml(item.calendar_period || "")}</td>
+          <td>${escapeHtml(amount(item))}${item.is_derived ? `（推算：${escapeHtml(item.derivation)}）` : ""}${item.scale_suspect ? "（單位可能有誤）" : ""}</td>
+          <td>${escapeHtml(item.available_at.replace("T", " "))}</td>
+          <td>${escapeHtml(item.form)}</td>
+          <td>${escapeHtml(item.concept)}</td>
+        </tr>`).join("");
+      result.innerHTML = `
+        <div class="inst-card">
+          <div class="head"><span class="name">${escapeHtml(body.company.name)}</span><span class="code">CIK ${escapeHtml(String(body.company.cik))}</span><span class="meta">查詢日 ${escapeHtml(body.as_of)}，會計年度結束 ${escapeHtml(body.company.fiscal_year_end || "")}（現值）</span></div>
+          <div class="mv-table-wrap"><table class="mv-table"><thead><tr><th>期間</th><th>約當曆季</th><th>數值</th><th>台灣可得時間</th><th>表格</th><th>XBRL 科目</th></tr></thead><tbody>${rows}</tbody></table></div>
+          <div class="inst-source">資料來源：${escapeHtml(body.company.source)}</div>
+        </div>`;
+    } catch (error) {
+      result.innerHTML = message(`請求失敗：${error.message}`);
+    } finally {
+      button.disabled = false;
+    }
+  });
+})();
+
+// ============================================================================
 // 美國公債殖利率 / WTI 原油（GET /api/us-macro/series/{series_id}）
 // ============================================================================
 (function initUsMacro() {

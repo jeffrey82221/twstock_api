@@ -25,6 +25,7 @@ LIVE_SQL_RULES: list[tuple[str, str]] = [
     ("us-trade", r"us_trade"),                # needs CENSUS_API_KEY; skipped as NOT VERIFIED without it
     ("comtrade", r"comtrade"),
     ("openfun", r"openfun"),                   # needs OPENFUN_TOKEN; skipped as NOT VERIFIED without it
+    ("sec", r"^(raw_)?sec_"),                  # needs SEC_USER_AGENT; skipped as NOT VERIFIED without it
     ("us-macro", r"us_macro"),
     ("factory", r"factory"),
     ("material-info", r"material_info"),
@@ -45,6 +46,7 @@ UPSTREAM_RULES: list[tuple[str, str]] = [
     ("us-trade", r"us_trade"),
     ("comtrade", r"comtrade"),
     ("openfun", r"^test_openfun_"),
+    ("sec", r"^test_sec_"),
     ("us-macro", r"us_macro"),
     ("factory", r"factory"),
     ("material-info", r"material_info"),

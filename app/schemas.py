@@ -876,6 +876,152 @@ class UsMacroChangesResponse(_UsMacroSeriesInfo):
     items: list[UsMacroChangeItem] = Field(..., description="新值與修訂，由舊到新。")
 
 
+class SecTicker(BaseModel):
+    ticker: str = Field(..., description="股票代號。")
+    exchange: str | None = Field(None, description="交易所。")
+
+
+class SecFormerName(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    name: str = Field(..., description="舊名。")
+    from_: str | None = Field(None, alias="from", description="起日。")
+    to: str | None = Field(None, description="迄日。")
+
+
+class SecProfile(BaseModel):
+    """SEC 申報公司的基本資料。**只有現值**，不可套用到取得日以前。"""
+
+    name: str = Field(..., description="公司名稱。")
+    tickers: list[SecTicker] = Field(..., description="代號與交易所；可能有多檔。")
+    sic: str | None = Field(None, description="SIC 產業代碼。")
+    sic_description: str | None = Field(None, description="SIC 產業名稱。")
+    fiscal_year_end: str | None = Field(None, description="會計年度結束日 `MMDD`；52／53 週制的公司是概略日期。")
+    state_of_incorporation: str | None = Field(None, description="註冊地代碼（SEC 的州／國別代碼）。")
+    filer_category: str | None = Field(None, description="申報人類別。")
+    former_names: list[SecFormerName] = Field(..., description="曾用名稱。")
+
+
+class SecCompany(SecProfile):
+    cik: int = Field(..., description="SEC 公司代碼（CIK）。")
+    profile_obtained_date: date = Field(..., description="本系統取得這份基本資料的日期（台北時間）；只從這天起有效。")
+    scope_group: str | None = Field(None, description="在本專案公司清單裡的分組；不在清單裡為 null。")
+    source: str = Field(..., description="資料來源。")
+
+
+class SecFiling(BaseModel):
+    """一份申報。"""
+
+    accession_number: str = Field(..., description="申報編號。")
+    form: str = Field(..., description="表格：`10-K`、`10-Q`、`8-K`、`20-F`、`6-K` 等；`/A` 是修正。")
+    filing_date: date = Field(..., description="SEC 申報日（美東日期）。")
+    report_date: date | None = Field(None, description="報告期間結束日或事件日。")
+    accepted_at: datetime | None = Field(None, description="SEC 收件時間（UTC）。")
+    items: list[str] = Field(..., description="8-K 的 Item 代碼，例如 `1.01`；其他表格為空。")
+    available_at: datetime = Field(..., description="公眾可以讀到的時間（台北時間，不帶時區）。")
+    available_date: date = Field(..., description="`available_at` 的日期。")
+    available_basis: Literal["acceptance", "dissemination", "filing_date"] = Field(..., description=(
+        "`acceptance` 收件即公開；`dissemination` 收件後次一營業日美東 06:00 才發布；`filing_date` 沒有收件時間，取申報日美東 22:00。"))
+    url: str = Field(..., description="主文件連結。")
+
+
+class SecUpdateFiling(SecFiling):
+    obtained_date: date = Field(..., description="本系統取得日。")
+
+
+class SecFilingsResponse(BaseModel):
+    """`GET /api/sec/companies/{company}/filings` 回應。"""
+
+    company: SecCompany
+    as_of: date = Field(..., description="查詢日（台北）。")
+    total: int = Field(..., description="符合條件的份數。")
+    count: int = Field(..., description="這次回傳的份數；小於 `total` 表示被 `limit` 截斷。")
+    items: list[SecFiling] = Field(..., description="申報，由新到舊。")
+
+
+class SecFinancialItem(BaseModel):
+    """一個財務數字的一個版本。"""
+
+    metric: str = Field(..., description=(
+        "科目（本專案的統一名稱）。`net_income` 歸屬母公司股東；`net_income_including_nci` 含少數股權，兩者口徑不同。"))
+    period_type: Literal["quarter", "ytd_6m", "ytd_9m", "annual", "instant", "other"] = Field(..., description=(
+        "`quarter` 單季、`ytd_6m`／`ytd_9m` 累計、`annual` 年度、`instant` 時點（資產負債表）、`other` 其他長度（例如過渡期）。"))
+    period_start: date | None = Field(None, description="期間起日；時點數字為 null。")
+    period_end: date = Field(..., description="期間迄日。")
+    calendar_period: str | None = Field(None, description="期間中點所在的曆季 `2026Q3` 或曆年 `2026`，供跨公司比較。")
+    fiscal_year_start: date | None = Field(None, description="所屬會計年度的第一天；當時無法判斷為 null。")
+    fiscal_quarter: int | None = Field(None, description="會計季 1–4；只有單季與時點有值。")
+    value: float = Field(..., description="數值，未換算。")
+    unit: str = Field(..., description="單位：`USD`、`USD/shares`、`shares` 或其他幣別。")
+    concept: str = Field(..., description="實際採用的 XBRL 科目。")
+    alternatives: dict[str, float] | None = Field(None, description="同一份申報裡，數值不同的其他同義科目。")
+    is_derived: bool = Field(..., description="true 表示由累計數相減推算，不是公司直接申報的單季數字。")
+    derivation: str | None = Field(None, description="推算方式，例如 `FY - 9M`。")
+    derived_from_accession: str | None = Field(None, description="被減的累計數所在的申報編號。")
+    scale_suspect: bool = Field(..., description="與同期間前一版（股數則是與淨利 ÷ EPS）相差約一千倍以上，申報的單位可能填錯；數值照申報原樣。")
+    change_type: Literal["first", "revised", "concept_changed", "derivation_changed"] = Field(..., description=(
+        "`first` 首次出現；`revised` 同科目的值改變（重編、股票分割、進位）；`concept_changed` 換了科目；"
+        "`derivation_changed` 推算值與申報值互換。"))
+    previous_value: float | None = Field(None, description="前一個版本的值。")
+    accession_number: str = Field(..., description="這個版本所在的申報編號。")
+    form: str = Field(..., description="表格。")
+    filing_date: date = Field(..., description="SEC 申報日。")
+    available_at: datetime = Field(..., description="公眾可以讀到的時間（台北時間，不帶時區）。")
+    available_date: date = Field(..., description="`available_at` 的日期。")
+    available_basis: str = Field(..., description="見申報清單的同名欄位。")
+
+
+class SecUpdateFinancial(SecFinancialItem):
+    obtained_date: date = Field(..., description="本系統取得日。")
+
+
+class SecFinancialsResponse(BaseModel):
+    """`GET /api/sec/companies/{company}/financials` 回應。"""
+
+    company: SecCompany
+    as_of: date = Field(..., description="查詢日（台北）。")
+    count: int = Field(..., description="筆數。")
+    items: list[SecFinancialItem] = Field(..., description="每個科目與期間在 `as_of` 當天已公開的最新版本，由新到舊。")
+
+
+class SecUpdate(BaseModel):
+    cik: int = Field(..., description="SEC 公司代碼。")
+    obtained_date: date = Field(..., description="取得日（台北時間）。")
+
+
+class SecUpdateListResponse(BaseModel):
+    """`GET /api/sec/updates` 回應。"""
+
+    count: int = Field(..., description="筆數。")
+    updates: list[SecUpdate] = Field(..., description="哪家公司在哪一天取得了新內容。")
+    companies_in_scope: int = Field(..., description="公司清單的家數。")
+    not_downloaded: list[str] = Field(..., description="清單裡還沒下載的公司。")
+
+
+class SecUpdateProfile(SecProfile):
+    scope_ticker: str | None = Field(None, description="公司清單裡的代號。")
+    scope_group: str | None = Field(None, description="公司清單裡的分組。")
+
+
+class _SecUpdatePart(BaseModel):
+    cik: int = Field(..., description="SEC 公司代碼。")
+    obtained_date: date = Field(..., description="取得日。")
+    count: int = Field(..., description="筆數。")
+    source: str = Field(..., description="資料來源。")
+
+
+class SecUpdateProfileResponse(_SecUpdatePart):
+    items: list[SecUpdateProfile] = Field(..., description="基本資料有變時 1 筆，否則為空。")
+
+
+class SecUpdateFilingsResponse(_SecUpdatePart):
+    items: list[SecUpdateFiling] = Field(..., description="這次新取得的申報。")
+
+
+class SecUpdateFinancialsResponse(_SecUpdatePart):
+    items: list[SecUpdateFinancial] = Field(..., description="這次新取得的申報帶來的數字：首次出現或與前一版不同。")
+
+
 class MaterialInfoItem(BaseModel):
     """MOPS 重大訊息的單則公告。"""
 

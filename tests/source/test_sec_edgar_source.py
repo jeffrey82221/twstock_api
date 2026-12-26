@@ -1,0 +1,435 @@
+"""app/sec_edgar_source.py: periods, concepts, versions, point in time, updates. Made-up data; nothing is sent."""
+import asyncio
+import copy
+import json
+from datetime import date, datetime, timedelta, timezone
+
+import pytest
+
+from app import pit, sec_client
+from app import sec_edgar_source as src
+from app.errors import UpstreamFetchError
+from tests.source import sec_data as d
+
+D = date.fromisoformat
+
+
+class Upstream:
+    def __init__(self):
+        self.now = datetime(2026, 12, 26, 12, tzinfo=timezone(timedelta(hours=8)))
+        self.submissions = d.submissions(d.FILINGS)
+        self.facts = d.company_facts(Revenues=copy.deepcopy(d.REVENUE))
+        self.calls = []
+
+    async def fetch_json(self, url, **kwargs):
+        self.calls.append(url)
+        if url == src.TICKERS_URL:
+            return {"fields": ["cik", "name", "ticker", "exchange"], "data": [[1, "Example", "EXDV", "Nasdaq"]]}
+        answer = self.facts if url.startswith(src.FACTS_URL) else self.submissions
+        if isinstance(answer, Exception):
+            raise answer
+        return copy.deepcopy(answer)
+
+
+@pytest.fixture
+def upstream(monkeypatch):
+    fake = Upstream()
+    monkeypatch.setattr(sec_client, "fetch_json", fake.fetch_json)
+    monkeypatch.setattr(src, "_now", lambda: fake.now)
+    return fake
+
+
+def get(as_of="2026-12-26", company="EXDV", **kwargs):
+    return asyncio.run(src.get_financials(company, D(as_of), **kwargs))["items"]
+
+
+def rows(items, *fields):
+    return [tuple(i[f] for f in fields) for i in items]
+
+
+# ---------- availability ----------
+@pytest.mark.parametrize("accepted, filed, available, basis", [
+    ("2026-12-09T21:41:29+00:00", "2026-12-09", "2026-12-10T05:41:29", "acceptance"),     # winter: UTC-5
+    ("2026-08-26T20:36:00+00:00", "2026-08-26", "2026-08-27T04:36:00", "acceptance"),     # summer: UTC-4
+    ("2026-11-03T13:05:15+00:00", "2026-11-03", "2026-11-03T21:05:15", "acceptance"),     # before the US opens
+    ("2026-12-10T01:30:00+00:00", "2026-12-10", "2026-12-10T19:00:00", "dissemination"),  # 20:30 on the 9th in the US
+    ("2026-06-05T22:30:00+00:00", "2026-06-08", "2026-06-08T18:00:00", "dissemination"),  # Friday evening
+    ("2026-06-09T20:00:00+00:00", "2026-06-08", "2026-06-10T04:00:00", "acceptance"),     # filing date set back
+    (None, "2026-12-09", "2026-12-10T11:00:00", "filing_date")])
+def test_sec_available_at(accepted, filed, available, basis):
+    moment, got = pit.sec_available_at(accepted and datetime.fromisoformat(accepted), D(filed))
+    assert (moment.replace(tzinfo=None).isoformat(), got) == (available, basis)
+
+
+# ---------- periods ----------
+@pytest.mark.parametrize("start, end, kind, calendar", [
+    ("2025-07-28", "2025-10-26", "quarter", "2025Q3"), ("2025-01-01", "2025-03-31", "quarter", "2025Q1"),
+    ("2024-12-29", "2025-03-29", "quarter", "2025Q1"), ("2025-09-01", "2025-11-23", "quarter", "2025Q4"),   # 12 weeks
+    ("2025-05-12", "2025-08-31", "quarter", "2025Q3"), ("2025-01-27", "2025-07-27", "ytd_6m", None),        # 16 weeks
+    ("2025-01-27", "2025-10-26", "ytd_9m", None), ("2025-09-01", "2026-05-10", "ytd_9m", None),
+    ("2025-01-27", "2026-01-25", "annual", "2025"), ("2022-01-31", "2023-02-05", "annual", "2022"),         # 53 weeks
+    ("2025-01-01", "2025-01-31", "other", None), ("2020-01-01", "2024-12-31", "other", None),
+    (None, "2025-09-30", "instant", "2025Q3"), (None, "2026-01-25", "instant", "2025Q4"), (None, "2025-12-27", "instant", "2025Q4")])
+def test_period_type_and_calendar_period(start, end, kind, calendar):
+    first = start and D(start)
+    assert src.period_type(first, D(end)) == kind and src.calendar_period(first, D(end), kind) == calendar
+
+
+def test_upstream_fy_and_fp_are_never_used(upstream):
+    assert "1999" not in json.dumps(get(), default=str)          # every made-up fact says fy 1999, fp FY
+
+
+def test_quarters_and_the_derived_fourth(upstream):
+    items = get(metrics=["revenue"], period_types=["quarter"])
+    assert rows(items, "period_start", "period_end", "fiscal_quarter", "value", "is_derived", "derivation") == [
+        ("2026-01-26", "2026-04-26", 1, 250, False, None), ("2025-10-27", "2026-01-25", 4, 210, True, "FY - 9M"),
+        ("2025-07-28", "2025-10-26", 3, 160, False, None), ("2025-04-28", "2025-07-27", 2, 130, False, None),
+        (d.S, "2025-04-27", None, 100, False, None)]           # the very first report: the year is not known yet
+    fourth = items[1]
+    assert (fourth["derived_from_accession"], fourth["accession_number"]) == (d.Q3, d.FY)
+    assert fourth["available_at"] == "2026-02-26T05:30:00" and fourth["fiscal_year_start"] == d.S
+
+
+def test_cash_flow_quarters_come_from_cumulative_values(upstream):
+    upstream.facts = d.company_facts(NetCashProvidedByUsedInOperatingActivities=[
+        d.fact(d.S, "2025-04-27", -5, d.Q1, "2025-05-28"), d.fact(d.S, "2025-07-27", 20, d.Q2, "2025-08-27"),
+        d.fact(d.S, "2025-10-26", 20, d.Q3, "2025-11-19")])
+    assert rows(get(period_types=["quarter"]), "value", "derivation") == [(0, "9M - 6M"), (25, "6M - 3M"), (-5, None)]
+
+
+def test_nothing_is_derived_for_eps_or_across_concepts(upstream):
+    nine, year = (d.S, "2025-10-26"), (d.S, "2026-01-25")
+    upstream.facts = d.company_facts(
+        EarningsPerShareDiluted__USD_shares=[d.fact(*nine, 3, d.Q3, "2025-11-19"), d.fact(*year, 5, d.FY, "2026-02-25")],
+        CostOfRevenue=[d.fact(*nine, 30, d.Q3, "2025-11-19")], CostOfGoodsSold=[d.fact(*year, 50, d.FY, "2026-02-25")])
+    items = get()
+    assert len(items) == 4 and not any(i["is_derived"] for i in items)
+
+
+def test_a_quarter_is_derived_when_the_year_is_also_given_under_the_earlier_concept(upstream):
+    contract = "RevenueFromContractWithCustomerExcludingAssessedTax"
+    year = [d.fact(d.S, "2026-01-25", 600, d.FY, "2026-02-25", "10-K")]
+    upstream.facts = d.company_facts(Revenues=year, **{contract: [d.fact(d.S, "2025-10-26", 390, d.Q3, "2025-11-19"), *year]})
+    fourth, = get(period_types=["quarter"])
+    assert (fourth["value"], fourth["concept"]) == (210, "us-gaap:Revenues")
+
+
+def test_a_fourth_quarter_the_company_reports_wins(upstream):
+    upstream.facts["facts"]["us-gaap"]["Revenues"]["units"]["USD"].append(
+        d.fact("2025-10-27", "2026-01-25", 211, d.FY, "2026-02-25", "10-K"))
+    fourth = [i for i in get(period_types=["quarter"]) if i["period_end"] == "2026-01-25"]
+    assert rows(fourth, "value", "is_derived") == [(211, False)]
+
+
+PRIOR = ("2024-01-29", "2025-01-26")
+
+
+def test_no_quarter_is_derived_across_a_restatement(upstream):
+    """The year without a discontinued business minus nine months with it would be nonsense."""
+    usd = upstream.facts["facts"]["us-gaap"]["Revenues"]["units"]["USD"]
+    usd += [d.fact(*PRIOR, 400, d.accession(0), "2025-02-26", "10-K"), d.fact(*PRIOR, 350, d.FY, "2026-02-25", "10-K")]
+    upstream.submissions = d.submissions([(d.accession(0), "10-K", "2025-02-26", "2025-01-26", "2025-02-26T21:30:00.000Z", ""),
+                                          *d.FILINGS])
+    assert not [i for i in get(period_types=["quarter"]) if i["period_end"] == "2026-01-25"]
+    usd.append(d.fact(d.S, "2025-10-26", 370, d.FY, "2026-02-25", "10-K"))            # both on the new basis
+    upstream.now += timedelta(days=1)
+    fourth, = [i for i in get("2026-12-27", period_types=["quarter"]) if i["period_end"] == "2026-01-25"]
+    assert (fourth["value"], fourth["is_derived"]) == (230, True)
+
+
+def test_a_restatement_that_both_filings_share_does_not_stop_the_derivation(upstream):
+    usd = upstream.facts["facts"]["us-gaap"]["Revenues"]["units"]["USD"]
+    nine = ("2024-01-29", "2024-10-27")
+    usd += [d.fact(*nine, 300, d.accession(8), "2024-11-20"), d.fact(*PRIOR, 400, d.accession(0), "2025-02-26", "10-K"),
+            d.fact(*nine, 270, d.Q3, "2025-11-19"), d.fact(*PRIOR, 362, d.FY, "2026-02-25", "10-K")]
+    upstream.submissions = d.submissions([(d.accession(8), "10-Q", "2024-11-20", "2024-10-27", "2024-11-20T21:30:00.000Z", ""),
+                                          (d.accession(0), "10-K", "2025-02-26", "2025-01-26", "2025-02-26T21:30:00.000Z", ""),
+                                          *d.FILINGS])
+    fourth, = [i for i in get(period_types=["quarter"]) if i["period_end"] == "2026-01-25"]
+    assert (fourth["value"], fourth["is_derived"]) == (210, True)
+
+
+def test_a_year_restated_later_leaves_the_derived_quarter_as_it_was(upstream):
+    upstream.facts["facts"]["us-gaap"]["Revenues"]["units"]["USD"].append(
+        d.fact(d.S, "2026-01-25", 300, d.NEXT, "2026-05-20"))
+    items = {i["period_type"]: i for i in get() if i["period_end"] == "2026-01-25"}
+    assert (items["annual"]["value"], items["quarter"]["value"]) == (300, 210)
+
+
+def test_a_derived_quarter_is_never_negative_revenue(upstream):
+    upstream.facts = d.company_facts(Revenues=[d.fact(d.S, "2025-10-26", 390, d.Q3, "2025-11-19"),
+                                               d.fact(d.S, "2026-01-25", 300, d.FY, "2026-02-25", "10-K")])
+    assert not any(i["is_derived"] for i in get())
+
+
+# ---------- concepts ----------
+def test_the_total_revenue_concept_is_preferred_and_the_other_value_is_kept(upstream):
+    upstream.facts = d.company_facts(
+        Revenues=[d.fact(d.S, "2025-04-27", 100, d.Q1, "2025-05-28")],
+        RevenueFromContractWithCustomerExcludingAssessedTax=[d.fact(d.S, "2025-04-27", 90, d.Q1, "2025-05-28")])
+    item, = get()
+    assert (item["value"], item["concept"]) == (100, "us-gaap:Revenues")
+    assert item["alternatives"] == {"us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax": 90}
+
+
+def quarter(value, accn=d.Q1, filed="2025-05-28"):
+    return [d.fact(d.S, "2025-04-27", value, accn, filed)]
+
+
+def test_gross_profit_decides_when_the_first_choice_is_smaller_than_another(upstream):
+    upstream.facts = d.company_facts(Revenues=quarter(9), SalesRevenueNet=quarter(100), GrossProfit=quarter(40),
+                                     CostOfRevenue=quarter(60), CostOfGoodsSold=quarter(50))
+    assert {i["metric"]: i["value"] for i in get()} == {"revenue": 100, "cost_of_revenue": 60, "gross_profit": 40}
+
+
+def test_gross_profit_decides_when_contract_revenue_is_larger_but_total_revenue_stays(upstream):
+    contract = "RevenueFromContractWithCustomerExcludingAssessedTax"
+    side = dict(SalesRevenueNet=quarter(100), GrossProfit=quarter(40), CostOfRevenue=quarter(60))
+    upstream.facts = d.company_facts(**{contract: quarter(110)}, **side)
+    assert get(metrics=["revenue"])[0]["value"] == 100
+    upstream.facts = d.company_facts(Revenues=quarter(110), **side)
+    upstream.now += timedelta(days=1)
+    assert get("2026-12-27", metrics=["revenue"])[0]["value"] == 110
+
+
+def test_a_period_that_ends_after_its_filing_is_left_out(upstream):
+    upstream.facts = d.company_facts(Assets=[d.fact(None, "2025-04-27", 7, d.Q1, "2025-05-28"),
+                                             d.fact(None, "2026-04-27", 7, d.Q1, "2025-05-28")])
+    assert rows(get(), "period_end") == [("2025-04-27",)]
+
+
+def test_a_cost_that_does_not_give_the_gross_profit_is_left_out(upstream):
+    upstream.facts = d.company_facts(Revenues=quarter(100), GrossProfit=quarter(40), CostOfGoodsSold=quarter(50))
+    assert {i["metric"] for i in get()} == {"revenue", "gross_profit"}
+
+
+def test_a_side_number_under_another_concept_does_not_replace_the_known_one(upstream):
+    upstream.facts = d.company_facts(
+        SalesRevenueNet=[*quarter(100), d.fact("2026-01-26", "2026-04-26", 250, d.NEXT, "2026-05-20")],
+        Revenues=quarter(7, d.NEXT, "2026-05-20"))
+    assert rows(get(), "period_end", "value") == [("2026-04-26", 250), ("2025-04-27", 100)]
+
+
+def test_numbers_of_the_wrong_scale_are_marked_and_never_subtracted(upstream):
+    upstream.facts = d.company_facts(
+        Revenues=[*quarter(100), d.fact(d.S, "2025-04-27", 100_000, d.Q2, "2025-08-27"),
+                  d.fact(d.S, "2025-07-27", 230_000, d.Q2, "2025-08-27"), d.fact(d.S, "2025-04-27", 100, d.NEXT, "2026-05-20")])
+    assert rows(get("2025-09-30"), "value", "scale_suspect") == [(230_000, False), (100_000, True)]
+    assert rows(get(), "value", "scale_suspect")[1:] == [(100, False)]
+
+
+def test_share_counts_in_thousands_are_marked(upstream):
+    upstream.facts = d.company_facts(NetIncomeLoss=quarter(5_000_000), EarningsPerShareDiluted__USD_shares=quarter(0.5),
+                                     WeightedAverageNumberOfDilutedSharesOutstanding__shares=quarter(10_000))
+    assert {i["metric"]: i["scale_suspect"] for i in get()} == {"net_income": False, "eps_diluted": False, "diluted_shares": True}
+
+
+def test_the_two_net_incomes_never_fill_in_for_each_other(upstream):
+    upstream.facts = d.company_facts(NetIncomeLoss=quarter(90), ProfitLoss=[
+        *quarter(100), d.fact("2026-01-26", "2026-04-26", 120, d.NEXT, "2026-05-20")])
+    assert rows(get(metrics=["net_income"]), "period_end", "value", "concept", "alternatives") == [
+        ("2025-04-27", 90, "us-gaap:NetIncomeLoss", None)]
+    assert rows(get(metrics=["net_income_including_nci"]), "period_end", "value", "concept", "alternatives") == [
+        ("2026-04-26", 120, "us-gaap:ProfitLoss", None), ("2025-04-27", 100, "us-gaap:ProfitLoss", None)]
+
+
+@pytest.mark.parametrize("own, group, nci, kept", [
+    (90, 100, None, True),              # not every company tags the NCI
+    (-40, 547, None, False),            # a segment profit under ProfitLoss
+    (50, 100, 50, True),                # a large NCI, reported
+    (100, -100, 1, False),              # the wrong sign
+])
+def test_what_is_not_the_net_income_of_the_group_is_left_out(upstream, own, group, nci, kept):
+    more = {"NetIncomeLossAttributableToNoncontrollingInterest": quarter(nci)} if nci else {}
+    upstream.facts = d.company_facts(NetIncomeLoss=quarter(own), ProfitLoss=quarter(group), **more)
+    assert {i["metric"]: i["value"] for i in get()} == {"net_income": own} | ({"net_income_including_nci": group} if kept else {})
+
+
+def test_eps_tells_which_net_income_is_the_wrong_one(upstream):
+    upstream.facts = d.company_facts(NetIncomeLoss=quarter(-1250), ProfitLoss=quarter(-1800),
+                                     EarningsPerShareDiluted__USD_shares=quarter(-18), WeightedAverageNumberOfDilutedSharesOutstanding__shares=quarter(100))
+    assert {i["metric"]: i["value"] for i in get() if "income" in i["metric"]} == {"net_income_including_nci": -1800}
+
+
+def test_one_period_far_apart_is_not_enough_to_leave_a_filing_out(upstream):
+    upstream.facts = d.company_facts(
+        NetIncomeLoss=[*quarter(1), d.fact("2024-01-29", "2024-04-28", 100, d.Q1, "2025-05-28")],
+        ProfitLoss=[*quarter(5), d.fact("2024-01-29", "2024-04-28", 104, d.Q1, "2025-05-28")])
+    assert {i["value"] for i in get(metrics=["net_income_including_nci"])} == {5, 104}
+
+
+def test_a_quarter_is_never_derived_from_two_kinds_of_net_income(upstream):
+    upstream.facts = d.company_facts(NetIncomeLoss=quarter(90),
+                                     ProfitLoss=[d.fact(d.S, "2025-07-27", 230, d.Q2, "2025-08-27")])
+    assert not any(i["is_derived"] for i in get())
+
+
+def test_the_two_net_incomes_of_ifrs(upstream):
+    upstream.facts["facts"] = {"ifrs-full": d.company_facts(
+        ProfitLoss=quarter(100), ProfitLossAttributableToOwnersOfParent=quarter(90))["facts"]["us-gaap"]}
+    assert {i["metric"]: i["value"] for i in get()} == {"net_income": 90, "net_income_including_nci": 100}
+
+
+def test_unknown_concepts_are_left_out(upstream):
+    upstream.facts = d.company_facts(RevenuesNetOfInterestExpense=[d.fact(d.S, "2025-04-27", 1, d.Q1, "2025-05-28")])
+    with pytest.raises(src.NoData):
+        get()
+
+
+# ---------- versions and point in time ----------
+def test_a_later_different_value_is_a_new_version(upstream):
+    upstream.facts["facts"]["us-gaap"]["Revenues"]["units"]["USD"][-1]["val"] = 95
+    q1 = dict(metrics=["revenue"], period_types=["quarter"], start=D("2025-04-27"))
+    assert get("2026-05-20", **q1)[-1]["value"] == 100
+    new = get("2026-05-21", **q1)[-1]
+    assert (new["value"], new["previous_value"], new["change_type"], new["accession_number"]) == (95, 100, "revised", d.NEXT)
+
+
+def test_nothing_is_visible_before_its_filing_was_public(upstream):
+    for filing in d.FILINGS[:5]:
+        accepted = datetime.fromisoformat(filing[4].replace("Z", "+00:00"))
+        public = accepted.astimezone(timezone(timedelta(hours=8))).date()
+        seen = lambda day: {i["accession_number"] for i in get(day.isoformat())}  # noqa: E731
+        assert filing[0] in seen(public)
+        if filing[0] != d.Q1:
+            assert filing[0] not in seen(public - timedelta(days=1))
+    with pytest.raises(src.NoData):
+        get("2025-05-28")
+
+
+def test_every_as_of_uses_only_public_rows(upstream):
+    for n in range(0, 500, 7):
+        day = D("2025-05-29") + timedelta(days=n)
+        assert all(i["available_date"] <= day.isoformat() for i in get(day.isoformat()))
+
+
+def test_numbers_of_proxy_statements_are_left_out(upstream):
+    upstream.facts = d.company_facts(NetIncomeLoss=[
+        *quarter(5_000_000), d.fact(d.S, "2025-04-27", 5, d.accession(90), "2025-06-02", "DEF 14A")])
+    item, = get()
+    assert (item["value"], item["form"]) == (5_000_000, "10-Q")
+
+
+# ---------- filings and profile ----------
+def test_filings(upstream):
+    body = asyncio.run(src.get_filings("exdv", D("2026-06-02"), limit=2))
+    assert body["total"] == 6 and body["count"] == 2                              # form 4 is not kept
+    newest = body["items"][0]
+    assert newest["items"] == ["1.01", "9.01"] and newest["available_at"] == "2026-06-02T18:00:00"
+    assert newest["url"].endswith("/data/1/000999999926000006/doc.htm")
+    assert asyncio.run(src.get_filings("1", D("2026-06-01"), item="1.01"))["total"] == 0
+
+
+def test_contact_details_of_the_company_are_not_kept(upstream):
+    get()
+    text = json.dumps(src._read(next(src.STORE_DIR.rglob("profile/*.json"))))
+    assert "555-0100" not in text and "Example St" not in text and "000000000" not in text and "EXDV" in text
+
+
+def test_the_profile_is_dated_and_an_old_one_is_kept(upstream):
+    get()
+    upstream.now += timedelta(days=3)
+    get("2026-12-29")
+    assert src.profile_dates(1) == ["2026-12-26"]
+    upstream.now += timedelta(days=3)
+    upstream.submissions["sic"] = "7372"
+    get("2027-01-01")
+    assert src.profile_dates(1) == ["2026-12-26", "2027-01-01"]
+    assert src.get_update(1, D("2026-12-26"), "profile")["items"][0]["sic"] == "3674"
+
+
+# ---------- updates ----------
+def test_updates_add_up_to_everything_and_old_ones_do_not_change(upstream, monkeypatch):
+    monkeypatch.setattr(src, "scope", lambda: {1: src.ScopeCompany(1, "EXDV", "Example", "test", ""),
+                                               2: src.ScopeCompany(2, "NONE", "None", "test", "")})
+    full = copy.deepcopy(upstream.facts)
+    usd = upstream.facts["facts"]["us-gaap"]["Revenues"]["units"]
+    usd["USD"] = [f for f in usd["USD"] if f["accn"] != d.NEXT]
+    upstream.submissions = d.submissions([f for f in d.FILINGS if f[0] < d.NEXT])
+    get()
+    first = src.get_update(1, D("2026-12-26"), "financials")
+    upstream.now += timedelta(days=2)
+    upstream.facts, upstream.submissions = full, d.submissions(d.FILINGS)
+    get("2026-12-28")
+    assert src.get_update(1, D("2026-12-26"), "financials") == first
+    second = src.get_update(1, D("2026-12-28"), "financials")
+    assert rows(second["items"], "period_end", "value") == [("2026-04-26", 250)]
+    assert first["count"] + second["count"] == len(src.versions(1))
+    assert src.get_update(1, D("2026-12-28"), "filings")["count"] == 2
+    body = src.list_updates()
+    assert [str(u["obtained_date"]) for u in body["updates"]] == ["2026-12-26", "2026-12-28"]
+    assert body["not_downloaded"] == ["NONE"]
+    with pytest.raises(src.NoData):
+        src.get_update(1, D("2026-12-27"), "filings")
+
+
+def test_numbers_that_upstream_adds_late_are_an_update_of_their_own(upstream):
+    usd = upstream.facts["facts"]["us-gaap"]["Revenues"]["units"]
+    everything, usd["USD"] = usd["USD"], [f for f in usd["USD"] if f["accn"] != d.NEXT]
+    get()
+    assert d.NEXT in {f["accession_number"] for f in src.stored_filings(1)}
+    usd["USD"] = everything
+    upstream.now += timedelta(days=4)
+    assert get("2026-12-30")[0]["accession_number"] == d.NEXT
+    late = src.get_update(1, D("2026-12-30"), "financials")["items"]
+    assert rows(late, "value", "available_date") == [(250, "2026-05-21")]       # public since then, whenever upstream added it
+    assert src.get_update(1, D("2026-12-30"), "filings")["count"] == 0
+
+
+# ---------- reading upstream ----------
+def test_the_past_is_answered_from_disk(upstream):
+    get()
+    calls = len(upstream.calls)
+    upstream.now += timedelta(days=30)
+    get("2026-06-01", company="1")
+    assert len(upstream.calls) == calls
+    get("2027-01-25", company="1")
+    assert len(upstream.calls) == calls + 2
+
+
+@pytest.mark.parametrize("change, text", [
+    (lambda s, f: s["filings"]["recent"]["form"].pop(), "different lengths"),
+    (lambda s, f: s["filings"]["recent"].pop("items"), "KeyError"),
+    (lambda s, f: s["filings"]["recent"]["acceptanceDateTime"].__setitem__(0, "2025-05-28T20:30:00"), "time zone"),
+    (lambda s, f: s["filings"]["recent"]["filingDate"].__setitem__(0, "28/05/2025"), "ValueError"),
+    (lambda s, f: s["filings"].__setitem__("files", [{"name": "../x.json", "filingCount": 1}]), "page name"),
+    (lambda s, f: f["facts"]["us-gaap"]["Revenues"].pop("units"), "KeyError"),
+    (lambda s, f: f.pop("facts"), "KeyError")])
+def test_a_changed_layout_is_an_error_and_stores_nothing(upstream, change, text):
+    change(upstream.submissions, upstream.facts)
+    with pytest.raises(UpstreamFetchError, match=text):
+        get()
+    assert not src.STORE_DIR.exists()
+
+
+def test_a_filing_list_that_lost_its_history_is_rejected(upstream):
+    many = [(d.accession(n), "8-K", "2025-01-02", "", "2025-01-02T20:30:00.000Z", "") for n in range(100, 130)]
+    upstream.submissions = d.submissions([*many, *d.FILINGS])
+    get()
+    upstream.now += timedelta(days=1)
+    upstream.submissions = d.submissions(d.FILINGS)
+    with pytest.raises(UpstreamFetchError, match="missing upstream"):
+        get("2026-12-27")
+
+
+def test_unknown_companies(upstream):
+    with pytest.raises(src.NoData, match="NOPE"):
+        get(company="NOPE")
+    upstream.submissions = sec_client.SecNotFound("404")
+    with pytest.raises(src.NoData, match="CIK 5"):
+        get(company="5")
+
+
+def test_a_filer_without_numbers_still_has_filings(upstream):
+    upstream.facts = sec_client.SecNotFound("404")
+    assert asyncio.run(src.get_filings("EXDV", D("2026-12-26")))["total"] == 6
+
+
+# ---------- the company list ----------
+def test_the_company_list_is_clean():
+    rows_ = list(src.scope().values())
+    text = src.SCOPE_FILE.read_text(encoding="utf-8")
+    assert len(rows_) == len(text.splitlines()) - 1 and 150 <= len(rows_) <= 260
+    current = [r.ticker for r in rows_ if r.note != "predecessor"]
+    assert len(set(current)) == len(current) and "@" not in text
+    assert {"NVDA", "AAPL", "AMZN", "TSM"} <= set(current)

@@ -112,6 +112,27 @@
   </section>
 
   <section class="panel">
+    <h2>美國公司財報（SEC EDGAR）</h2>
+    <p class="sub">查詢日當天在台灣已經公開的各季數字，之後的重編不會出現。單季沒有直接申報時由累計數相減並標示「推算」。適用非曆年會計年度；代號是美股代號或 CIK。</p>
+    <form id="secForm" class="search">
+      <input id="secCompany" type="text" placeholder="美股代號 例如 NVDA" autocomplete="off" value="NVDA" required />
+      <select id="secMetric">
+        <option value="revenue">營收</option>
+        <option value="gross_profit">毛利</option>
+        <option value="operating_income">營業利益</option>
+        <option value="net_income">淨利（歸屬母公司）</option>
+        <option value="net_income_including_nci">合併淨利（含少數股權）</option>
+        <option value="eps_diluted">稀釋每股盈餘</option>
+        <option value="inventory">存貨</option>
+        <option value="capital_expenditure">資本支出</option>
+      </select>
+      <input id="secDate" type="date" min="2009-06-01" value="2026-12-10" required />
+      <button type="submit">查詢</button>
+    </form>
+    <div id="secResult" class="inst-result"></div>
+  </section>
+
+  <section class="panel">
     <h2>美國公債殖利率 / WTI 原油</h2>
     <p class="sub">查詢日當天在台灣已經公開的最新值，以及最近 30 天的走勢明細。殖利率來自聯準會理事會 H.15，WTI 來自美國能源資訊署 EIA。假日與尚未公布時取最近一筆並標示實際資料日。</p>
     <form id="usMacroForm" class="search">
