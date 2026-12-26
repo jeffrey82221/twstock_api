@@ -28,6 +28,7 @@ import logging
 import os
 import re
 import zipfile
+import zlib
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 from functools import lru_cache
@@ -329,7 +330,7 @@ async def _refresh(source: Source) -> None:
         try:
             content = await _download(source.url)
             await asyncio.to_thread(_store, source, content, taipei_today())
-        except (httpx.HTTPError, ValueError) as exc:
+        except (httpx.HTTPError, ValueError, zipfile.BadZipFile, zlib.error, EOFError) as exc:   # the last three: damaged ZIP
             status, message, limited = _classify_http_exc(exc, source.url)
             _record_source_error(SourceError(
                 source=source.name, url=source.url, status_code=status, message=message, is_rate_limited=limited))

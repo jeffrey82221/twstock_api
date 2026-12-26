@@ -211,6 +211,15 @@ def test_a_broken_file_is_not_stored_and_is_recorded(upstream):
     assert get("US10Y", "2026-12-25")["value"] == 2.5                      # what is stored still answers the past
 
 
+def test_a_zip_with_damaged_content_is_an_upstream_error(upstream):
+    good = make_eia(eia_days(_2026_12_23=70.5))
+    at = good.index(b"RWTC")                               # stored uncompressed: the CRC no longer matches
+    upstream.files[src.EIA_URL] = good[:at] + b"XXXX" + good[at + 4:]
+    with pytest.raises(UpstreamFetchError, match="EIA"):
+        get("WTI", "2026-12-26")
+    assert src.change_dates("eia") == []
+
+
 def test_a_file_that_lost_its_history_is_rejected(upstream):
     many = {str(D("2020-01-01") + timedelta(days=n)): 2.0 for n in range(100)}
     upstream.files[src.H15_URL] = make_h15(h15_days(many))
