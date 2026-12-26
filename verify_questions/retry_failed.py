@@ -79,6 +79,7 @@ RAW = {
     # 國定假日正常回 404（NULL），重試時命中 job_control.http_cache 的 4xx，不打 TAIFEX；真正要救的是 502（Cloudflare 520）。
     "raw_taifex_derivatives": ("taifex_derivatives", "taifex_derivatives_day_list", {"trade_date": "trade_date"}),
     # 沒有公告的日子是 200 + items=[]（不是 NULL），所以 NULL 一定是上游失敗（502）。
+    "raw_us_macro": ("us_macro", "us_macro_change_list", {"series_id": "series_id", "obtained_date": "obtained_date"}),
     "raw_factory_registry": ("factory_registry", "factory_registry_snapshot_list", {"available_date": "available_date"}),
     "raw_market_material_info": ("material_info", "market_material_info_day_list", {"spoke_date": "spoke_date"}),
     "raw_market_valuation_summary": ("market_valuation_summary", "market_valuation_date_list",

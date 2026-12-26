@@ -10,7 +10,7 @@
 from __future__ import annotations
 
 from datetime import date, datetime
-from typing import Any, Optional
+from typing import Any, Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -626,6 +626,70 @@ class ListedFactoriesResponse(BaseModel):
     companies: list[FactoryRegistryCompany] = Field(..., description="快照當天的上市櫃公司。")
     factories: list[SnapshotFactoryItem] = Field(..., description="對到上市櫃公司的工廠。")
     source: str = Field(..., description="資料來源與授權。")
+
+
+class UsMacroVersion(BaseModel):
+    """某一天的值的一個版本。"""
+
+    observation_date: date = Field(..., description="資料日（美國日期）。")
+    value: float | None = Field(None, description="數值；null 表示上游列出這一天但沒有值。WTI 可以是負值。")
+    available_date: date = Field(..., description="台灣可以取得這個版本的日期。")
+    available_basis: Literal["obtained", "release_schedule", "assumed"] = Field(..., description=(
+        "`available_date` 的依據：`obtained` 實際取得；`release_schedule` 依發布時程推算；`assumed` 時程沒有存檔佐證，推定。"))
+    is_estimated: bool = Field(..., description="是否為 H.15 的推估值（30 年期 2002-02-19 至 2006-02-08）。")
+    obtained_date: date = Field(..., description="本系統取得這個版本的日期（台北時間）。")
+
+
+class UsMacroChangeItem(UsMacroVersion):
+    """異動清單裡的一筆，另附序列的固定欄位。"""
+
+    source_series_id: str = Field(..., description="上游的序列代碼。")
+    unit: str = Field(..., description="單位。")
+
+
+class _UsMacroSeriesInfo(BaseModel):
+    series_id: str = Field(..., description="序列：`US2Y`、`US10Y`、`US30Y`、`WTI`。")
+    series_name: str = Field(..., description="序列名稱。")
+    source_series_id: str = Field(..., description="上游的序列代碼（H.15 `RIFLGFCY10_N.B`、EIA `RWTC` 等）。")
+    unit: str = Field(..., description="單位：`percent_per_year` 或 `usd_per_barrel`。")
+    source: str = Field(..., description="資料來源。")
+
+
+class UsMacroSeriesResponse(_UsMacroSeriesInfo):
+    """`GET /api/us-macro/series/{series_id}` 回應。"""
+
+    as_of: date = Field(..., description="查詢日。")
+    data_date: date = Field(..., description="最新一筆的資料日（美國日期）。")
+    value: float = Field(..., description="最新一筆的值。")
+    available_date: date = Field(..., description="最新一筆在台灣可以取得的日期，`<= as_of`。")
+    available_basis: str = Field(..., description="`available_date` 的依據，見 `items`。")
+    is_estimated: bool = Field(..., description="最新一筆是否為推估值。")
+    count: int = Field(..., description="`items` 筆數。")
+    items: list[UsMacroVersion] = Field(..., description="區間內有值的日子，由舊到新；沒有給 `start`／`end` 時為空。")
+
+
+class UsMacroChangeCount(BaseModel):
+    """一個序列在一個取得日的異動筆數。"""
+
+    series_id: str = Field(..., description="序列。")
+    obtained_date: date = Field(..., description="取得日（台北時間）。")
+    count: int = Field(..., description="新值與修訂的筆數（含沒有值的日子）。")
+
+
+class UsMacroChangeListResponse(BaseModel):
+    """`GET /api/us-macro/changes` 回應。"""
+
+    changes: list[UsMacroChangeCount] = Field(..., description="已保存的異動，依序列、由舊到新。")
+    last_checked: dict[str, date | None] = Field(..., description="各上游（`h15`、`eia`）最近一次成功檢查的日期。")
+    source_errors: list[str] = Field(..., description="這次檢查失敗的上游。")
+
+
+class UsMacroChangesResponse(_UsMacroSeriesInfo):
+    """`GET /api/us-macro/changes/{series_id}` 回應。"""
+
+    obtained_date: date = Field(..., description="取得日。")
+    count: int = Field(..., description="筆數。")
+    items: list[UsMacroChangeItem] = Field(..., description="新值與修訂，由舊到新。")
 
 
 class MaterialInfoItem(BaseModel):
