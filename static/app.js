@@ -1226,6 +1226,63 @@ resultEl.addEventListener('click', (e) => {
 })();
 
 // ============================================================================
+// 美國 HS4 品項貿易（GET /api/us-trade/hs4/{hs4}）
+// ============================================================================
+(function initUsTrade() {
+  const form = document.getElementById("usTradeForm");
+  const flow = document.getElementById("usTradeFlow");
+  const hs4 = document.getElementById("usTradeHs4");
+  const day = document.getElementById("usTradeDate");
+  const result = document.getElementById("usTradeResult");
+  if (!form || !flow || !hs4 || !day || !result) return;
+
+  const BASIS = { official_release: "官方公布日", obtained: "本系統取得日" };
+  const message = (text) => `<div class="inst-card"><div class="inst-empty">${escapeHtml(text)}</div></div>`;
+  const millions = (value) => value == null ? "—" : (value / 1e6).toLocaleString("en-US", { maximumFractionDigits: 1 });
+  const percent = (value) => value == null ? "—" : `${value.toFixed(2)}%`;
+
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (!day.value) return;
+    const button = form.querySelector("button");
+    button.disabled = true;
+    result.innerHTML = `<div class="inst-empty">查詢中 ...</div>`;
+    try {
+      const start = `${Number(day.value.slice(0, 4)) - 2}${day.value.slice(4, 7)}-01`;
+      const query = new URLSearchParams({ flow: flow.value, as_of: day.value, start });
+      const response = await fetch(api(`/api/us-trade/hs4/${encodeURIComponent(hs4.value)}?${query}`));
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        const detail = typeof body.detail === "string" ? body.detail : `HTTP ${response.status}`;
+        result.innerHTML = message(`錯誤：${detail}`);
+        return;
+      }
+      const rows = body.items.slice().reverse().map((item) => `
+        <tr>
+          <td>${escapeHtml(item.data_month.slice(0, 7))}</td>
+          <td>${millions(item.taiwan_value_usd)}</td>
+          <td>${millions(item.all_countries_value_usd)}</td>
+          <td>${percent(item.taiwan_share_pct)}</td>
+          <td>${escapeHtml(item.available_date)}（${escapeHtml(BASIS[item.available_basis] || item.available_basis)}）</td>
+          <td>${item.is_revised_history ? `含 ${escapeHtml(item.vintage_date)} 的修正` : "否"}</td>
+        </tr>`).join("");
+      const notice = body.source_errors.length ? `<div class="fo-notice">檢查新月份失敗，以下是已保存的資料：${escapeHtml(body.source_errors[0])}</div>` : "";
+      result.innerHTML = `
+        <div class="inst-card">
+          <div class="head"><span class="name">${escapeHtml(body.hs4_name)}</span><span class="code">HS ${escapeHtml(body.hs4)}</span><span class="meta">查詢日 ${escapeHtml(body.as_of)}，最新資料月份 ${escapeHtml(body.data_month.slice(0, 7))}，台灣占比 ${percent(body.taiwan_share_pct)}</span></div>
+          ${notice}
+          <div class="mv-table-wrap"><table class="mv-table"><thead><tr><th>月份</th><th>台灣（百萬美元）</th><th>全部國家（百萬美元）</th><th>台灣占比</th><th>可得日</th><th>值含事後修正</th></tr></thead><tbody>${rows}</tbody></table></div>
+          <div class="inst-source">資料來源：${escapeHtml(body.source)}。${escapeHtml(body.notice)}</div>
+        </div>`;
+    } catch (error) {
+      result.innerHTML = message(`請求失敗：${error.message}`);
+    } finally {
+      button.disabled = false;
+    }
+  });
+})();
+
+// ============================================================================
 // 美國公債殖利率 / WTI 原油（GET /api/us-macro/series/{series_id}）
 // ============================================================================
 (function initUsMacro() {

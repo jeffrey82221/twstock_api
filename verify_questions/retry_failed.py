@@ -83,6 +83,8 @@ RAW = {
     "raw_comtrade": ("comtrade", "comtrade_change_list",
                      {"frequency": "frequency", "period": "period", "obtained_date": "obtained_date"}),
     # 沒有公告的日子是 200 + items=[]（不是 NULL），所以 NULL 一定是上游失敗（502）。
+    "raw_us_trade": ("us_trade", "us_trade_change_list",
+                     {"flow": "flow", "data_month": "data_month", "obtained_date": "obtained_date"}),
     "raw_us_macro": ("us_macro", "us_macro_change_list", {"series_id": "series_id", "obtained_date": "obtained_date"}),
     "raw_factory_registry": ("factory_registry", "factory_registry_snapshot_list", {"available_date": "available_date"}),
     "raw_market_material_info": ("material_info", "market_material_info_day_list", {"spoke_date": "spoke_date"}),

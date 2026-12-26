@@ -82,6 +82,25 @@
   </section>
 
   <section class="panel">
+    <h2>美國自台灣進口（HS4 品項）</h2>
+    <p class="sub">美國普查局每月公布的品項金額與台灣占比，看台灣出口鏈的美國需求。查詢日當天已公布的最新月份，加上之前 24 個月。進口依原產地歸國：在墨西哥或東南亞組裝的伺服器不算台灣。</p>
+    <form id="usTradeForm" class="search">
+      <select id="usTradeFlow"><option value="imports">美國進口</option><option value="exports">美國出口</option></select>
+      <input id="usTradeHs4" list="usTradeItems" pattern="[0-9]{4}" maxlength="4" value="8542" required />
+      <datalist id="usTradeItems">
+        <option value="8542">積體電路</option>
+        <option value="8471">電腦與伺服器</option>
+        <option value="8473">電腦零件</option>
+        <option value="8517">網通</option>
+      </datalist>
+      <input id="usTradeDate" type="date" min="2010-03-11" value="2024-11-12" required />
+      <button type="submit">查詢</button>
+    </form>
+    <div id="usTradeResult" class="inst-result"></div>
+    <p class="sub">This product uses the Census Bureau Data API but is not endorsed or certified by the Census Bureau.</p>
+  </section>
+
+  <section class="panel">
     <h2>美國公債殖利率 / WTI 原油</h2>
     <p class="sub">查詢日當天在台灣已經公開的最新值，以及最近 30 天的走勢明細。殖利率來自聯準會理事會 H.15，WTI 來自美國能源資訊署 EIA。假日與尚未公布時取最近一筆並標示實際資料日。</p>
     <form id="usMacroForm" class="search">

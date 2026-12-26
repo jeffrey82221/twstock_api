@@ -117,11 +117,12 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       taifex: ${{ steps.live.outputs.taifex }}  # verified / not_verified; set by the taifex group only
+      us-trade: ${{ steps.live.outputs.us-trade }}  # same, by the us-trade group
       comtrade: ${{ steps.live.outputs.comtrade }}  # same, by the comtrade group
     strategy:
       fail-fast: false
       matrix:
-        group: [comtrade, us-macro, factory, material-info, taifex, valuation, dividend, revenue, financials, ohlcv, institutional, news, chain, company, other]
+        group: [us-trade, comtrade, us-macro, factory, material-info, taifex, valuation, dividend, revenue, financials, ohlcv, institutional, news, chain, company, other]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -137,6 +138,7 @@ jobs:
         id: live
         env:
           LIVE_SQL_GROUP: ${{ matrix.group }}
+          CENSUS_API_KEY: ${{ matrix.group == 'us-trade' && secrets.CENSUS_API_KEY || '' }}  # only the us-trade group gets it; a fork's PR never does
           COMTRADE_API_KEY: ${{ matrix.group == 'comtrade' && secrets.COMTRADE_API_KEY || '' }}  # only the comtrade group gets it; a fork's PR never does
         # exit code 5 = this group selected no tests (e.g. "other" while every view has a group)
         run: RUN_POC_VIEW_SELECT_TESTS=1 pytest tests/live_sql/ -vv || test $? -eq 5
@@ -146,11 +148,12 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       taifex: ${{ steps.live.outputs.taifex }}  # verified / not_verified; set by the taifex group only
+      us-trade: ${{ steps.live.outputs.us-trade }}  # same, by the us-trade group
       comtrade: ${{ steps.live.outputs.comtrade }}  # same, by the comtrade group
     strategy:
       fail-fast: false
       matrix:
-        group: [comtrade, us-macro, factory, material-info, taifex-download, taifex, finmind, yfinance, gcis, chain, market, twse-tpex, other]
+        group: [us-trade, comtrade, us-macro, factory, material-info, taifex-download, taifex, finmind, yfinance, gcis, chain, market, twse-tpex, other]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -165,6 +168,7 @@ jobs:
         env:
           RUN_UPSTREAM_CONTRACT_TESTS: "1"
           UPSTREAM_GROUP: ${{ matrix.group }}
+          CENSUS_API_KEY: ${{ matrix.group == 'us-trade' && secrets.CENSUS_API_KEY || '' }}  # only the us-trade group gets it; a fork's PR never does
           COMTRADE_API_KEY: ${{ matrix.group == 'comtrade' && secrets.COMTRADE_API_KEY || '' }}  # only the comtrade group gets it; a fork's PR never does
         # exit code 5 = this group selected no tests (e.g. "other" while every test has a group)
         run: pytest tests/upstream/ -m upstream_contract -q || test $? -eq 5
@@ -179,6 +183,16 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - run: echo "TAIFEX live-sql and upstream contract tests all ran against the real sources and passed."
+
+  # The Census API needs a key. It is the repository secret CENSUS_API_KEY; without it (a fork's PR never has it) the
+  # us-trade tests above are skipped, and their green check does not mean the data was checked. "Skipped" = NOT verified.
+  us-trade-live-verified:
+    name: "us-trade live data verified (skipped = NOT verified, needs CENSUS_API_KEY)"
+    needs: [test-live-sql, test-upstream]
+    if: ${{ !cancelled() && needs.test-live-sql.outputs.us-trade == 'verified' && needs.test-upstream.outputs.us-trade == 'verified' }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "US trade live-sql and upstream contract tests all ran against the real source and passed."
 
   # The comtrade tests need the repository secret COMTRADE_API_KEY. Without it (a fork's PR never has it), or when the
   # daily quota is used up, they are skipped, and their green check does not mean the data was checked. "Skipped" = NOT

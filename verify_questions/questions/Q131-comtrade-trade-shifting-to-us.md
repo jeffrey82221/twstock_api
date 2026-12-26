@@ -114,7 +114,7 @@ HAVING abs(coalesce(sum(value_usd) FILTER (WHERE partner_code <> 0), 0) / nullif
 
 ### C8 accuracy — 美國自台灣進口和普查局海關價格相符：FOB 差 1% 內；上游沒給 FOB 的月份，CIF 高 -1% 到 +4%
 ```sql
--- golden：U.S. Census Bureau API（GEN_VAL_MO，百萬美元），2026-12-26 取得；和 Comtrade 是不同的發布管道
+-- golden：U.S. Census Bureau API（GEN_VAL_MO，百萬美元），2026-12-26 取得；和 Comtrade 是不同的發布管道。同一份資料現在也在 pop.us_trade_hs4_monthly（Q129）
 SELECT g.period, g.commodity, g.usd_mn, t.fob_usd / 1e6 AS fob_usd_mn, t.value_usd / 1e6 AS value_usd_mn
 FROM (VALUES ('201206', '8471', 123.95), ('201409', '8542', 353.00), ('201612', '8517', 235.06), ('201802', '8473', 108.10),
              ('202005', '8473', 513.15), ('202211', '8542', 726.66), ('202304', '8471', 729.23), ('202407', '8473', 4453.21),

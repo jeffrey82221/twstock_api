@@ -1,8 +1,9 @@
 """Live tests of a source that blocks this host: "not verified" instead of "failed" (or "passed").
 
 Only Cloudflare's challenge page counts as a block (`app.errors.is_cloudflare_challenge`), and only the TAIFEX
-tests use that. The UN Comtrade tests are skipped the same way without a key or when its daily quota is used up
-(tests/comtrade_live.py). A blocked test is skipped with `NOT VERIFIED` in its reason; every other error still fails.
+tests use that. The US trade tests are skipped the same way without CENSUS_API_KEY, and the UN Comtrade tests
+without COMTRADE_API_KEY or when its daily quota is used up (tests/comtrade_live.py). A blocked test is skipped
+with `NOT VERIFIED` in its reason; every other error still fails.
 Nothing here tries to get past the block.
 
 `publish` (called from tests/conftest.py) prints the blocked tests, and on GitHub Actions also writes them to the
@@ -26,6 +27,17 @@ _ROUTE_STATUS = re.compile(r'"GET /api/(?:market-derivatives-summary|taiwan-vix-
 def skip_not_verified(detail: str) -> None:
     detail = " ".join(detail.split())[:300]
     pytest.skip(f"{NOT_VERIFIED}: the upstream blocked this host with a Cloudflare challenge page: {detail}")
+
+
+def skip_without_census_key() -> None:
+    """The Census API answers nobody without a key, and a fork's PR has none. With a key, every problem must fail."""
+    from app.errors import UpstreamFetchError
+    from app.us_trade_source import KEY_NAME, _api_key
+
+    try:
+        _api_key()
+    except UpstreamFetchError:
+        pytest.skip(f"{NOT_VERIFIED}: no {KEY_NAME}, nothing was checked")
 
 
 def skip_without_comtrade(need: str) -> None:

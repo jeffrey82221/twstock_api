@@ -141,6 +141,11 @@ PIT_REGISTRY: dict[str, dict] = {
         rule="available_date＝台灣可得日：本系統取得日（obtained），或依發布時程推算（release_schedule）／推定（assumed），見 app/pit.py "
              "h15_available_date、eia_spot_available_date。observation_date 是美國日期。查詢取 available_date ≤ T，每個資料日取最新版本",
         raw="raw_us_macro", endpoint="/us-macro"),
+    "us_trade_hs4_monthly": dict(kind="event_key", event="(data_month + INTERVAL '1 month' - INTERVAL '1 day')::date",
+        known="available_date", known_src="column",
+        rule="available_date＝FT-900 報告上印的公布日（official_release，台灣時間當天 20:30／21:30，已收盤），或本系統取得日（obtained）。"
+             "is_revised_history 的值含事後的年度修正，嚴格回測改用 vintage_date。查詢取 available_date ≤ T，每個鍵取最新版本",
+        raw="raw_us_trade", endpoint="/us-trade"),
     "comtrade_dataset": dict(kind="event_key", event="period_end", known="available_date", known_src="column",
         rule="available_date＝這個版本官方釋出日（lastReleased）的次日，見 app/pit.py comtrade_available_date；status <> 'released' 的列＝"
              "取得日當天沒有這一期。official_revision：重新釋出過，first_available_date 到 available_date 之間的數值看不到",
