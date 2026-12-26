@@ -6,7 +6,7 @@ import pytest
 
 from app import (
     delisted_source, factory_registry_source, mops_annual_statements, mops_financial_analysis, mops_material_info_source,
-    mops_quarterly_financials, mopsov_client, sources, us_macro_source,
+    mops_quarterly_financials, mopsov_client, openfun_announcements_source, openfun_client, sources, us_macro_source,
 )
 
 
@@ -47,3 +47,13 @@ def _isolated_us_macro(tmp_path, monkeypatch):
     """Old versions cannot be downloaded again: tests must never touch the real folder."""
     monkeypatch.setattr(us_macro_source, "STORE_DIR", tmp_path / "us_macro")
     monkeypatch.setattr(us_macro_source, "_locks", {key: asyncio.Lock() for key in us_macro_source.SOURCES})
+
+
+@pytest.fixture(autouse=True)
+def _isolated_openfun(tmp_path, monkeypatch):
+    """Tests must never read the owner's token or cache."""
+    monkeypatch.delenv(openfun_client.TOKEN_NAME, raising=False)
+    monkeypatch.setattr(openfun_client, "_env_files", lambda: [])
+    monkeypatch.setattr(openfun_client, "MIN_REQUEST_INTERVAL_S", 0.0)
+    monkeypatch.setattr(openfun_announcements_source, "CACHE_ROOT", tmp_path / "openfun")
+    openfun_announcements_source._recent.clear()
