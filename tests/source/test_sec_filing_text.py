@@ -166,13 +166,13 @@ def test_a_failed_search_records_nothing(upstream):
     assert text.scans(1) == [] and text.list_updates()["not_searched"] == ["EXDV", "SELF"]
 
 
-def test_an_unreadable_document_is_reported_and_tried_again(upstream):
+def test_an_unreadable_document_is_reported_and_only_a_failed_download_is_tried_again(upstream):
     upstream.found.append(upstream.hit(EVENT, "b.pdf", "EX-99", "2026-06-02"))
     upstream.pages["a.htm"] = UpstreamFetchError("HTTP 500")
     scan(upstream)
     assert {r["accession_number"]: r["unread_documents"] for r in text.scans(1)} == {ANNUAL: 1, EVENT: 1}
     upstream.pages["a.htm"], upstream.found = PAGE, []
-    assert scan(upstream) == (2, 4)
+    assert scan(upstream) == (1, 4)
     assert {r["accession_number"]: r["unread_documents"] for r in text.scans(1)} == {ANNUAL: 0, EVENT: 1}
 
 
@@ -289,3 +289,13 @@ def test_another_company_with_a_longer_name_is_not_reported(monkeypatch):
     assert [h[2].stock_id for h in matcher.find("Exampletek Wireless Inc. and Exampletek")] == ["9901"]
     assert matcher.find("Exampletek Wireless Inc.") == []
     assert "Exampletek Wireless" not in {a.alias for a, _ in matcher.names}                # not searched, not listed
+
+
+def test_a_document_that_is_gone_is_marked_unreadable(monkeypatch):
+    async def gone(url, **_):
+        raise sec_client.SecNotFound(url)
+    monkeypatch.setattr(sec_client, "fetch", gone)
+    row = {"accession_number": "0000000001-01-000001", "document": "0003.txt", "document_type": "10-K", "form": "10-K",
+           "filing_date": "2001-02-01", "url": "https://www.sec.gov/Archives/x/0003.txt", "ciks": [1]}
+    entry = asyncio.run(text.read_mentions(row, text.Matcher([])))
+    assert entry["problem"] == text.NOT_THERE and entry["problem"] in text.SETTLED and entry["mentions"] == []

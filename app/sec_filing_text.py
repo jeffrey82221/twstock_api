@@ -151,6 +151,10 @@ async def find_documents(names: list[str], start: date, end: date, ciks: list[in
     return {(row["accession_number"], row["document"]): row for answer in answers for row in answer}
 
 
+NOT_TEXT, NOT_THERE = "not a text document", "not on the SEC site (HTTP 404)"
+SETTLED = (None, NOT_TEXT, NOT_THERE)         # asking again would not change these
+
+
 async def plan_mentions(today: date) -> tuple[Matcher, list[dict], dict]:
     """(names, documents to read, the state to save when all of them are done)."""
     matcher = Matcher(aliases())
@@ -172,12 +176,12 @@ async def plan_mentions(today: date) -> tuple[Matcher, list[dict], dict]:
     for (accession, document), row in sorted(found.items()):
         owners = [c for c in row["ciks"] if c in in_scope]
         seen = [done[c].get(f"{accession}/{document}") for c in owners]
-        if not all(s and s["names"] == matcher.key and not s["problem"] for s in seen):
+        if not all(s and s["names"] == matcher.key and s["problem"] in SETTLED for s in seen):
             todo.append({**row, "ciks": owners})
     retry = {(d["accession_number"], d["document"]) for d in todo}
     for cik, documents in done.items():
         todo += [{**d, "ciks": [cik]} for d in documents.values()
-                 if d["problem"] and (d["accession_number"], d["document"]) not in retry]
+                 if d["problem"] not in SETTLED and (d["accession_number"], d["document"]) not in retry]
     return matcher, todo, {"through": today.isoformat(), "phrases": phrases, "ciks": ciks}
 
 
@@ -186,12 +190,14 @@ async def read_mentions(row: dict, matcher: Matcher) -> dict:
     entry = {k: row[k] for k in ("accession_number", "document", "document_type", "form", "filing_date", "url")}
     entry |= {"ciks": row["ciks"], "names": matcher.key, "problem": None, "mentions": []}
     if not row["document"].lower().endswith(READABLE):
-        return {**entry, "problem": "not a text document"}
+        return {**entry, "problem": NOT_TEXT}
     try:
         entry["mentions"] = read_document(await sec_client.fetch(row["url"]), matcher, row["document_type"])
     except (sec_client.SecBlocked, sec_client.SecNotConfigured):
         raise
-    except (UpstreamFetchError, LookupError) as exc:
+    except sec_client.SecNotFound:
+        entry["problem"] = NOT_THERE
+    except UpstreamFetchError as exc:
         entry["problem"] = f"download failed: {type(exc).__name__}"
     except ValueError:
         entry["problem"] = "the document could not be parsed"
