@@ -1835,7 +1835,7 @@ ESTIMATE_OBSERVE_MINUTES=60 .venv/bin/python db/poc/scripts/estimate_seed_fill_a
 - **HTTP API endpoint**：無（純 JSON 攤平）
 - 主鍵 `(flow, data_month, country_code, hs4, available_date)`，每個版本一列。2026-12-26 共 874,709 列、約 137 MB。
 - **PIT**：`known = available_date`。查詢取 `available_date <= T`，同一 `(flow, data_month, country_code, hs4)` 取 `available_date` 最大的版本。不要用 `data_month <= T`：資料在月底後 30 到 85 天才公布。美東 8:30 公布，台灣當天已收盤，下一個交易日才用得到。
-- **事後修正**：`is_revised_history = true` 是第一次取得前已被年度修正過的值，不是當年首次公布的值；不接受時改用 `vintage_date <= T`。
+- **事後修正**：`is_revised_history = true` 是第一次取得前已被年度修正過的值，不是當年首次公布的值；長期趨勢可以用；精確的事件回測加 `NOT is_revised_history` 排除（篩選要放在取最新版本之前）。
 - **加總**：`country_code = '-'` 是全部國家合計，已包含 `5830`（台灣），兩者不可相加。
 - **0 與沒有列**：0 是上游寫的 0；沒有列代表當年到該月沒有這個品項的貿易。
 - **口徑**：進口依原產地、海關價格；出口含再出口、FAS。HS 改版（2012、2017、2022）會增刪代碼。

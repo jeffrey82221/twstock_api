@@ -262,6 +262,22 @@ Swagger UI: http://localhost:5000/docs
   - **口徑**：進口 `value_usd` 是一般進口的海關價格（不含運費、保險、關稅），依**原產地**歸國；出口是 FAS 價格的總出口，含再出口。單位美元，未季調。和台灣海關的出口（FOB、依目的地）水準不同，只適合比趨勢。
   - **可得日**：FT-900 報告上印的公布日，2010 年 1 月起逐份讀取，存在 `app/us_trade_release_dates.py`；表上還沒有的新月份用取得日（`available_basis=obtained`）。美東 8:30 公布，台灣當天已收盤。
   - **修訂**：HS 明細每月不修，每年 6 月修正最多前五年；上游只有現值。第一次取得前已修正過的月份標 `is_revised_history=true`，之後的修正存成新版本，舊版本不改。
+  - **回測怎麼用**：修正後的歷史值可以用，但要看用途。
+
+    | 用途 | 篩選 | 可用的月份（2026-12-26 取得） |
+    | --- | --- | --- |
+    | 長期趨勢 | 只用 `available_date <= T`，接受修正後的值 | 2010-01 起，202 個月 |
+    | 精確的事件回測 | 再加 `NOT is_revised_history` | 2026-01 起，10 個月；之後每月增加 |
+
+    ```sql
+    SELECT DISTINCT ON (flow, data_month, country_code, hs4) *
+    FROM pop.us_trade_hs4_monthly
+    WHERE available_date <= DATE '2026-11-10'   -- 決策日 T
+      AND NOT is_revised_history               -- 事件回測才加；看長期趨勢時拿掉
+    ORDER BY flow, data_month, country_code, hs4, available_date DESC;
+    ```
+
+    端點沒有篩選參數：`GET /api/us-trade/hs4/{hs4}` 的最新值與 `items[]` 每一列都有 `is_revised_history` 與 `vintage_date`，由呼叫端排除 `true` 的列。
   - **保存位置**：`~/.local/share/twstock_api/us_trade`（可用 `US_TRADE_DIR` 改），約 23 MB。舊版本無法重新下載，不要當快取清掉。
 - **MOPS 重大訊息（t05st02）**（2026-12-24 實測）：`POST https://mopsov.twse.com.tw/mops/web/ajax_t05st02`，`TYPEK=all` 一次回傳全市場一天的全文（UTF-8 HTML，忙碌日約 2.6 MB、約 1 秒），免費、免 API key。
   - **日界**：頁面寫明「本日重大訊息包含前一日17:30以後之訊息」，服務只取發言日期等於查詢日的公告。
