@@ -174,6 +174,22 @@ def _deselect_mopsov_views(config, items):
         items[:] = [i for i in items if i not in drop]
 
 
+_live_reports: list = []
+
+
+def pytest_runtest_logreport(report):
+    if "tests/live_sql/" in report.nodeid or "tests/upstream/" in report.nodeid:
+        _live_reports.append(report)
+
+
+def pytest_terminal_summary(terminalreporter, exitstatus):
+    """Say which live tests were blocked, i.e. NOT VERIFIED (tests/upstream_block.py)."""
+    from tests.upstream_block import publish
+
+    group = os.environ.get("LIVE_SQL_GROUP") or os.environ.get("UPSTREAM_GROUP")
+    publish(_live_reports, int(exitstatus), group, terminalreporter.write_line, os.environ)
+
+
 def pytest_collection_modifyitems(config, items):
     """Keep only one CI group of the live suites when CI asks for it.
 

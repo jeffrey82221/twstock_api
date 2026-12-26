@@ -42,6 +42,7 @@ UPSTREAM_RULES: list[tuple[str, str]] = [
     ("us-macro", r"us_macro"),
     ("factory", r"factory"),
     ("material-info", r"material_info"),
+    ("taifex-download", r"taifex_download"),  # optional source, usually behind a Cloudflare challenge
     ("taifex", r"taifex"),
     ("finmind", r"finmind"),
     ("yfinance", r"yfinance"),

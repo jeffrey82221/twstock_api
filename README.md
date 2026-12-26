@@ -68,6 +68,22 @@ RUN_MOPSOV_LIVE_TESTS=1 pytest tests/mopsov_local -q
 python tools/mopsov_prefetch.py revenue --from 2022-11 --to 2024-12
 ```
 
+### 期交所資料的 contract 測試
+
+| CI 分組 | 來源 | 遇到 Cloudflare 驗證頁 |
+|---|---|---|
+| `taifex`（upstream、live-sql） | 服務實際使用的 OpenAPI 與 FinMind | skip，標 `NOT VERIFIED` |
+| `taifex-download`（upstream） | 預設關閉的 `www.taifex.com.tw` CSV 下載；2026-12-25 起對程式回驗證頁 | skip，標 `NOT VERIFIED` |
+
+- 只有同時符合 403、`cf-mitigated: challenge` 標頭與標題 "Just a moment..." 才算驗證頁。其他 403、5xx、逾時、欄位改變、0 列、API 自己出錯都是失敗。
+- **綠燈不等於驗過**：看 `taifex live data verified (skipped = NOT verified)`。兩組 `taifex` 都真的連到資料並通過才會是綠色。`taifex-download` 不計入，因為服務不依賴它。被擋的測試另列在 job summary 與 warning annotation。
+- 判斷規則在 `app/errors.py` 的 `is_cloudflare_challenge` 與 `tests/upstream_block.py`，由 `tests/source/test_upstream_block.py` 離線檢查。來源選擇、拒收、保存、冷卻與額度由 `tests/source/test_taifex_free_sources.py`（虛構資料）檢查。
+- 不繞過封鎖：不偽裝 user agent 或標頭、不用代理、不解驗證、不靠重跑換主機；遇到驗證頁後 6 小時內不再對該網站發請求。
+
+```bash
+UPSTREAM_GROUP=taifex RUN_UPSTREAM_CONTRACT_TESTS=1 pytest tests/upstream/ -m upstream_contract -q
+```
+
 Live contract 應驗證 HTTP status、JSON／CSV／HTML 類型、頂層結構、至少一筆資料及 endpoint 必要欄位；錯誤訊息應包含 URL、dataset／參數、缺少欄位與實際 schema，且不可把 outage、空交易日或 rate limit 誤判為 spec change。
 
 ## SQL 測試
@@ -206,7 +222,13 @@ Swagger UI: http://localhost:5000/docs
 - **TWSE 個股本益比、殖利率及股價淨值比（BWIBBU_d）**：官方免費、免 API key 的 JSON，每個交易日一份全上市 payload，資料起始日 `2005-09-02`，快取於 `/tmp/valuation_cache/twse/`。`/api/company-valuation` 與 `/api/market-valuation-summary` 共用這份 payload。查詢日為週末、休市日或當日尚未收盤時，會逐日往前回溯最多 14 天，`date` 保留查詢日，`data_date` 標示實際交易日。回溯範圍內都沒資料時回 404；上游失敗時立即停止回溯並回 502，因為 DB 的 `http_cache` 會快取 4xx 但不快取 5xx，下次 cron 才會重試。當日尚未收盤的空 payload 不寫入快取。
 - **TWSE 借券歷史還券明細（SBL t13sa870）**：官方免費、免 API key 的 JSON；以 `startDate`／`endDate` 指定完成還券日期區間，再帶 `stockNo` 查詢單一股票。服務以 31 日視窗快取並向前回溯，實測 2330 最早可得完成還券資料為 `2005-01-28`（更早的 `2005-01-13` 是借券成交日期，不是本 endpoint 的 as_of 日期），並以 `data_date` 標示實際事件日期。
 
-- **臺灣期貨交易所（TAIFEX）每日交易行情下載**：官方免費、免 API key 的 MS950 CSV（`POST https://www.taifex.com.tw/cht/3/{futDataDown|optDataDown|pcRatioDown|futContractsDateDown|callsAndPutsDateDown}`），日期區間最多一個月（更長回 `alert("日期時間錯誤")`）。實測最早：TX 期貨 `1998-07-21`、TXO 選擇權與 Put/Call 比 `2001-12-24`；**三大法人只提供交易日前三年**（TAIFEX：「本表資料自2012年5月1日起，提供交易日前三年之資料供查詢，若需歷史資料，請填寫公開資料申購表申請」），窗口每天往後移，pop 已入庫的列是唯一免費副本。卡片記載的年度 ZIP（`/file/taifex/Csv/IndexFutures/Daily/{年}.zip`）實測 302 → 404，歷史改由上述按月查詢取得。TAIFEX OpenAPI（`openapi.taifex.com.tw/v1/PutCallRatio`、`DailyMarketReportFut` 等）沒有日期參數、只有最新一日或約 30 日，不能回答 `as_of`，只用於上游 contract 測試與 verify_questions 的交叉比對。每個資料集按月抓一次並快取（已結束月份存 `/tmp/taifex_cache/`，當月記憶體 30 分鐘），請求間隔 ≥ 1 秒；TAIFEX 在 Cloudflare 後面，偶發 520 會重試 3 次，仍失敗回 502。
+- **臺灣期貨交易所（TAIFEX）每日行情、Put/Call 比、三大法人**：都免費、免 API key。每張表依序找下列來源，實際用到哪一個寫在回應的 `sources`（`app/taifex_source.py`）：
+  1. **期交所 OpenAPI**（`https://openapi.taifex.com.tw/v1/`，`taifex_openapi`）：官方，但只有最新一日（Put/Call 比約 19 個交易日），沒有日期參數。內容的日期、欄位、完整性不符就拒收；收下的永久保存於 `~/.local/share/twstock_api/taifex`（`TAIFEX_STORE_DIR` 可改），**請納入備份**，過了當天就無法重新下載。
+  2. **FinMind**（`finmind`）：其他日期。期貨自 `1998-07-21`、選擇權自 `2001-12-24`、三大法人自 `2018-06-05`。免 token 每小時 300 次，和其他 FinMind 資料共用，這裡最多用 120 次；額度用完回 503，不存成空資料。原始資料不得對外再散布（[資料授權](https://finmind.github.io/Disclaimer/)）。
+  3. **期交所網站 CSV 下載**（`taifex_download`）：2026-12-25 起對程式回 Cloudflare 驗證頁，預設關閉，`TAIFEX_DOWNLOAD=1` 開啟；遇到驗證頁後 6 小時內所有資料表都不再發請求。
+  - **Put/Call 比**：`put_volume`～`put_call_oi_ratio_pct` 只放期交所公布值，超過 OpenAPI 範圍的舊日期為 null；`quotes_*`、`pcr_*` 是本服務由逐履約價行情計算。
+  - **比對**（2026-12-26）：FinMind 與先前從期交所下載的全部資料相比，1998 年起 7,052 個交易日完全一致，期貨 122,180 個值、三大法人 725 天 63,075 個值、選擇權 304 天（含 64 個結算日）2,736 個值都沒有差異。
+  - 三大法人仍只提供交易日前三年（`institutional_status`），更早的日期沒有擴大。
 - **登記工廠名錄**（2026-12-25 實測）：經濟部產業發展署，[data.gov.tw/dataset/6569](https://data.gov.tw/dataset/6569)，政府資料開放授權條款第 1 版，免費、免 API key。`serv.gcis.nat.gov.tw` 的 ZIP（約 6 MB），內含一份 UTF-8 CSV，全國 101,674 間工廠；以統一編號對到上市櫃 1,180 家、2,873 間。
   - **只有現況**：上游直接覆蓋舊檔，沒有歷史。服務把每個新版本存成快照，`available_date` 是取得日；每天最多下載一次，內容相同不重複存。早於第一份快照的日期沒有資料，不回填。核准日期不是市場得知的時間。
   - **涵蓋範圍**：只列現存工廠，歇業或註銷的會從下一版消失。不含海外工廠；子公司、分公司以自己的統編登記，不算在母公司。沒有產能或產值；主要產品是分類名稱。TDR 的統編都是 `00000000`，無法比對，回 `reason=no_tax_id`。
@@ -256,12 +278,19 @@ twstock_api/
 
 ### v0.0.15 — 2026-12-26
 
-新增美國 2／10／30 年期公債殖利率與 WTI 原油每日序列。
+**新增美國 2／10／30 年期公債殖利率與 WTI 原油每日序列**
 
 - 新增 `GET /api/us-macro/series/{series_id}`、`GET /api/us-macro/changes`、`GET /api/us-macro/changes/{series_id}?obtained_date=`（`app/us_macro_source.py`）。
 - 可得日規則在 `app/pit.py`（`h15_available_date`、`eia_spot_available_date`）；修訂以取得日存成新版本。
 - db/poc：`us_macro_change_list` → `raw_us_macro` → `us_macro_daily`（每個版本一列）。
 - 測試：`tests/source/test_us_macro_source.py`、`tests/endpoint/test_us_macro_endpoint.py`、`tests/sql/test_us_macro_sql.py`（都是虛構資料）、`tests/upstream/` 的 us-macro contract；題目草稿 Q126、Q127。
+
+**期交所資料改用免費的 OpenAPI 與 FinMind**
+
+- 期交所網站的 CSV 下載被 Cloudflare 驗證頁擋下，改為預設關閉的選項；最新交易日用 OpenAPI 並永久保存，其他日期用 FinMind。
+- 回應新增 `sources`，標明每張表的來源；FinMind 沒有公布值 Put/Call 比，該欄位為 null，不以計算值代替。
+- 過去的日子若所有來源都還沒有資料、又不能確定休市，回 502 而不是 404，避免被當成休市存下來。
+- `taifex_derivatives_daily` 欄位不變；要在資料庫看來源，用 `raw_taifex_derivatives.taifex_derivatives->'sources'`（這版以前的列沒有這個鍵，都來自網站下載）。
 
 ### v0.0.14 — 2026-12-25
 

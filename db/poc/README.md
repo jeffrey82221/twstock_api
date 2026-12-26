@@ -1485,10 +1485,10 @@ ESTIMATE_OBSERVE_MINUTES=60 .venv/bin/python db/poc/scripts/estimate_seed_fill_a
 - **上游 SQL**：無（最上層 `_list`，純 `generate_series`）
 - **HTTP API endpoint**：無
 - 對應 [`/api/market-derivatives-summary`](../../app/main.py)（TAIFEX 臺股期貨 TX、臺指選擇權 TXO、三大法人；市場層級，無 stock_id）。
-- **設計理念（rule 11 / 15）**：Put/Call 比、期貨未平倉是逐交易日的擇時訊號，每個交易日都是事件，格點 = 週一到週五。backend 按「資料集 × 月」抓 TAIFEX 並快取，一個月約 21 列只打上游 5 次，逐日不浪費 API。
+- **設計理念（rule 11 / 15）**：Put/Call 比、期貨未平倉是逐交易日的擇時訊號，每個交易日都是事件，格點 = 週一到週五。backend 每天向期交所 OpenAPI 抓一次 5 張表；補歷史時向 FinMind 按月抓並快取（選擇權每月 3 次），一個月約 21 列打 6 次。
 - **邊界（rule 13）**：`1998-07-21`（TX 第一個交易日）到 `CURRENT_DATE − 1`（當天的 Put/Call 比與三大法人下午才公布，insert 即凍結，I021 同型）。週末以 `WHERE ISODOW < 6` 排除（同 `ohlcv_current_day_list`），但 85 個週末交易日列在產生器的常數清單裡（verify_questions I053，2026-12-21）：1998 ～ 2000 年隔週六交易 62 天、2006 ～ 2018 年補行上班日週六交易 23 天（最後一次 2018-12-22；2019 年起補行上班日不交易）。`ohlcv_current_day_list` 同寫法但只產生當月，交易所若再開週六盤要一起改。國定假日仍有一列：raw 以 `max_lookback_days=0` 呼叫，回 404 → NULL，不會把前一交易日重複算一次。
 - **時效**：TAIFEX 三大法人只提供**交易日前三年**（窗口每天往後移）；早於窗口的列三大法人欄為 NULL、`institutional_status = 'outside_window'`。窗口內的日子要在掉出前爬進 pop，之後 pop 是唯一免費副本：補爬時 `order_by` 由近往遠。
-- **填滿估計**：母體約 7,400 列（1998-07 起的平日）。`batch_size.json` 起始 21 列 / tick（約一個月，冷快取打 5 次 TAIFEX、選擇權一個月約 13 MB、7 秒）；全量約 340 個月 × 5 次 ≈ 1,700 次上游請求，每次間隔 ≥ 1 秒，主機持續運作約 1–2 小時可填滿。每列存放推估約 3–4 KB（raw JSON 實測回應約 3.5 KB），填滿後約 25–30 MB。
+- **填滿估計**：母體約 7,400 列（1998-07 起的平日）。`batch_size.json` 起始 21 列 / tick（約一個月，冷快取打 5 次 TAIFEX、選擇權一個月約 13 MB、7 秒）；全量約 340 個月、2,000 次 FinMind 請求；本服務每小時最多用 120 次，從零填滿約需 17 小時。每列存放推估約 3–4 KB（raw JSON 實測回應約 3.5 KB），填滿後約 25–30 MB。
 
 | 欄位 | 型別 | 中文描述 | 來源 |
 | --- | --- | --- | --- |
@@ -1500,7 +1500,8 @@ ESTIMATE_OBSERVE_MINUTES=60 .venv/bin/python db/poc/scripts/estimate_seed_fill_a
 
 - **上游 SQL**：[taifex_derivatives_day_list](#taifex_derivatives_day_list)
 - **HTTP API endpoint**：`GET http://host.docker.internal:5002/api/market-derivatives-summary?date={trade_date}&max_lookback_days=0`
-  - 上游：TAIFEX `futDataDown`（TX）、`optDataDown`（TXO）、`pcRatioDown`、`futContractsDateDown`（TXF）、`callsAndPutsDateDown`（TXO）
+  - 上游：期交所 OpenAPI（最新一日）→ FinMind（其他日期）→ 期交所網站下載（預設關閉）。每張表實際來源在 JSON 的 `sources`：`futures`、`options_quotes`、`pcr`、`institutional_futures`、`institutional_options`；沒有 `sources` 的列（2026-12-26 以前）都來自網站下載。
+  - **舊列不要刪掉重爬**：2026-12-18 以前的列有期交所公布的 Put/Call 比，FinMind 沒有這張表，重爬會變成 NULL（OpenAPI 只涵蓋最近約 19 個交易日）。
 
 | 欄位 | 型別 | 中文描述 | 來源 |
 | --- | --- | --- | --- |
@@ -1515,7 +1516,7 @@ ESTIMATE_OBSERVE_MINUTES=60 .venv/bin/python db/poc/scripts/estimate_seed_fill_a
 - **HTTP API endpoint**：無（純 JSON 攤平，每日一列寬表）
 - 欄位 align `MarketDerivativesSummaryResponse`。三大法人以 `futures_by_identity` / `options_by_identity` 的 key 取值（不用 `GROUP BY`／window，rule 16）；交易口數、契約金額等完整明細留在 raw JSON。
 - **PIT**：`known = data_date`（收盤後，`verify_questions/pit_audit.py` `PIT_REGISTRY`）；用 T 的 PCR／未平倉產生的訊號，成交用 T+1。
-- **兩組 TXO 數字**：`txo_put_*` / `txo_call_*` / `txo_pc_*_ratio_pct` 是 TAIFEX `pcRatioDown` 公布值；`txo_quotes_*` / `txo_pcr_*` 是本服務由 `optDataDown` 逐履約價加總算的（未平倉不含當日最後結算的契約，與 TAIFEX 定義相同）。兩張表獨立，可做 cross-source 斷言；2002–2026 抽 135 個交易日完全相等。**例外**（2026-12-21 全歷史回補後全表比對）：932 個結算日裡 16 天 TAIFEX 公布值**含**當天結算的契約（2009–2011 的 12 個雙月月選結算日、2013 年 4 個 `W5` 週選結算日），這 16 天 `txo_quotes_*_open_interest`／`txo_pcr_oi` 與公布值不同（差額 = raw JSON 的 `quotes_expiring_*_open_interest`）；其餘 916 個結算日與所有非結算日完全相等（`verify_questions/questions/Q117` C4）。
+- **兩組 TXO 數字**：`txo_put_*` / `txo_call_*` / `txo_pc_*_ratio_pct` 是 TAIFEX 公布值（取不到時為 NULL，不用計算值代替）；`txo_quotes_*` / `txo_pcr_*` 是本服務由逐履約價行情加總算的（未平倉不含當日最後結算的契約，與 TAIFEX 定義相同）。兩張表獨立，可做 cross-source 斷言；2002–2026 抽 135 個交易日完全相等。**例外**（2026-12-21 全歷史回補後全表比對）：932 個結算日裡 16 天 TAIFEX 公布值**含**當天結算的契約（2009–2011 的 12 個雙月月選結算日、2013 年 4 個 `W5` 週選結算日），這 16 天 `txo_quotes_*_open_interest`／`txo_pcr_oi` 與公布值不同（差額 = raw JSON 的 `quotes_expiring_*_open_interest`）；其餘 916 個結算日與所有非結算日完全相等（`verify_questions/questions/Q117` C4）。
 
 | 欄位 | 型別 | 中文描述 | 來源 JSON 路徑 |
 | --- | --- | --- | --- |
@@ -1529,7 +1530,7 @@ ESTIMATE_OBSERVE_MINUTES=60 .venv/bin/python db/poc/scripts/estimate_seed_fill_a
 | `txo_put_volume` / `txo_call_volume` | NUMERIC | TAIFEX 公布的賣權／買權成交量（含盤後） | `options.put_volume/call_volume` |
 | `txo_put_open_interest` / `txo_call_open_interest` | NUMERIC | TAIFEX 公布的賣權／買權未平倉 | `options.put_open_interest/call_open_interest` |
 | `txo_pc_volume_ratio_pct` / `txo_pc_oi_ratio_pct` | NUMERIC | TAIFEX 公布的買賣權成交量／未平倉比率（%） | `options.put_call_volume_ratio_pct/put_call_oi_ratio_pct` |
-| `txo_quotes_put_volume` … `txo_quotes_call_open_interest` | NUMERIC | 逐履約價加總（optDataDown） | `options.quotes_*` |
+| `txo_quotes_put_volume` … `txo_quotes_call_open_interest` | NUMERIC | 逐履約價行情加總 | `options.quotes_*` |
 | `txo_pcr_volume` / `txo_pcr_oi` | NUMERIC | 本服務計算的 PCR（比值，非 %） | `options.pcr_volume/pcr_oi` |
 | `institutional_status` | TEXT | `ok` / `outside_window` / `missing` | `institutional_status` |
 | `foreign_tx_net_oi` / `foreign_tx_long_oi` / `foreign_tx_short_oi` | NUMERIC | 外資及陸資臺股期貨淨／多方／空方未平倉（口） | `institutional.futures_by_identity.foreign.*` |
