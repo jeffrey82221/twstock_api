@@ -68,6 +68,24 @@ RUN_MOPSOV_LIVE_TESTS=1 pytest tests/mopsov_local -q
 python tools/mopsov_prefetch.py revenue --from 2022-11 --to 2024-12
 ```
 
+### 期交所被 Cloudflare 擋下時：NOT VERIFIED
+
+2026-12-25 起 `www.taifex.com.tw`（行情下載，含 robots.txt）對非瀏覽器請求回 Cloudflare 驗證頁（HTTP 403，標題 "Just a moment..."），GitHub Actions 和本機一般網路都一樣；`openapi.taifex.com.tw` 正常，但沒有日期參數，只有最新一日（Put/Call 比約 30 天），不能取代歷史下載。CI 仍會連線，並區分兩種結果：
+
+| 情況 | `taifex` 兩組測試 |
+|---|---|
+| 驗證頁：403＋`cf-mitigated: challenge` 標頭＋上述標題，三者都符合 | skip，原因寫 `NOT VERIFIED`；job 不失敗 |
+| 其他 403、5xx、逾時、欄位改變、0 列、API 自己出錯 | 失敗 |
+
+- **綠燈不等於驗過**：看 `taifex live data verified (skipped = NOT verified)` 這個 check。兩組都真的連到資料並通過才會是綠色；顯示 Skipped 就是沒有驗到。被擋的測試也會列在 job summary 與 warning annotation。
+- 判斷規則在 `app/errors.py` 的 `is_cloudflare_challenge` 與 `tests/upstream_block.py`，由 `tests/source/test_upstream_block.py` 離線檢查。解析邏輯由 `tests/source/test_taifex_source.py` 檢查，不需連線。
+- 不繞過封鎖：不改 user agent 或標頭、不用代理、不解驗證、不靠重跑換主機；同一次執行遇到驗證頁後，contract 測試不再對該網站發請求。
+- 改動 TAIFEX adapter 而 CI 顯示沒有驗到時，等網站恢復後在本機手動執行：
+
+```bash
+UPSTREAM_GROUP=taifex RUN_UPSTREAM_CONTRACT_TESTS=1 pytest tests/upstream/ -m upstream_contract -q
+```
+
 Live contract 應驗證 HTTP status、JSON／CSV／HTML 類型、頂層結構、至少一筆資料及 endpoint 必要欄位；錯誤訊息應包含 URL、dataset／參數、缺少欄位與實際 schema，且不可把 outage、空交易日或 rate limit 誤判為 spec change。
 
 ## SQL 測試
