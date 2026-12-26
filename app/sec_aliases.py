@@ -12,6 +12,11 @@ Sources (no key):
     other    the longer name of another company ("Advantech Wireless" is not Advantech): recognised, never reported
     self     the SEC filer number of the company itself (column `alias` holds the CIK): its own filings are not mentions
 
+A name that has meant two companies has a row for each, with the filing dates on which it means that one (`valid_from`,
+`valid_to`, both inclusive, blank = open): "Powerchip" was the company of stock_id 5346 before 6770 took over its fabs. When the
+dates are not certain the rows leave a gap, and a filing in the gap names nobody. The full names have no dates: "Powerchip
+Technology Corporation" is the old company in any year.
+
 How a name matches: a `legal` name needs its legal suffix (Inc., Corp., Co., Ltd. ... in any form) behind it, because
 many Taiwanese names are ordinary words without it ("Team Group", "Universal"), and no other capitalised word before it. A `short` or `former` name matches as it
 is. Every word has to start with a capital letter in the document, and a name written in capitals here (`TSMC`) with no
@@ -54,6 +59,15 @@ class Alias:
     kind: str
     source: str
     note: str = ""
+    valid_from: str = ""          # filing dates, ISO; only for a name that has meant more than one company
+    valid_to: str = ""
+
+    @property
+    def dated(self) -> bool:
+        return bool(self.valid_from or self.valid_to)
+
+    def valid_on(self, filing_date: str) -> bool:
+        return self.valid_from <= filing_date <= (self.valid_to or "9999")
 
 
 def words(name: str) -> list[str]:
@@ -74,7 +88,8 @@ def core(name: str) -> str:
 def pattern(alias: Alias) -> re.Pattern:
     parts = words(alias.alias)
     exact = len(parts) == 1 and alias.kind != "legal" and alias.alias.isupper() and len(alias.alias) <= 5
-    body = r"[\s\-.,]*".join(r"(?:&|\band\b)" if p == "&" else re.escape(p).replace("'", "['’]") for p in parts)
+    gap = r"[\s\-.,()]*" if alias.kind == "other" else r"[\s\-.,]*"        # "Delta Electronics (Thailand)" is another company
+    body = gap.join(r"(?:&|\band\b)" if p == "&" else re.escape(p).replace("'", "['’]") for p in parts)
     if alias.kind == "legal":
         body += r"(?=[\s,.]*(?:\((?:Taiwan|R\.?O\.?C\.?)\)[\s,.]*)?" + _SUFFIX + ")"
     return re.compile(r"(?<![\w&])" + body + r"(?![\w])", 0 if exact else re.I)
@@ -100,7 +115,7 @@ def capitalised(text: str) -> bool:
 def curated() -> tuple[Alias, ...]:
     with open(CURATED_FILE, encoding="utf-8", newline="") as handle:
         rows = tuple(Alias(r["stock_id"], r["company_name"] or None, core(r["alias"]) if r["kind"] == "legal" else r["alias"],
-                           r["kind"], r["source"], r["note"]) for r in csv.DictReader(handle))
+                           r["kind"], r["source"], r["note"], r["valid_from"] or "", r["valid_to"] or "") for r in csv.DictReader(handle))
     bad = [r for r in rows if r.kind not in KINDS or not r.alias or not r.source]
     if bad:
         raise ValueError(f"{CURATED_FILE.name}: bad rows {bad[:3]}")
@@ -122,19 +137,24 @@ def others() -> list[Alias]:
 
 
 def build(registered: Iterable[dict]) -> list[Alias]:
-    """The aliases to search. A name that two companies share is dropped: it cannot say which one is meant."""
+    """The aliases to search. A name that two companies share at the same time is dropped: it cannot say which one is meant."""
     excluded = {(r.stock_id, r.alias.lower()) for r in curated() if r.kind == "exclude"}
     rows = [Alias(r["stock_id"], r["company_name"], core(r["english_name"]), "legal", "trade_registry") for r in registered]
     rows += [r for r in curated() if r.kind in ("legal", "short", "former")]
-    owners: dict[str, set[str]] = {}
+    owners: dict[str, dict[str, Alias]] = {}
     kept: dict[tuple, Alias] = {}
     for row in rows:
         key = row.alias.lower()
         if len(row.alias) < 2 or (row.stock_id, key) in excluded:
             continue
-        owners.setdefault(key, set()).add(row.stock_id)
+        owners.setdefault(key, {})[row.stock_id] = row
         kept.setdefault((row.stock_id, key, row.kind == "legal"), row)
-    return [r for (_, key, _), r in sorted(kept.items()) if len(owners[key]) == 1]
+    return [r for (_, key, _), r in sorted(kept.items()) if not _overlap(owners[key].values())]
+
+
+def _overlap(rows: Iterable[Alias]) -> bool:
+    spans = sorted((r.valid_from, r.valid_to or "9999") for r in rows)
+    return any(later[0] <= earlier[1] for earlier, later in zip(spans, spans[1:]))
 
 
 # ---------- the registry ----------

@@ -34,7 +34,7 @@ from .sec_edgar_source import NoData, _folder, _read, _write, scope, stored_fili
 FORMS = ("10-K", "20-F", "40-F", "8-K")          # upstream's root forms: amendments and 10-K405 / 10-KT are included
 _FORM = re.compile(r"(?:10-K(?:405|T)?|20-F|40-F|8-K)(?:/A)?")
 NAMES_PER_QUERY = 60
-RULES_VERSION = 1                                # raise it when names or relations match differently: every document is read again
+RULES_VERSION = 2                                # raise it when names or relations match differently: every document is read again
 PARALLEL_SEARCHES = 4
 OVERLAP_DAYS = 10                                # searched again each time: upstream's index can lag
 MAX_UNCLASSIFIED = 5                             # sentences without a relation kept per document and company
@@ -64,7 +64,7 @@ def _aliases(folder: Path, day: str) -> list[sec_aliases.Alias]:
 def list_aliases(stock_id: Optional[str] = None) -> dict:
     rows = [vars(a) for a in aliases() if not stock_id or a.stock_id == stock_id]
     day = sec_aliases.snapshot_days(alias_folder())[-1]
-    return {"obtained_date": day, "count": len(rows), "items": [{**r, "note": r["note"] or None} for r in rows]}
+    return {"obtained_date": day, "count": len(rows), "items": [{**r, **{k: r[k] or None for k in ("note", "valid_from", "valid_to")}} for r in rows]}
 
 
 # ---------- mentions ----------
@@ -76,29 +76,42 @@ class Matcher:
         for alias, regex in self.names + [(a, sec_aliases.pattern(a)) for a in sec_aliases.others()]:
             self.by_word[sec_aliases.words(alias.alias)[0].lower()].append((alias, regex))
 
-    def find(self, paragraph: str) -> list[tuple[int, int, sec_aliases.Alias]]:
-        """Names in one paragraph. Where two overlap the longer wins ("Wistron NeWeb" is not Wistron)."""
+    def find(self, paragraph: str, filing_date: str) -> list[tuple[int, int, sec_aliases.Alias]]:
+        """Names in one paragraph, those of other companies (kind `other`) included. Where two overlap the longer wins
+        ("Wistron NeWeb" is not Wistron). A name that means nobody on the filing date is left out."""
         hits = []
         for word in {w.lower() for w in re.findall(r"[^\W_]+(?:'[^\W_]+)*", paragraph.replace("’", "'"))} & self.by_word.keys():
             for alias, regex in self.by_word[word]:
-                hits += [(m.start(), m.end(), alias) for m in regex.finditer(paragraph) if sec_aliases.capitalised(m.group())
+                hits += [(m.start(), m.end(), alias) for m in regex.finditer(paragraph) if alias.valid_on(filing_date) and sec_aliases.capitalised(m.group())
                          and not (alias.kind == "legal" and sec_aliases.part_of_longer_name(paragraph[:m.start()]))]
         hits.sort(key=lambda h: (h[0] - h[1], h[0]))
         kept: list[tuple[int, int, sec_aliases.Alias]] = []
         for start, end, alias in hits:
             if all(end <= s or start >= e for s, e, _ in kept):
                 kept.append((start, end, alias))
-        return sorted((h for h in kept if h[2].kind != "other"), key=lambda h: h[0])
+        return sorted(kept, key=lambda h: h[0])
+
+    def find_all(self, parts: list[str], filing_date: str) -> list[list[tuple[int, int, sec_aliases.Alias]]]:
+        """The names in each paragraph of a document. A dated name is dropped where the document contradicts the date: when it
+        also writes a longer name of another company that starts the same ("MiTAC Digital Corporation (MiTAC)")."""
+        found = [self.find(part, filing_date) for part in parts]
+        full = {(alias.alias.lower(), alias.stock_id if alias.kind != "other" else None) for hits in found for *_, alias in hits}
+
+        def contradicted(alias: sec_aliases.Alias) -> bool:
+            return alias.dated and any(name.startswith(alias.alias.lower() + " ") and owner != alias.stock_id for name, owner in full)
+
+        return [[h for h in hits if h[2].kind != "other" and not contradicted(h[2])] for hits in found]
 
 
-def read_document(raw: bytes, matcher: Matcher, document_type: str) -> list[dict]:
+def read_document(raw: bytes, matcher: Matcher, document_type: str, filing_date: str) -> list[dict]:
     """One row per company and distinct sentence, in document order."""
     parts = sec_text.paragraphs(raw)
+    found = matcher.find_all(parts, filing_date)
     where = sec_text.sections(parts)
     counts: Counter = Counter()
     rows: dict[tuple, dict] = {}
     for index, part in enumerate(parts):
-        for start, end, alias in matcher.find(part):
+        for start, end, alias in found[index]:
             counts[alias.stock_id] += 1
             sentence, at = sec_text.sentence_at(part, start, end)
             if (alias.stock_id, sentence) in rows:
@@ -192,7 +205,7 @@ async def read_mentions(row: dict, matcher: Matcher) -> dict:
     if not row["document"].lower().endswith(READABLE):
         return {**entry, "problem": NOT_TEXT}
     try:
-        entry["mentions"] = read_document(await sec_client.fetch(row["url"]), matcher, row["document_type"])
+        entry["mentions"] = read_document(await sec_client.fetch(row["url"]), matcher, row["document_type"], row["filing_date"])
     except (sec_client.SecBlocked, sec_client.SecNotConfigured):
         raise
     except sec_client.SecNotFound:

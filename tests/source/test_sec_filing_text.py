@@ -139,7 +139,7 @@ def test_a_scan_keeps_evidence_position_and_relation(upstream):
 
 def test_team_part_is_found_only_with_its_legal_suffix(upstream):
     matcher = text.Matcher(text.aliases())
-    rows = text.read_document(PAGE, matcher, "10-K")
+    rows = text.read_document(PAGE, matcher, "10-K", "2026-02-25")
     assert [r["matched_text"] for r in rows if r["stock_id"] == "9903"] == ["Team Part"]
 
 
@@ -201,14 +201,14 @@ def test_a_company_is_not_a_mention_in_its_own_filings(upstream, monkeypatch):
 
 def test_the_number_of_sentences_is_limited_and_said(upstream):
     page = "<html><body>" + "".join(f"<p>Exampletek note {n}.</p>" for n in range(9)) + "</body></html>"
-    rows = text.read_document(page.encode(), text.Matcher(text.aliases()), "10-K")
+    rows = text.read_document(page.encode(), text.Matcher(text.aliases()), "10-K", "2026-02-25")
     assert len(rows) == text.MAX_UNCLASSIFIED and {r["sentence_count"] for r in rows} == {9}
 
 
 def test_contract_exhibits_get_no_relation(upstream):
     matcher = text.Matcher(text.aliases())
     for kind, relation in (("EX-10.2", None), ("EX-2", None), ("EX-13", "supplier"), ("EX-99.1", "supplier")):
-        assert text.read_document(PAGE, matcher, kind)[0]["relation"] == relation
+        assert text.read_document(PAGE, matcher, kind, "2026-02-25")[0]["relation"] == relation
 
 
 # ---------- agreements ----------
@@ -286,9 +286,62 @@ def test_agreement_types_seen_in_real_reports(body, status, kind):
 def test_another_company_with_a_longer_name_is_not_reported(monkeypatch):
     monkeypatch.setattr(sec_aliases, "curated", lambda: (*CURATED, Alias("9901", "甲", "Exampletek Wireless", "other", "review")))
     matcher = text.Matcher(sec_aliases.build([]))
-    assert [h[2].stock_id for h in matcher.find("Exampletek Wireless Inc. and Exampletek")] == ["9901"]
-    assert matcher.find("Exampletek Wireless Inc.") == []
+    named = matcher.find_all(["Exampletek Wireless Inc. and Exampletek", "Exampletek (Wireless) Inc."], "2026-02-25")
+    assert [[h[2].stock_id for h in hits] for hits in named] == [["9901"], []]
     assert "Exampletek Wireless" not in {a.alias for a, _ in matcher.names}                # not searched, not listed
+
+
+@pytest.fixture
+def renamed(monkeypatch):
+    """"Oldname" was 9906 until 2018 and is 9907 from 2020; "Oldname Semiconductor" is always 9906, "Oldname Digital" somebody else."""
+    monkeypatch.setattr(sec_aliases, "curated", lambda: (
+        Alias("9906", "己", "Oldname", "former", "t", valid_to="2018-12-31"), Alias("9907", "庚", "Oldname", "short", "t", valid_from="2020-01-01"),
+        Alias("9906", "己", "Oldname Semiconductor", "former", "t"), Alias("9907", "庚", "Oldname Holdings", "short", "t"),
+        Alias("9907", "庚", "Oldname Digital", "other", "t")))
+    return text.Matcher(sec_aliases.build([]))
+
+
+@pytest.mark.parametrize("filed, sentence, stock_ids", [
+    ("2010-06-11", "We compete with Oldname.", ["9906"]),
+    ("2018-12-31", "We compete with Oldname.", ["9906"]),
+    ("2019-06-30", "We compete with Oldname.", []),                                             # not certain which one
+    ("2020-01-01", "We compete with Oldname.", ["9907"]),
+    ("2024-04-01", "A 2006 agreement with Oldname Semiconductor Corp.", ["9906"]),               # the full name has no dates
+    ("2024-04-01", "Oldname Semiconductor Corp. was replaced. Oldname agreed.", ["9906"]),       # the document contradicts the date
+    ("2024-04-01", "Oldname Holdings Corp. agreed. Oldname signed.", ["9907", "9907"]),
+    ("2010-06-11", "Oldname Digital Corporation (Oldname) sells phones.", []),
+])
+def test_a_name_that_moved_to_another_company_follows_the_filing_date(renamed, filed, sentence, stock_ids):
+    rows = text.read_document(f"<p>{sentence}</p>".encode(), renamed, "10-K", filed)
+    assert [r["stock_id"] for r in rows] == stock_ids
+
+
+def test_a_name_that_two_companies_have_at_the_same_time_is_not_searched(monkeypatch):
+    rows = (Alias("9906", "己", "Oldname", "former", "t", valid_to="2020-01-01"), Alias("9907", "庚", "Oldname", "short", "t", valid_from="2020-01-01"))
+    monkeypatch.setattr(sec_aliases, "curated", lambda: rows)
+    assert sec_aliases.build([]) == []
+
+
+@pytest.mark.parametrize("filed, sentence, stock_ids", [
+    ("2010-06-11", "PowerASE is a joint venture with Powerchip Semiconductor Corp.", {"5346"}),
+    ("2004-03-02", "Foundries such as Powerchip and Silterra.", {"5346"}),
+    ("2019-04-25", "Foundries such as Powerchip and Silterra.", set()),
+    ("2023-04-27", "Foundries such as Powerchip and Silterra.", {"6770"}),
+    ("2023-04-27", "Powerchip Semiconductor Manufacturing Corporation is a foundry.", {"6770"}),
+    ("2005-03-09", "Mitac International Corp. (“Mitac”) is a competitor.", {"2315"}),
+    ("2016-01-01", "MiTAC Holdings Corporation (“MiTAC”) is a stockholder.", {"3706"}),
+    ("2016-01-01", "MiTAC Digital Corporation (MiTAC) sells Magellan.", set()),
+    ("2010-06-10", "Largest makers: Nanya PCB, Tripod Technology.", {"8046", "3044"}),
+    ("2010-06-11", "Substrates come from Nanya Printed Circuit Board Corporation.", {"8046"}),
+    ("2009-11-27", "Nanya Plastic Corporation is an affiliate.", {"1303"}),
+    ("2009-11-27", "Nanya and Inotera make DRAM.", {"2408", "3474"}),
+    ("2006-04-20", "VisEra Holding Company is owned by TSMC Partners.", set()),
+    ("2015-04-16", "Displays from BenQ were showcased.", set()),
+])
+def test_names_that_were_mixed_up_in_real_filings(filed, sentence, stock_ids):
+    sec_aliases.curated.cache_clear()
+    rows = text.read_document(f"<p>{sentence}</p>".encode(), text.Matcher(sec_aliases.build([])), "10-K", filed)
+    assert {r["stock_id"] for r in rows if r["stock_id"] != "2330"} == stock_ids
 
 
 def test_a_document_that_is_gone_is_marked_unreadable(monkeypatch):

@@ -1063,6 +1063,9 @@ class SecTwAlias(BaseModel):
         "`legal` 法定英文名，後面要接 Inc.／Co., Ltd. 等字尾才算；`short` 簡稱或品牌，人工看過命中內容才收；`former` 舊名或已下市公司。"))
     source: str = Field(..., description="名稱來源：`trade_registry` 是經濟部國際貿易署出進口廠商登記資料（以統一編號對應），其他為人工補充的出處。")
     note: str | None = Field(None, description="備註。")
+    valid_from: date | None = Field(None, description=(
+        "這個名稱從哪個申報日起指這家公司（含）。只有曾經先後指兩家公司的名稱才有值，例如 `Powerchip`；兩段之間的空檔不歸給任何公司。"))
+    valid_to: date | None = Field(None, description="到哪個申報日為止（含）；null 是沒有期限。")
 
 
 class SecTwAliasResponse(BaseModel):

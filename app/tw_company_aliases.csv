@@ -1,4 +1,4 @@
-stock_id,company_name,alias,kind,source,note
+stock_id,company_name,alias,kind,source,note,valid_from,valid_to
 1229,聯華實業控股股份有限公司,Lien Hwa Industrial Holdings Corporation,legal,MOPS 公司基本資料「英文全名」,
 1256,鮮活控股股份有限公司,"Sunjuice Holdings Co., Limited",legal,MOPS 公司基本資料「英文全名」,
 1337,亞洲塑膠再生資源控股有限公司,Asia Plastic Recycling Holding Limited,legal,MOPS 公司基本資料「英文全名」,
@@ -220,6 +220,8 @@ stock_id,company_name,alias,kind,source,note
 9940,信義房屋股份有限公司,Sinyi Realty Inc.,legal,MOPS 公司基本資料「英文全名」,
 1301,台灣塑膠工業股份有限公司,Formosa Plastics,short,人工檢查 SEC 命中句子,
 1303,南亞塑膠工業股份有限公司,Nan Ya Plastics,short,人工檢查 SEC 命中句子,
+1303,南亞塑膠工業股份有限公司,Nanya Plastic,short,人工檢查 SEC 命中句子,
+1303,南亞塑膠工業股份有限公司,Nanya Plastics,short,人工檢查 SEC 命中句子,
 1476,儒鴻企業股份有限公司,Eclat Textile,short,人工檢查 SEC 命中句子,
 1477,聚陽實業股份有限公司,Makalot,short,人工檢查 SEC 命中句子,
 1504,東元電機股份有限公司,TECO Electric,short,人工檢查 SEC 命中句子,
@@ -315,7 +317,7 @@ stock_id,company_name,alias,kind,source,note
 3673,"TPK Holding Co., Ltd.",TPK Holding,short,人工檢查 SEC 命中句子,
 3680,家登精密工業股份有限公司,Gudeng,short,人工檢查 SEC 命中句子,
 3702,大聯大控股股份有限公司,WPG Holdings,short,人工檢查 SEC 命中句子,
-3706,神達控股股份有限公司,MiTAC,short,人工檢查 SEC 命中句子,
+3706,神達控股股份有限公司,MiTAC,short,人工檢查 SEC 命中句子,神達控股 2013-09-12 成立並取代神達電腦上市,2013-09-12,
 3707,漢磊科技股份有限公司,Episil,short,人工檢查 SEC 命中句子,
 3711,日月光投資控股股份有限公司,ASE Technology,short,人工檢查 SEC 命中句子,
 4904,遠傳電信股份有限公司,Far EasTone,short,人工檢查 SEC 命中句子,
@@ -340,16 +342,21 @@ stock_id,company_name,alias,kind,source,note
 6282,康舒科技股份有限公司,AcBel,short,人工檢查 SEC 命中句子,
 6285,啟碁科技股份有限公司,Wistron New Web,short,人工檢查 SEC 命中句子,
 6285,啟碁科技股份有限公司,Wistron NeWeb,short,人工檢查 SEC 命中句子,
+6412,群光電能科技股份有限公司,Chicony Power,short,人工檢查 SEC 命中句子,
 6414,樺漢科技股份有限公司,Ennoconn,short,人工檢查 SEC 命中句子,
 6415,矽力杰股份有限公司,Silergy,short,人工檢查 SEC 命中句子,
 6488,環球晶圓股份有限公司,GlobalWafers,short,人工檢查 SEC 命中句子,
 6526,達發科技股份有限公司,Airoha,short,人工檢查 SEC 命中句子,
 6669,緯穎科技服務股份有限公司,Wiwynn,short,人工檢查 SEC 命中句子,
-6770,力晶積成電子製造股份有限公司,Powerchip,short,人工檢查 SEC 命中句子,
+6674,鋐寶科技股份有限公司,Compal Broadband,short,人工檢查 SEC 命中句子,
+6770,力晶積成電子製造股份有限公司,Powerchip,short,人工檢查 SEC 命中句子,力積電官網沿革 https://www.powerchip.com/en-global/milestone ：2019 年取得舊力晶三座 12 吋廠，沒有寫日期，所以 2019 年的申報不歸屬,2020-01-01,
+6770,力晶積成電子製造股份有限公司,Powerchip Semiconductor Manufacturing,short,人工檢查 SEC 命中句子,
 6789,采鈺科技股份有限公司,VisEra,short,人工檢查 SEC 命中句子,
 8016,矽創電子股份有限公司,Sitronix,short,人工檢查 SEC 命中句子,
 8046,南亞電路板股份有限公司,Nan Ya PCB,short,人工檢查 SEC 命中句子,
 8046,南亞電路板股份有限公司,Nan Ya Printed Circuit Board,short,人工檢查 SEC 命中句子,
+8046,南亞電路板股份有限公司,Nanya PCB,short,人工檢查 SEC 命中句子,
+8046,南亞電路板股份有限公司,Nanya Printed Circuit Board,short,人工檢查 SEC 命中句子,
 8086,宏捷科技股份有限公司,Advanced Wireless Semiconductor,short,人工檢查 SEC 命中句子,
 8104,錸寶科技股份有限公司,RiTdisplay,short,人工檢查 SEC 命中句子,
 8150,南茂科技股份有限公司,ChipMOS,short,人工檢查 SEC 命中句子,
@@ -359,18 +366,24 @@ stock_id,company_name,alias,kind,source,note
 9910,豐泰企業股份有限公司,Feng Tay,short,人工檢查 SEC 命中句子,
 9921,巨大機械工業股份有限公司,Giant Manufacturing,short,人工檢查 SEC 命中句子,
 2311,日月光半導體製造,Advanced Semiconductor Engineering,former,證交所終止上市公司名單,2018-04-30 下市，併入日月光投控（3711）
+2315,神達電腦,MiTAC,former,證交所終止上市公司名單,神達控股 2013-09-12 成立並取代神達電腦上市,,2013-09-11
+2315,神達電腦,MiTAC International,former,證交所終止上市公司名單,2013-09-12 下市，成為神達控股（3706）的子公司
 2319,大眾電腦,First International Computer,former,證交所終止上市公司名單,2004-08-30 下市
 2325,矽品精密工業,Siliconware,former,證交所終止上市公司名單,2018-04-30 下市，併入日月光投控（3711）
 2325,矽品精密工業,SPIL,former,證交所終止上市公司名單,同上
-2352,佳世達,BenQ,former,MOPS,2007 年改名佳世達；之後 BenQ 是其子公司
+2352,佳世達,BenQ,former,MOPS,2007 年改名佳世達；之後 BenQ 是其子公司,,2006-12-31
 2381,華宇光能,Arima Computer,former,證交所終止上市公司名單,2009-07-12 下市
 2384,勝華科技,Wintek,former,證交所終止上市公司名單,2015-07-07 下市
 2448,晶元光電,Epistar,former,證交所終止上市公司名單,2021-01-06 下市，併入富采（3714）
 2475,中華映管,Chunghwa Picture Tubes,former,證交所終止上市公司名單,2019-05-13 下市
 3009,奇美電子,Chi Mei Optoelectronics,former,證交所終止上市公司名單,2010-03-18 下市，併入群創（3481）
+3367,英華達,Inventec Appliances,former,證交所終止上市公司名單,2011-10-07 下市，由英業達（2356）收購
 3474,華亞科技,Inotera,former,證交所終止上市公司名單,2016-12-06 下市，由 Micron 收購
 3697,晨星半導體,MStar Semiconductor,former,證交所終止上市公司名單,2014-02-01 下市，併入聯發科（2454）
 5305,敦南科技,Lite-On Semiconductor,former,證交所終止上市公司名單,2020-11-30 下市，由 Diodes 收購
+5346,力晶科技,Powerchip,former,證交所終止上市公司名單,力積電官網沿革 https://www.powerchip.com/en-global/milestone ：2019 年取得舊力晶三座 12 吋廠，沒有寫日期，所以 2019 年的申報不歸屬,,2018-12-31
+5346,力晶科技,Powerchip Semiconductor,former,證交所終止上市公司名單,後來英文名改為 Powerchip Technology，2012-12-11 下櫃；晶圓廠 2019 年移轉給力積電（6770）
+5346,力晶科技,Powerchip Technology,former,證交所終止上市公司名單,同上
 5387,茂德科技,ProMOS,former,MOPS,已下櫃
 6286,立錡科技,Richtek,former,證交所終止上市公司名單,2016-04-29 下市，由聯發科（2454）收購
 8078,華寶通訊,Compal Communications,former,證交所終止上市公司名單,2014-02-27 下市，併入仁寶（2324）
@@ -381,6 +394,28 @@ stock_id,company_name,alias,kind,source,note
 3130,一零四資訊科技股份有限公司,104,exclude,人工檢查 SEC 命中句子,「104 company-operated stores」是數量
 5425,台灣半導體股份有限公司,Taiwan Semiconductor,exclude,人工檢查 SEC 命中句子,多半是指台積電（2330）
 8436,大江生醫股份有限公司,TCI,exclude,人工檢查 SEC 命中句子,"威斯康辛州的 TCI, LLC"
+2308,台達電子工業股份有限公司,Delta Electronics Capital,other,人工檢查 SEC 命中句子,投資子公司
+2308,台達電子工業股份有限公司,Delta Electronics India,other,人工檢查 SEC 命中句子,印度子公司
+2308,台達電子工業股份有限公司,Delta Electronics Thailand,other,人工檢查 SEC 命中句子,泰達電，另在泰國上市
+2313,華通電腦股份有限公司,ASE-Compeq,other,人工檢查 SEC 命中句子,日月光與華通的合資公司
+2317,鴻海精密工業股份有限公司,Foxconn Interconnect Technology,other,人工檢查 SEC 命中句子,鴻騰精密，另在香港上市
+2317,鴻海精密工業股份有限公司,Foxconn International Holdings,other,人工檢查 SEC 命中句子,富士康國際，另在香港上市
+2325,,Siliconware Electronics,other,人工檢查 SEC 命中句子,福建子公司
+2325,,Siliconware Investment,other,人工檢查 SEC 命中句子,投資子公司
+2325,,Siliconware Precision Malaysia,other,人工檢查 SEC 命中句子,馬來西亞子公司
+2325,,Siliconware Technology,other,人工檢查 SEC 命中句子,蘇州子公司
+2325,,Siliconware USA,other,人工檢查 SEC 命中句子,美國子公司
+2329,華泰電子股份有限公司,Orient Semiconductor Electronics Philippines,other,人工檢查 SEC 命中句子,菲律賓子公司
+2330,台灣積體電路製造股份有限公司,TSMC China,other,人工檢查 SEC 命中句子,中國子公司
+2330,台灣積體電路製造股份有限公司,TSMC Solar,other,人工檢查 SEC 命中句子,子公司
+2330,台灣積體電路製造股份有限公司,TSMC Solid State Lighting,other,人工檢查 SEC 命中句子,子公司
+2337,旺宏電子股份有限公司,Macronix America,other,人工檢查 SEC 命中句子,美國子公司
+2337,旺宏電子股份有限公司,Macronix Asia,other,人工檢查 SEC 命中句子,海外子公司
+2344,華邦電子股份有限公司,Winbond Electronics Holding,other,人工檢查 SEC 命中句子,海外子公司
+2344,華邦電子股份有限公司,Winbond Israel,other,人工檢查 SEC 命中句子,以色列子公司
+2345,智邦科技股份有限公司,Accton Wireless Broadband,other,人工檢查 SEC 命中句子,子公司
+2353,宏碁股份有限公司,Acer America,other,人工檢查 SEC 命中句子,美國子公司
+2353,宏碁股份有限公司,Acer American,other,人工檢查 SEC 命中句子,美國子公司
 2353,宏碁股份有限公司,Acer Communications and Multimedia,other,人工檢查 SEC 命中句子,明基，後改名佳世達（2352）
 2353,宏碁股份有限公司,Acer Display,other,人工檢查 SEC 命中句子,達碁科技，後併入友達（2409）
 2353,宏碁股份有限公司,Acer Laboratories,other,人工檢查 SEC 命中句子,揚智（3041）的前身
@@ -390,13 +425,37 @@ stock_id,company_name,alias,kind,source,note
 2353,宏碁股份有限公司,TI-Acer,other,人工檢查 SEC 命中句子,德碁半導體
 2353,宏碁股份有限公司,TI/Acer,other,人工檢查 SEC 命中句子,德碁半導體
 2353,宏碁股份有限公司,TSMC-Acer,other,人工檢查 SEC 命中句子,台積電併購的晶圓廠，前身德碁半導體
+2355,敬鵬工業股份有限公司,Chin-Poon Holdings,other,人工檢查 SEC 命中句子,Aspocomp Chin-Poon Holdings，合資公司
 2371,大同股份有限公司,Tatung Institute,other,人工檢查 SEC 命中句子,學校
 2371,大同股份有限公司,Tatung University,other,人工檢查 SEC 命中句子,學校
 2395,研華股份有限公司,Advantech AMT,other,人工檢查 SEC 命中句子,加拿大衛星通訊公司
 2395,研華股份有限公司,Advantech Wireless,other,人工檢查 SEC 命中句子,加拿大衛星通訊公司
+2408,南亞科技股份有限公司,Nanya Technology Corporation Delaware,other,人工檢查 SEC 命中句子,美國子公司
+2408,南亞科技股份有限公司,Nanya Technology Corporation U S A,other,人工檢查 SEC 命中句子,美國子公司
+2408,南亞科技股份有限公司,Nanya Technology Corporation USA,other,人工檢查 SEC 命中句子,美國子公司
+2454,聯發科技股份有限公司,MediaTek Singapore,other,人工檢查 SEC 命中句子,新加坡子公司
+2454,聯發科技股份有限公司,MediaTek USA,other,人工檢查 SEC 命中句子,美國子公司
+2498,宏達國際電子股份有限公司,HTC America,other,人工檢查 SEC 命中句子,美國子公司
 2498,宏達國際電子股份有限公司,HTC Communications,other,人工檢查 SEC 命中句子,美國電信業者
 2498,宏達國際電子股份有限公司,HTC Ltd,other,人工檢查 SEC 命中句子,以色列公司
+3009,,Chi Mei Optoelectronics Japan,other,人工檢查 SEC 命中句子,日本子公司
+3009,,NanHai Chi Mei Optoelectronics,other,人工檢查 SEC 命中句子,中國子公司
+3009,,NingBo Chi Mei Optoelectronics,other,人工檢查 SEC 命中句子,中國子公司
+3037,欣興電子股份有限公司,Unimicron Holding,other,人工檢查 SEC 命中句子,子公司
+3443,創意電子股份有限公司,Global Unichip Corporation NA,other,人工檢查 SEC 命中句子,美國子公司
+3443,創意電子股份有限公司,Global Unichip Europe,other,人工檢查 SEC 命中句子,歐洲子公司
+3443,創意電子股份有限公司,Global Unichip Japan,other,人工檢查 SEC 命中句子,日本子公司
 3665,貿聯控股(BizLink Holding Inc.),Bizlink Group,other,人工檢查 SEC 命中句子,美國資訊服務公司
+3706,神達控股股份有限公司,MiTAC Corp,other,人工檢查 SEC 命中句子,神通電腦
+3706,神達控股股份有限公司,MiTAC Corporation,other,人工檢查 SEC 命中句子,神通電腦
+3706,神達控股股份有限公司,MiTAC Digital,other,人工檢查 SEC 命中句子,神達數位，神達電腦的子公司
+3706,神達控股股份有限公司,MiTAC Group,other,人工檢查 SEC 命中句子,神通集團
+3706,神達控股股份有限公司,MiTAC Industrial,other,人工檢查 SEC 命中句子,神通集團的另一家公司
+5305,,Lite-On Semiconductor HK,other,人工檢查 SEC 命中句子,香港子公司
+6415,矽力杰股份有限公司,Hangzhou Silergy,other,人工檢查 SEC 命中句子,中國子公司
+6488,環球晶圓股份有限公司,GlobalWafers Singapore,other,人工檢查 SEC 命中句子,新加坡子公司
+6770,力晶積成電子製造股份有限公司,Powerchip Semiconductor Manufacturing International,other,人工檢查 SEC 命中句子,並列的 Powerchip 與中芯國際（SMIC）
+6789,采鈺科技股份有限公司,VisEra Holding,other,人工檢查 SEC 命中句子,采鈺的控股公司，不是采鈺
 2303,聯華電子股份有限公司,1033767,self,SEC 申報人資料,自己的申報不算提及
 2311,日月光半導體製造股份有限公司,1122411,self,SEC 申報人資料,自己的申報不算提及
 2330,台灣積體電路製造股份有限公司,1046179,self,SEC 申報人資料,自己的申報不算提及

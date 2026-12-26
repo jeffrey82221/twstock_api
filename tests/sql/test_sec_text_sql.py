@@ -54,7 +54,8 @@ def test_events_are_one_row_per_item_code_and_old_codes_keep_their_own_meaning(p
 def test_the_name_seed_has_no_null(pipeline):
     """A seed table allows no NULL, and most names have no note."""
     body = json.dumps({"obtained_date": "2026-12-26", "items": [
-        {"stock_id": "9901", "company_name": "甲", "alias": "Exampletek", "kind": "legal", "source": "trade_registry", "note": None}]})
+        {"stock_id": "9901", "company_name": "甲", "alias": "Exampletek", "kind": "legal", "source": "trade_registry", "note": None,
+         "valid_from": None, "valid_to": "2018-12-31"}]})
     sql = pipeline._get_view_create_sql("test_sec_alias", "sec_tw_alias_list.sql", target_schema="test_sec_alias")
     sql, changed = re.subn(r"custom\.http_get_content\('[^']+'\)", lambda _: "'" + body + "'", sql)
     assert changed == 1
@@ -63,7 +64,7 @@ def test_the_name_seed_has_no_null(pipeline):
     tool.execute_query("CREATE SCHEMA test_sec_alias;")
     try:
         tool.execute_query(sql)
-        rows = [tuple(r) for r in tool.fetch_all("SELECT stock_id, alias_kind, note, obtained_date::text FROM test_sec_alias.sec_tw_alias_list;")]
-        assert rows == [("9901", "legal", "", "2026-12-26")]
+        rows = [tuple(r) for r in tool.fetch_all("SELECT stock_id, alias_kind, note, obtained_date::text, valid_from::text, valid_to::text FROM test_sec_alias.sec_tw_alias_list;")]
+        assert rows == [("9901", "legal", "", "2026-12-26", "0001-01-01", "2018-12-31")]
     finally:
         tool.execute_query("DROP SCHEMA IF EXISTS test_sec_alias CASCADE;")
