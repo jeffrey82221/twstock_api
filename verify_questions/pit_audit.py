@@ -171,6 +171,13 @@ PIT_REGISTRY: dict[str, dict] = {
     "sec_company": dict(kind="event_key", event="obtained_date", known="obtained_date", known_src="column",
         rule="上游只有現值：每一列只從 obtained_date（本系統取得日）起有效，不可回填到更早的日期",
         raw="raw_sec_company", endpoint="/sec/updates"),
+    "finnhub_news": dict(kind="event_key", event="published_at::date", known="available_date", known_src="column",
+        rule="available_at＝修正時區後的發布時間（台北，app/pit.py finnhub_published_at）；改寫的版本從本系統取得時間起算。"
+             "上游 finnhub_datetime 對 CNBC、Benzinga、SeekingAlpha 早 4–5 小時，不可使用。is_backfilled＝看不到取得日以前被刪除或改寫的版本",
+        raw="raw_finnhub_news", endpoint="/us-news/finnhub/updates"),
+    "finnhub_news_day": dict(kind="event_key", event="news_day", known="obtained_date", known_src="column",
+        rule="下載狀況（資料品質標記，不是市場資訊）；news_day 是 Finnhub 時鐘的日期，台灣的一天跨兩個 news_day",
+        raw="raw_finnhub_news", endpoint="/us-news/finnhub/updates"),
     "company_basic_info_list": dict(kind="entity",
         rule="現行上市櫃清單（OpenAPI t187ap03）：沒有已下市公司（存活者偏差，K4）；產業別、公司名稱、實收資本額都是現在的值，"
              "套到歷史會有事後視角（I033、I034）"),

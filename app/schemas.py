@@ -537,6 +537,85 @@ class FinMindNewsResponse(BaseModel):
     source: str = Field(..., description="資料來源。")
 
 
+class FinnhubNewsItem(BaseModel):
+    """Finnhub `/company-news` 的一則新聞（一家公司的一個版本）。"""
+
+    symbol: str = Field(..., description="查詢的美股代號。同一則新聞可以掛在多家公司。")
+    article_id: int = Field(..., description="Finnhub 新聞編號；掛在多家公司時編號相同。")
+    change_type: Literal["first", "revised"] = Field(..., description="`first` 第一次取得；`revised` 之後內容或時間有變的版本。")
+    headline: str = Field(..., description="標題。")
+    summary: str | None = Field(None, description="摘要；沒有時為 null。")
+    medium: str = Field(..., description="媒體（上游的 `source`）。")
+    url: str = Field(..., description="Finnhub 的轉址連結，會導向原文。")
+    mention: Literal["headline", "summary", "none"] | None = Field(
+        None, description="公司名稱出現在標題、只在摘要，或都沒有（`none`，多半是同產業或大盤新聞）。公司已移出清單時為 null。")
+    finnhub_datetime: datetime = Field(..., description="上游 `datetime` 原值，當成 UTC 讀。部分媒體不是 UTC，不要拿來判斷可得時間。")
+    published_at: datetime = Field(..., description="修正時區後的發布時間（台北時間）。")
+    clock_basis: str = Field(..., description=(
+        "上游時間的讀法：`utc`；`us_eastern` 美東牆鐘時間（CNBC）；`utc_minus_4` 固定 UTC-4（Benzinga）；"
+        "`us_eastern_estimated` 推估為美東時間（SeekingAlpha）；`unverified` 未驗證的媒體，一律延後 5 小時。"))
+    available_at: datetime = Field(..., description="可得時間（台北時間）：第一版用發布時間，改寫的版本用本系統取得時間。")
+    available_date: date = Field(..., description="`available_at` 的日期。")
+    available_basis: Literal["published", "obtained"] = Field(..., description="`available_at` 的依據。")
+    is_backfilled: bool = Field(..., description="發布後超過 3 天才取得：看不到取得日以前被刪除或改寫的版本。")
+    news_day: date = Field(..., description="Finnhub 時鐘的日期（查詢用），不是台灣日期。")
+    obtained_date: date = Field(..., description="本系統取得日（台北時間）。")
+
+
+class FinnhubNewsDay(BaseModel):
+    """一家公司在一個上游日期的下載狀況。"""
+
+    symbol: str = Field(..., description="美股代號。")
+    news_day: date = Field(..., description="Finnhub 時鐘的日期。")
+    article_count: int = Field(..., description="取得的則數。")
+    is_capped: bool = Field(..., description="單日達到上游單次 250 則的上限，較早的新聞拿不到。")
+    complete_from: datetime | None = Field(None, description="`is_capped` 時，從這個時間（Finnhub 時鐘）以後才完整。")
+    is_settled: bool = Field(..., description="該日結束滿 2 天後才下載；false 表示晚收錄的新聞可能還沒進來。")
+    not_returned_count: int = Field(..., description="以前取得、這次重查卻不見的則數（舊資料保留）。")
+    obtained_date: date = Field(..., description="本系統取得日（台北時間）。")
+
+
+class FinnhubNewsResponse(BaseModel):
+    """`GET /api/us-news/finnhub/companies/{symbol}` 回應。"""
+
+    symbol: str = Field(..., description="美股代號。")
+    as_of: date = Field(..., description="查詢日（台北時間）。")
+    data_date: date = Field(..., description="等於 `as_of`；新聞不內插。")
+    total: int = Field(..., description="當天全部則數。")
+    count: int = Field(..., description="套用 `mention` 篩選後的則數。")
+    is_cut_off: bool = Field(..., description="當天有新聞因上游上限而拿不到。")
+    is_settled: bool = Field(..., description="false 表示下載得太早，晚收錄的新聞可能還沒進來。")
+    items: list[FinnhubNewsItem] = Field(..., description="新聞，由新到舊。")
+    source: str = Field(..., description="資料來源與使用限制。")
+
+
+class FinnhubUpdate(BaseModel):
+    symbol: str = Field(..., description="美股代號。")
+    news_month: date = Field(..., description="新聞月份（Finnhub 時鐘）的第一天。")
+    obtained_date: date = Field(..., description="取得日（台北時間）。")
+
+
+class FinnhubUpdateListResponse(BaseModel):
+    """`GET /api/us-news/finnhub/updates` 回應。"""
+
+    count: int = Field(..., description="筆數。")
+    updates: list[FinnhubUpdate] = Field(..., description="哪家公司的哪個月在哪一天下載過。")
+    companies_in_scope: int = Field(..., description="公司清單的家數。")
+    not_downloaded: list[str] = Field(..., description="清單裡還沒下載的公司。")
+
+
+class FinnhubUpdateResponse(BaseModel):
+    """`GET /api/us-news/finnhub/updates/{symbol}` 回應。"""
+
+    symbol: str = Field(..., description="美股代號。")
+    news_month: date = Field(..., description="新聞月份的第一天。")
+    obtained_date: date = Field(..., description="取得日。")
+    count: int = Field(..., description="新聞則數。")
+    items: list[FinnhubNewsItem] = Field(..., description="這次取得的新新聞與新版本。")
+    days: list[FinnhubNewsDay] = Field(..., description="這次下載的每個日期。")
+    source: str = Field(..., description="資料來源與使用限制。")
+
+
 class FactoryCategory(BaseModel):
     """工廠名錄的產業類別或主要產品（分類名稱，不是料號或品名）。"""
 

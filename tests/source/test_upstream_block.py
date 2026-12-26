@@ -169,7 +169,7 @@ def live_sql(monkeypatch, tmp_path):
 
         monkeypatch.setattr(module, "_select_one", select)
         schema = SimpleNamespace(_db_tool=SimpleNamespace(_dsn=""))
-        module.test_view_select_one_row_succeeds(None, schema, None, {}, None, None, f"{view}.sql")
+        module.test_view_select_one_row_succeeds(None, schema, None, {}, None, None, None, f"{view}.sql")
 
     return run
 
@@ -269,3 +269,41 @@ def test_only_the_us_trade_jobs_get_the_key():
     assert len(lines) == 2 and all(
         line.startswith("CENSUS_API_KEY: ${{ matrix.group == 'us-trade' && secrets.CENSUS_API_KEY || '' }}") for line in lines)
     assert "\n  pull_request:\n" in text and "pull_request_target" not in text
+
+
+# ---- a missing key: NOT VERIFIED for a fork's PR, a failure for a PR from this repository ----
+def _key_checks():
+    from app import comtrade_source, finnhub_client, openfun_client, sec_client, us_trade_source
+    from app.errors import UpstreamFetchError
+    from tests import finnhub_live, openfun_live, upstream_block
+
+    def none(error):
+        def lookup(*_):
+            if error:
+                raise error
+        return lookup
+    return {
+        "CENSUS_API_KEY": (us_trade_source, "_api_key", none(UpstreamFetchError("no key")), upstream_block.skip_without_census_key),
+        "COMTRADE_API_KEY": (comtrade_source, "api_key", none(None), lambda: upstream_block.skip_without_comtrade("key")),
+        "OPENFUN_TOKEN": (openfun_client, "token", none(openfun_client.OpenFunTokenMissing("no token")), openfun_live.skip_without_token),
+        "SEC_USER_AGENT": (sec_client, "is_configured", none(None), upstream_block.skip_without_sec_contact),
+        "FINNHUB_API_KEY": (finnhub_client, "is_configured", none(None), finnhub_live.skip_without_key),
+    }
+
+
+@pytest.mark.parametrize("name", ["CENSUS_API_KEY", "COMTRADE_API_KEY", "OPENFUN_TOKEN", "SEC_USER_AGENT", "FINNHUB_API_KEY"])
+@pytest.mark.parametrize("required", ["1", ""])
+def test_a_missing_key(monkeypatch, name, required):
+    module, lookup, answer, check = _key_checks()[name]
+    monkeypatch.setattr(module, lookup, answer)
+    monkeypatch.setenv("REQUIRE_LIVE_KEYS", required)
+    with pytest.raises(pytest.fail.Exception if required else Skipped, match=name):
+        check()
+
+
+def test_every_secret_of_the_workflow_is_checked():
+    import re
+
+    text = (Path(__file__).parents[2] / ".github/workflows/test-all.yml").read_text(encoding="utf-8")
+    assert set(re.findall(r"secrets\.(\w+)", text)) == set(_key_checks())
+    assert text.count("REQUIRE_LIVE_KEYS: ${{ github.event.pull_request.head.repo.full_name == github.repository") == 2

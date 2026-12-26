@@ -1341,6 +1341,59 @@ resultEl.addEventListener('click', (e) => {
 })();
 
 // ============================================================================
+// 美股個股新聞（GET /api/us-news/finnhub/companies/{symbol}）
+// ============================================================================
+(function initFinnhub() {
+  const form = document.getElementById("finnhubForm");
+  const symbol = document.getElementById("finnhubSymbol");
+  const mention = document.getElementById("finnhubMention");
+  const day = document.getElementById("finnhubDate");
+  const result = document.getElementById("finnhubResult");
+  if (!form || !symbol || !mention || !day || !result) return;
+
+  const message = (text) => `<div class="inst-card"><div class="inst-empty">${escapeHtml(text)}</div></div>`;
+  const places = { headline: "標題", summary: "摘要", none: "未提到" };
+
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const button = form.querySelector("button");
+    button.disabled = true;
+    result.innerHTML = `<div class="inst-empty">查詢中 ...</div>`;
+    try {
+      const query = new URLSearchParams({ as_of: day.value });
+      if (mention.value) query.set("mention", mention.value);
+      const response = await fetch(api(`/api/us-news/finnhub/companies/${encodeURIComponent(symbol.value.trim())}?${query}`));
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        result.innerHTML = message(`錯誤：${typeof body.detail === "string" ? body.detail : `HTTP ${response.status}`}`);
+        return;
+      }
+      const title = (item) => /^https:\/\//.test(item.url)
+        ? `<a href="${escapeHtml(item.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(item.headline)}</a>`
+        : escapeHtml(item.headline);
+      const rows = body.items.map((item) => `
+        <tr>
+          <td>${escapeHtml(item.available_at.slice(11, 16))}${item.available_basis === "obtained" ? "（改寫）" : ""}</td>
+          <td>${title(item)}</td>
+          <td>${escapeHtml(item.medium)}</td>
+          <td>${escapeHtml(places[item.mention] || "")}</td>
+        </tr>`).join("");
+      const warnings = [body.is_cut_off ? "當天超過上游上限，較早的新聞拿不到" : "", body.is_settled ? "" : "下載較早，可能還有新聞沒收錄"].filter(Boolean);
+      result.innerHTML = `
+        <div class="inst-card">
+          <div class="head"><span class="name">${escapeHtml(body.symbol)}</span><span class="meta">${escapeHtml(body.as_of)}，顯示 ${body.count}／${body.total} 則${warnings.length ? `；${escapeHtml(warnings.join("；"))}` : ""}</span></div>
+          <div class="mv-table-wrap"><table class="mv-table"><thead><tr><th>可得時間</th><th>標題</th><th>媒體</th><th>公司名稱出現在</th></tr></thead><tbody>${rows}</tbody></table></div>
+          <div class="inst-source">資料來源：Finnhub，限個人使用，不得散布</div>
+        </div>`;
+    } catch (error) {
+      result.innerHTML = message(`請求失敗：${error.message}`);
+    } finally {
+      button.disabled = false;
+    }
+  });
+})();
+
+// ============================================================================
 // 美國公債殖利率 / WTI 原油（GET /api/us-macro/series/{series_id}）
 // ============================================================================
 (function initUsMacro() {

@@ -121,10 +121,11 @@ jobs:
       us-trade: ${{ steps.live.outputs.us-trade }}  # same, by the us-trade group
       comtrade: ${{ steps.live.outputs.comtrade }}  # same, by the comtrade group
       sec: ${{ steps.live.outputs.sec }}  # same, by the sec group
+      finnhub: ${{ steps.live.outputs.finnhub }}  # same, by the finnhub group
     strategy:
       fail-fast: false
       matrix:
-        group: [us-trade, comtrade, openfun, sec, us-macro, factory, material-info, taifex, valuation, dividend, revenue, financials, ohlcv, institutional, news, chain, company, other]
+        group: [us-trade, comtrade, openfun, sec, finnhub, us-macro, factory, material-info, taifex, valuation, dividend, revenue, financials, ohlcv, institutional, news, chain, company, other]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -140,10 +141,12 @@ jobs:
         id: live
         env:
           LIVE_SQL_GROUP: ${{ matrix.group }}
+          REQUIRE_LIVE_KEYS: ${{ github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]' && '1' || '' }}  # a missing key fails here; a fork's PR and Dependabot never get the secrets
           OPENFUN_TOKEN: ${{ matrix.group == 'openfun' && secrets.OPENFUN_TOKEN || '' }}  # only the openfun group gets it; a fork's PR never does
           CENSUS_API_KEY: ${{ matrix.group == 'us-trade' && secrets.CENSUS_API_KEY || '' }}  # only the us-trade group gets it; a fork's PR never does
           COMTRADE_API_KEY: ${{ matrix.group == 'comtrade' && secrets.COMTRADE_API_KEY || '' }}  # only the comtrade group gets it; a fork's PR never does
           SEC_USER_AGENT: ${{ matrix.group == 'sec' && secrets.SEC_USER_AGENT || '' }}  # only the sec group gets it; a fork's PR never does
+          FINNHUB_API_KEY: ${{ matrix.group == 'finnhub' && secrets.FINNHUB_API_KEY || '' }}  # only the finnhub group gets it; a fork's PR never does
         # exit code 5 = this group selected no tests (e.g. "other" while every view has a group)
         run: RUN_POC_VIEW_SELECT_TESTS=1 pytest tests/live_sql/ -vv || test $? -eq 5
 
@@ -156,10 +159,11 @@ jobs:
       us-trade: ${{ steps.live.outputs.us-trade }}  # same, by the us-trade group
       comtrade: ${{ steps.live.outputs.comtrade }}  # same, by the comtrade group
       sec: ${{ steps.live.outputs.sec }}  # same, by the sec group
+      finnhub: ${{ steps.live.outputs.finnhub }}  # same, by the finnhub group
     strategy:
       fail-fast: false
       matrix:
-        group: [us-trade, comtrade, openfun, sec, us-macro, factory, material-info, taifex-download, taifex, finmind, yfinance, gcis, chain, market, twse-tpex, other]
+        group: [us-trade, comtrade, openfun, sec, finnhub, us-macro, factory, material-info, taifex-download, taifex, finmind, yfinance, gcis, chain, market, twse-tpex, other]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -174,18 +178,24 @@ jobs:
         env:
           RUN_UPSTREAM_CONTRACT_TESTS: "1"
           UPSTREAM_GROUP: ${{ matrix.group }}
+          REQUIRE_LIVE_KEYS: ${{ github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]' && '1' || '' }}  # a missing key fails here; a fork's PR and Dependabot never get the secrets
           OPENFUN_TOKEN: ${{ matrix.group == 'openfun' && secrets.OPENFUN_TOKEN || '' }}  # only the openfun group gets it; a fork's PR never does
           CENSUS_API_KEY: ${{ matrix.group == 'us-trade' && secrets.CENSUS_API_KEY || '' }}  # only the us-trade group gets it; a fork's PR never does
           COMTRADE_API_KEY: ${{ matrix.group == 'comtrade' && secrets.COMTRADE_API_KEY || '' }}  # only the comtrade group gets it; a fork's PR never does
           SEC_USER_AGENT: ${{ matrix.group == 'sec' && secrets.SEC_USER_AGENT || '' }}  # only the sec group gets it; a fork's PR never does
+          FINNHUB_API_KEY: ${{ matrix.group == 'finnhub' && secrets.FINNHUB_API_KEY || '' }}  # only the finnhub group gets it; a fork's PR never does
         # exit code 5 = this group selected no tests (e.g. "other" while every test has a group)
         run: pytest tests/upstream/ -m upstream_contract -q || test $? -eq 5
+
+  # The "... live data verified" jobs below pass only when both live jobs of their source really asked the upstream;
+  # "Skipped" = NOT verified. In a PR from this repository a missing secret fails the live jobs (REQUIRE_LIVE_KEYS), so
+  # what can still be skipped there is a TAIFEX challenge page and a used-up UN Comtrade quota.
 
   # A challenge page of a TAIFEX source does not fail the taifex jobs above, so their green check alone does
   # not mean the data was checked. This one passes only when it was; "Skipped" = NOT verified. It covers what the
   # service uses (OpenAPI and FinMind), not the optional CSV download (test-upstream (taifex-download)).
   taifex-live-verified:
-    name: "taifex live data verified (skipped = NOT verified)"
+    name: "taifex live data verified"
     needs: [test-live-sql, test-upstream]
     if: ${{ !cancelled() && needs.test-live-sql.outputs.taifex == 'verified' && needs.test-upstream.outputs.taifex == 'verified' }}
     runs-on: ubuntu-latest
@@ -195,7 +205,7 @@ jobs:
   # The Census API needs a key. It is the repository secret CENSUS_API_KEY; without it (a fork's PR never has it) the
   # us-trade tests above are skipped, and their green check does not mean the data was checked. "Skipped" = NOT verified.
   us-trade-live-verified:
-    name: "us-trade live data verified (skipped = NOT verified, needs CENSUS_API_KEY)"
+    name: "us-trade live data verified"
     needs: [test-live-sql, test-upstream]
     if: ${{ !cancelled() && needs.test-live-sql.outputs.us-trade == 'verified' && needs.test-upstream.outputs.us-trade == 'verified' }}
     runs-on: ubuntu-latest
@@ -206,7 +216,7 @@ jobs:
   # daily quota is used up, they are skipped, and their green check does not mean the data was checked. "Skipped" = NOT
   # verified. Never upload or cache what they download: the data may not be redistributed (tests/comtrade_live.py).
   comtrade-live-verified:
-    name: "comtrade live data verified (skipped = NOT verified, needs COMTRADE_API_KEY)"
+    name: "comtrade live data verified"
     needs: [test-live-sql, test-upstream]
     if: ${{ !cancelled() && needs.test-live-sql.outputs.comtrade == 'verified' && needs.test-upstream.outputs.comtrade == 'verified' }}
     runs-on: ubuntu-latest
@@ -216,7 +226,7 @@ jobs:
   # OpenFun needs the repository secret OPENFUN_TOKEN. Without it (a fork's PR never has it) the openfun tests above are
   # skipped, and their green check does not mean the data was checked. "Skipped" = NOT verified.
   openfun-live-verified:
-    name: "openfun live data verified (skipped = NOT verified, needs OPENFUN_TOKEN)"
+    name: "openfun live data verified"
     needs: [test-live-sql, test-upstream]
     if: ${{ !cancelled() && needs.test-live-sql.outputs.openfun == 'verified' && needs.test-upstream.outputs.openfun == 'verified' }}
     runs-on: ubuntu-latest
@@ -226,9 +236,20 @@ jobs:
   # The SEC wants a contact in the User-Agent. It is the repository secret SEC_USER_AGENT; without it (a fork's PR never
   # has it) the sec tests above are skipped, and their green check does not mean the data was checked. "Skipped" = NOT verified.
   sec-live-verified:
-    name: "sec live data verified (skipped = NOT verified, needs SEC_USER_AGENT)"
+    name: "sec live data verified"
     needs: [test-live-sql, test-upstream]
     if: ${{ !cancelled() && needs.test-live-sql.outputs.sec == 'verified' && needs.test-upstream.outputs.sec == 'verified' }}
     runs-on: ubuntu-latest
     steps:
       - run: echo "SEC live-sql and upstream contract tests all ran against the real source and passed."
+
+  # Finnhub needs the repository secret FINNHUB_API_KEY. Without it (a fork's PR never has it) the finnhub tests above are
+  # skipped, and their green check does not mean the data was checked. "Skipped" = NOT verified. Never upload or cache what
+  # they download, or print it: neither the news nor anything derived from it may be shared (tests/finnhub_live.py).
+  finnhub-live-verified:
+    name: "finnhub live data verified"
+    needs: [test-live-sql, test-upstream]
+    if: ${{ !cancelled() && needs.test-live-sql.outputs.finnhub == 'verified' && needs.test-upstream.outputs.finnhub == 'verified' }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "Finnhub live-sql and upstream contract tests all ran against the real source and passed."

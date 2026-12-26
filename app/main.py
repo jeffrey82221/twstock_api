@@ -23,7 +23,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pathlib import Path
 
-from . import comtrade_source, factory_registry_source, finmind_news_source, foreign_ownership_source, icchain, institutional_source, mops_financial_analysis, mops_material_info_source, mops_quarterly_financials, ohlcv_source, openfun_announcements_source, sec_edgar_source, taifex_source, taiwan_vix_estimate, twse_sbl_source, us_macro_source, us_trade_source, valuation_source
+from . import comtrade_source, factory_registry_source, finmind_news_source, finnhub_news_source, foreign_ownership_source, icchain, institutional_source, mops_financial_analysis, mops_material_info_source, mops_quarterly_financials, ohlcv_source, openfun_announcements_source, sec_edgar_source, taifex_source, taiwan_vix_estimate, twse_sbl_source, us_macro_source, us_trade_source, valuation_source
 from .request_deadline import run_with_deadline, shared
 from .errors import UpstreamQuotaError
 from .sources import UpstreamFetchError
@@ -54,6 +54,9 @@ from .schemas import (
     UsTradeChangeListResponse,
     UsTradeChangesResponse,
     UsTradeSeriesResponse,
+    FinnhubNewsResponse,
+    FinnhubUpdateListResponse,
+    FinnhubUpdateResponse,
     SecFilingsResponse,
     SecFinancialsResponse,
     SecUpdateFilingsResponse,
@@ -1023,6 +1026,79 @@ def api_sec_update_filings(cik: int, obtained_date: date = Query(..., descriptio
          summary="SEC：一次更新的財報數字", description=_SEC_UPDATE_NOTE)
 def api_sec_update_financials(cik: int, obtained_date: date = Query(..., description="取得日。")):
     return _sec_update(cik, obtained_date, "financials")
+
+
+_FINNHUB_NOTES = (
+    "**上游**：[Finnhub](https://finnhub.io/docs/api/company-news) `company-news`。**只讀本機已下載的資料，不打上游**，"
+    "也不需要金鑰；下載用 `python tools/finnhub_update.py download`。\n\n"
+    "**使用限制**：[條款](https://finnhub.io/terms-of-service)限個人使用，資料與由資料衍生的結果都不得提供給他人；"
+    "訂閱結束時必須全部刪除（`python tools/finnhub_update.py purge`）。\n\n"
+    "**PIT**：用 `available_at`（台北時間）。上游的 `datetime` 對 CNBC、Benzinga、SeekingAlpha 早了 4–5 小時，已在 `published_at` 修正；"
+    "原值留在 `finnhub_datetime`。`is_backfilled=true` 看不到取得日以前被刪除或改寫的版本。\n\n"
+    "**不完整**：上游一次最多給 250 則且只留最新的，單日超過時標 `is_cut_off`／`is_capped`。歷史只有約 1 年，超過的缺口補不回來。\n\n"
+)
+
+
+@app.get(
+    "/api/us-news/finnhub/companies/{symbol}",
+    response_model=FinnhubNewsResponse,
+    tags=["US News"],
+    summary="美股個股新聞（Finnhub）",
+    description=(
+        "一家公司在 `as_of` 當天（台北時間）可得的新聞，由新到舊。新聞是事件資料，不內插。\n\n" + _FINNHUB_NOTES
+        + "**最早 as_of**：第一次下載日往前約 1 年。**狀態碼**：不在公司清單、或當天沒有新聞 → 404；日期晚於今天 → 400；當天還沒下載 → 503。"
+    ),
+)
+def api_finnhub_news(
+    symbol: str = ApiPath(..., description="美股代號，例：`NVDA`、`TSM`。清單在 `app/finnhub_companies.csv`。"),
+    as_of: date | None = Query(None, description="查詢日（`YYYY-MM-DD`，台北時間），預設今天。"),
+    mention: Literal["headline", "any"] | None = Query(
+        None, description="`headline` 只看標題提到公司的；`any` 標題或摘要提到的；預設全部。"),
+):
+    today = finnhub_news_source.taipei_today()
+    day = as_of or today
+    if day > today:
+        raise HTTPException(status_code=400, detail="as_of must be <= today (Asia/Taipei)")
+    symbol = symbol.strip().upper()
+    if symbol not in finnhub_news_source.scope():
+        raise HTTPException(status_code=404, detail=f"{symbol!r} is not in the company list")
+    try:
+        return finnhub_news_source.get_news(symbol, day, mention)
+    except finnhub_news_source.NoData as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    except finnhub_news_source.NotDownloaded as exc:
+        raise HTTPException(status_code=503, detail=str(exc))
+
+
+@app.get(
+    "/api/us-news/finnhub/updates",
+    response_model=FinnhubUpdateListResponse,
+    tags=["US News"],
+    summary="Finnhub：本機已下載的更新",
+    description="哪家公司的哪個月在哪一天下載過；`db/poc/finnhub_news_update_list.sql` 讀它。\n\n" + _FINNHUB_NOTES,
+)
+def api_finnhub_updates():
+    return finnhub_news_source.list_updates()
+
+
+@app.get(
+    "/api/us-news/finnhub/updates/{symbol}",
+    response_model=FinnhubUpdateResponse,
+    tags=["US News"],
+    summary="Finnhub：一次更新的內容",
+    description="一家公司一個月份在一個取得日的新新聞、新版本與下載狀況。值取自 `/api/us-news/finnhub/updates`；沒有這次更新回 404。\n\n" + _FINNHUB_NOTES,
+)
+def api_finnhub_update(
+    symbol: str,
+    news_month: date = Query(..., description="新聞月份的第一天。"),
+    obtained_date: date = Query(..., description="取得日。"),
+):
+    try:
+        return finnhub_news_source.get_update(symbol, news_month, obtained_date)
+    except finnhub_news_source.NoData as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    except finnhub_news_source.NotDownloaded as exc:
+        raise HTTPException(status_code=503, detail=str(exc))
 
 
 _MATERIAL_INFO_NOTES = (

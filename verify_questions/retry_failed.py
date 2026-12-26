@@ -90,6 +90,8 @@ RAW = {
     "raw_sec_company": ("sec_company", "sec_update_list", {"cik": "cik", "obtained_date": "obtained_date"}),
     "raw_sec_filing": ("sec_filing", "sec_update_list", {"cik": "cik", "obtained_date": "obtained_date"}),
     "raw_sec_financial": ("sec_financial", "sec_update_list", {"cik": "cik", "obtained_date": "obtained_date"}),
+    "raw_finnhub_news": ("finnhub_news", "finnhub_news_update_list",
+                         {"symbol": "symbol", "news_month": "news_month", "obtained_date": "obtained_date"}),
     "raw_factory_registry": ("factory_registry", "factory_registry_snapshot_list", {"available_date": "available_date"}),
     "raw_market_material_info": ("material_info", "market_material_info_day_list", {"spoke_date": "spoke_date"}),
     # 同上：NULL 是沒有 Token、被限流或上游失敗（503）。

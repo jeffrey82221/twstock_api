@@ -1,0 +1,49 @@
+symbol,name,group,keywords
+NVDA,NVIDIA,semiconductor,nvidia|\bNVDA\b
+AMD,Advanced Micro Devices,semiconductor,advanced micro|\bAMD\b
+AVGO,Broadcom,semiconductor,broadcom|\bAVGO\b
+MRVL,Marvell Technology,semiconductor,marvell|\bMRVL\b
+QCOM,Qualcomm,semiconductor,qualcomm|\bQCOM\b
+INTC,Intel,semiconductor,\bintel\b|\bINTC\b
+MU,Micron Technology,semiconductor,\bmicron\b|[:(]\s?MU\)
+ARM,Arm Holdings,semiconductor,\barm holdings\b|\barm's\b|[:(]\s?ARM\)
+TXN,Texas Instruments,semiconductor,texas instruments|\bTXN\b
+ON,onsemi,semiconductor,\bonsemi\b|\bon semi|[:(]\s?ON\)
+MPWR,Monolithic Power Systems,semiconductor,monolithic power|\bMPWR\b
+ALAB,Astera Labs,semiconductor,\bastera\b|\bALAB\b
+CRDO,Credo Technology,semiconductor,\bcredo\b|\bCRDO\b
+GFS,GlobalFoundries,semiconductor,global\s?foundries|\bGFS\b
+AMKR,Amkor Technology,semiconductor,\bamkor\b|\bAMKR\b
+ASML,ASML,semiconductor_equipment,\bASML\b
+AMAT,Applied Materials,semiconductor_equipment,applied materials|\bAMAT\b
+LRCX,Lam Research,semiconductor_equipment,\blam research\b|\bLRCX\b
+KLAC,KLA,semiconductor_equipment,\bKLAC?\b
+TER,Teradyne,semiconductor_equipment,teradyne|[:(]\s?TER\)
+MSFT,Microsoft,cloud,microsoft|\bMSFT\b|\bazure\b
+AMZN,Amazon,cloud,\bamazon|\bAMZN\b|\bAWS\b
+GOOGL,Alphabet,cloud,alphabet|\bgoogle|\bGOOGL?\b
+META,Meta Platforms,cloud,\bmeta\b|facebook|instagram
+ORCL,Oracle,cloud,\boracle\b|\bORCL\b
+CRWV,CoreWeave,cloud,coreweave|\bCRWV\b
+AAPL,Apple,computer,\bapple\b|\bAAPL\b|\biphone
+DELL,Dell Technologies,computer,\bdell\b
+HPE,Hewlett Packard Enterprise,computer,hewlett packard enterprise|\bHPE\b
+HPQ,HP,computer,\bHP\b|\bHPQ\b|\bHP inc
+SMCI,Super Micro Computer,computer,super\s?micro|\bSMCI\b
+SNDK,Sandisk,computer,\bsandisk\b|\bSNDK\b
+STX,Seagate Technology,computer,\bseagate\b|\bSTX\b
+WDC,Western Digital,computer,western digital|\bWDC\b
+ANET,Arista Networks,network,\barista\b|\bANET\b
+CIEN,Ciena,network,\bciena\b|\bCIEN\b
+COHR,Coherent,network,\bcoherent\b|\bCOHR\b
+LITE,Lumentum,network,\blumentum\b|[:(]\s?LITE\)
+VRT,Vertiv,data_center_power,\bvertiv\b|\bVRT\b
+TSLA,Tesla,automotive,\btesla\b|\bTSLA\b
+NKE,Nike,footwear_apparel,\bnike\b|\bNKE\b
+LULU,Lululemon,footwear_apparel,\blululemon\b|\bLULU\b
+TSM,Taiwan Semiconductor Manufacturing,taiwan_adr,\bTSMC?\b|taiwan semi
+UMC,United Microelectronics,taiwan_adr,united micro|\bUMC\b
+ASX,ASE Technology,taiwan_adr,\bASE\b|\bASX\b
+CHT,Chunghwa Telecom,taiwan_adr,chunghwa|\bCHT\b
+HIMX,Himax Technologies,taiwan_adr,\bhimax\b|\bHIMX\b
+SIMO,Silicon Motion Technology,taiwan_adr,silicon motion|\bSIMO\b
