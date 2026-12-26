@@ -22,6 +22,7 @@ import re
 
 # (group, regex on the view name, i.e. the db/poc file name without ".sql")
 LIVE_SQL_RULES: list[tuple[str, str]] = [
+    ("openfun", r"openfun"),                   # needs OPENFUN_TOKEN; skipped as NOT VERIFIED without it
     ("us-macro", r"us_macro"),
     ("factory", r"factory"),
     ("material-info", r"material_info"),
@@ -39,6 +40,7 @@ LIVE_SQL_RULES: list[tuple[str, str]] = [
 
 # (group, regex on the test function name)
 UPSTREAM_RULES: list[tuple[str, str]] = [
+    ("openfun", r"^test_openfun_"),
     ("us-macro", r"us_macro"),
     ("factory", r"factory"),
     ("material-info", r"material_info"),

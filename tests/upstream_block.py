@@ -1,12 +1,12 @@
 """Live tests of a source that blocks this host: "not verified" instead of "failed" (or "passed").
 
 Only Cloudflare's challenge page counts as a block (`app.errors.is_cloudflare_challenge`), and only the TAIFEX
-tests use this. A blocked test is skipped with `NOT VERIFIED` in its reason; every other error still fails.
+tests use that. The OpenFun tests are skipped the same way without OPENFUN_TOKEN (tests/openfun_live.py). A blocked test is skipped with `NOT VERIFIED` in its reason; every other error still fails.
 Nothing here tries to get past the block.
 
 `publish` (called from tests/conftest.py) prints the blocked tests, and on GitHub Actions also writes them to the
 job summary, a warning annotation and the step output `<group>=verified|not_verified`, which decides whether the
-`taifex-live-verified` job runs.
+`taifex-live-verified` / `openfun-live-verified` job runs.
 """
 from __future__ import annotations
 
@@ -45,16 +45,16 @@ def publish(reports: list, exitstatus: int, group: Optional[str], write_line: Ca
     }
     ran = {r.nodeid for r in reports if r.when == "call" and r.passed}
     if blocked:
-        write_line(f"{NOT_VERIFIED}: {len(blocked)} live test(s) blocked by the upstream, {len(ran)} passed")
+        write_line(f"{NOT_VERIFIED}: {len(blocked)} live test(s) checked nothing, {len(ran)} passed")
         for nodeid, reason in blocked.items():
             write_line(f"  {nodeid}: {reason}")
         if env.get("GITHUB_ACTIONS"):
-            write_line(f"::warning title={group or 'live tests'} {NOT_VERIFIED}::{len(blocked)} live test(s) were "
-                       "blocked by a Cloudflare challenge page and checked nothing")
+            write_line(f"::warning title={group or 'live tests'} {NOT_VERIFIED}::{len(blocked)} live test(s) checked "
+                       "nothing (blocked by the upstream, or no API key)")
         if env.get("GITHUB_STEP_SUMMARY"):
             with open(env["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as f:
-                f.write(f"## ⚠️ {group or 'live tests'}: {NOT_VERIFIED}\n\nThe upstream answered with a Cloudflare "
-                        "challenge page, so these tests checked nothing:\n\n"
+                f.write(f"## ⚠️ {group or 'live tests'}: {NOT_VERIFIED}\n\nThese tests checked nothing, because "
+                        "the upstream blocked this host or needs an API key:\n\n"
                         + "".join(f"- `{nodeid}`\n" for nodeid in blocked) + f"\nPassed: {len(ran)}\n")
     if env.get("GITHUB_OUTPUT") and group and exitstatus == 0 and (blocked or ran):
         with open(env["GITHUB_OUTPUT"], "a", encoding="utf-8") as f:
