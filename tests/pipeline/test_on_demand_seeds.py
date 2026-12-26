@@ -26,6 +26,7 @@ MOPSOV_MODULES = {
     "mops_quarterly_financials.py",  # /quarterly-financials
     "mops_tls.py",                   # TLS context only
     "mopsov_client.py",              # the only module that sends the requests
+    "openfun_announcements_source.py",  # OpenFun's host and index are named after it; mopsov itself is not read
     "schemas.py",                    # descriptions only
     "service.py",                    # /revenue/twse
     "sources.py",                    # /revenue/twse, /product-revenue
@@ -48,7 +49,7 @@ def _mopsov_raw_views():
 
 def test_every_seed_feeding_mopsov_is_on_demand(pipe):
     raws = _mopsov_raw_views()
-    assert len(raws) == 6, raws
+    assert len(raws) == 7, raws
     direct = {seed for raw in raws for seed in pipe.get_upstream_seed_tables(raw)}
     assert direct == set(pipeline.ON_DEMAND_SEEDS)
     assert pipeline.ON_DEMAND_SEEDS <= set(pipe.seed_tables)
@@ -59,6 +60,7 @@ def test_on_demand_views_are_the_mopsov_views_and_everything_built_on_them(pipe)
     assert pipe.on_demand_views == {
         "raw_financial_analysis", "financial_analysis",
         "raw_market_material_info", "material_info",
+        "raw_openfun_material_info", "openfun_material_info", "openfun_material_info_day",
         "raw_monthly_revenue_twse", "monthly_revenue_twse",
         "raw_mops_quarterly_financials", "mops_quarterly_financials",
         "raw_product_revenue_filers", "product_revenue_filer_list", "raw_product_revenue", "product_revenue",

@@ -108,6 +108,13 @@ PIT_REGISTRY: dict[str, dict] = {
         rule="發言日期＋發言時間（announced_at，台北時間）；event_date（事實發生日）只是事件日，可早於或晚於公告，不能當公開日。"
              "after_close 的公告成交用下一個交易日；company_name、market 是 MOPS 現在的值",
         raw="raw_market_material_info", endpoint="/market-material-information"),
+    "openfun_material_info": dict(kind="snapshot", as_of="as_of", event="spoke_date", known="spoke_date", known_src="column",
+        rule="與 material_info 相同：發言日期＋發言時間（announced_at，台北時間），after_close 用下一個交易日；event_date 不是公開日。"
+             "只含現在仍上市櫃的公司（存活者偏誤），不含上市櫃前的公告",
+        raw="raw_openfun_material_info", endpoint="/market-material-information/openfun"),
+    "openfun_material_info_day": dict(kind="event_key", event="spoke_date", known="spoke_date", known_src="close",
+        rule="歐噴單日收錄狀況（資料品質標記，不是市場資訊）；筆數在發言日結束後才固定",
+        raw="raw_openfun_material_info", endpoint="/market-material-information/openfun"),
     "finmind_news": dict(kind="snapshot", as_of="as_of", event="news_date", known="news_date", known_src="close",
         rule="新聞發布時點（只有日期，沒有時分）", raw="raw_finmind_news", endpoint="/news/finmind"),
     "finmind_news_daily": dict(kind="snapshot", as_of="as_of", event="news_date", known="news_date", known_src="close",

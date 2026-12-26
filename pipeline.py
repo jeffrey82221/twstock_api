@@ -23,6 +23,7 @@ ON_DEMAND_SEEDS = frozenset({
     'financial_analysis_year_list',             # t51sb02, t163sb04, t163sb05
     'financial_month_twse_list',                # nas/t21 (every month before the latest one)
     'market_material_info_day_list',            # t05st02
+    'openfun_material_info_day_list',           # MOPS announcements through OpenFun: same rule, though mopsov is not read
     'mops_quarterly_financials_quarter_list',   # t163sb06, t163sb04
     'product_revenue_filer_list',               # t05st08
     'product_revenue_filer_scope_list',         # t05st08 filer lists
