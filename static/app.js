@@ -1259,7 +1259,7 @@ resultEl.addEventListener('click', (e) => {
         <tr>
           <td>${escapeHtml(item.period_start || "")}${item.period_start ? " ～ " : ""}${escapeHtml(item.period_end)}${item.period_type === "annual" ? "（全年）" : ""}</td>
           <td>${escapeHtml(item.calendar_period || "")}</td>
-          <td>${escapeHtml(amount(item))}${item.is_derived ? `（推算：${escapeHtml(item.derivation)}）` : ""}</td>
+          <td>${escapeHtml(amount(item))}${item.is_derived ? `（推算：${escapeHtml(item.derivation)}）` : ""}${item.scale_suspect ? "（單位可能有誤）" : ""}</td>
           <td>${escapeHtml(item.available_at.replace("T", " "))}</td>
           <td>${escapeHtml(item.form)}</td>
           <td>${escapeHtml(item.concept)}</td>
