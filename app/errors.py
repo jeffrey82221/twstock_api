@@ -33,3 +33,7 @@ def is_cloudflare_challenge(response) -> bool:
         and response.headers.get("cf-mitigated", "").strip().lower() == "challenge"
         and "<title>just a moment...</title>" in response.text[:2000].lower()
     )
+
+
+class UpstreamQuotaError(UpstreamFetchError):
+    """The request quota is used up. Nothing is wrong with the data: ask again later (HTTP 503)."""

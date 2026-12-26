@@ -147,7 +147,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        group: [factory, material-info, taifex, finmind, yfinance, gcis, chain, market, twse-tpex, other]
+        group: [factory, material-info, taifex-download, taifex, finmind, yfinance, gcis, chain, market, twse-tpex, other]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -165,12 +165,13 @@ jobs:
         # exit code 5 = this group selected no tests (e.g. "other" while every test has a group)
         run: pytest tests/upstream/ -m upstream_contract -q || test $? -eq 5
 
-  # A blocked TAIFEX (Cloudflare challenge) does not fail the two taifex jobs above, so their green check
-  # alone does not mean the data was checked. This one passes only when it was; "Skipped" = NOT verified.
+  # A challenge page of a TAIFEX source does not fail the taifex jobs above, so their green check alone does
+  # not mean the data was checked. This one passes only when it was; "Skipped" = NOT verified. It covers what the
+  # service uses (OpenAPI and FinMind), not the optional CSV download (test-upstream (taifex-download)).
   taifex-live-verified:
     name: "taifex live data verified (skipped = NOT verified)"
     needs: [test-live-sql, test-upstream]
     if: ${{ !cancelled() && needs.test-live-sql.outputs.taifex == 'verified' && needs.test-upstream.outputs.taifex == 'verified' }}
     runs-on: ubuntu-latest
     steps:
-      - run: echo "TAIFEX live-sql and upstream contract tests all ran against the real site and passed."
+      - run: echo "TAIFEX live-sql and upstream contract tests all ran against the real sources and passed."

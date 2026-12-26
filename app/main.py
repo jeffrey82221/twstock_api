@@ -22,6 +22,7 @@ from pathlib import Path
 
 from . import factory_registry_source, finmind_news_source, foreign_ownership_source, icchain, institutional_source, mops_financial_analysis, mops_material_info_source, mops_quarterly_financials, ohlcv_source, taifex_source, twse_sbl_source, valuation_source
 from .request_deadline import run_with_deadline, shared
+from .errors import UpstreamQuotaError
 from .sources import UpstreamFetchError
 from .schemas import (
     BusinessItemsResponse,
@@ -1315,13 +1316,15 @@ async def market_valuation_summary(
     description=(
         "取得指定交易日的臺股期貨（TX）近月行情與全市場未平倉、臺指選擇權（TXO）買賣權成交量／未平倉量與 Put/Call 比、"
         "三大法人臺股期貨與臺指選擇權交易及未平倉。市場層級資料（無 stock_id），查詢方式與 `/api/market-valuation-summary` 相同。\n\n"
-        "**上游**（臺灣期貨交易所官方免費下載，免 API key，MS950 CSV，`POST https://www.taifex.com.tw/cht/3/<path>`，"
-        "`queryStartDate`／`queryEndDate` 區間最多一個月）：\n"
-        "* `futDataDown`（`down_type=1&commodity_id=TX`）期貨每日交易行情\n"
-        "* `optDataDown`（`down_type=1&commodity_id=TXO`）選擇權每日交易行情（逐履約價，加總成買權／賣權）\n"
-        "* `pcRatioDown` 臺指選擇權 Put/Call 比\n"
-        "* `futContractsDateDown`（`commodityId=TXF`）三大法人－區分各期貨契約\n"
-        "* `callsAndPutsDateDown`（`commodityId=TXO`）三大法人－選擇權買賣權分計\n\n"
+        "**上游**（都免費、免 API key；每張表實際用到哪一個，寫在回應的 `sources`）：\n"
+        "1. `taifex_openapi`：期交所 OpenAPI `https://openapi.taifex.com.tw/v1/`（`DailyMarketReportFut`、`DailyMarketReportOpt`、"
+        "`PutCallRatio`、三大法人 `…DetailsOfFuturesContractsBytheDate`、`…DetailsOfCallsAndPutsBytheDate`）；只有最新一日"
+        "（Put/Call 比約 19 個交易日），取得後永久保存\n"
+        "2. `finmind`：其他日期，FinMind `TaiwanFuturesDaily`、`TaiwanOptionDaily`、`TaiwanFuturesInstitutionalInvestors`、"
+        "`TaiwanOptionInstitutionalInvestors`\n"
+        "3. `taifex_download`：期交所網站 CSV 下載，預設關閉（`TAIFEX_DOWNLOAD=1` 開啟）；遇到 Cloudflare 驗證頁後 6 小時內不再發請求\n\n"
+        "**Put/Call 比**：`put_volume`～`put_call_oi_ratio_pct` 是期交所**公布值**，取不到就是 null（`missing` 含 `pcr`）；"
+        "`quotes_*`、`pcr_volume`、`pcr_oi` 是本服務由逐履約價行情**計算**，兩者不互相替代。\n\n"
         f"**最早日期**：`{taifex_source.FUTURES_MIN_DATE.isoformat()}`（TX 第一個交易日）；早於此日回 HTTP 400。"
         f"TXO 與 Put/Call 比自 `{taifex_source.OPTIONS_MIN_DATE.isoformat()}` 起，之前 `options` 為 null。"
         "三大法人只提供**交易日前三年**（TAIFEX：「提供交易日前三年之資料供查詢，若需歷史資料，請填寫公開資料申購表申請」），"
@@ -1330,9 +1333,10 @@ async def market_valuation_summary(
         "春節休市最長不到兩週），`date` 保留查詢日、`data_date` 為實際交易日；回溯範圍內都沒有交易日回 404。"
         "**PIT**：TAIFEX 於一般時段收盤（13:45）後公布行情、約 15:00 公布三大法人；盤後時段（前一交易日 15:00 至當日 05:00）"
         "依 TAIFEX 慣例歸入當日。因此 `data_date` 的資料在當日收盤後才可得；當日（台北時間）行情或 Put/Call 比還沒出來時跳過當日、"
-        "不寫快取。上游失敗（含 Cloudflare 520、非預期 HTML）回 502，不被 DB http_cache 快取。\n\n"
-        "**快取**：每個資料集按月抓一次；已結束的月份 gzip 存於 `/tmp/taifex_cache/<dataset>/`，當月記憶體快取 30 分鐘。"
-        "請求間隔 ≥ 1 秒、失敗重試 3 次。"
+        "不寫快取。過去的日子若所有來源都還沒有資料，且不能確定是休市，回 502 而不是 404。上游失敗回 502、"
+        "FinMind 額度用完回 503，都不被 DB http_cache 快取，之後可重試。\n\n"
+        "**快取**：OpenAPI 內容永久存於 `~/.local/share/twstock_api/taifex`；FinMind 已定案的月份存於 `/tmp/taifex_cache/`，"
+        "近期的在記憶體快取 30 分鐘。整個請求限時 40 秒。"
     ),
 )
 async def market_derivatives_summary(
@@ -1352,7 +1356,10 @@ async def market_derivatives_summary(
     if d > taifex_source.taipei_today():
         raise HTTPException(status_code=400, detail="`date` must be <= today (Asia/Taipei)")
     try:
-        result = await taifex_source.get_market_derivatives_summary(d, max_lookback_days)
+        result = await run_with_deadline(
+            taifex_source.get_market_derivatives_summary(d, max_lookback_days), taifex_source.TOTAL_BUDGET_S)
+    except UpstreamQuotaError as exc:
+        raise HTTPException(status_code=503, detail=f"TAIFEX data: {exc}", headers={"Retry-After": "900"})
     except UpstreamFetchError as exc:
         # 502：db/setting.sql 會快取 4xx；上游暫時失敗不能變成「無資料」。
         raise HTTPException(status_code=502, detail=f"TAIFEX upstream error: {exc}")

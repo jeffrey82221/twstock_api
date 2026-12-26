@@ -1276,7 +1276,7 @@ class MopsQuarterlyFinancialsResponse(BaseModel):
 # TAIFEX 臺股期貨 / 臺指選擇權每日市場摘要（GET /api/market-derivatives-summary）
 # =====================================================================
 
-_TAIFEX_DL = "臺灣期貨交易所（TAIFEX）每日交易行情下載 `POST https://www.taifex.com.tw/cht/3/{path}`（MS950 CSV，日期區間最多一個月）"
+_TAIFEX_DL = "臺灣期貨交易所（TAIFEX）網站下載的 `{path}` 欄位定義（實際取得管道見 `sources`）"
 
 
 class TaifexAfterHoursSession(BaseModel):
@@ -1388,6 +1388,17 @@ class TaifexInstitutional(BaseModel):
         "同 `options`，以 `CALL`／`PUT` → `identity_en` 為 key。"))
 
 
+class TaifexSources(BaseModel):
+    """每張表的取得管道：`taifex_openapi`（期交所 OpenAPI）、`finmind`（FinMind）、`taifex_download`（期交所網站下載）；null＝沒有資料。"""
+    model_config = ConfigDict(extra="allow")
+
+    futures: Optional[str] = Field(None, description="TX 行情。")
+    options_quotes: Optional[str] = Field(None, description="TXO 逐履約價行情（`quotes_*`、`pcr_volume`、`pcr_oi` 由它計算）。")
+    pcr: Optional[str] = Field(None, description="期交所公布的 Put/Call 比（`put_volume`～`put_call_oi_ratio_pct`）；FinMind 沒有這張表。")
+    institutional_futures: Optional[str] = Field(None, description="三大法人臺股期貨。")
+    institutional_options: Optional[str] = Field(None, description="三大法人臺指選擇權。")
+
+
 class MarketDerivativesSummaryResponse(BaseModel):
     """`GET /api/market-derivatives-summary` 回應：TX / TXO 單一交易日的市場層級摘要。"""
     model_config = ConfigDict(extra="allow")
@@ -1396,7 +1407,8 @@ class MarketDerivativesSummaryResponse(BaseModel):
     date: str = Field(..., description="查詢日（`YYYY-MM-DD`）。")
     data_date: Optional[str] = Field(None, description="實際交易日：查詢日或之前最近、TX 一般時段已有行情的日子（非交易日、當日尚未收盤會回溯）。")
     reason: Optional[str] = Field(None, description="`found=false` 的原因：`no_market_data`。")
-    source: str = Field(..., description="TAIFEX 上游名稱。")
+    source: str = Field(..., description="資料的公布者；每張表的取得管道見 `sources`。")
+    sources: Optional[TaifexSources] = Field(None, description="每張表實際的取得管道。")
     futures: Optional[TaifexFuturesSummary] = Field(None, description="臺股期貨 TX。")
     options: Optional[TaifexOptionsSummary] = Field(None, description="臺指選擇權 TXO；2001-12-24 以前為 null。")
     institutional: Optional[TaifexInstitutional] = Field(None, description="三大法人期貨／選擇權；`institutional_status != ok` 時為 null。")

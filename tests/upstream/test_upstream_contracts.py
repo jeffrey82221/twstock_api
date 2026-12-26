@@ -172,6 +172,69 @@ def test_yfinance_contract():
     assert {"Total Revenue", "Operating Revenue"} & {str(index) for index in frame.index}
 
 # ---- TAIFEX 臺股期貨 / 臺指選擇權（app/taifex_source.py）------------------------------------
+# What the service uses: the OpenAPI (latest day) and FinMind (other days). CI group `taifex`.
+
+def _taifex_openapi(dataset: str) -> list[dict]:
+    import asyncio
+
+    from app import taifex_openapi
+    from app.errors import UpstreamBlockedError
+    from tests.upstream_block import skip_not_verified
+
+    try:
+        return asyncio.run(taifex_openapi._download(dataset))
+    except UpstreamBlockedError as exc:
+        skip_not_verified(str(exc))
+
+
+@pytest.mark.parametrize("dataset", ["futures", "options", "pcr", "inst_futures", "inst_options"])
+def test_taifex_openapi_contract(dataset):
+    """Layout, one day only (`pcr`: a list), complete, and readable by the adapter's parser."""
+    from app import taifex_openapi, taifex_source
+
+    rows = _taifex_openapi(dataset)
+    day = taifex_openapi.check(dataset, rows, taifex_source.taipei_today())
+    if day is None:
+        pytest.skip(f"{dataset}: only the night session of the next trading day is out")
+    parsed = taifex_source.PARSERS[dataset](taifex_openapi.to_taifex_rows(dataset, rows))
+    assert parsed[day.isoformat()]
+    if dataset == "pcr":
+        assert len(parsed) >= 10
+        for summary in parsed.values():
+            ratio = summary["put_open_interest"] / summary["call_open_interest"] * 100
+            assert abs(ratio - summary["put_call_oi_ratio_pct"]) < 0.01, summary
+
+
+def test_taifex_finmind_quotes_give_the_published_put_call_ratio():
+    """The expiry rule and FinMind's quotes together: a monthly settlement day (2024-12-18, official values)."""
+    import asyncio
+    from datetime import date
+
+    from app import taifex_finmind, taifex_source
+
+    day = date(2024, 12, 18)
+    futures = taifex_source.parse_futures(asyncio.run(taifex_finmind.fetch("futures", date(2024, 12, 1), date(2024, 12, 31))))
+    assert len(futures) == 22
+    quotes = taifex_source.parse_options(asyncio.run(taifex_finmind.fetch("options", day, day)))[day.isoformat()]
+    summary = taifex_source.summarize_options(quotes, day, set(futures))
+    assert summary["expiring"] == ["202412"]
+    assert (summary["put_open_interest"], summary["call_open_interest"]) == (51755, 66304)
+
+
+def test_taifex_finmind_institutional_contract():
+    import asyncio
+    from datetime import date
+
+    from app import taifex_finmind, taifex_source
+
+    day = date(2024, 12, 2)
+    futures = taifex_source.parse_inst_futures(asyncio.run(taifex_finmind.fetch("inst_futures", day, day)))["2024-12-02"]
+    options = taifex_source.parse_inst_options(asyncio.run(taifex_finmind.fetch("inst_options", day, day)))["2024-12-02"]
+    assert {r["identity_en"]: r["net_open_interest"] for r in futures}["foreign"] == -37509   # official
+    assert len(futures) == 3 and len(options) == 6
+
+
+# The CSV download of www.taifex.com.tw, off by default (`TAIFEX_DOWNLOAD=1`). CI group `taifex-download`.
 # The adapter's own POST (retries on Cloudflare 520 / 5xx) and decoder are used, so a layout change
 # fails here with the dataset, the missing columns and the actual header in the message.
 # Only Cloudflare's challenge page skips, as NOT VERIFIED (tests/upstream_block.py); anything else fails.
@@ -197,7 +260,7 @@ def _taifex(dataset: str, start, end):
     return taifex_source.decode_csv(content, dataset)
 
 
-def test_taifex_quotes_and_put_call_contracts():
+def test_taifex_download_quotes_and_put_call_contracts():
     from datetime import date
 
     from app import taifex_source
@@ -214,7 +277,7 @@ def test_taifex_quotes_and_put_call_contracts():
     assert (options["put_volume"], options["call_volume"]) == (369290, 304499)
 
 
-def test_taifex_institutional_contracts_inside_three_year_window():
+def test_taifex_download_institutional_contracts_inside_three_year_window():
     from datetime import timedelta
 
     from app import taifex_source
@@ -229,7 +292,7 @@ def test_taifex_institutional_contracts_inside_three_year_window():
     assert len(opt[day]) == 6
 
 
-def test_taifex_institutional_rejects_dates_before_window():
+def test_taifex_download_institutional_rejects_dates_before_window():
     from datetime import timedelta
 
     import pytest as _pytest
@@ -241,49 +304,19 @@ def test_taifex_institutional_rejects_dates_before_window():
         _taifex("inst_futures", old, old + timedelta(days=6))
 
 
-def _taifex_openapi_put_call() -> list[dict]:
-    from app import taifex_source
-    from app.errors import is_cloudflare_challenge
-    from tests.upstream_block import skip_not_verified
-
-    url = "https://openapi.taifex.com.tw/v1/PutCallRatio"
-    response = httpx.get(url, timeout=45.0, headers={"User-Agent": taifex_source.USER_AGENT})
-    if is_cloudflare_challenge(response):
-        skip_not_verified(url)
-    response.raise_for_status()
-    return response.json()
-
-
-def test_taifex_openapi_put_call_contract():
-    """openapi.taifex.com.tw (no date parameter, ~30 days) is not behind the challenge that blocks the
-    download site, so this is still checked when the tests below are not."""
-    from datetime import datetime
-
-    rows = _taifex_openapi_put_call()
-    assert isinstance(rows, list) and rows
-    for row in rows:
-        assert {"Date", "PutVolume", "CallVolume", "PutOI", "CallOI", "PutCallOIRatio%"}.issubset(row), sorted(row)
-        datetime.strptime(row["Date"], "%Y%m%d")
-        put, call = int(row["PutOI"]), int(row["CallOI"])
-        assert put > 0 and call > 0 and int(row["PutVolume"]) > 0 and int(row["CallVolume"]) > 0
-        assert abs(put / call * 100 - float(row["PutCallOIRatio%"])) < 0.01, row
-
-
-def test_taifex_openapi_put_call_matches_download():
+def test_taifex_download_put_call_matches_openapi():
     """Two separate interfaces: the latest OpenAPI Put/Call row must equal pcRatioDown for the same day."""
-    from datetime import datetime
+    from app import taifex_openapi, taifex_source
 
-    from app import taifex_source
-
-    latest = _taifex_openapi_put_call()[0]
-    day = datetime.strptime(latest["Date"], "%Y%m%d").date()
+    latest = _taifex_openapi("pcr")[0]
+    day = taifex_openapi.row_day(latest)
     download = taifex_source.parse_pcr(_taifex("pcr", day, day))[day.isoformat()]
     assert download["put_open_interest"] == int(latest["PutOI"])
     assert download["call_open_interest"] == int(latest["CallOI"])
     assert download["put_call_oi_ratio_pct"] == float(latest["PutCallOIRatio%"])
 
 
-def test_taifex_put_call_open_interest_excludes_contracts_settled_that_day():
+def test_taifex_download_put_call_open_interest_excludes_contracts_settled_that_day():
     """2024-12-18 is the 202412 monthly final settlement day: pcRatioDown reports put 51755 / call 66304,
     the quote totals without 202412 (whose pre-settlement open interest the quote table still lists)."""
     from datetime import date

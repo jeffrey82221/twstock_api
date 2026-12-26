@@ -40,6 +40,7 @@ LIVE_SQL_RULES: list[tuple[str, str]] = [
 UPSTREAM_RULES: list[tuple[str, str]] = [
     ("factory", r"factory"),
     ("material-info", r"material_info"),
+    ("taifex-download", r"taifex_download"),  # optional source, usually behind a Cloudflare challenge
     ("taifex", r"taifex"),
     ("finmind", r"finmind"),
     ("yfinance", r"yfinance"),

@@ -1278,7 +1278,7 @@ resultEl.addEventListener('click', (e) => {
             <tr><td>未平倉</td><td class="num">${number(o.quotes_call_open_interest)}</td><td class="num">${number(o.quotes_put_open_interest)}</td><td class="num">${number(o.pcr_oi, 4)}</td><td class="num">${number(o.put_call_oi_ratio_pct, 2)}</td></tr></tbody></table></div>`
             : `<div class="fo-notice">臺指選擇權 2001-12-24 才上市。</div>`}
           ${instHtml}
-          <div class="inst-source">資料來源：${escapeHtml(body.source || "TAIFEX")}</div>
+          <div class="inst-source">資料來源：${escapeHtml(body.source || "TAIFEX")}${body.sources ? `：${escapeHtml(Object.entries(body.sources).map(([k, v]) => `${k}=${v || "無"}`).join("、"))}` : ""}</div>
         </div>`;
     } catch (error) {
       result.innerHTML = `<div class="inst-card"><div class="inst-empty">請求失敗：${escapeHtml(error.message)}</div></div>`;
