@@ -124,6 +124,7 @@ def test_gap_marks_reach_the_answer(openfun):
 def test_days_compared_with_the_official_page():
     busy = _bins(b60_72=60, b80_90=60)
     assert src.coverage(date(2022, 11, 10), [0] * 144) == ("gap_confirmed", [{"from": "17:10", "to": "17:30"}])
+    assert src.coverage(date(2026, 11, 12), [0] * 144) == ("gap_confirmed", [{"from": "10:20", "to": "16:00"}])
     assert src.coverage(min(src.CHECKED_COMPLETE), busy) == ("no_gap_found", [])
 
 

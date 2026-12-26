@@ -10,7 +10,7 @@ def test_views_flatten_the_stored_answer(pipeline):
     no_text = {**item, "seq_no": 2, "correction_type": "更正", "clause": None, "event_date": None, "has_detail": False, "description": None}
     summary = {"count": 0, "no_detail_count": 0, "excluded_count": 0, "all_types_count": 0,
                "coverage_status": "no_gap_found", "coverage_gaps": [], "late_night_incomplete": False, "items": []}
-    gap = [{"from": "10:20", "to": "15:10"}]
+    gap = [{"from": "10:20", "to": "16:00"}]
     days = {"2024-05-06": {**summary, "count": 2, "no_detail_count": 1, "all_types_count": 9, "items": [item, no_text]},
             "2024-05-07": summary, "2024-05-08": {**summary, "coverage_status": "gap_confirmed", "coverage_gaps": gap}, "2024-05-09": None}
     tool.execute_query(f"DROP SCHEMA IF EXISTS {schema} CASCADE;")

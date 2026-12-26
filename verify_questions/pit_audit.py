@@ -110,7 +110,7 @@ PIT_REGISTRY: dict[str, dict] = {
         raw="raw_market_material_info", endpoint="/market-material-information"),
     "openfun_material_info": dict(kind="snapshot", as_of="as_of", event="spoke_date", known="spoke_date", known_src="column",
         rule="與 material_info 相同：發言日期＋發言時間（announced_at，台北時間），after_close 用下一個交易日；event_date 不是公開日。"
-             "只含現在仍上市櫃的公司（存活者偏誤），不含上市櫃前的公告",
+             "不含 2025 年底以前下市的公司（存活者偏誤），不含上市櫃前的公告",
         raw="raw_openfun_material_info", endpoint="/market-material-information/openfun"),
     "openfun_material_info_day": dict(kind="event_key", event="spoke_date", known="spoke_date", known_src="close",
         rule="歐噴單日收錄狀況（資料品質標記，不是市場資訊）；筆數在發言日結束後才固定",

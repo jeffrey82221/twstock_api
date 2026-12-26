@@ -12,8 +12,10 @@ Checked 2026-12-26 against the official day pages of 56 days in 2013–2026 (num
 更正 / 補充 announcements are separate rows with their own time.
 
 **What is not in it** (each is reported, never silently "no announcement"):
-* companies that have since been delisted (no rows at all: survivorship bias), and the time before a company was
-  listed on TWSE / TPEx (`SCOPE_NOTE`);
+* delisted companies (survivorship bias): all 161 that left TWSE / TPEx from 2013 to 2025 have no row at all. The ten
+  that left in 2026 do, but four of them (3426, 3454, 4987, 6806) stop in 2025-11 or 2025-12, months before they left:
+  OpenFun filled its 2025-12-10 – 2026-07-19 hole after they were gone (`SCOPE_NOTE`);
+* the time before a company was listed on TWSE / TPEx (`SCOPE_NOTE`);
 * a stretch of a day the crawler lost: `coverage_status` / `coverage_gaps`, found by `find_gaps` from the
   ten-minute counts of all announcement types, or confirmed against the official page (`CONFIRMED_GAPS`);
 * most announcements after 23:50 since 2022-07 (`late_night_incomplete`);
@@ -43,7 +45,7 @@ from .sources import (
 
 SEARCH_URL = "https://elastic-mopsov.api.openfun.app/mopsov_announcements/_search"
 SOURCE = f"{openfun_client.ATTRIBUTION}公告快易查歷史庫；原始來源：公開資訊觀測站（MOPS）重大訊息"
-SCOPE_NOTE = ("只含現在仍上市櫃的公司（不含已下市、下櫃公司，直接回測有存活者偏誤），"
+SCOPE_NOTE = ("不含 2025 年底以前下市、下櫃的公司（直接回測有存活者偏誤），2026 年才下市的公司可能缺最後幾個月，"
               "也不含公司上市櫃前（例如興櫃時期）的公告")
 MIN_DATE = date(2013, 1, 1)
 SETTLE_DAYS = 3              # the full text is added after the announcement; younger days are not kept on disk
@@ -54,10 +56,13 @@ PAGE_SIZE = 1000             # the busiest day so far has 1,634 rows
 # Days compared with the official page: rows are missing in the window …
 CONFIRMED_GAPS = {
     date(2022, 11, 10): ("17:10", "17:30"),
-    date(2026, 11, 12): ("10:20", "15:10"),
+    date(2026, 11, 12): ("10:20", "16:00"),     # nothing until 15:10, then about 40% missing
 }
 # … or nothing is: MOPS itself was quiet.
-CHECKED_COMPLETE = frozenset({date(2016, 3, 21), date(2016, 5, 24), date(2026, 7, 8)})
+CHECKED_COMPLETE = frozenset({
+    date(2014, 6, 8), date(2015, 4, 5), date(2016, 3, 21), date(2016, 5, 24), date(2020, 2, 21), date(2020, 2, 29),
+    date(2021, 4, 25), date(2026, 7, 8),
+})
 LATE_NIGHT_INCOMPLETE_FROM = date(2022, 7, 1)
 GAP_MIN_EXPECTED = 50        # announcements of all types that the neighbouring half hours lead one to expect
 _BINS = 144                  # ten-minute bins
