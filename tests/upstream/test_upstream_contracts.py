@@ -546,3 +546,21 @@ def test_sec_ticker_list_contract():
     listed = {row[0] for row in table["data"]}
     gone = [r.ticker for r in sec.scope().values() if r.note != "predecessor" and r.cik not in listed]
     assert len(gone) <= 10, f"no longer listed, update {sec.SCOPE_FILE.name}: {gone}"
+
+
+# ---- Finnhub（app/finnhub_news_source.py，需要 FINNHUB_API_KEY；輸出不含新聞，見 tests/finnhub_live.py）----------
+def test_finnhub_company_news_contract(tmp_path, monkeypatch, record_property):
+    """One quiet week is stored whole, and a busy week is cut at the known cap (2 requests)."""
+    import asyncio
+    from datetime import datetime, time, timedelta, timezone
+
+    from app import finnhub_client, finnhub_news_source as src
+    from tests import finnhub_live as live
+
+    assert finnhub_client.API_URL == "https://finnhub.io/api/v1"
+    expected = live.fetch_small(tmp_path, monkeypatch)
+    end = src._now().date() - timedelta(days=4)
+    items, full = live.call(lambda: asyncio.run(src.fetch_window(live.BUSY, end - timedelta(days=6), end)))
+    live.check(full, f"{len(items)} articles in a busy week: the cap is no longer {src.CAP}, windows would be cut unnoticed")
+    live.check(max(i["published_stamp"] for i in items) >= datetime.combine(end, time(), timezone.utc).timestamp(), "a cut answer no longer keeps the newest articles")
+    record_property("live", f"Finnhub: {expected['finnhub_news_day'][0]} days stored, the cap holds")

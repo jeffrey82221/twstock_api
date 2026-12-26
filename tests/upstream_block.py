@@ -2,8 +2,8 @@
 
 Only Cloudflare's challenge page counts as a block (`app.errors.is_cloudflare_challenge`), and only the TAIFEX
 tests use that. The US trade tests are skipped the same way without CENSUS_API_KEY, the OpenFun tests without
-OPENFUN_TOKEN (tests/openfun_live.py), the SEC tests without SEC_USER_AGENT, and the UN Comtrade tests
-without COMTRADE_API_KEY or when its daily quota is used up (tests/comtrade_live.py). A blocked test is skipped
+OPENFUN_TOKEN (tests/openfun_live.py), the SEC tests without SEC_USER_AGENT, the Finnhub tests without
+FINNHUB_API_KEY (tests/finnhub_live.py), and the UN Comtrade tests without COMTRADE_API_KEY or when its daily quota is used up (tests/comtrade_live.py). A blocked test is skipped
 with `NOT VERIFIED` in its reason; every other error still fails.
 Nothing here tries to get past the block.
 

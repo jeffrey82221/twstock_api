@@ -500,7 +500,30 @@ def live_comtrade(tmp_path_factory, request) -> Iterator[Optional[dict]]:
 
 
 @pytest.fixture(scope="module")
-def live_app_server(tmp_path_factory, live_comtrade) -> Iterator[None]:
+def live_finnhub(tmp_path_factory, request) -> Iterator[Optional[dict]]:
+    """Like `live_comtrade`, for the finnhub views: one week of one company (1 request) for the API that
+    `live_app_server` starts. Yields {"expected"}, {"problem"}, or None when no finnhub view was asked for."""
+    from tests import finnhub_live
+    from tests.ci_groups import live_sql_group
+
+    if not any(live_sql_group(item.callspec.params["sql_path"]) == "finnhub" for item in request.session.items
+               if "sql_path" in getattr(getattr(item, "callspec", None), "params", {})):
+        yield None
+        return
+    folder = tmp_path_factory.mktemp("finnhub")
+    with pytest.MonkeyPatch.context() as patch:
+        try:
+            if _app_server_alive():
+                pytest.skip(f"{finnhub_live.NOT_VERIFIED}: port {APP_PORT} already has an API with its own store, nothing was checked")
+            result = {"expected": finnhub_live.fetch_small(folder, patch)}
+        except (pytest.skip.Exception, pytest.fail.Exception) as exc:
+            result = {"problem": exc}
+        patch.setenv("FINNHUB_NEWS_DIR", str(folder))
+        yield result
+
+
+@pytest.fixture(scope="module")
+def live_app_server(tmp_path_factory, live_comtrade, live_finnhub) -> Iterator[None]:
     """Ensure `app/main.py` is serving on port 5002. Reuses an already-
     running server (started manually, or by another test session) as-is;
     otherwise starts `uvicorn app.main:app --host 0.0.0.0 --port 5002` as a
@@ -523,6 +546,7 @@ def live_app_server(tmp_path_factory, live_comtrade) -> Iterator[None]:
            "US_TRADE_DIR": str(tmp_path_factory.mktemp("us_trade")),
            "US_TRADE_LOAD_FROM_YEAR": str((date.today() - timedelta(days=130)).year)}
     env.pop("COMTRADE_API_KEY", None)  # the API only reads the store
+    env.pop("FINNHUB_API_KEY", None)  # same
     proc = subprocess.Popen(
         [sys.executable, "-m", "uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", str(APP_PORT)],
         cwd=REPO_ROOT,
@@ -766,7 +790,7 @@ def live_prewarm(live_app_server, request) -> Iterator[dict]:
 # ---------------------------------------------------------------------------
 
 
-def test_view_select_one_row_succeeds(live_app_server, live_poc_schema, live_group_deps_warm, live_prewarm, live_comtrade,
+def test_view_select_one_row_succeeds(live_app_server, live_poc_schema, live_group_deps_warm, live_prewarm, live_comtrade, live_finnhub,
                                      record_property, sql_path):
     """`SELECT * FROM poc.<view> LIMIT 1` must succeed and return one real
     row -- confirming the full HTTP-backed pipeline actually works end to
@@ -789,6 +813,13 @@ def test_view_select_one_row_succeeds(live_app_server, live_poc_schema, live_gro
         from tests.openfun_live import check_view
 
         check_view(view, lambda sql: _select_one(live_poc_schema._db_tool._dsn, sql, DEFAULT_TIMEOUT_S))
+        return
+    if "finnhub" in view:  # counts only: the news may not appear in the public CI log
+        from tests.finnhub_live import check_view
+
+        if "problem" in live_finnhub:
+            raise live_finnhub["problem"]
+        check_view(lambda sql: _select_one(live_poc_schema._db_tool._dsn, sql, DEFAULT_TIMEOUT_S)[2], view, live_finnhub["expected"])
         return
     if "us_trade" in view:
         from tests.upstream_block import skip_without_census_key
