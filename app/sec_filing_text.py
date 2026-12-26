@@ -34,7 +34,7 @@ from .sec_edgar_source import NoData, _folder, _read, _write, scope, stored_fili
 FORMS = ("10-K", "20-F", "40-F", "8-K")          # upstream's root forms: amendments and 10-K405 / 10-KT are included
 _FORM = re.compile(r"(?:10-K(?:405|T)?|20-F|40-F|8-K)(?:/A)?")
 NAMES_PER_QUERY = 60
-RULES_VERSION = 2                                # raise it when names or relations match differently: every document is read again
+RULES_VERSION = 3                                # raise it when names or relations match differently: every document is read again
 PARALLEL_SEARCHES = 4
 OVERLAP_DAYS = 10                                # searched again each time: upstream's index can lag
 MAX_UNCLASSIFIED = 5                             # sentences without a relation kept per document and company

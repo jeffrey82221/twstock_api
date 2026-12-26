@@ -331,6 +331,12 @@ def test_a_name_that_two_companies_have_at_the_same_time_is_not_searched(monkeyp
     ("2005-03-09", "Mitac International Corp. (“Mitac”) is a competitor.", {"2315"}),
     ("2016-01-01", "MiTAC Holdings Corporation (“MiTAC”) is a stockholder.", {"3706"}),
     ("2016-01-01", "MiTAC Digital Corporation (MiTAC) sells Magellan.", set()),
+    ("2021-01-28", "We compete with MiTAC Holdings and its affiliates.", {"3706"}),              # no legal suffix behind the name
+    ("2021-01-28", "MiTAC Holdings and MiTAC International own shares.", {"3706", "2315"}),
+    ("2021-01-28", "MiTAC International owns shares.", {"2315"}),
+    ("2021-01-28", "MiTAC Digital sells Magellan.", set()),
+    ("2021-01-28", "The Mitac Group owns shares.", set()),
+    ("2024-02-15", "Our distributors are Edom Technology and Uniquest.", {"3048"}),
     ("2010-06-10", "Largest makers: Nanya PCB, Tripod Technology.", {"8046", "3044"}),
     ("2010-06-11", "Substrates come from Nanya Printed Circuit Board Corporation.", {"8046"}),
     ("2009-11-27", "Nanya Plastic Corporation is an affiliate.", {"1303"}),

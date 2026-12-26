@@ -77,6 +77,15 @@ def test_classify(sentence, relation):
     assert (sec_relations.RULES[rule] if rule else None) == relation
 
 
+@pytest.mark.parametrize("sentence", [
+    "Risks include our acquisition of the customer care business of Alpha, our hiring, impact of Exampletek and competition.",
+    "Risks include our customer relationship management business, impact of Exampletek and competition.",
+    "We negotiate terms, including allocating customer revenue, case by case with Exampletek."])
+def test_the_word_customer_in_another_noun_names_no_customer(sentence):
+    at = sentence.index("Exampletek")
+    assert sec_relations.classify(sentence, at, at + 10) is None
+
+
 def test_every_rule_names_a_known_relation():
     assert set(sec_relations.RULES.values()) == set(sec_relations.RELATIONS)
 

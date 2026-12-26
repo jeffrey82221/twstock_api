@@ -562,7 +562,8 @@ def test_sec_full_text_search_contract():
     annual = {r["document"]: r for r in rows if r["document_type"] == "10-K"}
     assert "nvda-20240128.htm" in annual and all(r["form"] == "10-K" for r in annual.values())
     row = annual["nvda-20240128.htm"]
-    found = text.read_document(asyncio.run(sec_client.fetch(row["url"])), text.Matcher(sec_aliases.build([])), "10-K")
+    found = text.read_document(asyncio.run(sec_client.fetch(row["url"])), text.Matcher(sec_aliases.build([])), "10-K",
+                               row["filing_date"])
     assert ("2330", "supplier") in {(m["stock_id"], m["relation"]) for m in found}
 
 

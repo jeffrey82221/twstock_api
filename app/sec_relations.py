@@ -19,7 +19,7 @@ RULES = {
 _I = re.I
 _SELF = re.compile(r"\b(?:we|our|ours|us|the company|the company[’']s|the registrant)\b", _I)
 _ROLE = re.compile(
-    r"\b(?<!non-)(?:(?P<customer>customers?|end[- ]customers?|distributors?)"
+    r"\b(?<!non-)(?:(?P<customer>(?:end[- ])?customers?(?!\s+(?:care|relationships?|revenues?|services?|support)\b)|distributors?)"
     r"|(?P<supplier>(?:sub-?contractors?|(?:contract|outside|outsourced|original design|third[- ]party)?\s*manufacturers"
     r"|contract manufacturer|manufacturing (?:partners?|contractors?|subcontractors?|services? providers?)"
     r"|(?:third[- ]party |independent |wafer |silicon |semiconductor |merchant )*foundr(?:y|ies)(?: (?:partners?|suppliers?|vendors?))?"
