@@ -1,26 +1,30 @@
 {
   "live_sql": {
-    "covered": 64,
-    "total": 76,
+    "covered": 74,
+    "total": 89,
     "untested": [
       "financial_analysis",
       "material_info",
       "monthly_revenue_twse",
       "mops_quarterly_financials",
+      "openfun_material_info",
+      "openfun_material_info_day",
       "product_revenue",
       "product_revenue_filer_list",
       "raw_financial_analysis",
       "raw_market_material_info",
       "raw_monthly_revenue_twse",
       "raw_mops_quarterly_financials",
+      "raw_openfun_material_info",
       "raw_product_revenue",
       "raw_product_revenue_filers"
     ]
   },
   "upstream": {
-    "covered": 17,
-    "total": 32,
+    "covered": 21,
+    "total": 37,
     "untested": [
+      "https://elastic-mopsov.api.openfun.app/mopsov_announcements/_search",
       "https://mops.twse.com.tw/mops/api/redirectToOld",
       "https://mopsov.twse.com.tw",
       "https://mopsov.twse.com.tw/mops/web/ajax_t05st02",

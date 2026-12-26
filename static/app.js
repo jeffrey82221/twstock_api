@@ -1171,13 +1171,14 @@ resultEl.addEventListener('click', (e) => {
 })();
 
 // ============================================================================
-// MOPS 個股重大訊息（GET /api/company/{stock_id}/material-information）
+// 個股重大訊息：MOPS 官方版（/material-information）與歐噴歷史庫（/material-information/openfun）
 // ============================================================================
-(function initMaterialInfo() {
-  const form = document.getElementById("materialInfoForm");
-  const stk = document.getElementById("materialInfoStk");
-  const day = document.getElementById("materialInfoDate");
-  const result = document.getElementById("materialInfoResult");
+["materialInfo", "openfunInfo"].forEach(function initMaterialInfo(prefix) {
+  const path = prefix === "openfunInfo" ? "material-information/openfun" : "material-information";
+  const form = document.getElementById(`${prefix}Form`);
+  const stk = document.getElementById(`${prefix}Stk`);
+  const day = document.getElementById(`${prefix}Date`);
+  const result = document.getElementById(`${prefix}Result`);
   if (!form || !stk || !day || !result) return;
 
   const SESSIONS = { before_open: "開盤前", trading_hours: "盤中", after_close: "收盤後" };
@@ -1191,10 +1192,12 @@ resultEl.addEventListener('click', (e) => {
     button.disabled = true;
     result.innerHTML = `<div class="inst-empty">查詢中 ...</div>`;
     try {
-      const response = await fetch(api(`/api/company/${encodeURIComponent(code)}/material-information?as_of=${encodeURIComponent(day.value)}`));
+      const response = await fetch(api(`/api/company/${encodeURIComponent(code)}/${path}?as_of=${encodeURIComponent(day.value)}`));
       const body = await response.json().catch(() => ({}));
       if (response.status === 404) {
-        result.innerHTML = message(`${code} 在 ${day.value} 沒有發布重大訊息。`);
+        const gap = String(body.detail || "").includes("may be missing");
+        result.innerHTML = message(gap ? `歐噴沒有 ${code} 在 ${day.value} 的重大訊息，但這天有漏抓的時段，請改查官方版。`
+          : prefix === "openfunInfo" ? `歐噴沒有收錄 ${code} 在 ${day.value} 的重大訊息。` : `${code} 在 ${day.value} 沒有發布重大訊息。`);
         return;
       }
       if (!response.ok) {
@@ -1205,7 +1208,7 @@ resultEl.addEventListener('click', (e) => {
       const rows = body.items.map((item) => `
         <tr>
           <td>${escapeHtml(item.spoke_time || "—")}<br />${escapeHtml(SESSIONS[item.session] || "")}</td>
-          <td><details><summary>${escapeHtml(item.subject)}</summary><pre style="white-space:pre-wrap">${escapeHtml(item.description)}</pre></details></td>
+          <td><details><summary>${escapeHtml(item.subject)}</summary><pre style="white-space:pre-wrap">${escapeHtml(item.description ?? "歐噴沒有這則公告的全文，請改查官方版。")}</pre></details></td>
           <td>${item.clause == null ? "—" : `第 ${escapeHtml(String(item.clause))} 款`}</td>
           <td>${escapeHtml(item.event_date || "—")}</td>
           <td>${escapeHtml(item.correction_type || "")}</td>
@@ -1213,7 +1216,9 @@ resultEl.addEventListener('click', (e) => {
       result.innerHTML = `
         <div class="inst-card">
           <div class="head"><span class="name">${escapeHtml(body.items[0].company_name)}</span><span class="code">${escapeHtml(body.stock_id)}</span><span class="meta">${escapeHtml(body.as_of)} 發布 ${body.count} 則</span></div>
-          ${body.is_complete ? "" : `<div class="fo-notice">今天還沒結束，之後可能還有新公告。</div>`}
+          ${body.is_complete === false ? `<div class="fo-notice">今天還沒結束，之後可能還有新公告。</div>` : ""}
+          ${(body.coverage_gaps || []).map((gap) => `<div class="fo-notice">歐噴這天 ${escapeHtml(gap.from)}–${escapeHtml(gap.to)} ${body.coverage_status === "gap_confirmed" ? "有" : "可能有"}漏抓的公告。</div>`).join("")}
+          ${body.scope ? `<div class="fo-notice">${escapeHtml(body.scope)}。</div>` : ""}
           <div class="mv-table-wrap"><table class="mv-table"><thead><tr><th>發言時間</th><th>主旨（點開看全文）</th><th>符合條款</th><th>事實發生日</th><th>更正／補充</th></tr></thead><tbody>${rows}</tbody></table></div>
           <div class="inst-source">資料來源：${escapeHtml(body.source)}</div>
         </div>`;
@@ -1223,7 +1228,7 @@ resultEl.addEventListener('click', (e) => {
       button.disabled = false;
     }
   });
-})();
+});
 
 // ============================================================================
 // 美國公債殖利率 / WTI 原油（GET /api/us-macro/series/{series_id}）

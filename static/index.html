@@ -82,6 +82,17 @@
   </section>
 
   <section class="panel">
+    <h2>個股重大訊息歷史庫（歐噴 OpenFun）</h2>
+    <p class="sub">資料集：<a href="https://data.openfun.tw/" target="_blank" rel="noopener">OpenFun 歐噴資料庫</a>「公告快易查」，<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC-BY-4.0</a>；原始來源：公開資訊觀測站（MOPS）。最早 2013-01-01，不含 2025 年底以前下市、下櫃的公司，也不含上市櫃前的公告。需要設定 OPENFUN_TOKEN。</p>
+    <form id="openfunInfoForm" class="search">
+      <input id="openfunInfoStk" type="text" placeholder="股票代號 例如 2330" autocomplete="off" value="2330" required />
+      <input id="openfunInfoDate" type="date" min="2013-01-01" value="2024-11-12" required />
+      <button type="submit">查詢</button>
+    </form>
+    <div id="openfunInfoResult" class="inst-result"></div>
+  </section>
+
+  <section class="panel">
     <h2>美國公債殖利率 / WTI 原油</h2>
     <p class="sub">查詢日當天在台灣已經公開的最新值，以及最近 30 天的走勢明細。殖利率來自聯準會理事會 H.15，WTI 來自美國能源資訊署 EIA。假日與尚未公布時取最近一筆並標示實際資料日。</p>
     <form id="usMacroForm" class="search">
@@ -160,8 +171,10 @@
   <a href="https://finmind.github.io/" target="_blank" rel="noopener">FinMind</a>
   ·
   <a href="https://mops.twse.com.tw/mops/web/t05st08" target="_blank" rel="noopener">公開資訊觀測站 (MOPS)</a>
+  ·
+  <a href="https://data.openfun.tw/" target="_blank" rel="noopener">OpenFun 歐噴資料庫（CC-BY-4.0）</a>
 </footer>
 
-<script src="./app.js?v=fa1"></script>
+<script src="./app.js?v=of1"></script>
 </body>
 </html>
