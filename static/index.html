@@ -117,6 +117,35 @@
   </section>
 
   <section class="panel">
+    <h2>各國雙邊貿易（UN Comtrade）</h2>
+    <p class="sub">查詢日當天已公開的進出口金額。台灣（TWN）只申報年資料，月資料請看夥伴國自台灣的進口。「沒有紀錄」與「尚未公布或缺報」都不是 0。<strong>Source: UN Comtrade。資料僅供內部使用，不得對外散布。</strong></p>
+    <form id="comtradeForm" class="search">
+      <select id="comtradeSeries">
+        <option value="USA,TWN,M,M">美國自台灣進口（月）</option>
+        <option value="USA,MEX,M,M">美國自墨西哥進口（月）</option>
+        <option value="USA,VNM,M,M">美國自越南進口（月）</option>
+        <option value="USA,CHN,M,M">美國自中國進口（月）</option>
+        <option value="USA,WLD,M,M">美國自全世界進口（月）</option>
+        <option value="MEX,TWN,M,M">墨西哥自台灣進口（月）</option>
+        <option value="CHN,TWN,M,A">中國自台灣進口（年）</option>
+        <option value="TWN,USA,X,A">台灣對美國出口（年）</option>
+        <option value="TWN,WLD,X,A">台灣對全世界出口（年）</option>
+      </select>
+      <select id="comtradeCommodity">
+        <option value="8542">8542 積體電路</option>
+        <option value="8471">8471 電腦</option>
+        <option value="847150">847150 伺服器等處理單元</option>
+        <option value="8473">8473 電腦零件</option>
+        <option value="8517">8517 通訊設備</option>
+        <option value="TOTAL">全部商品</option>
+      </select>
+      <input id="comtradeDate" type="date" min="2010-07-17" required />
+      <button type="submit">查詢</button>
+    </form>
+    <div id="comtradeResult" class="inst-result"></div>
+  </section>
+
+  <section class="panel">
     <h2>臺股期貨 / 臺指選擇權每日摘要（TAIFEX）</h2>
     <p class="sub">TX 近月行情與全市場未平倉、TXO Put/Call 比（TAIFEX 公布值與本服務由逐履約價行情計算的 PCR）、三大法人期貨／選擇權未平倉。非交易日回溯並標示實際交易日。期貨最早 1998-07-21、選擇權 2001-12-24；三大法人 2018-06-05。</p>
     <form id="taifexForm" class="search">

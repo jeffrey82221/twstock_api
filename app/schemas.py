@@ -708,6 +708,110 @@ class UsTradeChangesResponse(_UsTradeInfo):
     items: list[UsTradeChangeItem] = Field(..., description="台灣與全部國家合計的各 HS4。")
 
 
+_ComtradeStatus = Literal["reported", "not_listed", "code_not_in_edition", "not_reported"]
+
+
+class _ComtradeValue(BaseModel):
+    status: _ComtradeStatus = Field(..., description=(
+        "`reported` 有紀錄；`not_listed` 該國已申報但沒有這一筆；`code_not_in_edition` 該國的 HS 版本沒有這個代碼；"
+        "`not_reported` 該國這一期尚未公開。後三者金額都是 null，不是 0。"))
+    value_usd: float | None = Field(None, description="金額（美元，當期價格）：進口優先用 CIF，出口用 FOB。")
+    cif_usd: float | None = Field(None, description="CIF 金額（含運保費）；該國沒有提供時為 null。")
+    fob_usd: float | None = Field(None, description="FOB 金額；該國沒有提供時為 null。")
+    is_reported: bool | None = Field(None, description="true＝該國直接申報的明細；false＝由明細加總。")
+    is_aggregate: bool | None = Field(None, description="true＝聯合國由明細加總的列（四位碼、全世界、TOTAL）。")
+    hs_edition: str | None = Field(None, description="該國申報用的 HS 版本：H0＝1992 … H6＝2022。")
+    available_date: date | None = Field(None, description="台灣可以取得這個版本的日期（官方釋出日的次日）。")
+    available_basis: Literal["official_release", "official_revision", "obtained"] | None = Field(
+        None, description="`official_revision`＝重新釋出過，先前的數值看不到。")
+
+
+class ComtradePeriodValue(_ComtradeValue):
+    """一個期間的值；沒有值的期間也有一列。"""
+
+    period: str = Field(..., description="資料期間 `YYYY` 或 `YYYYMM`。")
+    period_end: date = Field(..., description="期間最後一天。")
+    first_available_date: date | None = Field(None, description="該國這一期第一次釋出的次日。")
+    obtained_date: date | None = Field(None, description="本系統取得這個版本的日期。")
+
+
+class ComtradeTradeResponse(BaseModel):
+    """`GET /api/comtrade/trade` 回應。"""
+
+    source: str = Field(..., description="引用寫法。")
+    as_of: date = Field(..., description="查詢日。")
+    frequency: str = Field(..., description="`A` 年、`M` 月。")
+    reporter_code: int = Field(..., description="申報國 UN 代碼。")
+    reporter_name: str | None = Field(None, description="申報國名稱；台灣是 `Other Asia, nes`。")
+    partner_code: int = Field(..., description="夥伴國 UN 代碼；0＝全世界。")
+    partner_name: str | None = Field(None, description="夥伴國名稱。")
+    flow: str = Field(..., description="`M` 進口、`X` 出口、`RX` 再出口。")
+    commodity: str = Field(..., description="HS 代碼。")
+    commodity_name: str = Field(..., description="品項名稱。")
+    unit: str = Field(..., description="單位。")
+    data_period: str | None = Field(None, description="查詢日已公開、有金額的最新一期。")
+    value_usd: float | None = Field(None, description="最新一期的金額。")
+    available_date: date | None = Field(None, description="最新一期的可得日，`<= as_of`。")
+    last_checked: date | None = Field(None, description="最近一次完整檢查上游的日期；之後釋出的資料不在這裡。")
+    count: int = Field(..., description="`items` 筆數。")
+    items: list[ComtradePeriodValue] = Field(..., description="區間內的每一期，由舊到新。")
+
+
+class ComtradeChange(BaseModel):
+    """一個期間在一個取得日有異動。"""
+
+    frequency: str = Field(..., description="`A` 年、`M` 月。")
+    period: str = Field(..., description="資料期間。")
+    obtained_date: date = Field(..., description="取得日（台北時間）。")
+
+
+class ComtradeChangeListResponse(BaseModel):
+    """`GET /api/comtrade/changes` 回應。"""
+
+    source: str = Field(..., description="引用寫法。")
+    changes: list[ComtradeChange] = Field(..., description="已保存的異動，由舊到新。")
+    last_checked: dict[str, date | None] = Field(..., description="年、月資料最近一次完整檢查上游的日期。")
+
+
+class ComtradeDataset(BaseModel):
+    """一個國家一期資料的申報狀態。"""
+
+    period: str = Field(..., description="資料期間。")
+    period_end: date = Field(..., description="期間最後一天。")
+    reporter_code: int = Field(..., description="申報國 UN 代碼。")
+    reporter_name: str | None = Field(None, description="申報國名稱。")
+    status: Literal["released", "not_reported", "no_data_returned"] = Field(..., description=(
+        "`released` 已釋出；`not_reported` 取得日當天沒有這一期；`no_data_returned` 清單說已釋出，但資料 API 沒有回傳。"))
+    hs_edition: str | None = Field(None, description="HS 版本。")
+    first_released_date: date | None = Field(None, description="官方第一次釋出日。")
+    last_released_date: date | None = Field(None, description="官方最近一次釋出日。")
+    first_available_date: date | None = Field(None, description="第一次釋出的次日。")
+    available_date: date = Field(..., description="這個版本的可得日。")
+    available_basis: str | None = Field(None, description="可得日的依據。")
+    obtained_date: date = Field(..., description="取得日。")
+
+
+class ComtradeChangeItem(_ComtradeValue):
+    """新的、修訂的或撤下的一個數值。"""
+
+    reporter_code: int = Field(..., description="申報國 UN 代碼。")
+    partner_code: int = Field(..., description="夥伴國 UN 代碼；0＝全世界。")
+    partner_name: str | None = Field(None, description="夥伴國名稱。")
+    flow: str = Field(..., description="`M`、`X`、`RX`。")
+    commodity: str = Field(..., description="HS 代碼。")
+
+
+class ComtradeChangesResponse(BaseModel):
+    """`GET /api/comtrade/changes/{frequency}/{period}` 回應。"""
+
+    source: str = Field(..., description="引用寫法。")
+    frequency: str = Field(..., description="`A` 年、`M` 月。")
+    period: str = Field(..., description="資料期間。")
+    obtained_date: date = Field(..., description="取得日。")
+    datasets: list[ComtradeDataset] = Field(..., description="各國的申報狀態。")
+    items: list[ComtradeChangeItem] = Field(..., description="數值。")
+
+
 class UsMacroVersion(BaseModel):
     """某一天的值的一個版本。"""
 
