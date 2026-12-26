@@ -133,6 +133,22 @@
   </section>
 
   <section class="panel">
+    <h2>美股個股新聞（Finnhub）</h2>
+    <p class="sub">查詢日當天（台灣時間）可得的新聞，只讀本機已下載的公司與日期。時間已修正上游的時區錯誤。限個人使用，不得對外提供資料或衍生結果。</p>
+    <form id="finnhubForm" class="search">
+      <input id="finnhubSymbol" type="text" placeholder="美股代號 例如 TSM" autocomplete="off" value="TSM" required />
+      <select id="finnhubMention">
+        <option value="">全部新聞</option>
+        <option value="any">標題或摘要提到公司</option>
+        <option value="headline">標題提到公司</option>
+      </select>
+      <input id="finnhubDate" type="date" value="2026-12-10" required />
+      <button type="submit">查詢</button>
+    </form>
+    <div id="finnhubResult" class="inst-result"></div>
+  </section>
+
+  <section class="panel">
     <h2>美國公債殖利率 / WTI 原油</h2>
     <p class="sub">查詢日當天在台灣已經公開的最新值，以及最近 30 天的走勢明細。殖利率來自聯準會理事會 H.15，WTI 來自美國能源資訊署 EIA。假日與尚未公布時取最近一筆並標示實際資料日。</p>
     <form id="usMacroForm" class="search">
