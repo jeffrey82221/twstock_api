@@ -15,6 +15,7 @@ from datetime import date, datetime, timedelta
 from typing import Literal
 
 from fastapi import FastAPI, HTTPException, Query
+from fastapi import Path as Path_
 
 logger = logging.getLogger("twstock_api.main")
 from fastapi.middleware.cors import CORSMiddleware
@@ -22,7 +23,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pathlib import Path
 
-from . import factory_registry_source, finmind_news_source, foreign_ownership_source, icchain, institutional_source, mops_financial_analysis, mops_material_info_source, mops_quarterly_financials, ohlcv_source, taifex_source, taiwan_vix_estimate, twse_sbl_source, us_macro_source, valuation_source
+from . import factory_registry_source, finmind_news_source, foreign_ownership_source, icchain, institutional_source, mops_financial_analysis, mops_material_info_source, mops_quarterly_financials, ohlcv_source, sec_edgar_source, taifex_source, taiwan_vix_estimate, twse_sbl_source, us_macro_source, valuation_source
 from .request_deadline import run_with_deadline, shared
 from .errors import UpstreamQuotaError
 from .sources import UpstreamFetchError
@@ -47,6 +48,12 @@ from .schemas import (
     UsMacroChangeListResponse,
     UsMacroChangesResponse,
     UsMacroSeriesResponse,
+    SecFilingsResponse,
+    SecFinancialsResponse,
+    SecUpdateFilingsResponse,
+    SecUpdateFinancialsResponse,
+    SecUpdateListResponse,
+    SecUpdateProfileResponse,
     CompanyMaterialInfoResponse,
     MarketValuationSummaryResponse,
     CompanyValuationResponse,
@@ -712,6 +719,121 @@ async def api_us_macro_changes(
         return us_macro_source.get_changes(series_id, obtained_date)
     except us_macro_source.NoData as exc:
         raise HTTPException(status_code=404, detail=str(exc))
+
+
+_SEC_NOTES = (
+    "**上游**：美國證券交易委員會 [EDGAR](https://www.sec.gov/search-filings/edgar-application-programming-interfaces)"
+    "（公開申報內容可自由取用，免 API key）。需要設定 `SEC_USER_AGENT`（聯絡資訊），沒有設定回 503。"
+    "每秒最多 5 次請求（官方上限 10 次）；被拒絕（403／429）後停止所有請求，直到人工確認。\n\n"
+    "**PIT**：`available_at` 是公眾可以讀到申報的台北時間，由 SEC 收件時間推得；美股盤後申報通常是台灣隔天清晨。"
+    "`available_date <= as_of` 才會回傳。公司基本資料**只有現值**，只從 `profile_obtained_date` 起有效，不能當歷史值用。"
+)
+_SecCompanyId = Path_(..., description="美股代號（`NVDA`）或 CIK（`1045810`）；已下市公司請用 CIK。")
+_SEC_EARLIEST = date(1993, 1, 1)
+
+
+def _sec_day(as_of: date | None) -> date:
+    today = sec_edgar_source.taipei_today()
+    day = as_of or today
+    if not _SEC_EARLIEST <= day <= today:
+        raise HTTPException(status_code=400, detail=f"as_of must be between {_SEC_EARLIEST} and today (Asia/Taipei)")
+    return day
+
+
+@app.get(
+    "/api/sec/companies/{company}/filings",
+    response_model=SecFilingsResponse,
+    tags=["SEC EDGAR"],
+    summary="美國公司的 SEC 申報清單",
+    description=(
+        "`as_of` 當天已公開的年報、季報、重大事件報告（8-K）、外國公司報告（20-F、6-K）與延遲申報通知，由新到舊。"
+        "`count < total` 表示被 `limit` 截斷。\n\n" + _SEC_NOTES + "\n\n"
+        "**最早**：電子申報自 1993 年起，各公司不同。**狀態碼**：查無公司 → 404；日期超出範圍 → 400；上游失敗 → 503。"
+    ),
+)
+async def api_sec_filings(
+    company: str = _SecCompanyId,
+    as_of: date | None = Query(None, description="查詢日（`YYYY-MM-DD`，台北時間），預設今天。"),
+    form: list[str] | None = Query(None, description="只看這些表格，可重複；例：`form=10-K&form=10-K/A`。"),
+    item: str | None = Query(None, pattern=r"^\d{1,2}(\.\d{2})?$", description="只看含這個 Item 代碼的 8-K，例：`1.01`。"),
+    limit: int = Query(50, ge=1, le=1000, description="最多回傳幾份。"),
+):
+    try:
+        return await sec_edgar_source.get_filings(company, _sec_day(as_of), form, item, limit)
+    except sec_edgar_source.NoData as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+
+
+@app.get(
+    "/api/sec/companies/{company}/financials",
+    response_model=SecFinancialsResponse,
+    tags=["SEC EDGAR"],
+    summary="美國公司的財報數字（XBRL，含當時版本）",
+    description=(
+        "每個科目與期間在 `as_of` 當天已公開的最新版本；之後的重編不會出現在較早的 `as_of`。\n\n"
+        "**科目**：" + "、".join(f"`{m}`" for m in sec_edgar_source.METRICS) + "。各公司使用的 XBRL 科目不同，"
+        "`concept` 是實際採用的科目；對不到就沒有這一列，不推測。\n\n"
+        "**期間**：以 `period_start`／`period_end` 判斷，適用非曆年與 52／53 週會計年度。沒有直接申報的單季"
+        "（多半是第四季與現金流量）由累計數相減，標 `is_derived=true`；EPS 與股數不推算。"
+        "股票分割後，舊期間的 EPS 會在之後的申報出現新版本。\n\n" + _SEC_NOTES + "\n\n"
+        "**最早**：XBRL 自 2009 年起分批實施，較早的期間只有比較數字。20-F 公司只有年度數字，單位可能是當地貨幣。"
+        "**狀態碼**：查無公司或沒有資料 → 404；日期超出範圍 → 400；未知科目 → 422；上游失敗 → 503。"
+    ),
+)
+async def api_sec_financials(
+    company: str = _SecCompanyId,
+    as_of: date | None = Query(None, description="查詢日（`YYYY-MM-DD`，台北時間），預設今天。"),
+    metric: list[Literal[tuple(sec_edgar_source.METRICS)]] | None = Query(None, description="只看這些科目，可重複。"),
+    period_type: list[Literal["quarter", "ytd_6m", "ytd_9m", "annual", "instant", "other"]] | None = Query(
+        None, description="只看這些期間類型，可重複。"),
+    start: date | None = Query(None, description="只看這天以後結束的期間。"),
+):
+    try:
+        return await sec_edgar_source.get_financials(company, _sec_day(as_of), metric, period_type, start)
+    except sec_edgar_source.NoData as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+
+
+@app.get(
+    "/api/sec/updates",
+    response_model=SecUpdateListResponse,
+    tags=["SEC EDGAR"],
+    summary="SEC：公司清單裡已下載的更新",
+    description=(
+        "哪家公司在哪一天取得了新內容；`db/poc/sec_update_list.sql` 讀它。**只讀本機，不打上游**："
+        "先執行 `python tools/sec_update.py download`。\n\n" + _SEC_NOTES
+    ),
+)
+def api_sec_updates():
+    return sec_edgar_source.list_updates()
+
+
+def _sec_update(cik: int, obtained_date: date, kind: str) -> dict:
+    try:
+        return sec_edgar_source.get_update(cik, obtained_date, kind)
+    except sec_edgar_source.NoData as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+
+
+_SEC_UPDATE_NOTE = "只讀本機已下載的內容，不打上游；該日沒有更新回 404。值取自 `/api/sec/updates`。\n\n" + _SEC_NOTES
+
+
+@app.get("/api/sec/updates/{cik}/profile", response_model=SecUpdateProfileResponse, tags=["SEC EDGAR"],
+         summary="SEC：一次更新的公司基本資料", description=_SEC_UPDATE_NOTE)
+def api_sec_update_profile(cik: int, obtained_date: date = Query(..., description="取得日。")):
+    return _sec_update(cik, obtained_date, "profile")
+
+
+@app.get("/api/sec/updates/{cik}/filings", response_model=SecUpdateFilingsResponse, tags=["SEC EDGAR"],
+         summary="SEC：一次更新的申報", description=_SEC_UPDATE_NOTE)
+def api_sec_update_filings(cik: int, obtained_date: date = Query(..., description="取得日。")):
+    return _sec_update(cik, obtained_date, "filings")
+
+
+@app.get("/api/sec/updates/{cik}/financials", response_model=SecUpdateFinancialsResponse, tags=["SEC EDGAR"],
+         summary="SEC：一次更新的財報數字", description=_SEC_UPDATE_NOTE)
+def api_sec_update_financials(cik: int, obtained_date: date = Query(..., description="取得日。")):
+    return _sec_update(cik, obtained_date, "financials")
 
 
 _MATERIAL_INFO_NOTES = (
