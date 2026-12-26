@@ -1,0 +1,202 @@
+cik,ticker,name,group,note
+1158449,AAP,ADVANCE AUTO PARTS INC,automotive,named
+1034670,ALV,AUTOLIV INC,automotive,named
+1521332,APTV,Aptiv PLC,automotive,named
+866787,AZO,AUTOZONE INC,automotive,named
+908255,BWA,BORGWARNER INC,automotive,named
+26780,DAN,DANA Inc,automotive,named
+868780,DORM,"Dorman Products, Inc.",automotive,named
+37996,F,FORD MOTOR CO,automotive,named
+1467858,GM,General Motors Co,automotive,named
+355811,GNTX,GENTEX CORP,automotive,named
+40987,GPC,GENUINE PARTS CO,automotive,named
+1811210,LCID,"Lucid Group, Inc.",automotive,named
+842162,LEA,LEAR CORP,automotive,named
+1065696,LKQ,LKQ CORP,automotive,named
+1910139,MBLY,Mobileye Global Inc.,automotive,named
+749098,MGA,MAGNA INTERNATIONAL INC,automotive,named
+898173,ORLY,O REILLY AUTOMOTIVE INC,automotive,named
+75362,PCAR,PACCAR INC,automotive,named
+1874178,RIVN,"Rivian Automotive, Inc. / DE",automotive,named
+1318605,TSLA,"Tesla, Inc.",automotive,named
+1111335,VC,VISTEON CORP,automotive,named
+1018724,AMZN,AMAZON COM INC,cloud,named
+1144879,APLD,Applied Digital Corp.,cloud,named
+1769628,CRWV,"CoreWeave, Inc.",cloud,named
+1652044,GOOGL,Alphabet Inc.,cloud,named
+1326801,META,"Meta Platforms, Inc.",cloud,named
+789019,MSFT,MICROSOFT CORP,cloud,named
+1513845,NBIS,Nebius Group N.V.,cloud,named
+1341439,ORCL,ORACLE CORP,cloud,named
+927003,AEIS,ADVANCED ENERGY INDUSTRIES INC,components,sic
+46129,ALNT,ALLIENT INC,components,sic
+1037868,AME,AMETEK INC/,components,named
+820313,APH,AMPHENOL CORP /DE/,components,sic
+729580,BELFA,BEL FUSE INC /NJ,components,sic
+1111928,IPGP,IPG PHOTONICS CORP,components,sic
+65270,MEI,METHODE ELECTRONICS INC,components,sic
+1049521,MRCY,MERCURY SYSTEMS INC,components,sic
+1005284,OLED,UNIVERSAL DISPLAY CORP PA,components,sic
+1477294,ST,Sensata Technologies Holding plc,components,named
+1385157,TEL,TE Connectivity plc,components,named
+103730,VSH,VISHAY INTERTECHNOLOGY INC,components,sic
+320193,AAPL,Apple Inc.,computer,sic
+1571996,DELL,Dell Technologies Inc.,computer,sic
+1121788,GRMN,GARMIN LTD,computer,named
+1645590,HPE,Hewlett Packard Enterprise Co,computer,sic
+47217,HPQ,HP INC,computer,sic
+51143,IBM,INTERNATIONAL BUSINESS MACHINES CORP,computer,sic
+1032975,LOGI,LOGITECH INTERNATIONAL S.A.,computer,named
+1002047,NTAP,"NetApp, Inc.",computer,sic
+1474432,P,"Everpure, Inc.",computer,named
+1375365,SMCI,"Super Micro Computer, Inc.",computer,sic
+1517396,SSYS,STRATASYS LTD.,computer,sic
+1587523,KN,Knowles Corp,consumer_electronics,sic
+1314727,SONO,Sonos Inc,consumer_electronics,sic
+1664703,BE,Bloom Energy Corp,data_center_power,named
+32604,EMR,EMERSON ELECTRIC CO,data_center_power,named
+1551182,ETN,Eaton Corp plc,data_center_power,named
+1996810,GEV,GE Vernova Inc.,data_center_power,named
+48898,HUBB,HUBBELL INC,data_center_power,named
+833444,JCI,Johnson Controls International plc,data_center_power,named
+67347,MOD,"MODEXUS SOLUTIONS, INC.",data_center_power,named
+1720635,NVT,nVent Electric plc,data_center_power,named
+80420,POWL,POWELL INDUSTRIES INC,data_center_power,named
+1674101,VRT,Vertiv Holdings Co,data_center_power,named
+7536,ARW,"ARROW ELECTRONICS, INC.",distribution,sic
+8858,AVT,AVNET INC,distribution,sic
+1402057,CDW,CDW Corp,distribution,named
+1050377,CNXN,PC CONNECTION INC,distribution,sic
+932696,NSIT,INSIGHT ENTERPRISES INC,distribution,named
+1022408,PLUS,EPLUS INC,distribution,sic
+918965,SCSC,"SCANSOURCE, INC.",distribution,sic
+1177394,SNX,TD SYNNEX CORP,distribution,named
+1973239,ARM,ARM HOLDINGS PLC /UK,eda_ip,named
+813672,CDNS,CADENCE DESIGN SYSTEMS INC,eda_ip,named
+883241,SNPS,SYNOPSYS INC,eda_ip,named
+863436,BHE,BENCHMARK ELECTRONICS INC,ems_pcb,sic
+1030894,CLS,CELESTICA INC,ems_pcb,sic
+26058,CTS,CTS CORP,ems_pcb,sic
+866374,FLEX,FLEX LTD.,ems_pcb,sic
+898293,JBL,JABIL INC,ems_pcb,sic
+785786,PLXS,PLEXUS CORP,ems_pcb,sic
+897723,SANM,SANMINA CORP,ems_pcb,sic
+1116942,TTMI,TTM TECHNOLOGIES INC,ems_pcb,sic
+1463101,ENPH,"Enphase Energy, Inc.",energy,named
+1274494,FSLR,"FIRST SOLAR, INC.",energy,sic
+1474735,GNRC,GENERAC HOLDINGS INC.,energy,named
+1419612,SEDG,"SOLAREDGE TECHNOLOGIES, INC.",energy,sic
+1050797,COLM,COLUMBIA SPORTSWEAR CO,footwear_apparel,named
+1334036,CROX,"Crocs, Inc.",footwear_apparel,named
+910521,DECK,DECKERS OUTDOOR CORP,footwear_apparel,named
+39911,GAP,GAP INC,footwear_apparel,named
+94845,LEVI,LEVI STRAUSS & CO,footwear_apparel,named
+1397187,LULU,lululemon athletica inc.,footwear_apparel,named
+320187,NKE,"NIKE, Inc.",footwear_apparel,named
+78239,PVH,PVH CORP. /DE/,footwear_apparel,named
+1037038,RL,RALPH LAUREN CORP,footwear_apparel,named
+1336917,UAA,"Under Armour, Inc.",footwear_apparel,named
+103379,VFC,V F CORP,footwear_apparel,named
+1424929,FOXF,FOX FACTORY HOLDING CORP,leisure,named
+1500435,GPRO,"GoPro, Inc.",leisure,named
+793952,HOG,"HARLEY-DAVIDSON, INC.",leisure,named
+931015,PII,Polaris Inc.,leisure,named
+1639825,PTON,"PELOTON INTERACTIVE, INC.",leisure,named
+1158114,AAOI,"APPLIED OPTOELECTRONICS, INC.",network,named
+926282,ADTN,"ADTRAN Holdings, Inc.",network,sic
+1596532,ANET,"Arista Networks, Inc.",network,named
+913142,BDC,BELDEN INC.,network,sic
+1406666,CALX,"CALIX, INC",network,named
+936395,CIEN,CIENA CORP,network,sic
+23197,CMTL,COMTECH TELECOMMUNICATIONS CORP /DE/,network,sic
+820318,COHR,COHERENT CORP.,network,sic
+858877,CSCO,"CISCO SYSTEMS, INC.",network,sic
+1078271,EXTR,EXTREME NETWORKS INC,network,sic
+1048695,FFIV,"F5, INC.",network,sic
+1408710,FN,Fabrinet,network,sic
+24741,GLW,CORNING INC /NY,network,sic
+780571,ITRI,"ITRON, INC.",network,sic
+1633978,LITE,Lumentum Holdings Inc.,network,named
+68505,MSI,"Motorola Solutions, Inc.",network,sic
+1122904,NTGR,"NETGEAR, INC.",network,sic
+1094285,TDY,TELEDYNE TECHNOLOGIES INC,network,named
+1511737,UI,Ubiquiti Inc.,network,sic
+912093,VIAV,VIAVI SOLUTIONS INC.,network,sic
+764478,BBY,BEST BUY CO INC,retail,named
+909832,COST,COSTCO WHOLESALE CORP /NEW,retail,named
+1326380,GME,GameStop Corp.,retail,named
+354950,HD,"HOME DEPOT, INC.",retail,named
+60667,LOW,LOWES COMPANIES INC,retail,named
+27419,TGT,TARGET CORP,retail,named
+104169,WMT,Walmart Inc.,retail,named
+6281,ADI,ANALOG DEVICES INC,semiconductor,sic
+1736297,ALAB,"Astera Labs, Inc.",semiconductor,named
+866291,ALGM,"ALLEGRO MICROSYSTEMS, INC.",semiconductor,sic
+1280263,AMBA,AMBARELLA INC,semiconductor,named
+2488,AMD,ADVANCED MICRO DEVICES INC,semiconductor,sic
+1047127,AMKR,"AMKOR TECHNOLOGY, INC.",semiconductor,sic
+1730168,AVGO,Broadcom Inc.,semiconductor,named
+1807794,CRDO,Credo Technology Group Holding Ltd,semiconductor,named
+772406,CRUS,"CIRRUS LOGIC, INC.",semiconductor,sic
+29002,DIOD,DIODES INC /DEL/,semiconductor,sic
+1709048,GFS,GLOBALFOUNDRIES Inc.,semiconductor,named
+50863,INTC,INTEL CORP,semiconductor,sic
+56978,KLIC,KULICKE & SOFFA INDUSTRIES INC,semiconductor,sic
+855658,LSCC,LATTICE SEMICONDUCTOR CORP,semiconductor,sic
+827054,MCHP,MICROCHIP TECHNOLOGY INC,semiconductor,sic
+1280452,MPWR,"MONOLITHIC POWER SYSTEMS, INC.",semiconductor,sic
+1835632,MRVL,"Marvell Technology, Inc.",semiconductor,named
+1493594,MTSI,"MACOM Technology Solutions Holdings, Inc.",semiconductor,sic
+723125,MU,MICRON TECHNOLOGY INC,semiconductor,sic
+1045810,NVDA,NVIDIA CORP,semiconductor,sic
+1413447,NXPI,NXP Semiconductors N.V.,semiconductor,named
+1097864,ON,ON SEMICONDUCTOR CORP,semiconductor,sic
+1114995,PI,IMPINJ INC,semiconductor,named
+833640,POWI,POWER INTEGRATIONS INC,semiconductor,named
+804328,QCOM,QUALCOMM INC/DE,semiconductor,sic
+917273,RMBS,RAMBUS INC,semiconductor,named
+1451809,SITM,SITIME Corp,semiconductor,named
+1038074,SLAB,SILICON LABORATORIES INC.,semiconductor,sic
+88941,SMTC,SEMTECH CORP,semiconductor,sic
+932787,STM,STMicroelectronics N.V.,semiconductor,sic
+4127,SWKS,"SKYWORKS SOLUTIONS, INC.",semiconductor,sic
+817720,SYNA,SYNAPTICS Inc,semiconductor,sic
+928876,TSEM,TOWER SEMICONDUCTOR LTD,semiconductor,sic
+97476,TXN,TEXAS INSTRUMENTS INC,semiconductor,sic
+895419,WOLF,"WOLFSPEED, INC.",semiconductor,named
+6951,AMAT,APPLIED MATERIALS INC /DE,semiconductor_equipment,sic
+937966,ASML,ASML HOLDING NV,semiconductor_equipment,named
+1109138,CAMT,CAMTEK LTD,semiconductor_equipment,named
+21535,COHU,COHU INC,semiconductor_equipment,named
+1101302,ENTG,ENTEGRIS INC,semiconductor_equipment,named
+1039399,FORM,FORMFACTOR INC,semiconductor_equipment,sic
+1652535,ICHR,"ICHOR HOLDINGS, LTD.",semiconductor_equipment,named
+319201,KLAC,KLA CORP,semiconductor_equipment,sic
+707549,LRCX,LAM RESEARCH CORP,semiconductor_equipment,named
+1049502,MKSI,MKS INC,semiconductor_equipment,named
+1109345,NVMI,NOVA LTD.,semiconductor_equipment,sic
+704532,ONTO,ONTO INNOVATION INC.,semiconductor_equipment,named
+810136,PLAB,PHOTRONICS INC,semiconductor_equipment,sic
+97210,TER,"TERADYNE, INC",semiconductor_equipment,sic
+1275014,UCTT,"Ultra Clean Holdings, Inc.",semiconductor_equipment,named
+1122411,ASX,"ASE Technology Holding Co., Ltd.",taiwan_adr,named
+1342338,HIMX,"Himax Technologies, Inc.",taiwan_adr,named
+1329394,SIMO,Silicon Motion Technology CORP,taiwan_adr,named
+1046179,TSM,TAIWAN SEMICONDUCTOR MANUFACTURING CO LTD,taiwan_adr,named
+1033767,UMC,UNITED MICROELECTRONICS CORP,taiwan_adr,named
+1091667,CHTR,"CHARTER COMMUNICATIONS, INC. /MO/",telecom,named
+1166691,CMCSA,COMCAST CORP,telecom,named
+1418819,IRDM,Iridium Communications Inc.,telecom,named
+732717,T,AT&T INC.,telecom,named
+1283699,TMUS,"T-Mobile US, Inc.",telecom,named
+797721,VSAT,VIASAT INC,telecom,named
+732712,VZ,VERIZON COMMUNICATIONS INC,telecom,named
+55242,KMT,KENNAMETAL INC,tools,named
+59527,LECO,LINCOLN ELECTRIC HOLDINGS INC,tools,named
+1024478,ROK,"ROCKWELL AUTOMATION, INC",tools,named
+91440,SNA,Snap-on Inc,tools,named
+93556,SWK,"STANLEY BLACK & DECKER, INC.",tools,named
+737758,TTC,TORO CO,tools,named
+1288776,GOOGL,Google Inc. (predecessor),cloud,predecessor
+1441634,AVGO,Avago Technologies Ltd (predecessor),semiconductor,predecessor
+1649338,AVGO,Broadcom Ltd (predecessor),semiconductor,predecessor

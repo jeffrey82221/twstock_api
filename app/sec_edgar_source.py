@@ -424,8 +424,10 @@ def build_versions(facts: dict, filings: list[dict]) -> list[dict]:
             if start:
                 first, last = date.fromisoformat(start), date.fromisoformat(end)
                 kind = period_type(first, last)
+                if kind in CUMULATIVE:
+                    year_starts.add(first)
                 if kind == "annual":
-                    year_starts.update((first, last + timedelta(days=1)))
+                    year_starts.add(last + timedelta(days=1))
         changed, recast = [], set()
         for key in sorted(values, key=lambda k: (k[0], k[1], k[3], k[2] or "")):
             metric, unit, start, end = key
