@@ -1278,6 +1278,60 @@ resultEl.addEventListener('click', (e) => {
 })();
 
 // ============================================================================
+// UN Comtrade 各國雙邊貿易（GET /api/comtrade/trade）
+// ============================================================================
+(function initComtrade() {
+  const form = document.getElementById("comtradeForm");
+  const series = document.getElementById("comtradeSeries");
+  const commodity = document.getElementById("comtradeCommodity");
+  const day = document.getElementById("comtradeDate");
+  const result = document.getElementById("comtradeResult");
+  if (!form || !series || !commodity || !day || !result) return;
+
+  day.value = new Date().toISOString().slice(0, 10);
+  const STATUS = { not_listed: "沒有紀錄", code_not_in_edition: "當時的 HS 沒有這個代碼", not_reported: "尚未公布或缺報" };
+  const BASIS = { official_release: "官方釋出", official_revision: "官方重新釋出（先前的值看不到）", obtained: "本系統取得日" };
+  const message = (text) => `<div class="inst-card"><div class="inst-empty">${escapeHtml(text)}</div></div>`;
+  const usd = (value) => `${(value / 1e6).toLocaleString("en-US", { maximumFractionDigits: 1 })} 百萬美元`;
+
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (!day.value) return;
+    const button = form.querySelector("button");
+    button.disabled = true;
+    result.innerHTML = `<div class="inst-empty">查詢中 ...</div>`;
+    try {
+      const [reporter, partner, flow, frequency] = series.value.split(",");
+      const query = new URLSearchParams({ reporter, partner, flow, frequency, commodity: commodity.value, as_of: day.value });
+      const response = await fetch(api(`/api/comtrade/trade?${query}`));
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        const detail = typeof body.detail === "string" ? body.detail : `HTTP ${response.status}`;
+        result.innerHTML = message(`錯誤：${detail}`);
+        return;
+      }
+      const rows = body.items.slice().reverse().map((item) => `
+        <tr>
+          <td>${escapeHtml(item.period)}</td>
+          <td>${item.status === "reported" ? usd(item.value_usd) : escapeHtml(STATUS[item.status] || item.status)}</td>
+          <td>${escapeHtml(item.available_date || "—")}</td>
+          <td>${escapeHtml(BASIS[item.available_basis] || "—")}</td>
+        </tr>`).join("");
+      result.innerHTML = `
+        <div class="inst-card">
+          <div class="head"><span class="name">${escapeHtml(series.selectedOptions[0].text)}</span><span class="code">${body.data_period ? usd(body.value_usd) : "沒有數值"}</span><span class="meta">${escapeHtml(body.commodity)} ${escapeHtml(body.commodity_name)}，查詢日 ${escapeHtml(body.as_of)}，資料期間 ${escapeHtml(body.data_period || "—")}</span></div>
+          <div class="mv-table-wrap"><table class="mv-table"><thead><tr><th>期間</th><th>金額</th><th>可得日</th><th>可得日依據</th></tr></thead><tbody>${rows}</tbody></table></div>
+          <div class="inst-source">${escapeHtml(body.source)}，不得對外散布。最近一次檢查上游：${escapeHtml(body.last_checked || "尚未完整檢查")}</div>
+        </div>`;
+    } catch (error) {
+      result.innerHTML = message(`請求失敗：${error.message}`);
+    } finally {
+      button.disabled = false;
+    }
+  });
+})();
+
+// ============================================================================
 // TAIFEX 臺股期貨 / 臺指選擇權每日摘要（GET /api/market-derivatives-summary）
 // ============================================================================
 (function initTaifexSummary() {

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
 
 from datetime import date, datetime, timedelta
 
@@ -22,7 +23,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pathlib import Path
 
-from . import factory_registry_source, finmind_news_source, foreign_ownership_source, icchain, institutional_source, mops_financial_analysis, mops_material_info_source, mops_quarterly_financials, ohlcv_source, taifex_source, taiwan_vix_estimate, twse_sbl_source, us_macro_source, valuation_source
+from . import comtrade_source, factory_registry_source, finmind_news_source, foreign_ownership_source, icchain, institutional_source, mops_financial_analysis, mops_material_info_source, mops_quarterly_financials, ohlcv_source, taifex_source, taiwan_vix_estimate, twse_sbl_source, us_macro_source, valuation_source
 from .request_deadline import run_with_deadline, shared
 from .errors import UpstreamQuotaError
 from .sources import UpstreamFetchError
@@ -44,6 +45,9 @@ from .schemas import (
     CompanyFactoriesResponse,
     FactorySnapshotsResponse,
     ListedFactoriesResponse,
+    ComtradeChangeListResponse,
+    ComtradeChangesResponse,
+    ComtradeTradeResponse,
     UsMacroChangeListResponse,
     UsMacroChangesResponse,
     UsMacroSeriesResponse,
@@ -626,6 +630,106 @@ async def api_factory_registry_listed_factories(
     try:
         return factory_registry_source.get_snapshot(available_date)
     except factory_registry_source.NoSnapshot as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+
+
+_COMTRADE_NOTES = (
+    "**來源**：[UN Comtrade](https://comtradeplus.un.org/)（Source: UN Comtrade）。條款只允許內部使用，"
+    "**未經聯合國許可不得以任何形式對外散布這些資料**，所以這個服務不可公開。\n\n"
+    "**只讀本機資料**：這裡不會呼叫聯合國的 API，也不會用掉額度。資料由 `tools/comtrade_fetch.py` 手動下載，"
+    "`last_checked` 是最近一次完整檢查的日期；還沒下載過回 503。\n\n"
+    "**台灣**是代碼 490「Other Asia, nes」（可輸入 `TWN`），原則上可能含其他未列名的亞洲地區。台灣只申報**年**資料；"
+    "月資料要看夥伴國的申報（例如美國、墨西哥自台灣進口）。\n\n"
+    "**`status`**：`reported` 上游有這一筆；`not_listed` 該國已申報，但沒有這個夥伴與品項的紀錄（沒有貿易，或沒有分列），"
+    "金額是 null、不是 0；`code_not_in_edition` 該國當時的 HS 版本沒有這個代碼；`not_reported` 查詢日當天看不到該國這一期的資料。\n\n"
+    "**PIT**：上游每一期只留一個版本。`available_date` 是這個版本官方釋出日的次日；`available_basis`：`official_release` "
+    "第一次釋出的版本；`official_revision` 之後又重新釋出過，**先前的數值看不到**（`first_available_date` 是第一次釋出的次日）；"
+    "`obtained` 本系統取得日。聯合國在 2020–2023 年大量重新釋出舊的月資料，所以多數舊月份的可得日比當年晚很多。\n\n"
+    "**加總**：進口多為 CIF、出口為 FOB。`X` 已含 `RX`；六位碼已含在四位碼裡；`WLD` 是全世界合計；不要相加。"
+    "月資料加總不一定等於年資料。"
+)
+_ComtradeFrequency = Literal["A", "M"]
+_ComtradeCommodity = Literal[tuple(comtrade_source.COMMODITIES)]
+
+
+def _comtrade_period(frequency: str, value: str | None, name: str) -> str | None:
+    if value is not None and not re.fullmatch(r"(19|20)\d\d" + ("" if frequency == "A" else r"(0[1-9]|1[0-2])"), value):
+        raise HTTPException(status_code=400, detail=f"{name} must be {'YYYY' if frequency == 'A' else 'YYYYMM'}")
+    return value
+
+
+@app.get(
+    "/api/comtrade/trade",
+    response_model=ComtradeTradeResponse,
+    tags=["Market Data"],
+    summary="UN Comtrade：兩國之間一個 HS 品項的進口或出口金額（美元）",
+    description=(
+        "回傳 `as_of` 當天已公開的版本；區間內每一期都有一列，缺報與沒有紀錄的期間也列出並標明原因。\n\n" + _COMTRADE_NOTES + "\n\n"
+        "**有收錄的組合**：所有國家自台灣（與全世界）的進口；美國自所有國家的進口；"
+        + "、".join(comtrade_source.HUBS.values()) + "對美國與全世界的出口、再出口；台灣對所有國家的出口（年）。其他組合回 400。\n\n"
+        "**品項**：" + "；".join(f"`{code}` {name}" for code, (name, _) in comtrade_source.COMMODITIES.items()) + "。\n\n"
+        "**最早**：年資料 1997、月資料 201001；`as_of` 最早 "
+        + "、".join(f"{'年' if f == 'A' else '月'}資料 `{d.isoformat()}`" for f, d in comtrade_source.EARLIEST_AS_OF.items())
+        + "，更早回 400。該國當天沒有任何已公開的資料回 404。"
+    ),
+)
+def api_comtrade_trade(
+    reporter: str = Query(..., description="申報國：UN 代碼（`842`）或 ISO 三碼（`USA`）；台灣用 `TWN` 或 `490`。"),
+    partner: str = Query("TWN", description="夥伴國，寫法同上；全世界用 `WLD` 或 `0`。"),
+    commodity: _ComtradeCommodity = Query("8542", description="HS 品項。"),
+    flow: Literal["M", "X", "RX"] = Query("M", description="`M` 進口、`X` 出口（含再出口）、`RX` 再出口。"),
+    frequency: _ComtradeFrequency = Query("M", description="`M` 月、`A` 年。"),
+    as_of: date | None = Query(None, description="查詢日（`YYYY-MM-DD`，台北時間），預設今天。"),
+    start: str | None = Query(None, description="起始期間 `YYYYMM` 或 `YYYY`，預設最近兩年（年資料十年）。"),
+    end: str | None = Query(None, description="結束期間，預設查詢日已公開的最新一期。"),
+):
+    today = comtrade_source.taipei_today()
+    day, earliest = as_of or today, comtrade_source.EARLIEST_AS_OF[frequency]
+    if not earliest <= day <= today:
+        raise HTTPException(status_code=400, detail=f"as_of must be between {earliest.isoformat()} and today (Asia/Taipei)")
+    start, end = _comtrade_period(frequency, start, "start"), _comtrade_period(frequency, end, "end")
+    if start and start < comtrade_source.FIRST_PERIOD[frequency]:
+        raise HTTPException(status_code=400, detail=f"start must be >= {comtrade_source.FIRST_PERIOD[frequency]}")
+    if start and end and start > end:
+        raise HTTPException(status_code=400, detail="start must be <= end")
+    try:
+        return comtrade_source.get_trade(frequency, reporter, partner, commodity, flow, day, start, end)
+    except comtrade_source.NotCollected as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    except comtrade_source.NoData as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+
+
+@app.get(
+    "/api/comtrade/changes",
+    response_model=ComtradeChangeListResponse,
+    tags=["Market Data"],
+    summary="UN Comtrade：本機已保存的異動清單",
+    description="每個（頻率、期間、取得日）一列；`db/poc/comtrade_change_list.sql` 讀它。\n\n" + _COMTRADE_NOTES,
+)
+def api_comtrade_change_list():
+    return comtrade_source.list_changes()
+
+
+@app.get(
+    "/api/comtrade/changes/{frequency}/{period}",
+    response_model=ComtradeChangesResponse,
+    response_model_exclude_none=True,
+    tags=["Market Data"],
+    summary="UN Comtrade：一個期間在一個取得日的新值與修訂",
+    description=(
+        "`datasets` 是各國這一期的申報狀態，`items` 是新的、修訂的或撤下的數值；值為 null 的欄位不列出。沒有異動回 404。\n\n"
+        + _COMTRADE_NOTES
+    ),
+)
+def api_comtrade_changes(
+    frequency: _ComtradeFrequency,
+    period: str,
+    obtained_date: date = Query(..., description="取得日，值取自 `/api/comtrade/changes`。"),
+):
+    try:
+        return comtrade_source.get_changes(frequency, _comtrade_period(frequency, period, "period"), obtained_date)
+    except comtrade_source.NoData as exc:
         raise HTTPException(status_code=404, detail=str(exc))
 
 
