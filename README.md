@@ -70,7 +70,7 @@ python tools/mopsov_prefetch.py revenue --from 2022-11 --to 2024-12
 
 ### SEC EDGAR 的即時測試需要聯絡資訊
 
-SEC 要求程式在 User-Agent 附聯絡方式。CI 沒有 `SEC_USER_AGENT` 時，`sec` 的 contract 與 live view 測試會略過並標示 `NOT VERIFIED`，不算驗證通過。本機設定後（環境變數或 `envs/.env`）用 4 次請求：
+SEC 要求程式在 User-Agent 附聯絡方式。CI 從 repository secret `SEC_USER_AGENT` 讀取，只傳給 `sec` 組；沒有設定時（來自 fork 的 PR 一定沒有），`sec` 的 contract 與 live view 測試會略過並標示 `NOT VERIFIED`，不算驗證通過。本機設定後（環境變數或 `envs/.env`）用 4 次請求：
 
 ```bash
 UPSTREAM_GROUP=sec RUN_UPSTREAM_CONTRACT_TESTS=1 pytest tests/upstream/ -m upstream_contract -q
