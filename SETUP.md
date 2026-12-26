@@ -99,7 +99,7 @@ p.create_views()    # DROP SCHEMA poc CASCADE 後依 DAG 順序重建所有 view
 
 透過 create views 確認 SQL 語法皆正確且可運行。建立 view 不會打 API，所以不需要先啟動步驟 (5)。
 
-驗證：`poc` 的 view 數等於 `db/poc/*.sql` 的檔數（2026-12-05 為 70；2026-12-20 v0.0.12 加 TAIFEX 後為 73；2026-12-24 v0.0.13 加 MOPS 重大訊息後為 76；2026-12-25 v0.0.14 加登記工廠名錄後為 79；2026-12-26 v0.0.15 加美國殖利率與 WTI 後為 82；v0.0.17 加臺指 VIX 試算值後為 85）。
+驗證：`poc` 的 view 數等於 `db/poc/*.sql` 的檔數（2026-12-05 為 70；2026-12-20 v0.0.12 加 TAIFEX 後為 73；2026-12-24 v0.0.13 加 MOPS 重大訊息後為 76；2026-12-25 v0.0.14 加登記工廠名錄後為 79；2026-12-26 v0.0.15 加美國殖利率與 WTI 後為 82；v0.0.17 加臺指 VIX 試算值後為 85；v0.0.18 加美國 HS4 進出口後為 88）。
 
 ```bash
 ls db/poc/*.sql | wc -l
@@ -231,11 +231,12 @@ WHERE n.nspname IN ('poc','pop','hidden') AND c.relkind IN ('r','v','m') GROUP B
 # 2026-12-25（v0.0.14 登記工廠名錄）：hidden 30、poc 79、pop 79（seed 30 + IMMV 49）
 # 2026-12-26（v0.0.15 美國殖利率與 WTI）：hidden 31、poc 82、pop 82（seed 31 + IMMV 51）
 # 2026-12-26（v0.0.17 臺指 VIX 試算值）：hidden 32、poc 85、pop 85（seed 32 + IMMV 53）
+# 2026-12-26（v0.0.18 美國 HS4 進出口）：hidden 33、poc 88、pop 88（seed 33 + IMMV 55）
 
 .venv/bin/python -c "
 from collections import Counter; from pipeline import Pipeline
 print(Counter(d['status'] for d in Pipeline().pop_definition_drift()))"
-# Counter({'ok': 70})：pop 定義與 db/poc 的 SQL 一致（v0.0.12 起 73、v0.0.13 起 76、v0.0.14 起 79、v0.0.15 起 82、v0.0.17 起 85）
+# Counter({'ok': 70})：pop 定義與 db/poc 的 SQL 一致（v0.0.12 起 73、v0.0.13 起 76、v0.0.14 起 79、v0.0.15 起 82、v0.0.17 起 85、v0.0.18 起 88）
 ```
 
 接著開始試著 insert 資料，量測每張 seed 一次能 insert 幾列（需要步驟 (5) 的 API）：
