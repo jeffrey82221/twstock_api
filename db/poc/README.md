@@ -1907,10 +1907,11 @@ ESTIMATE_OBSERVE_MINUTES=60 .venv/bin/python db/poc/scripts/estimate_seed_fill_a
 
 - **上游 SQL**：[raw_sec_financial](#raw_sec_financial)
 - **HTTP API endpoint**：無（純 JSON 攤平）
-- 主鍵 `(cik, metric, unit, period_start, period_end, accession_number)`，每個數字的每個版本一列。2026-12-26 共 327,933 列、68 MB。
+- 主鍵 `(cik, metric, unit, period_start, period_end, accession_number)`，每個數字的每個版本一列。2026-12-26 共 338,823 列、70 MB。
 - **PIT**：取 `available_date <= T`，再取每個 `(cik, metric, unit, period_start, period_end)` 中 `available_at` 最大的一列（寫法見 Q137、Q138）。
-- **科目**：`revenue`、`cost_of_revenue`、`gross_profit`、`research_and_development`、`operating_income`、`net_income`、`eps_basic`、`eps_diluted`、`diluted_shares`、`operating_cash_flow`、`capital_expenditure`、`cash`、`receivables`、`inventory`、`current_assets`、`total_assets`、`current_liabilities`、`total_liabilities`、`equity`。對應的 XBRL 科目在 `app/sec_edgar_source.py` 的 `METRICS`，實際採用的寫在 `concept`；沒有對應就沒有列。
+- **科目**：`revenue`、`cost_of_revenue`、`gross_profit`、`research_and_development`、`operating_income`、`net_income`、`net_income_including_nci`、`eps_basic`、`eps_diluted`、`diluted_shares`、`operating_cash_flow`、`capital_expenditure`、`cash`、`receivables`、`inventory`、`current_assets`、`total_assets`、`current_liabilities`、`total_liabilities`、`equity`。對應的 XBRL 科目在 `app/sec_edgar_source.py` 的 `METRICS`，實際採用的寫在 `concept`；沒有對應就沒有列。
 - **科目怎麼選**：依 `METRICS` 的順序；同一份申報有多個候選時，用「營收 − 成本 = 毛利」判斷。成本對不上毛利就不收。附註裡的局部數字不會取代已知的總額。
+- **兩種淨利不可混用**：`net_income` 歸屬母公司股東，算 EPS、本益比、ROE 用這個；`net_income_including_nci` 是合併淨利，含子公司少數股權。公司沒申報的那一種沒有列，不互相填補；缺一種不代表兩者相等，不要用 `COALESCE` 合併。公司標錯時，錯的那一種不收：該申報沒有少數股權損益，而兩種淨利每一期都差三成以上，或金額相同、正負相反；哪一種錯由 EPS × 股數判斷。清單中有 6 家，例如 Ciena 2009–2016 年把部門獲利標成合併淨利，SolarEdge 2025 年的 10-K 則是歸屬母公司那一種標錯。
 - **單季**：`is_derived = true` 是累計數相減，只在兩段口徑相同、有共同科目時才推算。年度重編後，第四季保留原來的推算值，不和新的年度數字相加減。
 - **跨公司比較**用 `calendar_period`（期間中點所在的曆季）。12／16 週制的公司（例如 Costco）偶爾有兩季落在同一個曆季。
 - **先排除 `scale_suspect = true`**（2026-12-26 共 345 列，多半是股數）：申報的單位可能錯一千倍。

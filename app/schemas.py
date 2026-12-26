@@ -758,7 +758,8 @@ class SecFilingsResponse(BaseModel):
 class SecFinancialItem(BaseModel):
     """一個財務數字的一個版本。"""
 
-    metric: str = Field(..., description="科目（本專案的統一名稱）。")
+    metric: str = Field(..., description=(
+        "科目（本專案的統一名稱）。`net_income` 歸屬母公司股東；`net_income_including_nci` 含少數股權，兩者口徑不同。"))
     period_type: Literal["quarter", "ytd_6m", "ytd_9m", "annual", "instant", "other"] = Field(..., description=(
         "`quarter` 單季、`ytd_6m`／`ytd_9m` 累計、`annual` 年度、`instant` 時點（資產負債表）、`other` 其他長度（例如過渡期）。"))
     period_start: date | None = Field(None, description="期間起日；時點數字為 null。")

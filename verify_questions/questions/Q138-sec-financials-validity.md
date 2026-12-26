@@ -113,7 +113,30 @@ LEFT JOIN LATERAL (SELECT value FROM pop.sec_financial f WHERE f.cik = e.cik AND
 WHERE f.value IS DISTINCT FROM e.expected
 ```
 
+### C11 consistency — 兩種淨利各自只用自己的 XBRL 科目，沒有互相填補
+```sql
+SELECT cik, metric, concept, count(*) FROM pop.sec_financial
+WHERE metric = 'net_income' AND concept NOT IN ('us-gaap:NetIncomeLoss', 'ifrs-full:ProfitLossAttributableToOwnersOfParent')
+   OR metric = 'net_income_including_nci' AND concept NOT IN ('us-gaap:ProfitLoss', 'ifrs-full:ProfitLoss')
+GROUP BY 1, 2, 3
+```
+
+### C12 accuracy — 歸屬母公司淨利與合併淨利（人工核對年報；NULL = 公司沒有用該科目申報，必須留空）
+```sql
+SELECT e.*, p.value AS parent, g.value AS including_nci FROM (VALUES
+  (1730168, DATE '2026-11-01', NULL::numeric, 45466000000), (37996, DATE '2025-12-31', NULL, -8162000000),
+  (1144879, DATE '2026-05-31', NULL, -184339000), (50863, DATE '2025-12-27', -267000000, 26000000),
+  (732717, DATE '2025-12-31', 21953000000, 23386000000), (1166691, DATE '2025-12-31', 19998000000, 19660000000),
+  (1419612, DATE '2025-12-31', -405448000, -405448000), (936395, DATE '2014-10-31', -40637000, NULL)) AS e(cik, period_end, own, grp)
+LEFT JOIN LATERAL (SELECT value FROM pop.sec_financial f WHERE f.cik = e.cik AND f.metric = 'net_income' AND f.period_type = 'annual'
+  AND f.period_end = e.period_end ORDER BY f.available_at DESC LIMIT 1) AS p ON true
+LEFT JOIN LATERAL (SELECT value FROM pop.sec_financial f WHERE f.cik = e.cik AND f.metric = 'net_income_including_nci' AND f.period_type = 'annual'
+  AND f.period_end = e.period_end ORDER BY f.available_at DESC LIMIT 1) AS g ON true
+WHERE p.value IS DISTINCT FROM e.own OR g.value IS DISTINCT FROM e.grp
+```
+
 ## 已知限制
+- `net_income`（歸屬母公司）與 `net_income_including_nci`（含少數股權）口徑不同，不可 `COALESCE`；算 EPS、本益比用前者。2026-12-26 有 10 家最近一年只有後者，例如 Broadcom、Ford。
 - `sec_company` 是目前值，沒有歷史：SIC、交易所、會計年度結束日、公司名稱都不可以當成 T 當時的狀態。`obtained_date` 以前看不到以前的值。
 - 重編後，同一年度的 Q4 不重新推算（九個月數字還是舊口徑），會留著第一次的推算值；要新口徑的單季只能等公司自己公布。
 - 上游 companyfacts 有缺：例如 TSMC、UMC 2026 年申報的 20-F 沒有數字。用 `sec_filing.is_xbrl` 對照可以找出來。
@@ -122,4 +145,4 @@ WHERE f.value IS DISTINCT FROM e.expected
 ## 歷次結果
 | 日期 | 結果 | run | 備註 |
 | --- | --- | --- | --- |
-| 2026-12-26 | 試跑 C1–C10 全部 0 違規 | — | 拋棄式 Postgres（pg_ivm）加分支 API，220 個 CIK 共 327,933 列；共用資料庫部署後再正式跑 |
+| 2026-12-26 | 試跑 C1–C12 全部 0 違規 | — | 拋棄式 Postgres（pg_ivm）加分支 API，220 個 CIK 共 338,823 列；共用資料庫部署後再正式跑 |

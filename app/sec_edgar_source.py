@@ -62,7 +62,10 @@ METRICS: dict[str, tuple[str, ...]] = {
     "gross_profit": ("us-gaap:GrossProfit", "ifrs-full:GrossProfit"),
     "research_and_development": ("us-gaap:ResearchAndDevelopmentExpense", "ifrs-full:ResearchAndDevelopmentExpense"),
     "operating_income": ("us-gaap:OperatingIncomeLoss", "ifrs-full:ProfitLossFromOperatingActivities"),
+    # Two different numbers, never filled in from each other: what belongs to the parent's shareholders (EPS and P/E use
+    # this one), and the whole group's including the noncontrolling interests (NCI) in subsidiaries.
     "net_income": ("us-gaap:NetIncomeLoss", "ifrs-full:ProfitLossAttributableToOwnersOfParent"),
+    "net_income_including_nci": ("us-gaap:ProfitLoss", "ifrs-full:ProfitLoss"),
     "eps_basic": ("us-gaap:EarningsPerShareBasic", "us-gaap:EarningsPerShareBasicAndDiluted",
                   "ifrs-full:BasicEarningsLossPerShare"),
     "eps_diluted": ("us-gaap:EarningsPerShareDiluted", "us-gaap:EarningsPerShareBasicAndDiluted",
@@ -84,7 +87,12 @@ METRICS: dict[str, tuple[str, ...]] = {
 # Per-share values and average share counts are not sums over quarters: never obtained by subtraction.
 NOT_ADDITIVE = frozenset({"eps_basic", "eps_diluted", "diluted_shares"})
 NOT_NEGATIVE = frozenset({"revenue", "cost_of_revenue", "research_and_development"})
-CONCEPTS = frozenset(c for concepts in METRICS.values() for c in concepts)
+# Kept only to tell whether a filing has noncontrolling interests at all (`_mistagged_net_income`); not a metric.
+NCI_INCOME = frozenset({"us-gaap:NetIncomeLossAttributableToNoncontrollingInterest",
+                        "us-gaap:NetIncomeLossAttributableToRedeemableNoncontrollingInterest",
+                        "us-gaap:NetIncomeLossAttributableToNonredeemableNoncontrollingInterest",
+                        "ifrs-full:ProfitLossAttributableToNoncontrollingInterests"})
+CONCEPTS = frozenset(c for concepts in METRICS.values() for c in concepts) | NCI_INCOME
 CONCEPTS_KEY = ",".join(sorted(CONCEPTS))
 
 # Days in a period, both ends counted. 12-, 13-, 14-, 16- and 17-week quarters, 24- to 27-week halves, 36- to 40-week
@@ -358,15 +366,39 @@ def _fiscal(starts: set[date], end: date) -> tuple[Optional[str], Optional[int]]
 
 
 def _by_filing(facts: dict) -> dict[str, dict]:
-    """accession -> {"filed", "form", "values": {(metric, unit, start, end): {concept: value}}}"""
+    """accession -> {"filed", "form", "has_nci", "values": {(metric, unit, start, end): {concept: value}}}"""
+    with_nci = {row[3] for c in NCI_INCOME for rows in facts.get(c, {}).values() for row in rows}
     out: dict[str, dict] = {}
     for metric, concepts in METRICS.items():
         for concept in concepts:
             for unit, rows in facts.get(concept, {}).items():
                 for start, end, value, accession, filed, form in rows:
-                    filing = out.setdefault(accession, {"filed": filed, "form": form, "values": {}})
+                    filing = out.setdefault(accession, {"filed": filed, "form": form, "has_nci": accession in with_nci, "values": {}})
                     filing["values"].setdefault((metric, unit, start, end), {})[concept] = value
     return out
+
+
+def _mistagged_net_income(content: dict) -> Optional[str]:
+    """Which of the two net incomes of a filing is something else, if one is. Some companies tag their segment profit as
+    one of them, or the right number with the wrong sign: then every period that has both is far apart (over 30%) though
+    the filing has no noncontrolling interests, or is the exact opposite. The one near EPS x shares is right."""
+    own_metric, group_metric = "net_income", "net_income_including_nci"
+    values, pairs, group_fits = content["values"], [], []
+    for (metric, unit, *period), found in values.items():
+        own_found = values.get((own_metric, unit, *period))
+        if metric != group_metric or not own_found:
+            continue
+        own, group = min(own_found.values()), min(found.values())
+        pairs.append((own, group))
+        eps, shares = (min(values.get((m, u, *period), {}).values(), default=None)
+                       for m, u in (("eps_diluted", f"{unit}/shares"), ("diluted_shares", "shares")))
+        if eps and shares:
+            group_fits.append(abs(group - eps * shares) <= 0.05 * abs(group) < abs(own - eps * shares))
+    far = all(abs(group - own) > 0.3 * max(abs(own), abs(group)) for own, group in pairs)
+    opposite = all(own and abs(group + own) <= 0.02 * abs(own) for own, group in pairs)
+    if not pairs or not (opposite or far and not content["has_nci"]):
+        return None
+    return own_metric if group_fits and all(group_fits) else group_metric
 
 
 def _is_scale_error(ratio: float) -> bool:
@@ -431,7 +463,11 @@ def build_versions(facts: dict, filings: list[dict]) -> list[dict]:
     for accession, content in _by_filing(facts).items():
         filing = known.get(accession)
         if filing:                          # else a form outside FORMS: proxy statements give the same numbers in millions
-            batches.append((filing["available_at"], accession, filing, content["values"]))
+            values = content["values"]
+            wrong = _mistagged_net_income(content)
+            if wrong:
+                values = {k: v for k, v in values.items() if k[0] != wrong}
+            batches.append((filing["available_at"], accession, filing, values))
     batches.sort(key=lambda b: b[:2])
 
     latest: dict[tuple, dict] = {}          # (metric, unit, start, end) -> newest version

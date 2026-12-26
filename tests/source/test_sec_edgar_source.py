@@ -224,6 +224,52 @@ def test_share_counts_in_thousands_are_marked(upstream):
     assert {i["metric"]: i["scale_suspect"] for i in get()} == {"net_income": False, "eps_diluted": False, "diluted_shares": True}
 
 
+def test_the_two_net_incomes_never_fill_in_for_each_other(upstream):
+    upstream.facts = d.company_facts(NetIncomeLoss=quarter(90), ProfitLoss=[
+        *quarter(100), d.fact("2026-01-26", "2026-04-26", 120, d.NEXT, "2026-05-20")])
+    assert rows(get(metrics=["net_income"]), "period_end", "value", "concept", "alternatives") == [
+        ("2025-04-27", 90, "us-gaap:NetIncomeLoss", None)]
+    assert rows(get(metrics=["net_income_including_nci"]), "period_end", "value", "concept", "alternatives") == [
+        ("2026-04-26", 120, "us-gaap:ProfitLoss", None), ("2025-04-27", 100, "us-gaap:ProfitLoss", None)]
+
+
+@pytest.mark.parametrize("own, group, nci, kept", [
+    (90, 100, None, True),              # not every company tags the NCI
+    (-40, 547, None, False),            # a segment profit under ProfitLoss
+    (50, 100, 50, True),                # a large NCI, reported
+    (100, -100, 1, False),              # the wrong sign
+])
+def test_what_is_not_the_net_income_of_the_group_is_left_out(upstream, own, group, nci, kept):
+    more = {"NetIncomeLossAttributableToNoncontrollingInterest": quarter(nci)} if nci else {}
+    upstream.facts = d.company_facts(NetIncomeLoss=quarter(own), ProfitLoss=quarter(group), **more)
+    assert {i["metric"]: i["value"] for i in get()} == {"net_income": own} | ({"net_income_including_nci": group} if kept else {})
+
+
+def test_eps_tells_which_net_income_is_the_wrong_one(upstream):
+    upstream.facts = d.company_facts(NetIncomeLoss=quarter(-1250), ProfitLoss=quarter(-1800),
+                                     EarningsPerShareDiluted__USD_shares=quarter(-18), WeightedAverageNumberOfDilutedSharesOutstanding__shares=quarter(100))
+    assert {i["metric"]: i["value"] for i in get() if "income" in i["metric"]} == {"net_income_including_nci": -1800}
+
+
+def test_one_period_far_apart_is_not_enough_to_leave_a_filing_out(upstream):
+    upstream.facts = d.company_facts(
+        NetIncomeLoss=[*quarter(1), d.fact("2024-01-29", "2024-04-28", 100, d.Q1, "2025-05-28")],
+        ProfitLoss=[*quarter(5), d.fact("2024-01-29", "2024-04-28", 104, d.Q1, "2025-05-28")])
+    assert {i["value"] for i in get(metrics=["net_income_including_nci"])} == {5, 104}
+
+
+def test_a_quarter_is_never_derived_from_two_kinds_of_net_income(upstream):
+    upstream.facts = d.company_facts(NetIncomeLoss=quarter(90),
+                                     ProfitLoss=[d.fact(d.S, "2025-07-27", 230, d.Q2, "2025-08-27")])
+    assert not any(i["is_derived"] for i in get())
+
+
+def test_the_two_net_incomes_of_ifrs(upstream):
+    upstream.facts["facts"] = {"ifrs-full": d.company_facts(
+        ProfitLoss=quarter(100), ProfitLossAttributableToOwnersOfParent=quarter(90))["facts"]["us-gaap"]}
+    assert {i["metric"]: i["value"] for i in get()} == {"net_income": 90, "net_income_including_nci": 100}
+
+
 def test_unknown_concepts_are_left_out(upstream):
     upstream.facts = d.company_facts(RevenuesNetOfInterestExpense=[d.fact(d.S, "2025-04-27", 1, d.Q1, "2025-05-28")])
     with pytest.raises(src.NoData):
