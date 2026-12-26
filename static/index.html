@@ -133,6 +133,25 @@
   </section>
 
   <section class="panel">
+    <h2>美國公司申報裡的台灣公司（SEC EDGAR）</h2>
+    <p class="sub">清單內美國公司的年報與 8-K 提到這家台灣公司的句子，最新的在前。<b>提到不等於供應關係</b>：句型規則明確時才標示關係，其餘是「未分類」；請點連結看原文。</p>
+    <form id="secTwForm" class="search">
+      <input id="secTwStock" type="text" placeholder="台股代號 例如 2382" autocomplete="off" value="2382" pattern="[0-9A-Z]{4,6}" required />
+      <select id="secTwRelation">
+        <option value="">全部</option>
+        <option value="supplier">供應商</option>
+        <option value="customer">客戶</option>
+        <option value="competitor">競爭者</option>
+        <option value="joint_venture">合資</option>
+        <option value="unclassified">未分類</option>
+      </select>
+      <input id="secTwDate" type="date" min="2001-01-02" value="2026-12-10" required />
+      <button type="submit">查詢</button>
+    </form>
+    <div id="secTwResult" class="inst-result"></div>
+  </section>
+
+  <section class="panel">
     <h2>美國公債殖利率 / WTI 原油</h2>
     <p class="sub">查詢日當天在台灣已經公開的最新值，以及最近 30 天的走勢明細。殖利率來自聯準會理事會 H.15，WTI 來自美國能源資訊署 EIA。假日與尚未公布時取最近一筆並標示實際資料日。</p>
     <form id="usMacroForm" class="search">
