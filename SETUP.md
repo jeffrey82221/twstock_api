@@ -99,7 +99,7 @@ p.create_views()    # DROP SCHEMA poc CASCADE 後依 DAG 順序重建所有 view
 
 透過 create views 確認 SQL 語法皆正確且可運行。建立 view 不會打 API，所以不需要先啟動步驟 (5)。
 
-驗證：`poc` 的 view 數等於 `db/poc/*.sql` 的檔數（2026-12-05 為 70；2026-12-20 v0.0.12 加 TAIFEX 後為 73；2026-12-24 v0.0.13 加 MOPS 重大訊息後為 76；2026-12-25 v0.0.14 加登記工廠名錄後為 79；2026-12-26 v0.0.15 加美國殖利率與 WTI 後為 82；v0.0.17 加臺指 VIX 試算值後為 85）。
+驗證：`poc` 的 view 數等於 `db/poc/*.sql` 的檔數（2026-12-05 為 70；2026-12-20 v0.0.12 加 TAIFEX 後為 73；2026-12-24 v0.0.13 加 MOPS 重大訊息後為 76；2026-12-25 v0.0.14 加登記工廠名錄後為 79；2026-12-26 v0.0.15 加美國殖利率與 WTI 後為 82；v0.0.17 加臺指 VIX 試算值後為 85；v0.0.21 加 SEC EDGAR 後為 92）。
 
 ```bash
 ls db/poc/*.sql | wc -l
@@ -231,11 +231,12 @@ WHERE n.nspname IN ('poc','pop','hidden') AND c.relkind IN ('r','v','m') GROUP B
 # 2026-12-25（v0.0.14 登記工廠名錄）：hidden 30、poc 79、pop 79（seed 30 + IMMV 49）
 # 2026-12-26（v0.0.15 美國殖利率與 WTI）：hidden 31、poc 82、pop 82（seed 31 + IMMV 51）
 # 2026-12-26（v0.0.17 臺指 VIX 試算值）：hidden 32、poc 85、pop 85（seed 32 + IMMV 53）
+# 2026-12-26（v0.0.21 SEC EDGAR）：hidden 33、poc 92、pop 92（seed 33 + IMMV 59）
 
 .venv/bin/python -c "
 from collections import Counter; from pipeline import Pipeline
 print(Counter(d['status'] for d in Pipeline().pop_definition_drift()))"
-# Counter({'ok': 70})：pop 定義與 db/poc 的 SQL 一致（v0.0.12 起 73、v0.0.13 起 76、v0.0.14 起 79、v0.0.15 起 82、v0.0.17 起 85）
+# Counter({'ok': 70})：pop 定義與 db/poc 的 SQL 一致（v0.0.12 起 73、v0.0.13 起 76、v0.0.14 起 79、v0.0.15 起 82、v0.0.17 起 85、v0.0.21 起 92）
 ```
 
 接著開始試著 insert 資料，量測每張 seed 一次能 insert 幾列（需要步驟 (5) 的 API）：
@@ -265,6 +266,8 @@ p.setup_schedules()
 > 找出「已回填完畢、cron 一直 insert 0 列」的 seed 並自動 unschedule，避免空轉浪費排程資源。
 
 **期交所資料不排程**（`pipeline.MANUAL_SEEDS`：`taifex_derivatives_day_list`、`taiwan_vix_estimate_day_list`，使用者 2026-12-26 決定）。缺的日子需要時用 `crawl_insert_filtered` 補，由 FinMind 提供；見 [`db/poc/README.md`](db/poc/README.md#taifex_derivatives_day_list)。
+
+**SEC EDGAR 不排程，需要時手動下載**（`pipeline.MANUAL_SEEDS`：`sec_update_list`）。先設定 `SEC_USER_AGENT`（聯絡用 email，環境變數或 `envs/.env`），執行 `tools/sec_update.py` 看請求數，加 `download` 下載，再補 seed；做法見 [`db/poc/README.md`](db/poc/README.md#sec_update_list)。資料存在 `~/.local/share/twstock_api/sec_edgar`（可用 `SEC_EDGAR_DIR` 改），裡面有取得日與舊的公司基本資料，不要當快取清掉。
 
 **登記工廠名錄不排程，每月手動保存一份**（`pipeline.MANUAL_SEEDS`：`factory_registry_snapshot_list`）。上游只有現況，漏掉的月份之後補不回來；做法見 [`db/poc/README.md`](db/poc/README.md#factory_registry_snapshot_list)。快照存在 `~/.local/share/twstock_api/factory_registry`（可用 `FACTORY_REGISTRY_DIR` 改），不是快取，刪掉就無法重新下載，換電腦時要一起搬。
 

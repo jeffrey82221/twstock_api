@@ -68,6 +68,14 @@ RUN_MOPSOV_LIVE_TESTS=1 pytest tests/mopsov_local -q
 python tools/mopsov_prefetch.py revenue --from 2022-11 --to 2024-12
 ```
 
+### SEC EDGAR 的即時測試需要聯絡資訊
+
+SEC 要求程式在 User-Agent 附聯絡方式。CI 沒有 `SEC_USER_AGENT` 時，`sec` 的 contract 與 live view 測試會略過並標示 `NOT VERIFIED`，不算驗證通過。本機設定後（環境變數或 `envs/.env`）約用 8 次請求：
+
+```bash
+UPSTREAM_GROUP=sec RUN_UPSTREAM_CONTRACT_TESTS=1 pytest tests/upstream/ -m upstream_contract -q
+```
+
 ### 期交所資料的 contract 測試
 
 | CI 分組 | 來源 | 遇到 Cloudflare 驗證頁 |
@@ -123,7 +131,7 @@ RUN_POC_VIEW_SELECT_TESTS=1 pytest -m poc_view_select tests/live_sql/ -v
 
 # TWStock Query · 台灣上市櫃公司查詢平台
 
-> **Version: v0.0.15**
+> **Version: v0.0.21**
 
 整合免費公開資料源（TWSE OpenAPI、TPEx OpenAPI、FinMind v4、經濟部商工 API），
 提供任一上市/上櫃公司的基本資料、主要營業項目、EPS、營收、淨利、股利、營業利潤率、營收成長率、總經理等資訊。
@@ -200,6 +208,9 @@ uvicorn app.main:app --host 0.0.0.0 --port 5000
 - `GET /api/factory-registry/snapshots` 已保存的名錄快照（呼叫時檢查上游，每天最多一次）；`GET /api/factory-registry/listed-factories?available_date=YYYY-MM-DD` 一份快照的全部上市櫃公司與工廠
 - `GET /api/us-macro/series/{series_id}?as_of=YYYY-MM-DD&start=&end=` 美國 2／10／30 年期公債殖利率（`US2Y`、`US10Y`、`US30Y`，年利率 %）與 WTI 原油現貨價（`WTI`，美元／桶，可為負值）。`as_of` 是台北日期，回傳當天已公布的最新值，以 `data_date`（美國日期）與 `available_date`（台灣可得日）標示；給 `start`／`end` 另回區間明細。沒有值的日子不回列、不補 0；早於最早可得日回 400，上游失敗回 503
 - `GET /api/us-macro/changes` 已保存的異動清單（呼叫時檢查上游，每天最多一次）；`GET /api/us-macro/changes/{series_id}?obtained_date=YYYY-MM-DD` 某一天取得的新增與修訂
+- `GET /api/sec/companies/{company}/financials?as_of=YYYY-MM-DD&metrics=&period_types=&start=` 美國上市公司財報主要科目（SEC EDGAR XBRL）：每個科目與期間在 `as_of`（台北日期）已公開的最新版本，附實際採用的 XBRL 科目、申報編號、可得時間、前一版的值與是否推算。`company` 是代號或 CIK，任何美國申報公司都可查；第一次查詢會下載該公司（約 2–5 次 SEC 請求）
+- `GET /api/sec/companies/{company}/filings?as_of=YYYY-MM-DD&forms=&item=&limit=` 申報清單（10-K、10-Q、8-K、20-F、6-K 等），8-K 附 Item 代碼
+- `GET /api/sec/updates` 本機已下載的更新清單；`GET /api/sec/updates/{cik}/profile|filings|financials?obtained_date=YYYY-MM-DD` 一家公司在某一天取得的新內容。都不會呼叫 SEC
 - `GET /api/market-derivatives-summary?date=YYYY-MM-DD` 臺股期貨（TX）近月行情與全市場未平倉、臺指選擇權（TXO）買賣權成交量／未平倉與 Put/Call 比（TAIFEX 公布值＋本服務由逐履約價行情計算的 `pcr_volume`／`pcr_oi`）、三大法人期貨／選擇權未平倉（TAIFEX）；最早 `date=1998-07-21`，非交易日回溯最多 14 天並以 `data_date` 標示
 - `GET /api/taiwan-vix-estimate?date=YYYY-MM-DD` 臺指 VIX **試算值，非期交所官方 TAIWAN VIX**：Cboe VIX 公式、TXO 近月與次近月每日結算價，附兩個月份、剩餘天數、履約價數、遠期價格來源；算不出來時 `vix_estimate=null` 並附原因；最早 `date=2001-12-24`；`available_date` 是交易日的次一日曆日，查今天只回前一交易日
 - `GET /api/ohlcv?stk_code=XXXX&from=YYYY-MM-DD&to=YYYY-MM-DD` 日 K OHLCV 行情（上市 + 上櫃整合，智能切換）：≤ 7 天範圍逐日拉全市場 payload（MI_INDEX / dailyQuotes）+ 磁碟 cache；> 7 天逐月拉單股整月 payload（STOCK_DAY / tradingStock）。TPEx 上游「張 / 仟元」已對齊到「股 / 元」。
@@ -250,6 +261,16 @@ Swagger UI: http://localhost:5000/docs
   - **推估值**：30 年期公債在 2002-02-19 至 2006-02-08 停止公布，H.15 這段仍有值，標 `is_estimated=true`。
   - **上游缺日**：WTI 有部分交易日沒有值，主要在 1994–2006 與 2011 年（EIA 兩個發布頁一致），最長 1999-09-01 至 09-15，不補值。
   - **保存位置**：`~/.local/share/twstock_api/us_macro`（可用 `US_MACRO_DIR` 改）。舊版本無法重新下載，不要當快取清掉。
+- **SEC EDGAR 公司財報**（2026-12-26 查閱與實測）：美國證券交易委員會，免費、免 API key，要設定 `SEC_USER_AGENT`（聯絡用 email，環境變數或 `envs/.env`；只送往 `sec.gov`）。
+  - **規範**：[每位使用者每秒最多 10 次，不論用幾台機器，並要表明身分](https://www.sec.gov/about/developer-resources)；超過會[暫時限制](https://www.sec.gov/about/privacy-information)。EDGAR 公開申報內容[可免費取用與再利用](https://www.sec.gov/about/webmaster-frequently-asked-questions)。本服務所有程式合計每秒最多 5 次；遇到 403 或 429 就停止全部請求，由人確認後執行 `python tools/sec_update.py clear-block`。
+  - **來源**：`data.sec.gov` 的 `submissions`（申報清單）與 `companyfacts`（XBRL 數字）。不用整包 zip（1.4 GB＋1.6 GB，含全部公司）。
+  - **公司範圍**：[`app/sec_companies.csv`](app/sec_companies.csv) 共 217 家（另有 3 個改組前的 CIK）進資料庫，挑選規則見 [`db/poc/README.md`](db/poc/README.md#sec_update_list)。其他公司用 API 個別查詢。
+  - **可得時間**：SEC 收件時間換算成台北時間；美東 06:00–22:00 以外收件的，從次一營業日 06:00 起算。財報數字從 10-Q、10-K 公開時算起，公司通常早幾天到幾週先發新聞稿（8-K），這裡不會提早。
+  - **科目**：19 個科目各對應一組同義的 XBRL 科目，沒有對應就留空，不用別的科目代替。例如很多公司不標總負債，零售業不單列研發費用。
+  - **單季**：現金流量與第四季多半只有累計數，用相減推算並標 `is_derived`。前後口徑不同（停業單位、會計準則改變）、沒有共同科目，就不推算。EPS 與股數不推算。
+  - **上游缺漏**：少數定期報告在 `companyfacts` 沒有數字，2026-12-26 清單公司有 9 份，包括 TSMC 與 UMC 在 2026-04 申報的 20-F。20-F 公司只有年資料。XBRL 從 2009 年起，更早只有申報清單。
+  - **單位錯誤**：部分公司把股數或金額填錯一千倍。數值照申報原樣，和前一版或淨利 ÷ EPS 相差約千倍時標 `scale_suspect`。
+  - **保存位置**：`~/.local/share/twstock_api/sec_edgar`（可用 `SEC_EDGAR_DIR` 改），約 11 MB。數字與申報可以重新下載，但取得日與舊的公司基本資料不行，不要當快取清掉。
 - **MOPS 重大訊息（t05st02）**（2026-12-24 實測）：`POST https://mopsov.twse.com.tw/mops/web/ajax_t05st02`，`TYPEK=all` 一次回傳全市場一天的全文（UTF-8 HTML，忙碌日約 2.6 MB、約 1 秒），免費、免 API key。
   - **日界**：頁面寫明「本日重大訊息包含前一日17:30以後之訊息」，服務只取發言日期等於查詢日的公告。
   - **最早**：`1992-12-29`；往前連續 60 個非週日都明確回「查無」。1990 年代初部分發言時間是整點，可能是事後補登；少數時間是 `0`（沒有記錄），回傳 `null`；事實發生日也多半空白。
@@ -276,6 +297,16 @@ twstock_api/
 ```
 
 ## 版本紀錄
+
+### v0.0.21 — 2026-12-26
+
+**新增 SEC EDGAR：美國公司申報清單與財報主要科目**
+
+- 新增 `GET /api/sec/companies/{company}/filings`、`GET /api/sec/companies/{company}/financials`、`GET /api/sec/updates`、`GET /api/sec/updates/{cik}/profile|filings|financials`（`app/sec_edgar_source.py`），與手動下載工具 `tools/sec_update.py`。
+- `app/sec_client.py` 是所有 SEC 請求的唯一出口：跨程式共用速率、快取、重試、封鎖即停；聯絡資訊只放在送往 `sec.gov` 的 header。
+- 可得時間規則在 `app/pit.py`（`sec_available_at`）；每個數字保留第一次的值與之後每個不同的版本。
+- db/poc：`sec_update_list` → `raw_sec_company`、`raw_sec_filing`、`raw_sec_financial` → `sec_company`、`sec_filing`、`sec_financial`。
+- 測試：`tests/source/test_sec_client.py`（含聯絡資訊不外洩）、`tests/source/test_sec_edgar_source.py`、`tests/endpoint/test_sec_edgar_endpoint.py`、`tests/sql/test_sec_edgar_sql.py`（都是虛構資料）；`tests/upstream/` 的 sec contract 在 CI 沒有聯絡資訊時標示 NOT VERIFIED；題目草稿 Q137、Q138。
 
 ### v0.0.17 — 2026-12-26
 

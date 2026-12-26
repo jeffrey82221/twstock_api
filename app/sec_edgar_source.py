@@ -92,6 +92,7 @@ CONCEPTS_KEY = ",".join(sorted(CONCEPTS))
 PERIOD_DAYS = (("quarter", 80, 120), ("ytd_6m", 165, 200), ("ytd_9m", 250, 290), ("annual", 350, 380))
 CUMULATIVE = {"ytd_6m": "6M", "ytd_9m": "9M", "annual": "FY"}
 RECAST_TOLERANCE = 0.005
+SAME_RECAST_TOLERANCE = 0.02
 IDENTITY_TOLERANCE = 0.002
 
 
@@ -393,8 +394,8 @@ def _choose(values: dict[tuple, dict[str, float]]) -> dict[tuple, tuple[str, boo
     """(metric, unit, start, end) -> (concept, whether it is the concept of the filing's own latest period).
 
     Companies also put subtotals, eliminations and wrongly scaled numbers under these concepts, so the order of METRICS
-    is not enough. A total is never smaller than its part: a smaller first choice gives way to a concept for which
-    revenue - cost = gross profit holds. A cost for which that does not hold is a part of the cost: left out."""
+    is not enough: the first choice gives way to a concept for which revenue - cost = gross profit holds, unless it is
+    `Revenues` and larger (a total with, say, financing income that is not in the gross profit). A cost for which that does not hold is a part of the cost: left out."""
     chosen: dict[tuple, str] = {}
     newest: dict[tuple, tuple[str, str]] = {}
     for key, found in values.items():
@@ -406,7 +407,7 @@ def _choose(values: dict[tuple, dict[str, float]]) -> dict[tuple, tuple[str, boo
             costs = values.get(("cost_of_revenue", unit, start, end), {}).values()
             if metric == "revenue":
                 fits = [c for c in METRICS[metric] if c in found and any(_identity_holds(found[c], x, gross) for x in costs)]
-                if fits and best not in fits and found[best] < found[fits[0]]:
+                if fits and best not in fits and (best != "us-gaap:Revenues" or found[best] < found[fits[0]]):
                     best = fits[0]
             elif revenues:
                 fits = [c for c in METRICS[metric] if c in found and any(_identity_holds(x, found[c], gross) for x in revenues)]
@@ -423,7 +424,7 @@ def build_versions(facts: dict, filings: list[dict]) -> list[dict]:
     """Every number as first reported and every later different value, in the order they became public.
 
     One filing gives one value per metric and period (`_choose`); other concepts that differ are in `alternatives`.
-    A quarter that was not reported on its own is the difference of two cumulative values of the same concept
+    A quarter that was not reported on its own is the difference of two cumulative values that share a concept
     (`is_derived`), public when the later of the two was."""
     known = {f["accession_number"]: f for f in filings}
     batches = []
@@ -436,6 +437,8 @@ def build_versions(facts: dict, filings: list[dict]) -> list[dict]:
     latest: dict[tuple, dict] = {}          # (metric, unit, start, end) -> newest version
     steps: dict[tuple, dict] = {}           # (metric, unit, start) -> {end: newest reported value from the same start}
     reported_quarters: set[tuple] = set()   # (metric, unit, end)
+    used: dict[tuple, set[str]] = {}        # (accession, key) -> the concepts under which the filing gives that value
+    recasts: dict[tuple, float] = {}        # (accession, metric, unit) -> new / old value of the most restated period
     year_starts: set[date] = set()
     out: list[dict] = []
 
@@ -477,14 +480,17 @@ def build_versions(facts: dict, filings: list[dict]) -> list[dict]:
                     year_starts.add(first)
                 if kind == "annual":
                     year_starts.add(last + timedelta(days=1))
-        changed, recast = [], set()
+        changed = []
         chosen = _choose(values)
         for key in sorted(chosen, key=lambda k: (k[0], k[1], k[3], k[2] or "")):
             metric, unit, start, end = key
             concept, is_main = chosen[key]
             value = values[key][concept]
+            used[accession, key] = {c for c, v in values[key].items() if v == value}
             others = {c: v for c, v in values[key].items() if v != value} or None
             before = latest.get(key)
+            if end > filing["filing_date"]:
+                continue                    # a mistyped year
             if before and not before["is_derived"] and before["concept"] != concept and not is_main:
                 continue                    # a side number of this filing does not replace the known one
             suspect = _scale_suspect(key, value, before, values)
@@ -493,20 +499,30 @@ def build_versions(facts: dict, filings: list[dict]) -> list[dict]:
                     changed.append((key, True))
                     continue
                 changed.append((key, False))
-                if not suspect and abs(value - before["value"]) > RECAST_TOLERANCE * abs(before["value"]):
-                    recast.add((metric, unit))
+                if not suspect and before["value"]:
+                    ratio, item = value / before["value"], (accession, metric, unit)
+                    if abs(ratio - 1) > abs(recasts.get(item, 1) - 1):
+                        recasts[item] = ratio
         for key, is_first in changed:
-            derived = _derive(key, steps, reported_quarters)
-            # Two filings can be subtracted only on the same basis: not when this one restates the metric (a business now
-            # reported as discontinued, a new accounting standard).
-            if derived and (derived[3]["accession_number"] == accession or is_first and key[:2] not in recast):
+            derived = _derive(key, steps, reported_quarters, used)
+            if derived and (derived[3]["accession_number"] == accession or is_first and _same_basis(
+                    *(recasts.get((a, *key[:2]), 1.0) for a in (accession, derived[3]["accession_number"])))):
                 target, value, name, earlier = derived
                 add(target, filing, accession, value, latest[key]["concept"], is_derived=True, derivation=name,
                     derived_from_accession=earlier["accession_number"])
     return out
 
 
-def _derive(key: tuple, steps: dict[tuple, dict], reported_quarters: set[tuple]) -> Optional[tuple]:
+def _same_basis(later: float, earlier: float) -> bool:
+    """Whether two filings of a year can be subtracted, from how much each restated the year before. A business now
+    reported as discontinued or a new accounting standard changes both by about the same, or only the later one."""
+    if abs(later - 1) <= RECAST_TOLERANCE and abs(earlier - 1) <= RECAST_TOLERANCE:
+        return True
+    restated = min(abs(later - 1), abs(earlier - 1)) > RECAST_TOLERANCE
+    return restated and abs(later - earlier) <= SAME_RECAST_TOLERANCE
+
+
+def _derive(key: tuple, steps: dict[tuple, dict], reported_quarters: set[tuple], used: dict[tuple, set[str]]) -> Optional[tuple]:
     """(key, value, derivation, the value subtracted) of the quarter that ends the cumulative period `key`."""
     metric, unit, start, end = key
     values = steps.get((metric, unit, start), {})
@@ -515,7 +531,8 @@ def _derive(key: tuple, steps: dict[tuple, dict], reported_quarters: set[tuple])
         return None
     earlier, later = values[before], values[end]
     first = date.fromisoformat(before) + timedelta(days=1)
-    if (period_type(first, date.fromisoformat(end)) != "quarter" or earlier["concept"] != later["concept"]
+    if (period_type(first, date.fromisoformat(end)) != "quarter"
+            or not used[earlier["accession_number"], (metric, unit, start, before)] & used[later["accession_number"], key]
             or earlier["scale_suspect"] or later["scale_suspect"]):
         return None
     if metric in NOT_NEGATIVE and later["value"] < earlier["value"]:

@@ -106,6 +106,14 @@ def test_nothing_is_derived_for_eps_or_across_concepts(upstream):
     assert len(items) == 4 and not any(i["is_derived"] for i in items)
 
 
+def test_a_quarter_is_derived_when_the_year_is_also_given_under_the_earlier_concept(upstream):
+    contract = "RevenueFromContractWithCustomerExcludingAssessedTax"
+    year = [d.fact(d.S, "2026-01-25", 600, d.FY, "2026-02-25", "10-K")]
+    upstream.facts = d.company_facts(Revenues=year, **{contract: [d.fact(d.S, "2025-10-26", 390, d.Q3, "2025-11-19"), *year]})
+    fourth, = get(period_types=["quarter"])
+    assert (fourth["value"], fourth["concept"]) == (210, "us-gaap:Revenues")
+
+
 def test_a_fourth_quarter_the_company_reports_wins(upstream):
     upstream.facts["facts"]["us-gaap"]["Revenues"]["units"]["USD"].append(
         d.fact("2025-10-27", "2026-01-25", 211, d.FY, "2026-02-25", "10-K"))
@@ -127,6 +135,18 @@ def test_no_quarter_is_derived_across_a_restatement(upstream):
     upstream.now += timedelta(days=1)
     fourth, = [i for i in get("2026-12-27", period_types=["quarter"]) if i["period_end"] == "2026-01-25"]
     assert (fourth["value"], fourth["is_derived"]) == (230, True)
+
+
+def test_a_restatement_that_both_filings_share_does_not_stop_the_derivation(upstream):
+    usd = upstream.facts["facts"]["us-gaap"]["Revenues"]["units"]["USD"]
+    nine = ("2024-01-29", "2024-10-27")
+    usd += [d.fact(*nine, 300, d.accession(8), "2024-11-20"), d.fact(*PRIOR, 400, d.accession(0), "2025-02-26", "10-K"),
+            d.fact(*nine, 270, d.Q3, "2025-11-19"), d.fact(*PRIOR, 362, d.FY, "2026-02-25", "10-K")]
+    upstream.submissions = d.submissions([(d.accession(8), "10-Q", "2024-11-20", "2024-10-27", "2024-11-20T21:30:00.000Z", ""),
+                                          (d.accession(0), "10-K", "2025-02-26", "2025-01-26", "2025-02-26T21:30:00.000Z", ""),
+                                          *d.FILINGS])
+    fourth, = [i for i in get(period_types=["quarter"]) if i["period_end"] == "2026-01-25"]
+    assert (fourth["value"], fourth["is_derived"]) == (210, True)
 
 
 def test_a_year_restated_later_leaves_the_derived_quarter_as_it_was(upstream):
@@ -160,6 +180,22 @@ def test_gross_profit_decides_when_the_first_choice_is_smaller_than_another(upst
     upstream.facts = d.company_facts(Revenues=quarter(9), SalesRevenueNet=quarter(100), GrossProfit=quarter(40),
                                      CostOfRevenue=quarter(60), CostOfGoodsSold=quarter(50))
     assert {i["metric"]: i["value"] for i in get()} == {"revenue": 100, "cost_of_revenue": 60, "gross_profit": 40}
+
+
+def test_gross_profit_decides_when_contract_revenue_is_larger_but_total_revenue_stays(upstream):
+    contract = "RevenueFromContractWithCustomerExcludingAssessedTax"
+    side = dict(SalesRevenueNet=quarter(100), GrossProfit=quarter(40), CostOfRevenue=quarter(60))
+    upstream.facts = d.company_facts(**{contract: quarter(110)}, **side)
+    assert get(metrics=["revenue"])[0]["value"] == 100
+    upstream.facts = d.company_facts(Revenues=quarter(110), **side)
+    upstream.now += timedelta(days=1)
+    assert get("2026-12-27", metrics=["revenue"])[0]["value"] == 110
+
+
+def test_a_period_that_ends_after_its_filing_is_left_out(upstream):
+    upstream.facts = d.company_facts(Assets=[d.fact(None, "2025-04-27", 7, d.Q1, "2025-05-28"),
+                                             d.fact(None, "2026-04-27", 7, d.Q1, "2025-05-28")])
+    assert rows(get(), "period_end") == [("2025-04-27",)]
 
 
 def test_a_cost_that_does_not_give_the_gross_profit_is_left_out(upstream):
