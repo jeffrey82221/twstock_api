@@ -406,3 +406,21 @@ def test_us_macro_file_contract(key):
         valued = [d for d, v in days.items() if v is not None]
         assert len(valued) > 9000, f"{url}: {series_id} has only {len(valued)} values"
         assert max(valued) >= today - timedelta(days=14), f"{url}: {series_id} stops on {max(valued)}"
+
+
+# ---- UN Comtrade（app/comtrade_source.py，需要 COMTRADE_API_KEY；CI 沒有金鑰，一律略過）------------------
+
+def test_comtrade_contract(tmp_path, monkeypatch):
+    """Five requests: the release list, one closed year in all slices, and the area names pass the adapter's checks."""
+    from app import comtrade_source
+    from tests.upstream_block import skip_without_comtrade
+
+    skip_without_comtrade("key")
+    assert comtrade_source.API_URL.startswith("https://comtradeapi.un.org/data/v1/get")
+    assert comtrade_source.AVAILABILITY_URL.startswith("https://comtradeapi.un.org/data/v1/getDa")
+    assert comtrade_source.AREAS_URL == "https://comtradeapi.un.org/files/v1/app/reference/partnerAreas.json"
+    monkeypatch.setattr(comtrade_source, "STORE_DIR", tmp_path)          # the real store and its quota log stay as they are
+    plan = comtrade_source.make_plan("A", "2022", "2022")
+    comtrade_source.download(plan)
+    body = comtrade_source.get_trade("A", "TWN", "USA", "8542", "X", comtrade_source.taipei_today(), "2022", "2022")
+    assert body["items"][0]["status"] == "reported" and body["items"][0]["value_usd"] > 1e9

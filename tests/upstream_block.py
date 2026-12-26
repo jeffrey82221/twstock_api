@@ -27,6 +27,17 @@ def skip_not_verified(detail: str) -> None:
     pytest.skip(f"{NOT_VERIFIED}: the upstream blocked this host with a Cloudflare challenge page: {detail}")
 
 
+def skip_without_comtrade(need: str) -> None:
+    """`need` is "key" (upstream contract) or "data" (views). CI has neither: UN Comtrade data must not leave the owner's
+    machine, so CI never downloads it."""
+    from app import comtrade_source
+
+    if need == "key" and not comtrade_source.api_key():
+        pytest.skip(f"{NOT_VERIFIED}: no {comtrade_source.KEY_NAME}, nothing was checked")
+    if need == "data" and not comtrade_source._path().exists():
+        pytest.skip(f"{NOT_VERIFIED}: no UN Comtrade data on this machine (tools/comtrade_fetch.py), nothing was checked")
+
+
 def taifex_block_in_api_log(log: str) -> Optional[str]:
     """The first blocked request in `log`, if the challenge explains every failure there: each TAIFEX source error
     is a challenge and each answer of the TAIFEX route is the 502 for it. Otherwise None."""
@@ -45,16 +56,16 @@ def publish(reports: list, exitstatus: int, group: Optional[str], write_line: Ca
     }
     ran = {r.nodeid for r in reports if r.when == "call" and r.passed}
     if blocked:
-        write_line(f"{NOT_VERIFIED}: {len(blocked)} live test(s) blocked by the upstream, {len(ran)} passed")
+        write_line(f"{NOT_VERIFIED}: {len(blocked)} live test(s) checked nothing, {len(ran)} passed")
         for nodeid, reason in blocked.items():
             write_line(f"  {nodeid}: {reason}")
         if env.get("GITHUB_ACTIONS"):
-            write_line(f"::warning title={group or 'live tests'} {NOT_VERIFIED}::{len(blocked)} live test(s) were "
-                       "blocked by a Cloudflare challenge page and checked nothing")
+            write_line(f"::warning title={group or 'live tests'} {NOT_VERIFIED}::{len(blocked)} live test(s) checked "
+                       "nothing (blocked by the upstream, or no API key)")
         if env.get("GITHUB_STEP_SUMMARY"):
             with open(env["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as f:
-                f.write(f"## ⚠️ {group or 'live tests'}: {NOT_VERIFIED}\n\nThe upstream answered with a Cloudflare "
-                        "challenge page, so these tests checked nothing:\n\n"
+                f.write(f"## ⚠️ {group or 'live tests'}: {NOT_VERIFIED}\n\nThese tests checked nothing, because "
+                        "the upstream blocked this host or needs an API key:\n\n"
                         + "".join(f"- `{nodeid}`\n" for nodeid in blocked) + f"\nPassed: {len(ran)}\n")
     if env.get("GITHUB_OUTPUT") and group and exitstatus == 0 and (blocked or ran):
         with open(env["GITHUB_OUTPUT"], "a", encoding="utf-8") as f:

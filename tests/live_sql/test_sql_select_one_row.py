@@ -717,6 +717,10 @@ def test_view_select_one_row_succeeds(live_app_server, live_poc_schema, live_gro
     """
     _ = live_app_server, live_group_deps_warm
     view = sql_path[: -len(".sql")]
+    if "comtrade" in view:
+        from tests.upstream_block import skip_without_comtrade
+
+        skip_without_comtrade("data")
     where_clauses = _VIEW_WHERE_OVERRIDES.get(view) or [None]
     timeout_s = _VIEW_TIMEOUT_OVERRIDES_S.get(view, DEFAULT_TIMEOUT_S)
     if view in live_prewarm:
