@@ -603,6 +603,7 @@ us_macro_change_list（美國市場層級，無個股上游）
 us_trade_change_list（美國市場層級，無個股上游）
 comtrade_change_list（各國層級，無個股上游；先手動執行 tools/comtrade_fetch.py）
 sec_update_list（美國公司層級，無台股上游；先手動執行 tools/sec_update.py download）
+finnhub_news_update_list（美國公司層級，無台股上游；先手動執行 tools/finnhub_update.py download）
 factory_registry_snapshot_list（市場層級，無個股上游；每月手動一次）
 taifex_derivatives_day_list → taiwan_vix_estimate_day_list（市場層級，無個股上游；不排程）
 ```
@@ -642,6 +643,7 @@ seed 的 INSERT 要求**所有欄位 NOT NULL**（[`pipeline.py` `_build_seed_in
 | `us_trade_change_list` | —（一個方向、月份、取得日一列，`filters: {}`） | `obtained_date` | `raw_us_trade`、`us_trade_hs4_monthly` | 美國 HS4 進出口（普查局） |
 | `comtrade_change_list` | —（一個期間、一個取得日一列，`filters: {}`） | `obtained_date`、`period` | `raw_comtrade`、`comtrade_dataset`、`comtrade_trade` | UN Comtrade（只讀本機已下載的資料；補爬不用額度） |
 | `sec_update_list` | `cik` | `obtained_date` | `raw_sec_company`、`raw_sec_filing`、`raw_sec_financial`、`sec_company`、`sec_filing`、`sec_financial` | SEC EDGAR（只讀本機已下載的資料；補爬不打 SEC） |
+| `finnhub_news_update_list` | `symbol` | `obtained_date`、`news_month` | `raw_finnhub_news`、`finnhub_news`、`finnhub_news_day` | Finnhub（只讀本機已下載的資料；補爬不打 Finnhub）。**紀錄只寫通過／失敗與違規列數，不寫新聞內容、公司則數或衍生結果**（條款） |
 
 ### 8.3 預算與護欄
 

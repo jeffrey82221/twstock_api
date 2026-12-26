@@ -90,6 +90,14 @@ SEC 要求程式在 User-Agent 附聯絡方式。CI 從 repository secret `SEC_U
 UPSTREAM_GROUP=sec RUN_UPSTREAM_CONTRACT_TESTS=1 pytest tests/upstream/ -m upstream_contract -q
 ```
 
+### Finnhub 的即時測試
+
+CI 從 repository secret `FINNHUB_API_KEY` 讀取金鑰，只傳給 `finnhub` 組，每次 CI 共 3 次請求。條款不允許散布資料，而 CI log 是公開的，所以輸出只有檢查名稱、程式行號與 HTTP 狀態碼，不含新聞內容。沒有金鑰時（來自 fork 的 PR 一定沒有）標示 `NOT VERIFIED` 並略過，`finnhub live data verified` 也會是 Skipped；金鑰無效、上游錯誤、格式改變都會失敗。
+
+```bash
+UPSTREAM_GROUP=finnhub RUN_UPSTREAM_CONTRACT_TESTS=1 pytest tests/upstream/ -m upstream_contract -q
+```
+
 ### 期交所資料的 contract 測試
 
 | CI 分組 | 來源 | 遇到 Cloudflare 驗證頁 |
@@ -153,7 +161,7 @@ RUN_POC_VIEW_SELECT_TESTS=1 pytest -m poc_view_select tests/live_sql/ -v
 
 # TWStock Query · 台灣上市櫃公司查詢平台
 
-> **Version: v0.0.21**
+> **Version: v0.0.22**
 
 整合免費公開資料源（TWSE OpenAPI、TPEx OpenAPI、FinMind v4、經濟部商工 API），
 提供任一上市/上櫃公司的基本資料、主要營業項目、EPS、營收、淨利、股利、營業利潤率、營收成長率、總經理等資訊。
@@ -238,6 +246,8 @@ uvicorn app.main:app --host 0.0.0.0 --port 5000
 - `GET /api/sec/companies/{company}/financials?as_of=YYYY-MM-DD&metric=&period_type=&start=` 美國上市公司財報主要科目（SEC EDGAR XBRL）：每個科目與期間在 `as_of`（台北日期）已公開的最新版本，附實際採用的 XBRL 科目、申報編號、可得時間、前一版的值與是否推算。`company` 是代號或 CIK，任何美國申報公司都可查；第一次查詢會下載該公司（約 2–5 次 SEC 請求）
 - `GET /api/sec/companies/{company}/filings?as_of=YYYY-MM-DD&form=&item=&limit=` 申報清單（10-K、10-Q、8-K、20-F、6-K 等），8-K 附 Item 代碼
 - `GET /api/sec/updates` 本機已下載的更新清單；`GET /api/sec/updates/{cik}/profile|filings|financials?obtained_date=YYYY-MM-DD` 一家公司在某一天取得的新內容。都不會呼叫 SEC
+- `GET /api/us-news/finnhub/companies/{symbol}?as_of=YYYY-MM-DD&mention=` 美股個股新聞（Finnhub）：`as_of` 當天（台灣時間）可得的新聞，附修正時區後的發布時間、公司名稱是否出現在標題或摘要、當天是否被上游截斷。`mention` 可填 `headline` 或 `any`。只讀本機已下載的資料；還沒下載回 503，沒有新聞或不在公司清單回 404。**限個人使用，不得散布資料或衍生結果**
+- `GET /api/us-news/finnhub/updates` 本機已下載的更新清單；`GET /api/us-news/finnhub/updates/{symbol}?news_month=YYYY-MM-01&obtained_date=YYYY-MM-DD` 一家公司一個月在某一天取得的新聞。都不會呼叫 Finnhub
 - `GET /api/market-derivatives-summary?date=YYYY-MM-DD` 臺股期貨（TX）近月行情與全市場未平倉、臺指選擇權（TXO）買賣權成交量／未平倉與 Put/Call 比（TAIFEX 公布值＋本服務由逐履約價行情計算的 `pcr_volume`／`pcr_oi`）、三大法人期貨／選擇權未平倉（TAIFEX）；最早 `date=1998-07-21`，非交易日回溯最多 14 天並以 `data_date` 標示
 - `GET /api/taiwan-vix-estimate?date=YYYY-MM-DD` 臺指 VIX **試算值，非期交所官方 TAIWAN VIX**：Cboe VIX 公式、TXO 近月與次近月每日結算價，附兩個月份、剩餘天數、履約價數、遠期價格來源；算不出來時 `vix_estimate=null` 並附原因；最早 `date=2001-12-24`；`available_date` 是交易日的次一日曆日，查今天只回前一交易日
 - `GET /api/ohlcv?stk_code=XXXX&from=YYYY-MM-DD&to=YYYY-MM-DD` 日 K OHLCV 行情（上市 + 上櫃整合，智能切換）：≤ 7 天範圍逐日拉全市場 payload（MI_INDEX / dailyQuotes）+ 磁碟 cache；> 7 天逐月拉單股整月 payload（STOCK_DAY / tradingStock）。TPEx 上游「張 / 仟元」已對齊到「股 / 元」。
@@ -334,6 +344,13 @@ Swagger UI: http://localhost:5000/docs
   - **上游缺漏**：少數定期報告在 `companyfacts` 沒有數字，2026-12-26 清單公司有 9 份，包括 TSMC 與 UMC 在 2026-04 申報的 20-F。20-F 公司只有年資料。XBRL 從 2009 年起，更早只有申報清單。
   - **單位錯誤**：部分公司把股數或金額填錯一千倍。數值照申報原樣，和前一版或淨利 ÷ EPS 相差約千倍時標 `scale_suspect`。
   - **保存位置**：`~/.local/share/twstock_api/sec_edgar`（可用 `SEC_EDGAR_DIR` 改），約 11 MB。數字與申報可以重新下載，但取得日與舊的公司基本資料不行，不要當快取清掉。
+- **Finnhub 美股個股新聞**（2026-12-26 查閱與實測）：[`company-news`](https://finnhub.io/docs/api/company-news)，要設定免費金鑰 `FINNHUB_API_KEY`（環境變數或 `envs/.env`），用標頭傳送。
+  - **條款**：[服務條款](https://finnhub.io/terms-of-service)限個人使用；未經書面同意不得把資料或衍生結果提供給他人；訂閱結束時必須刪除全部資料，指令是 `python tools/finnhub_update.py purge --yes`。沒有禁止存在本機。這個服務不可以公開，repo 與 CI 都沒有實際新聞。
+  - **速率**：本服務所有程式合計每分鐘最多 48 次；遇到 401、403、429 就停止全部請求，由人確認後執行 `python tools/finnhub_update.py clear-block`。
+  - **歷史約 1 年**（實測 360 天）。**不定期更新的話，超過 1 年的缺口補不回來。** 不排程，手動下載見 [`db/poc/README.md`](db/poc/README.md#finnhub_news_update_list)。
+  - **截斷**：一次最多 250 則，只留最新的，沒有提示。程式把期間縮到單日；NVDA 這類公司單日也會超過，會標示出來。
+  - **發布時間有錯**：CNBC、Benzinga 比原文早 4–5 小時，SeekingAlpha 推估也是，已修正；證據與殘餘誤差見 [`db/poc/README.md`](db/poc/README.md#finnhub_news)。
+  - **範圍**：[`app/finnhub_companies.csv`](app/finnhub_companies.csv) 列出 48 家建議公司，只下載指令點名的。ADR 可用，但新聞很少的公司（CHT、HIMX）一週常常只有幾則。沒有情緒分數。
 - **MOPS 重大訊息（t05st02）**（2026-12-24 實測）：`POST https://mopsov.twse.com.tw/mops/web/ajax_t05st02`，`TYPEK=all` 一次回傳全市場一天的全文（UTF-8 HTML，忙碌日約 2.6 MB、約 1 秒），免費、免 API key。
   - **日界**：頁面寫明「本日重大訊息包含前一日17:30以後之訊息」，服務只取發言日期等於查詢日的公告。
   - **最早**：`1992-12-29`；往前連續 60 個非週日都明確回「查無」。1990 年代初部分發言時間是整點，可能是事後補登；少數時間是 `0`（沒有記錄），回傳 `null`；事實發生日也多半空白。
@@ -369,6 +386,16 @@ twstock_api/
 ```
 
 ## 版本紀錄
+
+### v0.0.22 — 2026-12-27
+
+**新增 Finnhub 美股個股新聞**
+
+- 新增 `GET /api/us-news/finnhub/companies/{symbol}`、`GET /api/us-news/finnhub/updates`、`GET /api/us-news/finnhub/updates/{symbol}`（`app/finnhub_news_source.py`），只讀本機已下載的新聞；`tools/finnhub_update.py` 下載、解除封鎖、全部刪除。
+- `app/finnhub_client.py` 是所有 Finnhub 請求的唯一出口：跨程式共用速率、重試、遇到拒絕即停；金鑰只放在標頭。
+- 發布時間的時區修正在 `app/pit.py`（`finnhub_published_at`）；改寫的新聞另存一版，從取得時間起算。
+- db/poc：`finnhub_news_update_list` → `raw_finnhub_news` → `finnhub_news`、`finnhub_news_day`。驗證題 Q141、Q142。
+- 測試：`tests/source/test_finnhub_client.py`、`tests/source/test_finnhub_news_source.py`、`tests/endpoint/test_finnhub_news_endpoint.py`、`tests/sql/test_finnhub_news_sql.py`（都是虛構資料）；即時測試是 CI 的 `finnhub` 組。
 
 ### v0.0.21 — 2026-12-26
 

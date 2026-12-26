@@ -275,6 +275,10 @@ ESTIMATE_OBSERVE_MINUTES=60 .venv/bin/python db/poc/scripts/estimate_seed_fill_a
 94. [sec_company](#sec_company)
 95. [sec_filing](#sec_filing)
 96. [sec_financial](#sec_financial)
+97. [finnhub_news_update_list](#finnhub_news_update_list)
+98. [raw_finnhub_news](#raw_finnhub_news)
+99. [finnhub_news](#finnhub_news)
+100. [finnhub_news_day](#finnhub_news_day)
 
 ---
 
@@ -2197,3 +2201,98 @@ ESTIMATE_OBSERVE_MINUTES=60 .venv/bin/python db/poc/scripts/estimate_seed_fill_a
 | `accession_number` / `form` / `filing_date` | TEXT / TEXT / DATE | 這個版本所在的申報 | `items[].accession_number/form/filing_date` |
 | `available_at` / `available_date` / `available_basis` | TIMESTAMP / DATE / TEXT | 同 `sec_filing` | `items[].available_at/available_date/available_basis` |
 | `obtained_date` | DATE | 本系統取得日 | `raw_sec_financial.obtained_date` |
+
+---
+
+## finnhub_news_update_list
+
+- **上游 SQL**：無（DAG 根節點 seed，rule 2 例外，同 `sec_update_list`）
+- **HTTP API endpoint**：[`/api/us-news/finnhub/updates`](../../app/main.py)（`app/finnhub_news_source.py`；只讀 API 主機上已下載的資料，不打 Finnhub）
+- **使用限制**：[條款](https://finnhub.io/terms-of-service)（2026-12-26 查閱）限個人使用；未經書面同意不得把資料或衍生結果提供給他人；訂閱結束時必須刪除全部資料。
+- **設計理念（rule 11）**：母體是「公司 × 新聞月份 × 取得日」。第一次取得日帶整個月，之後每列只有新增或被改寫的新聞。一列一個月，是因為大型股一個月可能有上千則。
+- **公司範圍**：[`app/finnhub_companies.csv`](../../app/finnhub_companies.csv)，48 家建議名單（從 [`app/sec_companies.csv`](../../app/sec_companies.csv) 的 217 家挑出），`keywords` 是判斷新聞有沒有提到該公司的規則。增減公司只改這個檔案，或用 `FINNHUB_COMPANIES_FILE` 指到自己的清單。只下載指令裡點名的公司。
+- **不排程**（`pipeline.MANUAL_SEEDS`）。**上游只有約 1 年歷史（2026-12-26 實測 360 天），不定期更新的話，超過 1 年的缺口補不回來。** 補資料的順序：
+  1. `python tools/finnhub_update.py` 看缺多少天；`download TSM NVDA …`（或 `--all`）下載。中斷後重跑會接著做。最近 2 天的新聞還會陸續收錄，下次下載會自動重讀。
+  2. **當天的下載全部完成後**才補這張 seed；已入庫的（公司、月份、取得日）不會重讀，太早補會少資料，Q141 的 C1 查得到缺日。清單有 1 小時 http 快取，下載前查過就先用 `http_cache_evict` 清掉。
+  3. 補 seed：每次 12 列。2026-12-27 實測 91 列、24,330 則，每批最慢 1.5 秒。
+  - 太早補的修復：刪掉那幾列 seed，**再**清掉 `http_cache` 裡同一家公司的 `/api/us-news/finnhub/updates/…`，然後重補。
+- **成本**（實測每則：SQLite 約 520 B、資料表約 1.3 kB、http 快取約 0.5 kB）：一般公司一年 13 次請求，新聞多的約 25–150 次，NVDA 估計超過 350 次。48 家一年估計約 3,900 次請求、84 分鐘、45 萬則：SQLite 約 250 MB，資料庫約 800 MB。
+
+| 欄位 | 型別 | 中文描述 | 來源 |
+| --- | --- | --- | --- |
+| `symbol` | TEXT | 美股代號 | `updates[].symbol` |
+| `news_month` | DATE | 新聞月份第一天（Finnhub 時鐘） | `updates[].news_month` |
+| `obtained_date` | DATE | 本系統取得日（台北時間） | `updates[].obtained_date` |
+
+---
+
+## raw_finnhub_news
+
+- **上游 SQL**：[finnhub_news_update_list](#finnhub_news_update_list)
+- **HTTP API endpoint**：`GET http://host.docker.internal:5002/api/us-news/finnhub/updates/{symbol}?news_month={news_month}&obtained_date={obtained_date}`（只讀本機資料）
+- NULL 代表 API 失敗；沒有新聞時 `items` 是空陣列，`days` 仍列出查過的日子。
+
+| 欄位 | 型別 | 中文描述 | 來源 |
+| --- | --- | --- | --- |
+| `symbol` / `news_month` / `obtained_date` | TEXT / DATE / DATE | 同 seed | `finnhub_news_update_list` |
+| `finnhub_news` | JSONB | endpoint 回傳整包 JSON（`items[]`、`days[]`） | `custom.http_get_content(url)` |
+
+---
+
+## finnhub_news
+
+- **上游 SQL**：[raw_finnhub_news](#raw_finnhub_news)
+- **HTTP API endpoint**：無（純 JSON 攤平）
+- 主鍵 `(symbol, article_id, obtained_date)`。同一則新聞掛在多家公司時 `article_id` 相同（12 家抽查占 14.5%），跨公司計數用 `DISTINCT article_id`。
+- **PIT**：取 `available_date <= T`；決策在盤中時用 `available_at <= 決策時間`。要「T 當時的最新版本」就再取每則 `available_at` 最大的一列。
+- **不要用 `finnhub_datetime`**：上游說是發布時間（UNIX 時間），但各媒體的時鐘不同。2026-12-26～27 和原文比對：
+
+  | 媒體 | 上游時間 | 處理（`clock_basis`） | 證據 |
+  | --- | --- | --- | --- |
+  | Yahoo（含轉載） | UTC | 不改（`utc`） | 兩次抽樣約 115 則，多數同一分鐘；第二次 60 則中 42 則相同、13 則較晚、5 則比原文頁面早 |
+  | CNBC | 紐約當地時間當成 UTC，早 4 或 5 小時 | 換回 UTC（`us_eastern`） | 冬夏共 41/41；修正後另抽 10/10 相同 |
+  | Benzinga | 全年 UTC−4，早 4 小時 | +4 小時（`utc_minus_4`） | 冬夏共 10/10 |
+  | ChartMill | UTC | 不改（`utc`） | 3/3 相同，另 1 則差 27 分鐘 |
+  | Fintel | UTC | 不改（`utc`） | 原文無法讀取，由新聞編號順序推估 |
+  | SeekingAlpha | 紐約當地時間當成 UTC | 換回 UTC（`us_eastern_estimated`） | 原文 403，由編號順序推估（冬 5.6、夏 4.9 小時） |
+  | 其他 | 不明 | +5 小時，寧可晚（`unverified`） | 無 |
+
+- **殘餘誤差**：Yahoo 轉載的少數新聞仍比原文頁面早幾分鐘到數小時（原文改過時間或轉載頁另計時間，無法分辨）。對時間敏感的研究，用次一交易日。Finnhub 自己收錄又比發布晚，由編號順序估計中位數約 1 小時、95% 在 21 小時內；即時使用時當下未必查得到。
+- **`is_backfilled = true`**：發布後超過 3 天才取得，看不到取得日以前被刪除或改寫的版本。
+- **相關性看 `mention`**：12 家抽查，公司名稱出現在標題的占 25–80%，標題或摘要占 25–86%，因公司而異（只有 1 則的公司不計）。`none` 多半是同產業或大盤新聞。
+- 沒有情緒分數。
+
+| 欄位 | 型別 | 中文描述 | 來源 JSON 路徑 |
+| --- | --- | --- | --- |
+| `symbol` | TEXT | 查詢的公司 | `raw_finnhub_news.symbol` |
+| `article_id` | BIGINT | Finnhub 新聞編號 | `items[].article_id` |
+| `change_type` | TEXT | `first` 第一次看到；`revised` 內容或時間被改過 | `items[].change_type` |
+| `headline` / `summary` / `url` | TEXT | 標題、摘要（可能為 NULL）、連結 | `items[].headline/summary/url` |
+| `medium` | TEXT | 媒體 | `items[].medium` |
+| `mention` | TEXT | 公司名稱出現的位置：`headline`、`summary`、`none` | `items[].mention` |
+| `finnhub_datetime` | TIMESTAMP | 上游原值，照 UTC 換成台北時間；**不可當可得時間** | `items[].finnhub_datetime` |
+| `published_at` / `clock_basis` | TIMESTAMP / TEXT | 修正後的發布時間（台北）、修正依據 | `items[].published_at/clock_basis` |
+| `available_at` / `available_date` | TIMESTAMP / DATE | 台灣可得的時間與日期 | `items[].available_at/available_date` |
+| `available_basis` | TEXT | `published` 發布時間；`obtained` 改寫的版本，從取得時間起算 | `items[].available_basis` |
+| `is_backfilled` | BOOLEAN | 是否事後補抓 | `items[].is_backfilled` |
+| `news_day` | DATE | Finnhub 時鐘的日期，只供對照下載狀況 | `items[].news_day` |
+| `obtained_date` | DATE | 本系統取得日 | `raw_finnhub_news.obtained_date` |
+
+---
+
+## finnhub_news_day
+
+- **上游 SQL**：[raw_finnhub_news](#raw_finnhub_news)
+- **HTTP API endpoint**：無（純 JSON 攤平）
+- 主鍵 `(symbol, news_day, obtained_date)`；同一天取 `obtained_date` 最大的一列。
+- **用途**：判斷「沒有新聞」能不能相信。沒有列＝沒下載；`is_capped`＝超過上游上限；`is_settled = false`＝下載太早。
+- **上限**：上游一次最多給 250 則，只留最新的，沒有任何提示，也不能分頁或用時間切。下載時把期間一路縮到單日；單日仍超過的就標 `is_capped`，`complete_from` 以前的拿不到。2026-12-01～25 的 NVDA 有 10 天如此。
+
+| 欄位 | 型別 | 中文描述 | 來源 JSON 路徑 |
+| --- | --- | --- | --- |
+| `symbol` / `news_day` | TEXT / DATE | 公司、Finnhub 時鐘的日期；台灣的一天跨兩個 `news_day` | `days[].news_day` |
+| `article_count` | INTEGER | 上游回傳的則數 | `days[].article_count` |
+| `is_capped` / `complete_from` | BOOLEAN / TIMESTAMP | 是否被截斷、從哪個時間起完整（台北） | `days[].is_capped/complete_from` |
+| `is_settled` | BOOLEAN | 該日結束滿 2 天後才下載 | `days[].is_settled` |
+| `not_returned_count` | INTEGER | 以前看過、這次上游沒再給的則數（原來的列保留） | `days[].not_returned_count` |
+| `obtained_date` | DATE | 本系統取得日 | `raw_finnhub_news.obtained_date` |
