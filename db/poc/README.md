@@ -1713,17 +1713,20 @@ ESTIMATE_OBSERVE_MINUTES=60 .venv/bin/python db/poc/scripts/estimate_seed_fill_a
 | `available_date` | DATE | 可得日＝交易日的次一日曆日 | `available_date` |
 | `vix_estimate` | NUMERIC | **試算值**（年化 %，30 天）；算不出來為 NULL | `vix_estimate` |
 | `not_computable_reason` | TEXT | 算不出來的原因 | `reason` |
+| `strikes_truncated` | BOOLEAN | true＝有月份的 `edge_ratio` 超過 0.25，掛牌履約價不夠，試算值偏低 | `strikes_truncated` |
 | `is_official` | BOOLEAN | 固定 false | `is_official` |
 | `method` | TEXT | 算法簡述，含「非期交所官方」 | `method` |
 | `near_contract_month` | TEXT | 近月契約 `YYYYMM` | `near.contract_month` |
 | `near_final_settlement_date` / `near_days` | DATE / NUMERIC | 近月最後結算日、剩餘日曆天數 | `near.final_settlement_date/days` |
 | `near_strikes` | NUMERIC | 近月使用的履約價數 | `near.strikes` |
 | `near_forward` / `near_forward_source` | NUMERIC / TEXT | 近月遠期價格（點）與來源：`tx_close`、`put_call_parity`、`put_call_parity_futures_out_of_line` | `near.forward/forward_source` |
+| `near_edge_ratio` | NUMERIC | 近月最外側價外選擇權價格 ÷ 價平價格；越接近 0 涵蓋越完整 | `near.edge_ratio` |
 | `near_volatility_estimate` | NUMERIC | 近月年化波動率（%，試算） | `near.volatility` |
 | `next_contract_month` | TEXT | 次近月契約 `YYYYMM` | `next.contract_month` |
 | `next_final_settlement_date` / `next_days` | DATE / NUMERIC | 次近月最後結算日、剩餘日曆天數 | `next.final_settlement_date/days` |
 | `next_strikes` | NUMERIC | 次近月使用的履約價數 | `next.strikes` |
 | `next_forward` / `next_forward_source` | NUMERIC / TEXT | 次近月遠期價格（點）與來源：`tx_close`、`put_call_parity`、`put_call_parity_futures_out_of_line` | `next.forward/forward_source` |
+| `next_edge_ratio` | NUMERIC | 次近月最外側價外選擇權價格 ÷ 價平價格；越接近 0 涵蓋越完整 | `next.edge_ratio` |
 | `next_volatility_estimate` | NUMERIC | 次近月年化波動率（%，試算） | `next.volatility` |
 | `risk_free_rate` | NUMERIC | 固定年利率假設 | `rate` |
 | `price_basis` | TEXT | `daily_settlement` | `price_basis` |

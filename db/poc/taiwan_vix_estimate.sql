@@ -12,6 +12,7 @@ SELECT
     custom.parse_iso_date(taiwan_vix_estimate->>'available_date') AS available_date,
     (taiwan_vix_estimate->>'vix_estimate')::NUMERIC AS vix_estimate,
     (taiwan_vix_estimate->>'reason') AS not_computable_reason,
+    (taiwan_vix_estimate->>'strikes_truncated')::BOOLEAN AS strikes_truncated,  -- true＝掛牌履約價不夠，試算值偏低
     (taiwan_vix_estimate->>'is_official')::BOOLEAN AS is_official,  -- 固定 false
     (taiwan_vix_estimate->>'method') AS method,
     -- 近月的計算依據
@@ -21,6 +22,7 @@ SELECT
     (taiwan_vix_estimate->'near'->>'strikes')::NUMERIC AS near_strikes,
     (taiwan_vix_estimate->'near'->>'forward')::NUMERIC AS near_forward,
     (taiwan_vix_estimate->'near'->>'forward_source') AS near_forward_source,
+    (taiwan_vix_estimate->'near'->>'edge_ratio')::NUMERIC AS near_edge_ratio,
     (taiwan_vix_estimate->'near'->>'volatility')::NUMERIC AS near_volatility_estimate,
     -- 次近月的計算依據
     (taiwan_vix_estimate->'next'->>'contract_month') AS next_contract_month,
@@ -29,6 +31,7 @@ SELECT
     (taiwan_vix_estimate->'next'->>'strikes')::NUMERIC AS next_strikes,
     (taiwan_vix_estimate->'next'->>'forward')::NUMERIC AS next_forward,
     (taiwan_vix_estimate->'next'->>'forward_source') AS next_forward_source,
+    (taiwan_vix_estimate->'next'->>'edge_ratio')::NUMERIC AS next_edge_ratio,
     (taiwan_vix_estimate->'next'->>'volatility')::NUMERIC AS next_volatility_estimate,
     -- 假設與來源
     (taiwan_vix_estimate->>'rate')::NUMERIC AS risk_free_rate,

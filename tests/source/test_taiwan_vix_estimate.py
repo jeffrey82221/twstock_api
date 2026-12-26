@@ -41,7 +41,7 @@ def test_flat_market_gives_its_own_volatility(vol):
     assert out["vix_estimate"] == pytest.approx(vol * 100, rel=0.012) and out["reason"] is None   # 100-point strikes
     assert (out["near"]["contract_month"], out["near"]["days"], out["near"]["final_settlement_date"]) == ("203103", 14, "2031-03-19")
     assert (out["next"]["contract_month"], out["next"]["days"]) == ("203104", 42)
-    assert out["near"]["forward_source"] == "tx_close" and out["near"]["strikes"] > 60
+    assert out["near"]["forward_source"] == "tx_close" and out["near"]["strikes"] > 30 and out["strikes_truncated"] is False
     assert not any(k.startswith("_") for k in out["near"])
 
 
@@ -115,10 +115,12 @@ def test_market_below_every_listed_strike():
     assert "超出有結算價的履約價範圍" in _reason(_market(QUIET, low=10300), {"203103": 10250.0, "203104": 10250.0})
 
 
-def test_strikes_that_end_too_close_to_the_market():
-    """A few days before 2008-10-24: one strike below the market is left, most of the put side is missing."""
-    assert "涵蓋不足" in _reason(_market(QUIET, 0.4, low=9900))
-    assert "涵蓋不足" in _reason(_market(QUIET, 0.4, high=10200))
+@pytest.mark.parametrize("ends", [{"low": 9400}, {"high": 10600}])
+def test_strikes_that_end_early_are_marked(ends):
+    """After a fast move the list ends close to the market: 2020-03-19, the days before 2008-10-24."""
+    out = v.estimate(QUIET, _market(QUIET, 0.4, **ends), {})
+    assert out["strikes_truncated"] is True and max(out["near"]["edge_ratio"], out["next"]["edge_ratio"]) > 0.25
+    assert 20 < out["vix_estimate"] < 38                                     # lower than the true 40
 
 
 def test_missing_months_and_thin_markets():

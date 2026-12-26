@@ -1432,6 +1432,8 @@ class TaiwanVixEstimateTerm(BaseModel):
     forward_source: Optional[str] = Field(None, description=(
         "F 的來源：`tx_close` 同月臺股期貨一般時段收盤價；`put_call_parity` 期貨當天沒有成交，由買賣權平價推算；"
         "`put_call_parity_futures_out_of_line` 期貨和平價推算值差超過 1%（漲跌停），改用平價。"))
+    edge_ratio: Optional[float] = Field(None, description=(
+        "履約價涵蓋程度：最外側價外選擇權價格 ÷ 價平價格。越接近 0 越完整；急漲急跌後掛牌履約價不夠，值會變大、試算值偏低。"))
     volatility: Optional[float] = Field(None, description="這個月份的年化波動率（%），試算值。")
 
 
@@ -1449,6 +1451,8 @@ class TaiwanVixEstimateResponse(BaseModel):
     rate: float = Field(..., description="固定的無風險年利率；官方用 TAIBOR 內插。變動 1 個百分點，結果約變 0.1%。")
     vix_estimate: Optional[float] = Field(None, description="試算值（年化 %，30 天）；算不出來為 null，原因在 `reason`，不補 0、不沿用前一天。")
     reason: Optional[str] = Field(None, description="算不出來的原因；有值時 `vix_estimate` 為 null。")
+    strikes_truncated: Optional[bool] = Field(None, description=(
+        "true＝有月份的 `edge_ratio` 超過 0.25，掛牌履約價不夠，試算值比完整履約價算出的低約一成以上；官方指數用同一批掛牌履約價，也有這個問題。"))
     near: Optional[TaiwanVixEstimateTerm] = Field(None, description="近月。到期前兩個交易日起換成下一個月。")
     next: Optional[TaiwanVixEstimateTerm] = Field(None, description="次近月。")
     sources: Optional[dict[str, Optional[str]]] = Field(None, description="`tx`、`txo` 行情的取得管道：`taifex_openapi` 或 `finmind`。")

@@ -39,6 +39,7 @@ RATE = 0.015
 TARGET_DAYS = 30
 MIN_STRIKES = 5              # strikes with both a call and a put price; fewer is no market to read
 MAX_FORWARD_GAP = 0.01       # futures vs. parity forward
+TRUNCATED_EDGE_RATIO = 0.25  # see edge_ratio(); above it the answer says `strikes_truncated`
 MIN_DATE = tx.OPTIONS_MIN_DATE
 METHOD = "Cboe VIX 公式；TXO 近月與次近月每日結算價；本服務試算，非期交所官方 TAIWAN VIX"
 
@@ -101,6 +102,17 @@ def forward(prices: Prices, years: float, futures: Optional[float], rate: float 
     return futures, "tx_close"
 
 
+def edge_ratio(prices: Prices, fwd: float) -> float:
+    """How abruptly the listed strikes end: price of the outermost put or call over the at-the-money price. Near 0 the
+    list reaches far enough. After a fast move it does not, and the missing options make the result too low: cutting
+    complete lists of 122 days in 2023-2025 at 0.25 lowered it by 9% on average, at 0.5 by 16%, at 0.8 by 26%. The
+    official index reads the same listed strikes and stays close to this one on such days (2020-03-19: 51.14 published,
+    51.61 here), so the value is given and marked."""
+    at_money = min((k for k, p in prices.items() if len(p) == 2), key=lambda k: abs(k - fwd))
+    puts, calls = ([k for k, p in prices.items() if side in p] for side in ("put", "call"))
+    return max(prices[min(puts)]["put"], prices[max(calls)]["call"]) / (sum(prices[at_money].values()) / 2)
+
+
 def variance(prices: Prices, years: float, fwd: float, rate: float = RATE) -> tuple[float, int]:
     """(annual variance, strikes used) of one contract month."""
     below = [k for k, p in prices.items() if len(p) == 2 and k <= fwd]
@@ -145,19 +157,21 @@ def estimate(day: date, options: dict[str, Prices], futures: dict[str, float], r
             days = (final - day).days
             term = out[slot] = {"contract_month": month, "final_settlement_date": final.isoformat(), "days": days,
                                 "schedule_checked": month <= SCHEDULE_CHECKED_UNTIL, "strikes": None, "forward": None,
-                                "forward_source": None, "volatility": None}
+                                "forward_source": None, "edge_ratio": None, "volatility": None}
             fwd, term["forward_source"] = forward(options[month], days / 365, futures.get(month), rate)
             term["forward"] = round(fwd, 2)
             var, term["strikes"] = variance(options[month], days / 365, fwd, rate)
+            term["edge_ratio"] = round(edge_ratio(options[month], fwd), 4)
             term["volatility"], term["_variance"] = round(100 * math.sqrt(var), 4), var
         near, far = out["near"], out["next"]
         out["vix_estimate"] = round(interpolate((near["days"], near["_variance"]), (far["days"], far["_variance"])), 2)
     except NotComputable as exc:
         month = next((t["contract_month"] for t in (out["next"], out["near"]) if t and t["volatility"] is None), None)
         out["reason"] = f"{month}：{exc}" if month else str(exc)
-    for term in (out["near"], out["next"]):
-        if term:
-            term.pop("_variance", None)
+    terms = [t for t in (out["near"], out["next"]) if t]
+    for term in terms:
+        term.pop("_variance", None)
+    out["strikes_truncated"] = any((t["edge_ratio"] or 0) > TRUNCATED_EDGE_RATIO for t in terms) if out["vix_estimate"] else None
     return out
 
 
