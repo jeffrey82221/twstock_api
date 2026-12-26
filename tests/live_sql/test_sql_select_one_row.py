@@ -395,6 +395,20 @@ def _skip_if_taifex_blocked(view: str, log_offset: int) -> None:
         skip_not_verified(f"poc.{view}: {blocked}")
 
 
+def _prepare_sec(view: str) -> None:
+    """The sec views read only what the API has downloaded: have it download one company first (3 requests to the SEC).
+    Without SEC_USER_AGENT nothing can be checked."""
+    from tests.ci_groups import live_sql_group
+    from tests.upstream_block import skip_without_sec_contact
+
+    if live_sql_group(view) != "sec":
+        return
+    skip_without_sec_contact()
+    url = f"http://127.0.0.1:{APP_PORT}/api/sec/companies/NVDA/filings?limit=1"
+    with urllib.request.urlopen(url, timeout=60) as resp:
+        assert json.load(resp)["count"] == 1
+
+
 def _timeout_hint(view: str, where_clause) -> str:
     where_arg = f", where={where_clause!r}" if where_clause else ""
     return (
@@ -717,6 +731,7 @@ def test_view_select_one_row_succeeds(live_app_server, live_poc_schema, live_gro
     """
     _ = live_app_server, live_group_deps_warm
     view = sql_path[: -len(".sql")]
+    _prepare_sec(view)
     where_clauses = _VIEW_WHERE_OVERRIDES.get(view) or [None]
     timeout_s = _VIEW_TIMEOUT_OVERRIDES_S.get(view, DEFAULT_TIMEOUT_S)
     if view in live_prewarm:

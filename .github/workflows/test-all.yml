@@ -117,10 +117,11 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       taifex: ${{ steps.live.outputs.taifex }}  # verified / not_verified; set by the taifex group only
+      sec: ${{ steps.live.outputs.sec }}  # same, by the sec group
     strategy:
       fail-fast: false
       matrix:
-        group: [us-macro, factory, material-info, taifex, valuation, dividend, revenue, financials, ohlcv, institutional, news, chain, company, other]
+        group: [sec, us-macro, factory, material-info, taifex, valuation, dividend, revenue, financials, ohlcv, institutional, news, chain, company, other]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -144,10 +145,11 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       taifex: ${{ steps.live.outputs.taifex }}  # verified / not_verified; set by the taifex group only
+      sec: ${{ steps.live.outputs.sec }}  # same, by the sec group
     strategy:
       fail-fast: false
       matrix:
-        group: [us-macro, factory, material-info, taifex-download, taifex, finmind, yfinance, gcis, chain, market, twse-tpex, other]
+        group: [sec, us-macro, factory, material-info, taifex-download, taifex, finmind, yfinance, gcis, chain, market, twse-tpex, other]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -175,3 +177,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - run: echo "TAIFEX live-sql and upstream contract tests all ran against the real sources and passed."
+
+  # The SEC wants a contact in the User-Agent, which CI does not have: the sec tests above are then skipped, and their
+  # green check does not mean the data was checked. "Skipped" = NOT verified.
+  sec-live-verified:
+    name: "sec live data verified (skipped = NOT verified, needs SEC_USER_AGENT)"
+    needs: [test-live-sql, test-upstream]
+    if: ${{ !cancelled() && needs.test-live-sql.outputs.sec == 'verified' && needs.test-upstream.outputs.sec == 'verified' }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "SEC live-sql and upstream contract tests all ran against the real source and passed."

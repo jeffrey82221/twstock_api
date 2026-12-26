@@ -406,3 +406,50 @@ def test_us_macro_file_contract(key):
         valued = [d for d, v in days.items() if v is not None]
         assert len(valued) > 9000, f"{url}: {series_id} has only {len(valued)} values"
         assert max(valued) >= today - timedelta(days=14), f"{url}: {series_id} stops on {max(valued)}"
+
+
+# ---- SEC EDGAR（app/sec_edgar_source.py，需要 SEC_USER_AGENT；公司的聯絡資訊只由 app/sec_client.py 送出）--------
+
+def _sec_json(url):
+    import asyncio
+
+    from app import sec_client
+    from tests.upstream_block import skip_without_sec_contact
+
+    skip_without_sec_contact()
+    return asyncio.run(sec_client.fetch_json(url))
+
+
+def test_sec_submissions_contract():
+    """The filing list parses, and acceptance times are UTC: EDGAR takes filings from 06:00 to 22:00 US Eastern."""
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+
+    from app import sec_edgar_source as sec
+
+    body = _sec_json(sec.SUBMISSIONS_URL + "CIK0000320193.json")
+    filings, profile = sec.parse_filings([body["filings"]["recent"]]), sec.parse_profile(body)
+    assert profile["name"] == "Apple Inc." and {"ticker": "AAPL", "exchange": "Nasdaq"} in profile["tickers"]
+    assert {"10-K", "10-Q", "8-K"} <= {f["form"] for f in filings} and any("2.02" in f["items"] for f in filings)
+    hours = [datetime.fromisoformat(f["accepted_at"]).astimezone(ZoneInfo("America/New_York")).hour for f in filings]
+    assert min(hours) >= 6 and max(hours) < 22
+
+
+def test_sec_companyfacts_contract():
+    """Known values of Apple's fiscal 2023 (10-K of 2023-11-03, income statement)."""
+    from app import sec_edgar_source as sec
+
+    facts = sec.parse_facts(_sec_json(sec.FACTS_URL + "CIK0000320193.json"))
+    year = {(c, r[2]) for c in facts for rows in facts[c].values() for r in rows if r[:2] == ["2022-09-25", "2023-09-30"]}
+    assert ("us-gaap:NetIncomeLoss", 96995000000) in year and ("us-gaap:EarningsPerShareDiluted", 6.13) in year
+    assert ("us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax", 383285000000) in year
+
+
+def test_sec_ticker_list_contract():
+    from app import sec_edgar_source as sec
+
+    table = _sec_json(sec.TICKERS_URL)
+    assert table["fields"] == ["cik", "name", "ticker", "exchange"] and len(table["data"]) > 5000
+    listed = {row[0] for row in table["data"]}
+    gone = [r.ticker for r in sec.scope().values() if r.note != "predecessor" and r.cik not in listed]
+    assert len(gone) <= 10, f"no longer listed, update {sec.SCOPE_FILE.name}: {gone}"
