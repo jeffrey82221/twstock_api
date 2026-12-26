@@ -174,13 +174,26 @@ def test_yfinance_contract():
 # ---- TAIFEX 臺股期貨 / 臺指選擇權（app/taifex_source.py）------------------------------------
 # The adapter's own POST (retries on Cloudflare 520 / 5xx) and decoder are used, so a layout change
 # fails here with the dataset, the missing columns and the actual header in the message.
+# Only Cloudflare's challenge page skips, as NOT VERIFIED (tests/upstream_block.py); anything else fails.
+
+_taifex_blocked = None  # the first block of this run: later tests skip without asking the site again
+
 
 def _taifex(dataset: str, start, end):
     import asyncio
 
     from app import taifex_source
+    from app.errors import UpstreamBlockedError
+    from tests.upstream_block import skip_not_verified
 
-    content = asyncio.run(taifex_source._post(dataset, start, end))
+    global _taifex_blocked
+    if _taifex_blocked is None:
+        try:
+            content = asyncio.run(taifex_source._post(dataset, start, end))
+        except UpstreamBlockedError as exc:
+            _taifex_blocked = str(exc)
+    if _taifex_blocked is not None:
+        skip_not_verified(_taifex_blocked)
     return taifex_source.decode_csv(content, dataset)
 
 
@@ -228,18 +241,41 @@ def test_taifex_institutional_rejects_dates_before_window():
         _taifex("inst_futures", old, old + timedelta(days=6))
 
 
+def _taifex_openapi_put_call() -> list[dict]:
+    from app import taifex_source
+    from app.errors import is_cloudflare_challenge
+    from tests.upstream_block import skip_not_verified
+
+    url = "https://openapi.taifex.com.tw/v1/PutCallRatio"
+    response = httpx.get(url, timeout=45.0, headers={"User-Agent": taifex_source.USER_AGENT})
+    if is_cloudflare_challenge(response):
+        skip_not_verified(url)
+    response.raise_for_status()
+    return response.json()
+
+
+def test_taifex_openapi_put_call_contract():
+    """openapi.taifex.com.tw (no date parameter, ~30 days) is not behind the challenge that blocks the
+    download site, so this is still checked when the tests below are not."""
+    from datetime import datetime
+
+    rows = _taifex_openapi_put_call()
+    assert isinstance(rows, list) and rows
+    for row in rows:
+        assert {"Date", "PutVolume", "CallVolume", "PutOI", "CallOI", "PutCallOIRatio%"}.issubset(row), sorted(row)
+        datetime.strptime(row["Date"], "%Y%m%d")
+        put, call = int(row["PutOI"]), int(row["CallOI"])
+        assert put > 0 and call > 0 and int(row["PutVolume"]) > 0 and int(row["CallVolume"]) > 0
+        assert abs(put / call * 100 - float(row["PutCallOIRatio%"])) < 0.01, row
+
+
 def test_taifex_openapi_put_call_matches_download():
-    """openapi.taifex.com.tw is a separate interface (no date parameter, ~30 days); its latest
-    Put/Call row must equal pcRatioDown for the same day."""
+    """Two separate interfaces: the latest OpenAPI Put/Call row must equal pcRatioDown for the same day."""
     from datetime import datetime
 
     from app import taifex_source
 
-    rows = httpx.get("https://openapi.taifex.com.tw/v1/PutCallRatio", timeout=45.0,
-                     headers={"User-Agent": taifex_source.USER_AGENT}).json()
-    assert isinstance(rows, list) and rows
-    assert {"Date", "PutVolume", "CallVolume", "PutOI", "CallOI", "PutCallOIRatio%"}.issubset(rows[0])
-    latest = rows[0]
+    latest = _taifex_openapi_put_call()[0]
     day = datetime.strptime(latest["Date"], "%Y%m%d").date()
     download = taifex_source.parse_pcr(_taifex("pcr", day, day))[day.isoformat()]
     assert download["put_open_interest"] == int(latest["PutOI"])

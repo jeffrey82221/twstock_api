@@ -356,6 +356,8 @@ _VIEW_REQUIRED_DATA_COLUMNS = {
         "foreign_investment_shares",
         "foreign_investment_ratio_pct",
     ),
+    # Its key columns come from the seed, so a failed API call still gives a row (NULL data columns).
+    "taifex_derivatives_daily": ("tx_close", "tx_settlement_price", "tx_total_volume"),
 }
 
 
@@ -371,6 +373,25 @@ def _api_log_tail() -> str:
     with open(_API_LOG_PATH, "r", encoding="utf-8", errors="replace") as f:
         lines = f.read().splitlines()[-_API_LOG_TAIL_LINES:]
     return "\n".join(lines) or "(API log 為空)"
+
+
+def _api_log_size() -> int:
+    return os.path.getsize(_API_LOG_PATH) if _API_LOG_PATH and os.path.exists(_API_LOG_PATH) else 0
+
+
+def _skip_if_taifex_blocked(view: str, log_offset: int) -> None:
+    """Skip as NOT VERIFIED when TAIFEX's challenge page is the only reason this view has no data. The view only
+    sees NULL, so the reason comes from what the API logged since `log_offset`; no log = no skip = the test fails."""
+    from tests.ci_groups import live_sql_group
+    from tests.upstream_block import skip_not_verified, taifex_block_in_api_log
+
+    if live_sql_group(view) != "taifex" or not _API_LOG_PATH or not os.path.exists(_API_LOG_PATH):
+        return
+    with open(_API_LOG_PATH, "rb") as f:
+        f.seek(log_offset)
+        blocked = taifex_block_in_api_log(f.read().decode("utf-8", errors="replace"))
+    if blocked:
+        skip_not_verified(f"poc.{view}: {blocked}")
 
 
 def _timeout_hint(view: str, where_clause) -> str:
@@ -712,6 +733,7 @@ def test_view_select_one_row_succeeds(live_app_server, live_poc_schema, live_gro
     columns: list = []
     type_oids: list = []
     select_sql = ""
+    log_offset = _api_log_size()
     for where_clause in where_clauses:
         select_sql = _select_sql(view, where_clause)
         try:
@@ -741,6 +763,8 @@ def test_view_select_one_row_succeeds(live_app_server, live_poc_schema, live_gro
         f"{dict(zip(columns, row))}"
     )
     null_payload = _null_payload_columns(view, columns, type_oids, row)
+    if null_payload:
+        _skip_if_taifex_blocked(view, log_offset)
     assert not null_payload, (
         f"poc.{view} 的 HTTP 回應欄位 {null_payload} 為 NULL：API 回了非 2xx"
         f"（例如上游超過時限的 504），不是真的取得資料：{dict(zip(columns, row))}\n\n"
@@ -755,9 +779,12 @@ def test_view_select_one_row_succeeds(live_app_server, live_poc_schema, live_gro
     required_data_columns = _VIEW_REQUIRED_DATA_COLUMNS.get(view)
     if required_data_columns:
         row_data = dict(zip(columns, row))
-        assert row_data.get("data_date") is not None and any(
+        has_data = row_data.get("data_date") is not None and any(
             row_data.get(column) is not None for column in required_data_columns
-        ), (
-            f"poc.{view} 缺少外資持股 payload 資料，可能代表 HTTP 呼叫失敗："
+        )
+        if not has_data:
+            _skip_if_taifex_blocked(view, log_offset)
+        assert has_data, (
+            f"poc.{view} 缺少 payload 資料，可能代表 HTTP 呼叫失敗："
             f"{row_data}"
         )

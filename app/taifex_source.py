@@ -41,6 +41,7 @@ from zoneinfo import ZoneInfo
 
 import httpx
 
+from .errors import CHALLENGE_MARKER, UpstreamBlockedError, is_cloudflare_challenge
 from .sources import SourceError, UpstreamFetchError, _classify_http_exc, _record_source_error
 
 BASE_URL = "https://www.taifex.com.tw/cht/3/"
@@ -432,9 +433,13 @@ async def _post(dataset: str, start: date, end: date) -> bytes:
                 _last_request_at = time.monotonic()
         await asyncio.sleep(2 * (attempt + 1))
     status, message, rate_limited = _classify_http_exc(last_exc, f"{url}?{data}")
+    blocked = isinstance(last_exc, httpx.HTTPStatusError) and is_cloudflare_challenge(last_exc.response)
+    if blocked:
+        message = f"{CHALLENGE_MARKER} {message}"
     _record_source_error(SourceError(source="TAIFEX", url=f"{url} {data}", status_code=status,
                                      message=message, is_rate_limited=rate_limited))
-    raise UpstreamFetchError(f"TAIFEX {spec['path']} {start}..{end}: {message}")
+    error = UpstreamBlockedError if blocked else UpstreamFetchError
+    raise error(f"TAIFEX {spec['path']} {start}..{end}: {message}")
 
 
 def month_window(dataset: str, year: int, month: int, today: date) -> Optional[tuple[date, date]]:

@@ -115,6 +115,8 @@ jobs:
   test-live-sql:
     name: test-live-sql (${{ matrix.group }})
     runs-on: ubuntu-latest
+    outputs:
+      taifex: ${{ steps.live.outputs.taifex }}  # verified / not_verified; set by the taifex group only
     strategy:
       fail-fast: false
       matrix:
@@ -131,6 +133,7 @@ jobs:
       - name: Resolve host.docker.internal
         run: echo "127.0.0.1 host.docker.internal" | sudo tee -a /etc/hosts
       - name: Test live POC views
+        id: live
         env:
           LIVE_SQL_GROUP: ${{ matrix.group }}
         # exit code 5 = this group selected no tests (e.g. "other" while every view has a group)
@@ -139,6 +142,8 @@ jobs:
   test-upstream:
     name: test-upstream (${{ matrix.group }})
     runs-on: ubuntu-latest
+    outputs:
+      taifex: ${{ steps.live.outputs.taifex }}  # verified / not_verified; set by the taifex group only
     strategy:
       fail-fast: false
       matrix:
@@ -153,8 +158,19 @@ jobs:
       - name: Install Python dependencies
         run: python -m pip install -r requirements-py311.txt
       - name: Test live upstream contracts
+        id: live
         env:
           RUN_UPSTREAM_CONTRACT_TESTS: "1"
           UPSTREAM_GROUP: ${{ matrix.group }}
         # exit code 5 = this group selected no tests (e.g. "other" while every test has a group)
         run: pytest tests/upstream/ -m upstream_contract -q || test $? -eq 5
+
+  # A blocked TAIFEX (Cloudflare challenge) does not fail the two taifex jobs above, so their green check
+  # alone does not mean the data was checked. This one passes only when it was; "Skipped" = NOT verified.
+  taifex-live-verified:
+    name: "taifex live data verified (skipped = NOT verified)"
+    needs: [test-live-sql, test-upstream]
+    if: ${{ !cancelled() && needs.test-live-sql.outputs.taifex == 'verified' && needs.test-upstream.outputs.taifex == 'verified' }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "TAIFEX live-sql and upstream contract tests all ran against the real site and passed."
