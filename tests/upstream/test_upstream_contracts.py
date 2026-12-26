@@ -445,6 +445,19 @@ def test_sec_companyfacts_contract():
     assert ("us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax", 383285000000) in year
 
 
+def test_sec_filing_document_contract():
+    """The document link built from the filing list opens, and its text has the revenue that companyfacts gives."""
+    import asyncio
+
+    from app import sec_client, sec_edgar_source as sec
+    from tests.upstream_block import skip_without_sec_contact
+
+    skip_without_sec_contact()
+    url = f"{sec.ARCHIVES_URL}/320193/000032019323000106/aapl-20230930.htm"
+    assert url == sec.filing_url(320193, {"accession_number": "0000320193-23-000106", "primary_document": "aapl-20230930.htm"})
+    assert b"383,285" in asyncio.run(sec_client.fetch(url))
+
+
 def test_sec_ticker_list_contract():
     from app import sec_edgar_source as sec
 
