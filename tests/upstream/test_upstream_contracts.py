@@ -311,14 +311,14 @@ def test_us_macro_file_contract(key):
     """The whole-history file parses, passes the adapter's checks and is not stale. Default headers, one request."""
     from datetime import timedelta
 
-    from app import us_macro_source as source
+    from app import us_macro_source
 
-    spec = source.SOURCES[key]
-    response = httpx.get(spec.url, timeout=45.0, follow_redirects=True)
+    url = {"h15": us_macro_source.H15_URL, "eia": us_macro_source.EIA_URL}[key]
+    response = httpx.get(url, timeout=45.0, follow_redirects=True)
     response.raise_for_status()
-    values, today = spec.parse(response.content), source.taipei_today()
-    source.check_values(values, today)
+    values, today = us_macro_source.SOURCES[key].parse(response.content), us_macro_source.taipei_today()
+    us_macro_source.check_values(values, today)
     for series_id, days in values.items():
         valued = [d for d, v in days.items() if v is not None]
-        assert len(valued) > 9000, f"{spec.url}: {series_id} has only {len(valued)} values"
-        assert max(valued) >= today - timedelta(days=14), f"{spec.url}: {series_id} stops on {max(valued)}"
+        assert len(valued) > 9000, f"{url}: {series_id} has only {len(valued)} values"
+        assert max(valued) >= today - timedelta(days=14), f"{url}: {series_id} stops on {max(valued)}"

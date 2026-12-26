@@ -119,11 +119,13 @@ def h15_available_date(observed: date, next_observed: date | None) -> date | Non
     Daily era: posted at 16:15 US Eastern on the next business day, which is already the following day in Taipei.
     `next_observed` (the next day with a value) stands for that business day: bond holidays only make it later.
     Before H15_DAILY_SINCE only the weekly release is assumed: Monday of the next week, Tuesday after a holiday,
-    so Wednesday in Taipei.
+    so Wednesday in Taipei, or later when both days were holidays (Christmas 1973).
     """
+    daily = next_observed + timedelta(days=1) if next_observed else None
     if observed < H15_DAILY_SINCE:
-        return observed - timedelta(days=observed.weekday()) + timedelta(days=9)
-    return next_observed + timedelta(days=1) if next_observed else None
+        weekly = observed - timedelta(days=observed.weekday()) + timedelta(days=9)
+        return max(weekly, daily) if daily else weekly
+    return daily
 
 
 def eia_spot_available_date(observed: date) -> date:

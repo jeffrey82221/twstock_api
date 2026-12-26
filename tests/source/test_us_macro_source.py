@@ -101,6 +101,7 @@ def test_impossible_values_are_rejected(days, text):
     ("2026-12-22", None, None),
     ("1997-10-15", "1997-10-16", "1997-10-17"),       # first day of the daily era
     ("1997-10-14", "1997-10-15", "1997-10-22"),       # weekly release: Wednesday of the next week
+    ("1973-12-21", "1973-12-26", "1973-12-27"),       # Monday and Tuesday of the next week had no market either
     ("1962-01-05", None, "1962-01-10")])
 def test_h15_available_date(observed, following, available):
     assert pit.h15_available_date(D(observed), following and D(following)) == (available and D(available))
@@ -172,6 +173,7 @@ def test_missing_values_are_skipped_not_zero_and_the_estimate_is_flagged(upstrea
 
 
 def test_nothing_public_yet(upstream):
+    upstream.files[src.H15_URL] = make_h15(h15_days({"1977-02-16": 1.2}, US10Y={"1962-01-03": 1.2}))
     with pytest.raises(src.NoData):
         get("US10Y", "1962-01-09")
     assert get("US10Y", "1962-01-10")["data_date"] == D("1962-01-02")
@@ -180,6 +182,7 @@ def test_nothing_public_yet(upstream):
 
 # ---------- reading upstream ----------
 def test_upstream_is_read_once_a_day_and_unchanged_files_add_nothing(upstream):
+    upstream.files[src.H15_URL] = make_h15(h15_days({"1977-02-16": 1.2}, US10Y={"1962-01-03": 1.2}))
     for _ in range(3):
         get("US10Y", "2026-12-26")
     get("US10Y", "2020-01-01")
