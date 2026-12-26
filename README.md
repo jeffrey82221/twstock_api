@@ -68,9 +68,15 @@ RUN_MOPSOV_LIVE_TESTS=1 pytest tests/mopsov_local -q
 python tools/mopsov_prefetch.py revenue --from 2022-11 --to 2024-12
 ```
 
-### UN Comtrade 的即時測試只在本機跑
+### UN Comtrade 的即時測試
 
-條款不允許散布資料，所以 CI 不放金鑰、也不下載：`comtrade` 的 contract 與 live view 測試在 CI 一律略過並標示 `NOT VERIFIED`，不算驗證通過。本機有 `COMTRADE_API_KEY` 時 contract 約用 5 次請求：
+CI 用 repo secret `COMTRADE_API_KEY` 向聯合國查很小的範圍，只傳給 `comtrade` 群組：
+
+- **請求數**：每次 CI 8 次（contract 5 次：2022 年的台灣、美國、墨西哥；live view 3 次：2022 年的台灣）。額度每天 500 次，和本機下載共用。上游出錯會重試，兩個 job 最多 7 次和 5 次，超過就失敗。
+- **不外流**：條款不允許散布資料，而 CI log 是公開的。輸出只有筆數、檢查名稱、程式行號與 HTTP 狀態碼，不含數值或回應內容；下載的資料留在該 job 的暫存目錄，不要上傳成 artifact 或存進 cache。
+- **沒驗證看得出來**：沒有金鑰（例如 fork 的 PR），或上游回 HTTP 403 說每日額度用完時，標示 `NOT VERIFIED` 並略過，`comtrade live data verified` 也會是 Skipped。金鑰無效、上游錯誤、資料不符都會失敗。
+
+本機有金鑰時可以直接跑 contract：
 
 ```bash
 UPSTREAM_GROUP=comtrade RUN_UPSTREAM_CONTRACT_TESTS=1 pytest tests/upstream/ -m upstream_contract -q
@@ -302,7 +308,7 @@ twstock_api/
 - 新增 `GET /api/comtrade/trade`、`GET /api/comtrade/changes`、`GET /api/comtrade/changes/{frequency}/{period}`（`app/comtrade_source.py`），與手動下載工具 `tools/comtrade_fetch.py`。
 - 可得日規則在 `app/pit.py`（`comtrade_available_date`）；修訂存成新版本，不覆蓋第一次的值。
 - db/poc：`comtrade_change_list` → `raw_comtrade` → `comtrade_dataset`、`comtrade_trade`。
-- 測試：`tests/source/test_comtrade_source.py`（含金鑰不外洩）、`tests/endpoint/test_comtrade_endpoint.py`、`tests/sql/test_comtrade_sql.py`（都是虛構資料）；`tests/upstream/` 的 comtrade contract 在 CI 沒有金鑰，標示 NOT VERIFIED；題目草稿 Q131、Q132。
+- 測試：`tests/source/test_comtrade_source.py`（含金鑰不外洩）、`tests/endpoint/test_comtrade_endpoint.py`、`tests/sql/test_comtrade_sql.py`（都是虛構資料）；`tests/upstream/` 與 `tests/live_sql/` 的 comtrade 測試在 CI 用 secret `COMTRADE_API_KEY` 查很小的範圍，輸出不含資料（`tests/comtrade_live.py`）；題目草稿 Q131、Q132。
 
 ### v0.0.17 — 2026-12-26
 

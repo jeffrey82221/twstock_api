@@ -244,7 +244,7 @@ def _take_slot() -> None:
 
 def _quota_reset_s(text: str) -> Optional[int]:
     """Seconds until the quota is back, from "Out of call volume quota. Quota will be replenished in 05:12:33."."""
-    if "quota" not in text.lower():
+    if "call volume quota" not in text.lower():
         return None
     match = re.search(r"(?:(\d+)\.)?(\d{1,2}):(\d{2}):(\d{2})", text)
     if not match:
@@ -271,7 +271,7 @@ def _get(url: str, **params: Any) -> dict:
             if response.status_code in (403, 429) and (wait := _quota_reset_s(text)):
                 with _database(write=True) as db:
                     _set_state(db, "quota_until", str(time.time() + wait))
-                raise UpstreamQuotaError(f"{what}: the daily quota is used up, back in about {math.ceil(wait / 60)} minutes")
+                raise UpstreamQuotaError(f"{what}: HTTP {response.status_code}, the daily quota is used up, back in about {math.ceil(wait / 60)} minutes")
             if response.status_code == 200:
                 try:
                     body = response.json()
@@ -372,7 +372,7 @@ def _download_rows(frequency: str, periods: list[str], needed: dict[tuple[str, i
                     or row["classificationCode"] != release.edition):
                 raise UpstreamFetchError(f"UN Comtrade: unexpected record {key} in {part.name}")
             if not isinstance(value, (int, float)) or not math.isfinite(value) or value < 0:
-                raise UpstreamFetchError(f"UN Comtrade: {key} has the value {value!r}")
+                raise UpstreamFetchError(f"UN Comtrade: {key} has an impossible value")
             seen.add(key)
             rows[key] = row
     return rows

@@ -1,12 +1,13 @@
 """Live tests of a source that blocks this host: "not verified" instead of "failed" (or "passed").
 
 Only Cloudflare's challenge page counts as a block (`app.errors.is_cloudflare_challenge`), and only the TAIFEX
-tests use this. A blocked test is skipped with `NOT VERIFIED` in its reason; every other error still fails.
+tests use that. The UN Comtrade tests are skipped the same way without a key or when its daily quota is used up
+(tests/comtrade_live.py). A blocked test is skipped with `NOT VERIFIED` in its reason; every other error still fails.
 Nothing here tries to get past the block.
 
 `publish` (called from tests/conftest.py) prints the blocked tests, and on GitHub Actions also writes them to the
 job summary, a warning annotation and the step output `<group>=verified|not_verified`, which decides whether the
-`taifex-live-verified` job runs.
+`<group>-live-verified` job runs. It also prints what the tests recorded with `record_property("live", ...)`.
 """
 from __future__ import annotations
 
@@ -28,8 +29,7 @@ def skip_not_verified(detail: str) -> None:
 
 
 def skip_without_comtrade(need: str) -> None:
-    """`need` is "key" (upstream contract) or "data" (views). CI has neither: UN Comtrade data must not leave the owner's
-    machine, so CI never downloads it."""
+    """`need` is "key" (tests/comtrade_live.py; a fork's PR has none) or "data" (views on a machine without a key)."""
     from app import comtrade_source
 
     if need == "key" and not comtrade_source.api_key():
@@ -61,12 +61,14 @@ def publish(reports: list, exitstatus: int, group: Optional[str], write_line: Ca
             write_line(f"  {nodeid}: {reason}")
         if env.get("GITHUB_ACTIONS"):
             write_line(f"::warning title={group or 'live tests'} {NOT_VERIFIED}::{len(blocked)} live test(s) checked "
-                       "nothing (blocked by the upstream, or no API key)")
+                       "nothing (blocked by the upstream, no API key, or its quota is used up)")
         if env.get("GITHUB_STEP_SUMMARY"):
             with open(env["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as f:
                 f.write(f"## ⚠️ {group or 'live tests'}: {NOT_VERIFIED}\n\nThese tests checked nothing, because "
-                        "the upstream blocked this host or needs an API key:\n\n"
+                        "the upstream blocked this host, needs an API key, or its quota is used up:\n\n"
                         + "".join(f"- `{nodeid}`\n" for nodeid in blocked) + f"\nPassed: {len(ran)}\n")
+    for note in dict.fromkeys(v for r in reports for k, v in getattr(r, "user_properties", ()) if k == "live"):
+        write_line(f"live: {note}")
     if env.get("GITHUB_OUTPUT") and group and exitstatus == 0 and (blocked or ran):
         with open(env["GITHUB_OUTPUT"], "a", encoding="utf-8") as f:
             f.write(f"{group}={'not_verified' if blocked else 'verified'}\n")

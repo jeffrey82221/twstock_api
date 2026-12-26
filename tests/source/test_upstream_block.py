@@ -169,7 +169,7 @@ def live_sql(monkeypatch, tmp_path):
 
         monkeypatch.setattr(module, "_select_one", select)
         schema = SimpleNamespace(_db_tool=SimpleNamespace(_dsn=""))
-        module.test_view_select_one_row_succeeds(None, schema, None, {}, f"{view}.sql")
+        module.test_view_select_one_row_succeeds(None, schema, None, {}, None, None, f"{view}.sql")
 
     return run
 

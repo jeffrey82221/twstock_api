@@ -408,19 +408,21 @@ def test_us_macro_file_contract(key):
         assert max(valued) >= today - timedelta(days=14), f"{url}: {series_id} stops on {max(valued)}"
 
 
-# ---- UN Comtrade（app/comtrade_source.py，需要 COMTRADE_API_KEY；CI 沒有金鑰，一律略過）------------------
+# ---- UN Comtrade（app/comtrade_source.py，需要 COMTRADE_API_KEY；輸出不含資料，見 tests/comtrade_live.py）----------
 
-def test_comtrade_contract(tmp_path, monkeypatch):
-    """Five requests: the release list, one closed year in all slices, and the area names pass the adapter's checks."""
+def test_comtrade_contract(tmp_path, monkeypatch, record_property):
+    """Five requests: the release list and one closed year of three countries in all slices. The area names need no key."""
     from app import comtrade_source
-    from tests.upstream_block import skip_without_comtrade
+    from tests import comtrade_live as live
 
-    skip_without_comtrade("key")
     assert comtrade_source.API_URL.startswith("https://comtradeapi.un.org/data/v1/get")
     assert comtrade_source.AVAILABILITY_URL.startswith("https://comtradeapi.un.org/data/v1/getDa")
     assert comtrade_source.AREAS_URL == "https://comtradeapi.un.org/files/v1/app/reference/partnerAreas.json"
-    monkeypatch.setattr(comtrade_source, "STORE_DIR", tmp_path)          # the real store and its quota log stay as they are
-    plan = comtrade_source.make_plan("A", "2022", "2022")
-    comtrade_source.download(plan)
-    body = comtrade_source.get_trade("A", "TWN", "USA", "8542", "X", comtrade_source.taipei_today(), "2022", "2022")
-    assert body["items"][0]["status"] == "reported" and body["items"][0]["value_usd"] > 1e9
+    countries = frozenset({comtrade_source.TAIWAN, comtrade_source.USA, live.MEXICO})
+    used = live.fetch_small(tmp_path, monkeypatch, countries, live.MAX_REQUESTS["contract"])
+    values = live.check_values(tmp_path)
+    with live.private():
+        body = comtrade_source.get_trade("A", "TWN", "USA", "8542", "X", comtrade_source.taipei_today(), live.YEAR, live.YEAR)
+        large = body["items"][0]["status"] == "reported" and body["items"][0]["value_usd"] > 1e9
+    live.check(large, "Taiwan's exports of 8542 to the US are missing or far too small")
+    record_property("live", f"UN Comtrade contract: {used} requests, {values} values checked, all relations hold")

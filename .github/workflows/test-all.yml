@@ -117,6 +117,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       taifex: ${{ steps.live.outputs.taifex }}  # verified / not_verified; set by the taifex group only
+      comtrade: ${{ steps.live.outputs.comtrade }}  # same, by the comtrade group
     strategy:
       fail-fast: false
       matrix:
@@ -136,6 +137,7 @@ jobs:
         id: live
         env:
           LIVE_SQL_GROUP: ${{ matrix.group }}
+          COMTRADE_API_KEY: ${{ matrix.group == 'comtrade' && secrets.COMTRADE_API_KEY || '' }}  # only the comtrade group gets it; a fork's PR never does
         # exit code 5 = this group selected no tests (e.g. "other" while every view has a group)
         run: RUN_POC_VIEW_SELECT_TESTS=1 pytest tests/live_sql/ -vv || test $? -eq 5
 
@@ -144,6 +146,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       taifex: ${{ steps.live.outputs.taifex }}  # verified / not_verified; set by the taifex group only
+      comtrade: ${{ steps.live.outputs.comtrade }}  # same, by the comtrade group
     strategy:
       fail-fast: false
       matrix:
@@ -162,6 +165,7 @@ jobs:
         env:
           RUN_UPSTREAM_CONTRACT_TESTS: "1"
           UPSTREAM_GROUP: ${{ matrix.group }}
+          COMTRADE_API_KEY: ${{ matrix.group == 'comtrade' && secrets.COMTRADE_API_KEY || '' }}  # only the comtrade group gets it; a fork's PR never does
         # exit code 5 = this group selected no tests (e.g. "other" while every test has a group)
         run: pytest tests/upstream/ -m upstream_contract -q || test $? -eq 5
 
@@ -175,3 +179,14 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - run: echo "TAIFEX live-sql and upstream contract tests all ran against the real sources and passed."
+
+  # The comtrade tests need the repository secret COMTRADE_API_KEY. Without it (a fork's PR never has it), or when the
+  # daily quota is used up, they are skipped, and their green check does not mean the data was checked. "Skipped" = NOT
+  # verified. Never upload or cache what they download: the data may not be redistributed (tests/comtrade_live.py).
+  comtrade-live-verified:
+    name: "comtrade live data verified (skipped = NOT verified, needs COMTRADE_API_KEY)"
+    needs: [test-live-sql, test-upstream]
+    if: ${{ !cancelled() && needs.test-live-sql.outputs.comtrade == 'verified' && needs.test-upstream.outputs.comtrade == 'verified' }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "UN Comtrade live-sql and upstream contract tests all ran against the real source and passed."
