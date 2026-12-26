@@ -129,6 +129,10 @@ PIT_REGISTRY: dict[str, dict] = {
         rule="available_date＝本系統取得名錄的日期（上游只有現況、沒有歷史）；查詢取 available_date ≤ T 的最新一份快照。"
              "核准日期是主管機關核准日，不是公開日，不能當 known",
         raw="raw_factory_registry", endpoint="/factory-registry"),
+    "us_macro_daily": dict(kind="event_key", event="observation_date", known="available_date", known_src="column",
+        rule="available_date＝台灣可得日：本系統取得日（obtained），或依發布時程推算（release_schedule）／推定（assumed），見 app/pit.py "
+             "h15_available_date、eia_spot_available_date。observation_date 是美國日期。查詢取 available_date ≤ T，每個資料日取最新版本",
+        raw="raw_us_macro", endpoint="/us-macro"),
     "company_basic_info_list": dict(kind="entity",
         rule="現行上市櫃清單（OpenAPI t187ap03）：沒有已下市公司（存活者偏差，K4）；產業別、公司名稱、實收資本額都是現在的值，"
              "套到歷史會有事後視角（I033、I034）"),

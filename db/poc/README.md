@@ -249,6 +249,9 @@ ESTIMATE_OBSERVE_MINUTES=60 .venv/bin/python db/poc/scripts/estimate_seed_fill_a
 70. [factory_registry_snapshot_list](#factory_registry_snapshot_list)
 71. [raw_factory_registry](#raw_factory_registry)
 72. [listed_company_factory](#listed_company_factory)
+73. [us_macro_change_list](#us_macro_change_list)
+74. [raw_us_macro](#raw_us_macro)
+75. [us_macro_daily](#us_macro_daily)
 
 ---
 
@@ -1664,3 +1667,55 @@ ESTIMATE_OBSERVE_MINUTES=60 .venv/bin/python db/poc/scripts/estimate_seed_fill_a
 | `products` | JSONB | 主要產品 `[{code, name}]`（分類名稱） | `factories[].products` |
 | `establishment_approval_date` | DATE | 設立核准日期（多數沒有）；錯值為 NULL | `factories[].establishment_approval_date` |
 | `registration_approval_date` | DATE | 登記核准日期；錯值為 NULL | `factories[].registration_approval_date` |
+
+---
+
+## us_macro_change_list
+
+- **上游 SQL**：無（DAG 根節點 seed，rule 2 例外，同 `factory_registry_snapshot_list`）
+- **HTTP API endpoint**：[`/api/us-macro/changes`](../../app/main.py)（聯準會理事會 H.15、EIA，`app/us_macro_source.py`）
+- **設計理念（rule 11）**：上游一次給整份歷史檔，所以母體是「某序列在某天取得的異動」。第一次是全部歷史，之後只有新增與修訂。
+- **邊界（rule 13）**：只有內容有變的日子才有列，沒有變動不產生列。
+- 查這張 seed 就會讓 API 檢查上游（每天最多下載一次）。漏掉幾天沒關係，新值仍依發布時程推算可得日；但漏掉期間的修訂，可得日會是下次取得的日期。
+
+| 欄位 | 型別 | 中文描述 | 來源 |
+| --- | --- | --- | --- |
+| `series_id` | TEXT | `US2Y`、`US10Y`、`US30Y`、`WTI` | `changes[].series_id` |
+| `obtained_date` | DATE | 本系統取得這批異動的日期（台北時間） | `changes[].obtained_date` |
+
+---
+
+## raw_us_macro
+
+- **上游 SQL**：[us_macro_change_list](#us_macro_change_list)
+- **HTTP API endpoint**：`GET http://host.docker.internal:5002/api/us-macro/changes/{series_id}?obtained_date={obtained_date}`（只讀已存的異動，不打上游）
+- 第一次的四列合計約 0.7 MB（2026-12-26 實測），四列在 2 秒內寫完。
+
+| 欄位 | 型別 | 中文描述 | 來源 |
+| --- | --- | --- | --- |
+| `series_id` | TEXT | 序列代碼 | `us_macro_change_list.series_id` |
+| `obtained_date` | DATE | 取得日 | `us_macro_change_list.obtained_date` |
+| `us_macro` | JSONB | endpoint 回傳整包 JSON（`items[]`） | `custom.http_get_content(url)` |
+
+---
+
+## us_macro_daily
+
+- **上游 SQL**：[raw_us_macro](#raw_us_macro)
+- **HTTP API endpoint**：無（純 JSON 攤平）
+- 主鍵 `(series_id, observation_date, available_date)`，每個版本一列。2026-12-26 共 53,414 列、約 5.2 MB。
+- **PIT**：`known = available_date`。查詢取 `available_date <= T`，同一 `observation_date` 取 `available_date` 最大的版本，再排除 `value IS NULL`（寫法見 Q127）。不要用 `observation_date <= T`，會偷看 1 到 11 天。
+- **NULL 與負值**：上游列出但沒有值的日子（多為假日）是 NULL，不是 0。WTI 可以是負值（2020-04-20）。
+- **限制**：上線前的修訂看不到，回填的列是取得日當時的值；`available_basis = 'assumed'` 的年代沒有時程佐證；WTI 部分年份上游缺日。
+
+| 欄位 | 型別 | 中文描述 | 來源 JSON 路徑 |
+| --- | --- | --- | --- |
+| `series_id` | TEXT | 序列代碼 | `raw_us_macro.series_id` |
+| `observation_date` | DATE | 資料日（美國日期） | `items[].observation_date` |
+| `available_date` | DATE | 台灣可得日 | `items[].available_date` |
+| `value` | NUMERIC | 數值；沒有值為 NULL | `items[].value` |
+| `unit` | TEXT | `percent_per_year` 或 `usd_per_barrel` | `items[].unit` |
+| `source_series_id` | TEXT | 上游序列代碼 | `items[].source_series_id` |
+| `available_basis` | TEXT | `obtained` 實際取得、`release_schedule` 依時程推算、`assumed` 推定 | `items[].available_basis` |
+| `is_estimated` | BOOLEAN | 30 年期 2002-02-19 至 2006-02-08 的推估值 | `items[].is_estimated` |
+| `obtained_date` | DATE | 本系統取得日 | `raw_us_macro.obtained_date` |
