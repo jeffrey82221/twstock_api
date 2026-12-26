@@ -99,7 +99,7 @@ p.create_views()    # DROP SCHEMA poc CASCADE 後依 DAG 順序重建所有 view
 
 透過 create views 確認 SQL 語法皆正確且可運行。建立 view 不會打 API，所以不需要先啟動步驟 (5)。
 
-驗證：`poc` 的 view 數等於 `db/poc/*.sql` 的檔數（2026-12-05 為 70；2026-12-20 v0.0.12 加 TAIFEX 後為 73；2026-12-24 v0.0.13 加 MOPS 重大訊息後為 76；2026-12-25 v0.0.14 加登記工廠名錄後為 79；2026-12-26 v0.0.15 加美國殖利率與 WTI 後為 82；v0.0.17 加臺指 VIX 試算值後為 85；v0.0.18 加美國 HS4 進出口後為 88；v0.0.19 加 UN Comtrade 後為 92；v0.0.20 加歐噴公告歷史庫後為 96；v0.0.21 加 SEC EDGAR 後為 103）。
+驗證：`poc` 的 view 數等於 `db/poc/*.sql` 的檔數（2026-12-05 為 70；2026-12-20 v0.0.12 加 TAIFEX 後為 73；2026-12-24 v0.0.13 加 MOPS 重大訊息後為 76；2026-12-25 v0.0.14 加登記工廠名錄後為 79；2026-12-26 v0.0.15 加美國殖利率與 WTI 後為 82；v0.0.17 加臺指 VIX 試算值後為 85；v0.0.18 加美國 HS4 進出口後為 88；v0.0.19 加 UN Comtrade 後為 92；v0.0.20 加歐噴公告歷史庫後為 96；v0.0.21 加 SEC EDGAR 後為 103；v0.0.23 加 SEC 申報文字後為 112）。
 
 ```bash
 ls db/poc/*.sql | wc -l
@@ -235,11 +235,12 @@ WHERE n.nspname IN ('poc','pop','hidden') AND c.relkind IN ('r','v','m') GROUP B
 # 2026-12-26（v0.0.19 UN Comtrade）：hidden 34、poc 92、pop 92（seed 34 + IMMV 58）
 # 2026-12-26（v0.0.20 歐噴公告歷史庫）：hidden 35、poc 96、pop 96（seed 35 + IMMV 61）
 # 2026-12-26（v0.0.21 SEC EDGAR）：hidden 36、poc 103、pop 103（seed 36 + IMMV 67）
+# 2026-12-27（v0.0.23 SEC 申報文字）：hidden 38、poc 112、pop 112（seed 38 + IMMV 74）
 
 .venv/bin/python -c "
 from collections import Counter; from pipeline import Pipeline
 print(Counter(d['status'] for d in Pipeline().pop_definition_drift()))"
-# Counter({'ok': 70})：pop 定義與 db/poc 的 SQL 一致（v0.0.12 起 73、v0.0.13 起 76、v0.0.14 起 79、v0.0.15 起 82、v0.0.17 起 85、v0.0.18 起 88、v0.0.19 起 92、v0.0.20 起 96、v0.0.21 起 103）
+# Counter({'ok': 70})：pop 定義與 db/poc 的 SQL 一致（v0.0.12 起 73、v0.0.13 起 76、v0.0.14 起 79、v0.0.15 起 82、v0.0.17 起 85、v0.0.18 起 88、v0.0.19 起 92、v0.0.20 起 96、v0.0.21 起 103、v0.0.23 起 112）
 ```
 
 接著開始試著 insert 資料，量測每張 seed 一次能 insert 幾列（需要步驟 (5) 的 API）：
@@ -273,6 +274,8 @@ p.setup_schedules()
 **UN Comtrade 不排程，需要時手動下載**（`pipeline.MANUAL_SEEDS`：`comtrade_change_list`）。先設定 `COMTRADE_API_KEY`（環境變數或 `envs/.env`），執行 `tools/comtrade_fetch.py` 看計畫，加 `--download` 下載，再補 seed；做法見 [`db/poc/README.md`](db/poc/README.md#comtrade_change_list)。資料存在 `~/.local/share/twstock_api/comtrade`（可用 `COMTRADE_DIR` 改），上游不留舊版本，不要當快取清掉。資料只限內部使用，不得對外散布。
 
 **SEC EDGAR 不排程，需要時手動下載**（`pipeline.MANUAL_SEEDS`：`sec_update_list`）。先設定 `SEC_USER_AGENT`（聯絡用 email，環境變數或 `envs/.env`），執行 `tools/sec_update.py` 看請求數，加 `download` 下載，再補 seed；做法見 [`db/poc/README.md`](db/poc/README.md#sec_update_list)。資料存在 `~/.local/share/twstock_api/sec_edgar`（可用 `SEC_EDGAR_DIR` 改），裡面有取得日與舊的公司基本資料，不要當快取清掉。
+
+**SEC 申報文字也要手動下載**（同在 `pipeline.MANUAL_SEEDS`：`sec_text_update_list`、`sec_tw_alias_list`）。`download` 之後依序執行 `tools/sec_update.py aliases`、`mentions`、`agreements`，再補這兩個 seed；請求數、時間與做法見 [`db/poc/README.md`](db/poc/README.md#sec_text_update_list)。中斷後重跑會接續。
 
 **登記工廠名錄不排程，每月手動保存一份**（`pipeline.MANUAL_SEEDS`：`factory_registry_snapshot_list`）。上游只有現況，漏掉的月份之後補不回來；做法見 [`db/poc/README.md`](db/poc/README.md#factory_registry_snapshot_list)。快照存在 `~/.local/share/twstock_api/factory_registry`（可用 `FACTORY_REGISTRY_DIR` 改），不是快取，刪掉就無法重新下載，換電腦時要一起搬。
 
