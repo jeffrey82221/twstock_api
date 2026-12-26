@@ -264,7 +264,7 @@ Swagger UI: http://localhost:5000/docs
   - **和官方版的關係**：分開存放，兩邊都有時以官方版為準。與官方逐日頁比對的結果見 [`db/poc/README.md`](db/poc/README.md#openfun_material_info)。
   - **Token**：放在環境變數或 `envs/.env` 的 `OPENFUN_TOKEN`（worktree 會改讀主目錄的 `envs/.env`；其他位置用 `OPENFUN_ENV_FILE` 指定）。只用 header 傳送，不會出現在 log、錯誤訊息或快取。條款規定 Token 不得共享、不得規避流量管理：每秒最多一次請求，遇到 401／402／403／429 就停止，不重試。
   - **免費期**：手機認證後免費到 2027-02-28，之後價格未公布。之後沒有續用時，已存進資料庫與磁碟快取的日子仍可使用，沒抓過的日子與新公告抓不到，要改用官方版。
-  - **CI 即時測試**：`test-upstream (openfun)` 4 次請求、`test-live-sql (openfun)` 1 次，每次 CI 共 5 次（上游 5xx 時每次最多重試一次）；只讀 2018-06-16（5 則公告）。Token 是 repo secret `OPENFUN_TOKEN`，只傳給 openfun 群組。沒有 secret 時（例如 fork 的 PR）標示 NOT VERIFIED，`openfun-live-verified` 會略過；Token 失效、權限不足、上游錯誤或資料不符則失敗。公開 log 只有筆數與狀態碼，沒有公告內容（`tests/openfun_live.py`）。條款（v.2026.6.8）沒有禁止自動化，只禁止規避流量管理與共享 Token；API 主機沒有 robots.txt。
+  - **CI 即時測試**：`test-upstream (openfun)` 4 次請求、`test-live-sql (openfun)` 1 次，每次 CI 共 5 次（上游 5xx 時每次最多重試一次）；只讀 2018-06-16（5 則重大訊息）。Token 是 repo secret `OPENFUN_TOKEN`，只傳給 openfun 群組。沒有 secret 時（例如 fork 的 PR）標示 NOT VERIFIED，`openfun-live-verified` 會略過；Token 失效、權限不足、上游錯誤或資料不符則失敗。公開 log 只有筆數與狀態碼，沒有公告內容（`tests/openfun_live.py`）。條款（v.2026.6.8）沒有禁止自動化，只禁止規避流量管理與共享 Token；API 主機沒有 robots.txt。
   - **查詢上限**：一次最多 10,000 筆，超過回 400，不會默默截斷；本服務每頁 1,000 筆，用 `search_after` 換頁。
   - **保存位置**：`~/.cache/twstock_api/openfun`。內容屬 MOPS，只存本機、不進 repo、不排程。歐噴補齊缺口後要重讀某一天：先刪掉那天的快取檔，再用 `crawl_delete_rows` 刪掉 seed 列，最後 `crawl_insert_filtered` 重爬。直接 `DELETE` seed 會留下孤兒列，不要用。
 

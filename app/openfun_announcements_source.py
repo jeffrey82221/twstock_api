@@ -186,12 +186,12 @@ async def _listing_basis(stock_id: str, day: date, label: Optional[str]) -> Opti
 
 def _query(day: date, after: Optional[list]) -> dict[str, Any]:
     body: dict[str, Any] = {
-        "size": PAGE_SIZE, "track_total_hits": True, "_source": _FIELDS,
+        "size": PAGE_SIZE, "track_total_hits": False, "_source": _FIELDS,
         "query": {"range": {"spoke_at": {"gte": f"{day}T00:00:00+08:00", "lt": f"{day + timedelta(days=1)}T00:00:00+08:00"}}},
         "sort": [{"spoke_at": "asc"}, {"hyperlink": "asc"}],
     }
     material = {"wildcard": {"hyperlink": "*ajax_t05sr01_1*"}}
-    # post_filter: the rows are material information only, the counts cover every type
+    # post_filter: the rows are material information only, the aggregations cover every type (`hits.total` does not)
     body["post_filter"] = material
     if after:
         body["search_after"] = after
@@ -206,7 +206,7 @@ def _query(day: date, after: Optional[list]) -> dict[str, Any]:
 
 async def _fetch_day(day: date) -> dict[str, Any]:
     hits: list[dict] = []
-    bins, expected, total, after = [0] * _BINS, 0, 0, None
+    bins, expected, after = [0] * _BINS, 0, None
     while True:
         answer = await openfun_client.request_json("POST", SEARCH_URL, json=_query(day, after))
         try:
@@ -215,7 +215,6 @@ async def _fetch_day(day: date) -> dict[str, Any]:
             page = answer["hits"]["hits"]
             if after is None:
                 expected = answer["aggregations"]["material"]["doc_count"]
-                total = answer["hits"]["total"]["value"]
                 for bucket in answer["aggregations"]["bins"]["buckets"]:
                     hour, minute = bucket["key_as_string"].split(":")
                     bins[int(hour) * 6 + int(minute) // 10] = bucket["doc_count"]
@@ -227,7 +226,7 @@ async def _fetch_day(day: date) -> dict[str, Any]:
             break
     if len(hits) != expected:
         raise UpstreamFetchError(f"OpenFun: {len(hits)} rows, {expected} announced")
-    return {"items": merge_copies([parse_hit(hit, day) for hit in hits]), "all_types_count": total, "bins": bins}
+    return {"items": merge_copies([parse_hit(hit, day) for hit in hits]), "bins": bins}
 
 
 def _cache_path(day: date) -> Path:
@@ -235,7 +234,7 @@ def _cache_path(day: date) -> Path:
 
 
 async def load_day(day: date) -> dict[str, Any]:
-    """{items, all_types_count, bins} as OpenFun has it, all companies. Kept on disk once SETTLE_DAYS have passed;
+    """{items, bins} as OpenFun has it, all companies; `bins` counts every type of announcement. Kept on disk once SETTLE_DAYS have passed;
     delete the file to read a day again after OpenFun has filled a gap."""
     path = _cache_path(day)
     try:
@@ -283,7 +282,7 @@ async def _market_day(day: date) -> dict[str, Any]:
         "coverage_status": status, "coverage_gaps": gaps,
         "late_night_incomplete": day >= LATE_NIGHT_INCOMPLETE_FROM,
         "count": len(items), "no_detail_count": sum(not item["has_detail"] for item in items),
-        "excluded_count": excluded, "all_types_count": payload["all_types_count"],
+        "excluded_count": excluded, "all_types_count": sum(payload["bins"]),
         "items": items, "scope": SCOPE_NOTE, "source": SOURCE,
     }
 

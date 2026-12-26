@@ -15,9 +15,11 @@ def hit(stock_id="1111", clock="17:30:05", seq=1, day=DAY, market="上市", text
     return {"_source": {**body, **source}, "sort": [int(datetime.fromisoformat(body["spoke_at"]).timestamp() * 1000), link]}
 
 
-def answer(hits, bins=None, total=None, material=None):
+def answer(hits, bins=None, material=None):
+    """As Elasticsearch answers: `hits.total` counts what `post_filter` leaves, `bins` every type."""
+    material = len(hits) if material is None else material
     bins = bins if bins is not None else {"17:30": len(hits)}
     return {"timed_out": False, "_shards": {"failed": 0},
-            "hits": {"total": {"value": len(hits) if total is None else total}, "hits": hits},
-            "aggregations": {"material": {"doc_count": len(hits) if material is None else material},
+            "hits": {"total": {"value": material}, "hits": hits},
+            "aggregations": {"material": {"doc_count": material},
                              "bins": {"buckets": [{"key_as_string": k, "doc_count": n} for k, n in bins.items()]}}}

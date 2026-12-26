@@ -138,7 +138,7 @@ def test_late_night_mark(openfun):
 # ---- completeness of one read ----
 
 def test_pages_until_every_row_is_read(openfun):
-    openfun[0].extend([answer([hit(seq=1), hit(seq=2)], total=9, material=3), answer([hit(seq=3)])])
+    openfun[0].extend([answer([hit(seq=1), hit(seq=2)], bins={"17:30": 9}, material=3), answer([hit(seq=3)])])
     body = market()
     assert body["count"] == 3 and body["all_types_count"] == 9
     assert openfun[1][1]["search_after"] == hit(seq=2)["sort"]

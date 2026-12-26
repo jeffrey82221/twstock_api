@@ -18,9 +18,9 @@ import pytest
 from app import openfun_client
 from tests.upstream_block import NOT_VERIFIED
 
-# A Saturday with 5 announcements, all of them material information, 2 with the full text: one small answer.
+# A Saturday with 6 announcements, 5 of them material information, 2 of these with the full text: one small answer.
 DAY = date(2018, 6, 16)
-ROWS, WITH_TEXT = 5, 2
+ALL_TYPES, ROWS, WITH_TEXT = 6, 5, 2
 KEYS_SHA256 = "0fff59ce311d2b50"      # of (company, time, seq_no, subject): the values themselves stay out of the repo
 WINDOW_LIMIT = 10_000                 # rows per search; more is refused with HTTP 400, not cut short
 
@@ -36,7 +36,8 @@ VIEW_SQL = {
         f"FROM poc.openfun_material_info WHERE as_of = DATE '{DAY}'"),
     "openfun_material_info_day": (
         "SELECT count(*) AS days, count(*) FILTER (WHERE is_loaded) AS loaded, sum(item_count + excluded_count) AS items, "
-        "count(*) FILTER (WHERE coverage_status = 'no_gap_found') AS without_gap "
+        "count(*) FILTER (WHERE coverage_status = 'no_gap_found') AS without_gap, "
+        f"count(*) FILTER (WHERE all_types_count >= {ALL_TYPES}) AS all_types_counted "
         f"FROM poc.openfun_material_info_day WHERE spoke_date = DATE '{DAY}'"),
 }
 
@@ -46,7 +47,7 @@ def view_problems(view: str, row: dict[str, Any]) -> list[str]:
         "openfun_material_info_day_list": {"days": 1},
         "raw_openfun_material_info": {"days": 1, "loaded": 1, "items": ROWS},
         "openfun_material_info": {"items": ROWS, "keys": ROWS, "timed": ROWS},
-        "openfun_material_info_day": {"days": 1, "loaded": 1, "items": ROWS, "without_gap": 1},
+        "openfun_material_info_day": {"days": 1, "loaded": 1, "items": ROWS, "without_gap": 1, "all_types_counted": 1},
     }[view]
     problems = [f"{name}={row.get(name)}, expected {value}" for name, value in expected.items() if row.get(name) != value]
     if view == "openfun_material_info":     # OpenFun may still add texts, never fewer
@@ -62,7 +63,7 @@ def day_problems(payload: dict[str, Any]) -> list[str]:
     with_text = [i for i in items if i["has_detail"]]
     checks = {
         f"{len(items)} rows, expected {ROWS}": len(items) == ROWS,
-        f"{payload['all_types_count']} announcements of all types, expected at least {ROWS}": payload["all_types_count"] >= ROWS,
+        f"{sum(payload['bins'])} announcements of all types, expected at least {ALL_TYPES}": sum(payload["bins"]) >= ALL_TYPES,
         "company, time, seq_no or subject differ from the known day": digest(keys) == KEYS_SHA256,
         "a row is not dated on the day asked for": all(i["spoke_date"] == DAY.isoformat() for i in items),
         f"{len(with_text)} rows with the full text, expected at least {WITH_TEXT}": len(with_text) >= WITH_TEXT,

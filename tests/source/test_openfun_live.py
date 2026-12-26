@@ -24,7 +24,7 @@ def item(seq, detail=True):
 
 
 def day(**changes):
-    return {"items": [item(n, detail=n <= 2) for n in range(1, 6)], "all_types_count": 5, **changes}
+    return {"items": [item(n, detail=n <= 2) for n in range(1, 6)], "bins": [6], **changes}
 
 
 @pytest.fixture
@@ -67,7 +67,7 @@ def test_every_error_fails_with_its_kind_only(token, error, label):
 
 @pytest.mark.parametrize("payload, problem", [
     (day(items=[item(n) for n in range(1, 5)]), "4 rows"),
-    (day(all_types_count=3), "3 announcements"),
+    (day(bins=[5]), "5 announcements"),
     (day(items=[item(n) for n in (1, 2, 3, 4, 6)]), "differ"),
     (day(items=[{**item(n), "spoke_date": "2018-06-17"} for n in range(1, 6)]), "not dated"),
     (day(items=[item(n, detail=n == 1) for n in range(1, 6)]), "1 rows with the full text"),
@@ -85,7 +85,7 @@ GOOD = {
     "openfun_material_info_day_list": dict(days=1),
     "raw_openfun_material_info": dict(days=1, loaded=1, items=5),
     "openfun_material_info": dict(items=5, keys=5, timed=5, with_text=2, texts=2, event_dates=2),
-    "openfun_material_info_day": dict(days=1, loaded=1, items=5, without_gap=1),
+    "openfun_material_info_day": dict(days=1, loaded=1, items=5, without_gap=1, all_types_counted=1),
 }
 
 

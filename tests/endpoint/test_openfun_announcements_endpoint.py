@@ -26,7 +26,7 @@ def day(monkeypatch):
 
 
 def test_market_day(day):
-    day.append(answer([hit(), hit("4444", market=None)], total=7))
+    day.append(answer([hit(), hit("4444", market=None)], bins={"17:30": 7}))
     body = client.get(MARKET, params={"date": DAY.isoformat()}).json()
     assert (body["count"], body["excluded_count"], body["all_types_count"]) == (1, 1, 7)
     assert body["items"][0]["listing_basis"] == "official_list" and body["coverage_status"] == "no_gap_found"
