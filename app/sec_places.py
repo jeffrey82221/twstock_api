@@ -20,10 +20,10 @@ COUNTRIES = {
     "Hong Kong": "Hong Kong SAR|Hong Kong China|Hong Kong SAR China|HK|Hongkong|Hong Kong S A R", "Macau": "Macao|Macau SAR|Macao SAR",
     "United States": "USA|U S A|US|U S|United States of America|Federal|U S Federal",
     "United Kingdom": "UK|U K|England|England and Wales|England & Wales|Great Britain|Scotland|Wales|Northern Ireland|United Kingdom England|England UK|Britain|United Kingdom England and Wales",
-    "South Korea": "Korea|Republic of Korea|Korea Republic of|Korea South|South Korea Republic of|Seoul Korea|S Korea|Rep of Korea", "Japan": "Tokyo|Tokyo Japan",
+    "Congo": "Congo Republic|Republic of Congo|Republic of the Congo", "South Korea": "Korea|Republic of Korea|Korea Republic of|Korea South|South Korea Republic of|Seoul Korea|S Korea|Rep of Korea", "Japan": "Tokyo|Tokyo Japan",
     "Singapore": "Republic of Singapore|Singapore Republic of", "Malaysia": "Labuan|Labuan Malaysia|Malaysia Labuan", "Netherlands": "The Netherlands|Holland|Netherlands The|Kingdom of the Netherlands|NL",
     "Germany": "Federal Republic of Germany|Deutschland|West Germany|Germany Federal Republic of", "Ireland": "Republic of Ireland|Ireland Republic of|Eire",
-    "Cayman Islands": "Cayman|Grand Cayman|Cayman Islands B W I|Cayman Island|The Cayman Islands|Cayman Is|Grand Cayman Islands|Cayman Islands BWI",
+    "Barbados": "Barbados West Indies|Barbados W I", "Cayman Islands": "Cayman|Caymen Islands|Grand Cayman|Cayman Islands B W I|Cayman Island|The Cayman Islands|Cayman Is|Grand Cayman Islands|Cayman Islands BWI",
     "British Virgin Islands": "BVI|B V I|Virgin Islands British|British V I|B V Islands|The British Virgin Islands|Tortola|British Virgin Island", "US Virgin Islands": "U S Virgin Islands|USVI|U S V I|Virgin Islands US|Virgin Islands U S|Virgin Islands|St Thomas",
     "Canada": "Canadian|Canadian Federal|Canada Federal|Ontario|Quebec|British Columbia|Alberta|Nova Scotia|Manitoba|New Brunswick|Saskatchewan|Ontario Canada|Canada Ontario|Quebec Canada|Canada Quebec|Nova Scotia Canada|Canada Nova Scotia|British Columbia Canada|Canada British Columbia|Alberta Canada|Canada Alberta|New Brunswick Canada|Canada Federal|Federal Canada|Newfoundland",
     "Australia": "New South Wales|Victoria|Queensland|New South Wales Australia|Victoria Australia|Australia Victoria|Western Australia", "Russia": "Russian Federation|The Russian Federation", "Czech Republic": "Czechia|The Czech Republic|Czech Rep",
@@ -46,7 +46,7 @@ _PREFIX = re.compile(r"^(?:the )?(?:state|commonwealth|province|kingdom|republic
 _SUFFIX = re.compile(r"\s+(?:usa|u s a|u s|us|corporation|corp|company|limited partnership|l p|lp|llc|l l c|inc|limited liability company|general partnership|partnership|statutory trust|business trust)$", re.I)
 
 
-_COMPANY = re.compile(r"\b(?:inc|corp|corporation|company|co|llc|ltd|limited|l\.?p|gmbh|s\.?a|b\.?v|n\.?v|a\.?g|pte|pty|plc)\b", re.I)
+_COMPANY = re.compile(r"\b(?:inc|corp|corporation|company|co|llc|ltd|limited|l\.?p|gmbh|s\.?a|b\.?v|n\.?v|a\.?g|pte|pty|plc|sdn|bhd|s\.?a\.?r\.?l|s\.?r\.?l|k\.?k|kft|ltda)\b", re.I)
 
 
 def _key(text: str) -> str:
@@ -86,7 +86,10 @@ def find(text: str, adjectives: bool = False) -> Optional[tuple[str, str]]:
         return found
     two = _TWO.match(plain)                                   # "USA (Delaware)", "UK - Scotland", "Delaware, USA"
     if two:
-        first, second = _one(two[1]), _one(next(filter(None, two.groups()[1:])))
+        other = next(filter(None, two.groups()[1:]))
+        first, second = _one(two[1]), _one(other)
+        if first and not second and two[2] and first[0] == first[1] and not _COMPANY.search(other):
+            return first                                       # "Japan (Kanagawa)"
         if first and second:
             if {first[0], second[0]} == {"Georgia", "United States"}:
                 return "Georgia", "United States"

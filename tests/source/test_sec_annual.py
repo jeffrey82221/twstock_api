@@ -218,3 +218,21 @@ def test_new_rules_read_everything_again_and_keep_the_day_of_what_did_not_change
     assert len(annual.plan()) == 3
     read_all("2026-12-27")
     assert annual.plan() == [] and {r["obtained_date"] for r in annual._rows(1, "business")} == {"2026-12-26"}
+
+
+def test_an_address_below_a_name_is_not_the_place_of_the_next_company():
+    raw = b"  Alpha Taiwan Ltd.\n  30F-1, No. 8\n  Any 2nd Road\n  Kaohsiung, Taiwan\n  Republic of China\n\n  Beta Ltd.\n  505 Some Road\n  United Kingdom\n\n  Gamma B.V.\n"
+    assert names(raw) == [("Alpha Taiwan Ltd.", None), ("Beta Ltd.", None), ("Gamma B.V.", None)]
+
+
+def test_business_without_an_item_number():
+    text = "\n\n".join(["Item 1. Business .... 1", "Item 2. Properties .... 9", "BUSINESS", "The company makes things. " * 90, "PROPERTIES", "It rents an office."])
+    section = report.business_section(text.encode())
+    assert section["status"] == "extracted" and section["text"].startswith("The company makes") and "office" not in section["text"]
+
+
+@pytest.mark.parametrize("line, expected", [
+    ("Alpha, Inc., a wholly owned Delaware corporation", ("Alpha, Inc.", "United States")), ("Alpha Circuit SDN BHD, (Malaysia)", ("Alpha Circuit SDN BHD", "Malaysia")),
+    ("PT Alpha Indonesia (Indonesia) (51%)", ("PT Alpha Indonesia", "Indonesia")), ("41.6% of Alpha Taiwan Corp., organized under the laws of the Republic of China", ("Alpha Taiwan Corp.", "Taiwan"))])
+def test_one_line_descriptions(line, expected):
+    assert names(page(f"<p>{line}</p>")) == [expected]
