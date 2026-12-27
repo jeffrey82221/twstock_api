@@ -14,6 +14,8 @@ from typing import Any, Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from .us_valuation import STATUSES as US_VALUATION_STATUSES
+
 
 # =====================================================================
 # 共用欄位（資料源說明片段，方便重用）
@@ -2293,3 +2295,166 @@ class TaiwanVixEstimateResponse(BaseModel):
     near: Optional[TaiwanVixEstimateTerm] = Field(None, description="近月。到期前兩個交易日起換成下一個月。")
     next: Optional[TaiwanVixEstimateTerm] = Field(None, description="次近月。")
     sources: Optional[dict[str, Optional[str]]] = Field(None, description="`tx`、`txo` 行情的取得管道：`taifex_openapi` 或 `finmind`。")
+
+
+# ---------- US stocks (Yahoo Finance prices, SEC numbers) ----------
+class UsStockCoverage(BaseModel):
+    """一個代號的股價涵蓋範圍（一次下載的結果）。"""
+
+    symbol: str = Field(..., description="美股代號。")
+    obtained_date: date = Field(..., description="取得日（台北）。")
+    name: str | None = Field(None, description="上游的名稱。")
+    instrument_type: str | None = Field(None, description="`EQUITY` 或 `ETF`。")
+    exchange: str | None = Field(None, description="交易所。")
+    first_date: date = Field(..., description="第一個交易日。")
+    last_date: date = Field(..., description="最後一個交易日。")
+    day_count: int = Field(..., description="有價格的交易日數。")
+    price_check_failed_days: int = Field(..., description="無法還原實際成交價的天數。")
+    status: Literal["ok", "short_history"] = Field(..., description="`short_history`：不到 60 天，通常是下市後上游移除了歷史。")
+    incomplete_days: list[date] = Field(..., description="上游有這一天但缺價格，沒有收錄。")
+    unclassified_events: list[date] = Field(..., description="還沒分類的分割事件；之後的估值留空，要在 `app/us_price_events.csv` 補上。")
+
+
+class UsStockBar(BaseModel):
+    """一個交易日。`open`…`close`、`volume`、`dividend` 都是當天實際的數字，沒有還原。"""
+
+    symbol: str = Field(..., description="美股代號。")
+    trade_date: date = Field(..., description="交易日（美東）。")
+    open: float = Field(..., description="開盤價：當天實際成交價，美元。")
+    high: float = Field(..., description="最高價，同上。")
+    low: float = Field(..., description="最低價，同上。")
+    close: float = Field(..., description="收盤價，同上。")
+    volume: int = Field(..., description="成交股數（當天的股數）。早年有些日子是 0。")
+    dividend: float | None = Field(None, description="除息日當天的每股現金分派（當天的股數基準，美元）。分拆以前的金額有最多約 0.5% 的進位誤差。")
+    split_ratio: float | None = Field(None, description="除權日的價格調整比率：分割、股票股利、分拆。10 代表一拆十。")
+    event_kind: Literal["share_split", "stock_dividend", "spin_off", "recapitalization", "different_security", "unclassified"] | None = Field(
+        None, description="事件種類。`spin_off` 是分拆，只調整價格，股數不變。")
+    share_ratio: float | None = Field(None, description="一股變成幾股；分拆是 1。空白代表不是單純的比率或還沒分類。")
+    split_factor: float = Field(..., description="從第一個交易日累乘到當天的 `split_ratio`。`close × split_factor` 可跨日比較。只含當天以前的事件。")
+    total_return_factor: float = Field(..., description="同上，再加上股利再投入。兩天的 `close × total_return_factor` 相除就是含息報酬。")
+    price_check: Literal["cents", "not_testable", "failed"] = Field(
+        ..., description="還原是否可靠：`cents` 還原後是整數美分；`not_testable` 2001-04-10 以前或天數太少；`failed` 有未知的調整，價格水準不可用。")
+    change_type: Literal["first", "revised"] = Field(..., description="`revised`：上游後來更正，從取得日起算。")
+    available_date: date = Field(..., description="台灣可以使用的第一天：美股收盤是台灣隔天凌晨。")
+    available_basis: Literal["us_close", "obtained"] = Field(..., description="`us_close` 交易日的隔天；`obtained` 更正的版本，取得日。")
+    obtained_date: date = Field(..., description="本系統取得日。")
+
+
+class UsStockAdjustedBar(UsStockBar):
+    split_adjusted_close: float = Field(..., description="以 `data_date` 為基準的分割調整收盤價，只用到 `as_of` 已知的事件。不是當時的成交價。")
+    total_return_close: float = Field(..., description="同上，再還原股利。不是當時的成交價。")
+
+
+class UsStockPricesResponse(BaseModel):
+    """`GET /api/us-stock/companies/{symbol}/prices` 回應。"""
+
+    symbol: str = Field(..., description="美股代號。")
+    as_of: date = Field(..., description="查詢日（台北）。")
+    data_date: date = Field(..., description="`as_of` 當天可得的最後一個交易日（美東）。")
+    count: int = Field(..., description="筆數。")
+    coverage: UsStockCoverage = Field(..., description="涵蓋範圍（最近一次下載）。")
+    items: list[UsStockAdjustedBar] = Field(..., description="由新到舊。")
+    source: str = Field(..., description="資料來源與使用限制。")
+
+
+class UsStockUpdate(BaseModel):
+    symbol: str = Field(..., description="美股代號。")
+    obtained_date: date = Field(..., description="取得日（台北）。")
+
+
+class UsStockUpdateListResponse(BaseModel):
+    """`GET /api/us-stock/updates` 回應。"""
+
+    count: int = Field(..., description="筆數。")
+    updates: list[UsStockUpdate] = Field(..., description="哪個代號在哪一天取得了新內容。")
+    symbols_in_scope: int = Field(..., description="清單的代號數。")
+    not_downloaded: list[str] = Field(..., description="清單裡還沒下載的代號。")
+
+
+class UsStockUpdatePricesResponse(BaseModel):
+    """`GET /api/us-stock/updates/{symbol}/prices` 回應。"""
+
+    symbol: str = Field(..., description="美股代號。")
+    obtained_date: date = Field(..., description="取得日。")
+    count: int = Field(..., description="筆數。")
+    coverage: list[UsStockCoverage] = Field(..., description="這次下載後的涵蓋範圍，固定一筆。")
+    items: list[UsStockBar] = Field(..., description="這次新增或更正的交易日。")
+    source: str = Field(..., description="資料來源與使用限制。")
+
+
+UsValuationStatus = Literal[tuple(US_VALUATION_STATUSES)]
+
+
+class UsValuationDay(BaseModel):
+    """一個交易日的估值。算不出來的倍數是空的，原因在對應的 `*_status`。"""
+
+    symbol: str = Field(..., description="美股代號。")
+    trade_date: date = Field(..., description="交易日（美東）。")
+    basis_date: date = Field(..., description="使用的財報依據（`bases[].basis_date`）。")
+    shares: int | None = Field(None, description="換算到當天分割基準的稀釋平均股數。")
+    market_cap: int | None = Field(None, description="市值（美元）：當天實際收盤價 × `shares`。")
+    pe_ttm: float | None = Field(None, description="本益比：市值 ÷ 近四季歸屬母公司淨利。虧損時空白。")
+    pb: float | None = Field(None, description="股價淨值比：市值 ÷ 歸屬母公司權益。")
+    ps_ttm: float | None = Field(None, description="股價營收比：市值 ÷ 近四季營收。")
+    market_cap_status: UsValuationStatus = Field(..., description="市值的狀態；`ok` 以外都是空白的原因。")
+    pe_status: UsValuationStatus = Field(..., description="本益比的狀態。")
+    pb_status: UsValuationStatus = Field(..., description="股價淨值比的狀態。")
+    ps_status: UsValuationStatus = Field(..., description="股價營收比的狀態。")
+    change_type: Literal["first", "revised"] = Field(..., description="`revised`：之後補到財報或更正，從取得日起算。")
+    available_date: date = Field(..., description="台灣可以使用的第一天。")
+    available_basis: Literal["us_close", "obtained"] = Field(..., description="同股價。")
+    obtained_date: date = Field(..., description="本系統計算的日子。")
+
+
+class UsValuationBasis(BaseModel):
+    """某一天起使用的財報數字：當天已公開的版本，不含之後的重編。"""
+
+    symbol: str = Field(..., description="美股代號。")
+    basis_date: date = Field(..., description="從這個交易日起使用（該申報的台北可得日）。")
+    period_end: date | None = Field(None, description="近四季的期末日。")
+    net_income_ttm: float | None = Field(None, description="近四季歸屬母公司淨利（美元）。")
+    net_income_method: Literal["annual", "quarters", "year_to_date"] | None = Field(
+        None, description="`annual` 年報數字；`quarters` 連續四季相加；`year_to_date` 去年全年＋今年累計－去年同期累計。")
+    net_income_basis: Literal["net_income", "eps_x_shares"] | None = Field(
+        None, description="`eps_x_shares`：公司沒有申報歸屬母公司淨利，用同一份申報的稀釋 EPS × 稀釋股數。")
+    revenue_ttm: float | None = Field(None, description="近四季營收（美元）。")
+    revenue_method: Literal["annual", "quarters", "year_to_date"] | None = Field(None, description="同 `net_income_method`。")
+    equity: float | None = Field(None, description="歸屬母公司權益（美元）。")
+    equity_date: date | None = Field(None, description="權益的日期。")
+    shares: float | None = Field(None, description="申報的稀釋加權平均股數，還沒換算分割。")
+    shares_period_start: date | None = Field(None, description="平均期間的第一天。")
+    shares_period_end: date | None = Field(None, description="平均期間的最後一天。年報沒有第四季平均，用第三季的。")
+    shares_filing_date: date | None = Field(None, description="該股數的申報日；之後生效的分割才需要換算。")
+    newest_accession: str = Field(..., description="當時最新一份申報的編號。")
+    newest_form: str = Field(..., description="該申報的表格。")
+    shares_status: UsValuationStatus = Field(..., description="股數的狀態。")
+    net_income_status: UsValuationStatus = Field(..., description="淨利的狀態。")
+    revenue_status: UsValuationStatus = Field(..., description="營收的狀態。")
+    equity_status: UsValuationStatus = Field(..., description="權益的狀態。")
+    change_type: Literal["first", "revised"] = Field(..., description="同估值。")
+    available_date: date = Field(..., description="台灣可得日；`revised` 是取得日。")
+    obtained_date: date = Field(..., description="本系統計算的日子。")
+
+
+class UsValuationResponse(BaseModel):
+    """`GET /api/us-stock/companies/{symbol}/valuation` 回應。"""
+
+    symbol: str = Field(..., description="美股代號。")
+    as_of: date = Field(..., description="查詢日（台北）。")
+    data_date: date = Field(..., description="使用的交易日（美東）。")
+    close: float = Field(..., description="當天實際收盤價。")
+    item: UsValuationDay = Field(..., description="估值。")
+    basis: UsValuationBasis = Field(..., description="使用的財報數字。")
+    status_text: dict[str, str] = Field(..., description="四個狀態的中文說明。")
+    source: str = Field(..., description="資料來源與使用限制。")
+
+
+class UsStockUpdateValuationResponse(BaseModel):
+    """`GET /api/us-stock/updates/{symbol}/valuation` 回應。"""
+
+    symbol: str = Field(..., description="美股代號。")
+    obtained_date: date = Field(..., description="計算日。")
+    count: int = Field(..., description="`items` 的筆數。")
+    items: list[UsValuationDay] = Field(..., description="這次新增或改變的交易日。")
+    bases: list[UsValuationBasis] = Field(..., description="這次新增或改變的財報依據。")
+    source: str = Field(..., description="資料來源與使用限制。")

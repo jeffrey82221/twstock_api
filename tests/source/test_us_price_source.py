@@ -1,0 +1,289 @@
+"""app/us_price_source.py with invented prices: what was paid is recovered from Yahoo's adjusted numbers, stored rows never
+change because of a later event, and a refusal stops everything."""
+from datetime import date, datetime, timedelta, timezone
+
+import pytest
+
+from app import us_price_source as src
+from app.errors import UpstreamFetchError
+from tests.us_stock_data import ETF, META, SYMBOL, paid, yahoo
+
+ROWS = paid()
+DAYS = [r[0] for r in ROWS]
+
+
+def after(rows, day, ratio):
+    """The same history, with prices that fall by `ratio` on `day` as they do on a split."""
+    return [r if r[0] < day else (r[0], *(round(x / ratio, 2) for x in r[1:5]), r[5]) for r in rows]
+
+
+def rebuilt(frame, symbol=SYMBOL):
+    return src.rebuild(symbol, src.parse_history(frame, symbol)[0])
+
+
+@pytest.fixture
+def events(tmp_path, monkeypatch):
+    """Replace the list of known events."""
+    def write(*lines):
+        path = tmp_path / "events.csv"
+        path.write_text("symbol,ex_date,kind,share_ratio,price_ratio,note\n" + "\n".join(lines) + "\n", encoding="utf-8")
+        monkeypatch.setattr(src, "EVENTS_FILE", path)
+        src._read_events.cache_clear()
+    yield write
+    src._read_events.cache_clear()
+
+
+@pytest.fixture
+def clock(monkeypatch):
+    def at(text):
+        monkeypatch.setattr(src, "_now", lambda: datetime.fromisoformat(text).replace(tzinfo=timezone.utc))
+    at("2020-07-01T00:00:00")
+    return at
+
+
+@pytest.fixture
+def upstream(monkeypatch, clock):
+    frames, asked = {}, []
+
+    def fetch(symbol):
+        asked.append(symbol)
+        answer = frames[symbol]
+        if isinstance(answer, Exception):
+            raise answer
+        return answer, {**META, "symbol": symbol}
+    monkeypatch.setattr(src, "_fetch", fetch)
+    fetch.frames, fetch.asked = frames, asked
+    return fetch
+
+
+# ---------- what was paid ----------
+@pytest.mark.parametrize("ratio", [4.0, 1.5, 0.1])
+def test_split_is_undone_and_adjusted_prices_stay_continuous(ratio):
+    day, traded = DAYS[60], after(ROWS, DAYS[60], ratio)
+    bars = rebuilt(yahoo(traded, {day: ratio}))
+    assert [(b["open"], b["high"], b["low"], b["close"], b["volume"]) for b in bars] == [r[1:] for r in traded]
+    assert {b["price_check"] for b in bars} == {"cents"}
+    event = bars[60]
+    assert (event["split_ratio"], event["event_kind"], event["share_ratio"], event["split_factor"]) == (ratio, "share_split", ratio, ratio)
+    assert bars[59]["split_factor"] == 1
+    change = event["close"] * event["split_factor"] / bars[59]["close"]
+    assert change == pytest.approx(ROWS[60][4] / ROWS[59][4], rel=1e-3)     # no jump of 1/ratio
+
+
+def test_dividend_is_what_was_paid_and_total_return_reinvests_it():
+    split, day = DAYS[60], DAYS[30]
+    bars = rebuilt(yahoo(after(ROWS, split, 4), {split: 4.0}, {day: 0.5}))
+    assert bars[30]["dividend"] == 0.5                                      # Yahoo says 0.125
+    assert bars[29]["total_return_factor"] == 1
+    assert bars[30]["total_return_factor"] == pytest.approx(1 / (1 - 0.5 / ROWS[29][4]))
+    assert bars[60]["total_return_factor"] == pytest.approx(4 * bars[30]["total_return_factor"])
+
+
+def test_reverse_split_with_cash_on_the_same_day():
+    """The cash was paid for each old share: 10 old shares had 10 x 0.2."""
+    day = DAYS[60]
+    traded = after(ROWS, day, 0.1)
+    bar = rebuilt(yahoo(traded, {day: 0.1}, {day: 0.2}))[60]
+    assert bar["dividend"] == pytest.approx(0.2)
+    assert bar["total_return_factor"] == pytest.approx(0.1 / (1 - 2 / (ROWS[59][4] * 10)))
+
+
+def test_spin_off_moves_the_price_and_not_the_share_count(events):
+    day = DAYS[60]
+    events(f"{SYMBOL},{day},spin_off,1,,made up")
+    bar = rebuilt(yahoo(after(ROWS, day, 1.25), {day: 1.25}, {day: 20.0}))[60]
+    assert (bar["event_kind"], bar["split_ratio"], bar["share_ratio"]) == ("spin_off", 1.25, 1)
+    assert bar["total_return_factor"] == pytest.approx(1.25)                # the value of the spin-off is not counted twice
+
+
+def test_stock_dividend_takes_the_listed_ratio(events):
+    day = DAYS[60]
+    events(f"{SYMBOL},{day},stock_dividend,,,made up")
+    bar = rebuilt(yahoo(after(ROWS, day, 1.05), {day: 1.05}))[60]
+    assert (bar["event_kind"], bar["share_ratio"]) == ("stock_dividend", 1.05)
+
+
+def test_odd_ratio_that_nobody_classified_is_reported():
+    day = DAYS[60]
+    bar = rebuilt(yahoo(after(ROWS, day, 1.037), {day: 1.037}))[60]
+    assert (bar["event_kind"], bar["share_ratio"]) == ("unclassified", None)
+
+
+def test_adjustment_that_yahoo_does_not_list_is_found_from_whole_cents(events):
+    day = DAYS[60]
+    events(f"{SYMBOL},{day},stock_dividend,1.1,fit,made up")
+    traded = after(ROWS, day, 1.1)
+    bars = rebuilt(yahoo(traded, hidden={day: 1.1}))
+    assert bars[60]["split_ratio"] == pytest.approx(1.1, abs=1e-4)
+    assert [b["close"] for b in bars] == pytest.approx([r[4] for r in traded], abs=0.011)
+
+
+def test_unknown_adjustment_is_marked_and_not_hidden():
+    bars = rebuilt(yahoo(ROWS, hidden={DAYS[60]: 1.0937}))
+    assert {b["price_check"] for b in bars} == {"failed"}
+
+
+def test_listed_event_that_the_prices_do_not_have():
+    day, traded = DAYS[60], after(ROWS, DAYS[60], 1.25)
+    bars = rebuilt(yahoo(traded, {day: 1.25}, unapplied={day}))
+    assert [b["close"] for b in bars] == [r[4] for r in traded]
+    assert bars[60]["split_ratio"] == 1.25
+
+
+def test_prices_before_2001_cannot_be_tested():
+    assert {b["price_check"] for b in rebuilt(yahoo(paid(date(1990, 1, 2))))} == {"not_testable"}
+
+
+# ---------- what the upstream may give ----------
+def test_day_without_a_price_is_listed_and_its_split_moves_to_the_next_day():
+    day = DAYS[60]
+    frame = yahoo(after(ROWS, day, 2), {day: 2.0})
+    frame.iloc[60, frame.columns.get_loc("Close")] = float("nan")
+    rows, incomplete = src.parse_history(frame, SYMBOL)
+    assert incomplete == [day.isoformat()] and len(rows) == len(ROWS) - 1
+    bars = src.rebuild(SYMBOL, rows)
+    assert bars[59]["close"] == ROWS[59][4] and bars[60]["split_ratio"] == 2
+
+
+def test_running_day_is_left_out(clock):
+    clock(f"{DAYS[-1]}T18:00:00")                                            # early afternoon in New York
+    assert src.parse_history(yahoo(ROWS), SYMBOL)[0][-1]["day"] == DAYS[-2]
+    clock(f"{DAYS[-1] + timedelta(days=1)}T00:30:00")                        # the same evening
+    assert src.parse_history(yahoo(ROWS), SYMBOL)[0][-1]["day"] == DAYS[-1]
+
+
+def _broken(column, value):
+    frame = yahoo(ROWS)
+    frame.iloc[5, frame.columns.get_loc(column)] = value
+    return frame
+
+
+@pytest.mark.parametrize("frame, text", [
+    (yahoo(ROWS).drop(columns="Stock Splits"), "columns are missing"),
+    (yahoo(ROWS).iloc[:0], "no complete day"),
+    (yahoo(ROWS).iloc[::-1], "not in order"),
+    (_broken("Close", -1.0), "impossible"),
+    (_broken("Volume", -5.0), "impossible"),
+    (_broken("Low", 1e6), "impossible"),
+])
+def test_unusable_answers_are_errors(frame, text):
+    with pytest.raises(UpstreamFetchError, match=text):
+        src.parse_history(frame, SYMBOL)
+
+
+@pytest.mark.parametrize("meta", [{"currency": "CAD"}, {"symbol": "OTHER"}, {"currency": None}])
+def test_another_listing_is_refused(meta, monkeypatch, clock):
+    monkeypatch.setattr(src, "_fetch", lambda symbol: (yahoo(ROWS), {**META, **meta}))
+    with pytest.raises(UpstreamFetchError, match="US listing"):
+        src.download(SYMBOL)
+    assert src.list_updates()["count"] == 0
+
+
+# ---------- store and point in time ----------
+def test_later_split_does_not_change_stored_rows(upstream, clock):
+    """The prices Yahoo gives for the past are all different after a split; ours are not."""
+    split = DAYS[100]
+    clock(f"{DAYS[80]}T23:30:00")
+    upstream.frames[SYMBOL] = yahoo(ROWS[:80])
+    assert src.download(SYMBOL) == 80
+    clock("2020-07-01T00:00:00")
+    upstream.frames[SYMBOL] = yahoo(after(ROWS, split, 4), {split: 4.0})
+    assert src.download(SYMBOL) == len(ROWS) - 80
+    assert src.download(SYMBOL) == 0
+
+    before, later = src.get_prices(SYMBOL, split, 1), src.get_prices(SYMBOL, split + timedelta(days=1), 2)
+    assert before["items"][0]["split_adjusted_close"] == before["items"][0]["close"] == ROWS[99][4]     # the split was not known yet
+    assert [i["close"] for i in later["items"]] == [round(ROWS[100][4] / 4, 2), ROWS[99][4]]
+    assert later["items"][1]["split_adjusted_close"] == pytest.approx(ROWS[99][4] / 4)
+
+
+def test_a_day_counts_from_the_next_day_in_taipei(upstream):
+    upstream.frames[SYMBOL] = yahoo(ROWS)
+    src.download(SYMBOL)
+    assert src.get_prices(SYMBOL, DAYS[50])["data_date"] == DAYS[49].isoformat()
+    row = src.get_prices(SYMBOL, DAYS[50] + timedelta(days=1), 1)["items"][0]
+    assert (row["trade_date"], row["available_date"], row["available_basis"]) == (
+        DAYS[50].isoformat(), (DAYS[50] + timedelta(days=1)).isoformat(), "us_close")
+    with pytest.raises(src.NoData, match="history starts"):
+        src.get_prices(SYMBOL, DAYS[0])
+
+
+def test_correction_counts_from_the_day_it_was_obtained(upstream, clock):
+    upstream.frames[SYMBOL] = yahoo(ROWS)
+    src.download(SYMBOL)
+    clock("2020-08-01T00:00:00")
+    corrected = [*ROWS[:10], (*ROWS[10][:4], ROWS[10][4] - 0.05, ROWS[10][5]), *ROWS[11:]]
+    upstream.frames[SYMBOL] = yahoo(corrected)
+    assert src.download(SYMBOL) == 1
+    row = src.get_update(SYMBOL, date(2020, 8, 1))["items"][0]
+    assert (row["change_type"], row["available_date"], row["available_basis"]) == ("revised", "2020-08-01", "obtained")
+    close = lambda day: src.get_prices(SYMBOL, day, 200)["items"][-11]["close"]  # noqa: E731
+    assert (close(date(2020, 7, 31)), close(date(2020, 8, 1))) == (ROWS[10][4], round(ROWS[10][4] - 0.05, 2))
+
+
+def test_history_that_upstream_dropped_stays_here(upstream, clock):
+    upstream.frames[SYMBOL] = yahoo(ROWS)
+    src.download(SYMBOL)
+    clock("2020-08-01T00:00:00")
+    upstream.frames[SYMBOL] = yahoo(ROWS[-1:])
+    assert src.download(SYMBOL) == 0
+    coverage = src.get_prices(SYMBOL, date(2020, 8, 1))["coverage"]
+    assert (coverage["day_count"], coverage["status"]) == (len(ROWS), "ok")
+
+
+def test_short_history_is_marked(upstream):
+    upstream.frames[ETF] = yahoo(ROWS[:1])
+    src.download(ETF)
+    assert src.get_update(ETF, date(2020, 7, 1))["coverage"][0]["status"] == "short_history"
+    assert SYMBOL in src.list_updates()["not_downloaded"] and ETF not in src.list_updates()["not_downloaded"]
+
+
+# ---------- refusals ----------
+class YFRateLimitError(Exception):
+    pass
+
+
+@pytest.mark.parametrize("error", [YFRateLimitError("slow down"), RuntimeError("HTTP Error 403: Forbidden"), RuntimeError("429 Too Many Requests")])
+def test_refusal_stops_everything_until_a_person_clears_it(upstream, error):
+    names = src.symbols()[:3]
+    upstream.frames.update({names[0]: yahoo(ROWS), names[1]: error})
+    with pytest.raises(src.YahooRefused):
+        src.download_all(names, lambda s: None)
+    assert upstream.asked == names[:2]
+    with pytest.raises(src.YahooRefused, match="earlier"):
+        src.download(names[2])
+    assert upstream.asked == names[:2]                                       # not asked again
+    src.clear_block()
+    upstream.frames[names[2]] = yahoo(ROWS)
+    assert src.download(names[2]) == len(ROWS)
+
+
+def test_failures_in_a_row_stop_and_single_ones_are_reported(upstream):
+    names, slept = src.symbols()[:6], []
+    upstream.frames.update({n: RuntimeError("timeout") for n in names})
+    upstream.frames[names[1]] = yahoo(ROWS)
+    with pytest.raises(src.YahooRefused, match="3 failures in a row"):
+        src.download_all(names, slept.append)
+    assert upstream.asked == names[:5]                                       # 1 failed, 1 fine, 3 failed
+    assert slept == [src.PAUSE_S] * 4
+    src.clear_block()
+    result = src.download_all(names[:2], slept.append)
+    assert result == {"changed": 0, "failed": [names[0]]}
+
+
+def test_only_the_list_is_downloaded(upstream):
+    with pytest.raises(ValueError):
+        src.download("NOTINLIST")
+    assert upstream.asked == []
+
+
+def test_event_file_is_complete():
+    names, seen = set(src.symbols()), set()
+    kinds = {"share_split", "stock_dividend", "spin_off", "recapitalization", "different_security", "share_issue"}
+    for symbol, found in src._read_events(src.EVENTS_FILE, 0).items():
+        assert symbol in names, symbol
+        for day, event in found.items():
+            assert event.kind in kinds and (symbol, day) not in seen
+            assert event.kind != "spin_off" or event.share_ratio is not None    # 1, or a reverse split on the same day (MSI 2011)
+            seen.add((symbol, day))
+    assert len(seen) > 100
