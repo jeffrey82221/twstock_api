@@ -35,7 +35,7 @@ _END = re.compile(rf"(?:part i{_DASH})?items?{_DASH}(?:" + "|".join(rf"{n}{_DASH
 _BARE_END = re.compile(rf"items?{_DASH}(1[ABC]|[2-9]){_DASH}", re.I)
 _PART = re.compile(rf"part{_DASH}(?:ii|iii|iv)\b{_DASH}\d*", re.I)
 _NOISE = re.compile(rf"(?:table of contents|index|{_DASH}\d{{1,3}}{_DASH}|(?:page|f-){_DASH}\d+)", re.I)
-_ELSEWHERE = re.compile(r"incorporated (?:herein )?by reference|(?:is|are) (?:set forth|included|contained|presented) (?:in|under|on)|see (?:page|item|part)|refer to", re.I)
+_ELSEWHERE = re.compile(r"incorporated (?:herein )?by reference|(?:is|are) (?:set forth|included|contained|presented) (?:in|under|on)|see (?:page|item|part)|refer(?:ence is made)? to", re.I)
 HEADING_LIMIT = 200
 MIN_SECTION = 1500                   # characters; the shortest real section seen is far above, a list of contents far below
 
@@ -110,7 +110,7 @@ def business_section(raw: bytes) -> dict:
 
 # ---------- Exhibit 21 ----------
 SUBSIDIARY_EXHIBIT = re.compile(r"EX-?21(?:\.\w+)*", re.I)
-_HEADING = re.compile(r"subsidiaries\b|^(?:(?:an? )?subsidiary of|owned \d|exhibit|ex-?\s?21|list of|schedule|as of|the following|page \d|names? of|name$|jurisdiction|state (?:or|of)|country|place of|percent|ownership"
+_HEADING = re.compile(r"subsidiaries\b|^(?:(?:an? )?(?:consolidated |domestic |foreign )?subsidiary of|also does business|owned \d|exhibit|ex-?\s?21|list of|schedule|as of|the following|page \d|names? of|name$|jurisdiction|state (?:or|of)|country|place of|percent|ownership"
                       r"|incorporat|organi[sz]ed (?:in|under)|registrant|entity|legal (?:entity )?name|doing business)", re.I)
 _MARK = re.compile(r"[\W\d_]*(?:%|percent)?[\W\d_]*|(?:[(\[]\s*\w{1,3}\s*[)\]]\s*,?\s*)+|(?:\d{1,3}|[A-Za-z]|[ivx]{1,4})[.)]", re.I)     # "(1) (a)", "100%", "B."
 _COLUMNS = re.compile(r"\s*\|\s*|\t+|[ \xa0]{2,}|\s*\.{3,}\s*|(?:\s\.){3,}\s*|_{3,}")
@@ -118,7 +118,7 @@ _FORM_WORD = re.compile(r"\b(?:inc|incorporated|corp|corporation|company|co|llc|
                         r"sdn|bhd|s\.?\s?de\s?r\.?\s?l|c\.v|ltda|s\.r\.o|sp\.? z|o\.o|kg|trust|partnership|holdings?|unlimited|ulc|branch|e\.?u\.?r\.?l|limitada|eood|doo|d\.o\.o|sl|s\.l|ooo|bvba|godo kaisha|kabushiki kaisha|yuhan hoesa)\b", re.I)
 _SENTENCE = re.compile(r"^(?P<name>.{2,120}?)[,;]?\s*(?:[-–—(]\s*)?\b(?:an?|organi[sz]ed|incorporated|registered|formed|existing)\s+(?P<rest>.*)$")
 _LAWS_OF = re.compile(r"(?:laws? of|(?:incorporated|registered|organi[sz]ed|formed|located|based|domiciled) in)\s+(?:the\s+)?(?P<place>[A-Z][\w.'’& ]*?(?:,\s*[A-Z][\w.' ]+?)?)\s*(?=[,;()]|\.(?:\s|$)|$|\s(?:and|is|with|which|on|as|in|under)\b)")
-_KIND = re.compile(r"\s+(?:(?:private|public|simplified|exempted|registered|non-?profit|professional|wholly[- ]owned|general|statutory|business|foreign)\s+)*(?:limited|liability|corporation|company|partnership|trust|stock|entity|subsidiary|unlimited|joint|branch|private|public|simplified|exempted|general|statutory|business)\b", re.I)
+_KIND = re.compile(r"\s+(?:(?:private|public|simplified|exempted|registered|non-?profit|professional|wholly[- ]owned|general|statutory|business|foreign)\s+)*(?:limited|liability|corporation|company|partnership|trust|stock|entity|subsidiary|unlimited|joint|branch|private|public|simplified|exempted|general|statutory|business|llc|llp|l\.l\.c|insurance|captive)\b", re.I)
 _BRACKET = re.compile(r"^(?P<name>.*\S)\s*(?:[(\[{]\s*(?P<in>[^()\[\]{}]{2,60}?)\s*[)\]}]|\s[-–—]\s*(?P<dash>[^()\[\]{}]{2,60}?)|,\s*(?P<comma>[^,()\[\]{}]{2,60}?))\.?$")
 _VERB = re.compile(r"\b(?:is|are|were|was|which|that|have|has|owns?|owned|pursuant|following|included|omitted)\b")
 _NONE = re.compile(r"(?:\bno|not have any|has no)\s+(?:\w+\s+){0,2}subsidiar", re.I)
@@ -138,6 +138,30 @@ def _rows(raw: bytes) -> list[list[str]]:
             else:
                 lines.append(line)
     return [cells for line in lines if (cells := [c.strip(" \t|") for c in _COLUMNS.split(line.strip()) if c.strip(" \t|.")])]
+
+
+_ONLY_FORM = re.compile(rf"(?:{_FORM_WORD.pattern}|(?:de|et)\b|[\W\d])+", re.I)
+
+
+def _join_wrapped(rows: list[list[str]]) -> list[list[str]]:
+    """A name that goes on in the next line of its column: "Alpha Power Semiconductor | Taiwan", then "Corporation"."""
+    out: list[list[str]] = []
+    for cells in rows:
+        cells = [c for c in cells if not _MARK.fullmatch(c)]
+        if not cells:
+            continue
+        first, last = cells[0], out[-1] if out else None
+        if last and len(last[0]) < 120 and not _HEADING.search(first) and not _HEADING.search(last[0]) and not sec_places.find(last[0]) and not sec_places.find(first):
+            placed, here = any(sec_places.find(c) for c in last[1:]), any(sec_places.find(c) for c in cells[1:])
+            if _ONLY_FORM.fullmatch(first):
+                goes_on = placed and not here and (len(cells) == 1 or first.endswith(".")) or len(last) == 1 and (here or "." in first or last[0].endswith(","))
+            else:                                              # "Alpha International | France", then "Services, Inc."
+                goes_on = placed and len(cells) == 1 and bool(_FORM_WORD.search(first)) and not _FORM_WORD.search(last[0]) and not _VERB.search(first)
+            if goes_on:
+                out[-1] = [f"{last[0]} {first}", *last[1:], *cells[1:]]
+                continue
+        out.append(cells)
+    return out
 
 
 def _name(text: str) -> str:
@@ -189,20 +213,19 @@ def subsidiaries(raw: bytes) -> dict:
     """Names and places of incorporation, in the order of the exhibit. A company without a recognised place keeps
     `place` = null; headings and notes are left out."""
     items: list[dict] = []
-    rows = _rows(raw)
+    rows = _join_wrapped(_rows(raw))
     whole = " ".join(" ".join(r) for r in rows)
     group: Optional[tuple[str, tuple[str, str]]] = None        # a place, followed by its companies
     run_together = False
     pending: Optional[dict] = None                             # a name on a line of its own; the place may be the next line
 
-    def add(name: str, place_text: Optional[str], found: Optional[tuple[str, str]]) -> dict:
+    def add(name: str, place_text: Optional[str], found: Optional[tuple[str, str]]) -> Optional[dict]:
+        if _ONLY_FORM.fullmatch(name):                         # what is left of a name that was cut in two
+            return None
         items.append({"name": _name(name), "place_text": place_text, "found": found})
         return items[-1]
 
     for cells in rows:
-        cells = [c for c in cells if not _MARK.fullmatch(c)]
-        if not cells:
-            continue
         found = [sec_places.find(c) or _kind_of_company(c) for c in cells]
         if len(cells) == 1 and found[0]:
             if pending is not None:
@@ -232,7 +255,7 @@ def subsidiaries(raw: bytes) -> dict:
                 add(address[1] if address else c, address[2][:80] if address else None, None)
             continue
         first = _name(cells[0])
-        if not 2 <= len(first) <= 400 or _HEADING.search(first) and not (any(found) and _FORM_WORD.search(first)):
+        if not 2 <= len(first) <= 400 or _ONLY_FORM.fullmatch(first) or _HEADING.search(first) and not (any(found) and _FORM_WORD.search(first)):
             continue
         at = next((i for i, f in enumerate(found) if f), None)
         if at is not None:

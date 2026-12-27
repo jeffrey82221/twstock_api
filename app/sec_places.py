@@ -16,7 +16,7 @@ US_STATES = {
 
 COUNTRIES = {
     "Taiwan": "Taiwan R O C|Taiwan ROC|Taiwan Republic of China|Republic of China|Republic of China Taiwan|R O C|ROC|Taiwan Province of China|Taipei|Taipei Taiwan|Taiwan China|Chinese Taipei|Republic of Taiwan|Taiwan PRC|Taiwan P R C|Hsinchu Taiwan",
-    "China": "People's Republic of China|Peoples Republic of China|P R C|PRC|P R China|PR China|P R of China|PR of China|The People's Republic of China|China PRC|China P R C|Mainland China|Shanghai|Beijing|Shenzhen|Shanghai China|Beijing China|Suzhou China|Shenzhen China|Tianjin China|Wuxi China|Suzhou|Tianjin",
+    "China": "Peoples' Republic of China|People's Republic of China|Peoples Republic of China|P R C|PRC|P R China|PR China|P R of China|PR of China|The People's Republic of China|China PRC|China P R C|Mainland China|Shanghai|Beijing|Shenzhen|Shanghai China|Beijing China|Suzhou China|Shenzhen China|Tianjin China|Wuxi China|Suzhou|Tianjin",
     "Hong Kong": "Hong Kong SAR|Hong Kong China|Hong Kong SAR China|HK|Hongkong|Hong Kong S A R", "Macau": "Macao|Macau SAR|Macao SAR",
     "United States": "USA|U S A|US|U S|United States of America|Federal|U S Federal",
     "United Kingdom": "UK|U K|England|England and Wales|England & Wales|Great Britain|Scotland|Wales|Northern Ireland|United Kingdom England|England UK|Britain|United Kingdom England and Wales",
@@ -25,7 +25,7 @@ COUNTRIES = {
     "Germany": "Federal Republic of Germany|Deutschland|West Germany|Germany Federal Republic of", "Ireland": "Republic of Ireland|Ireland Republic of|Eire",
     "Cayman Islands": "Cayman|Grand Cayman|Cayman Islands B W I|Cayman Island|The Cayman Islands|Cayman Is|Grand Cayman Islands|Cayman Islands BWI",
     "British Virgin Islands": "BVI|B V I|Virgin Islands British|British V I|B V Islands|The British Virgin Islands|Tortola|British Virgin Island", "US Virgin Islands": "U S Virgin Islands|USVI|U S V I|Virgin Islands US|Virgin Islands U S|Virgin Islands|St Thomas",
-    "Canada": "Canadian Federal|Canada Federal|Ontario|Quebec|British Columbia|Alberta|Nova Scotia|Manitoba|New Brunswick|Saskatchewan|Ontario Canada|Canada Ontario|Quebec Canada|Canada Quebec|Nova Scotia Canada|Canada Nova Scotia|British Columbia Canada|Canada British Columbia|Alberta Canada|Canada Alberta|New Brunswick Canada|Canada Federal|Federal Canada|Newfoundland",
+    "Canada": "Canadian|Canadian Federal|Canada Federal|Ontario|Quebec|British Columbia|Alberta|Nova Scotia|Manitoba|New Brunswick|Saskatchewan|Ontario Canada|Canada Ontario|Quebec Canada|Canada Quebec|Nova Scotia Canada|Canada Nova Scotia|British Columbia Canada|Canada British Columbia|Alberta Canada|Canada Alberta|New Brunswick Canada|Canada Federal|Federal Canada|Newfoundland",
     "Australia": "New South Wales|Victoria|Queensland|New South Wales Australia|Victoria Australia|Australia Victoria|Western Australia", "Russia": "Russian Federation|The Russian Federation", "Czech Republic": "Czechia|The Czech Republic|Czech Rep",
     "Slovakia": "Slovak Republic|The Slovak Republic", "Turkey": "Turkiye|Türkiye", "Vietnam": "Viet Nam|Socialist Republic of Vietnam", "United Arab Emirates": "UAE|U A E|Dubai|Dubai UAE|Dubai United Arab Emirates|Abu Dhabi|United Arab Emirates Dubai",
     "Philippines": "The Philippines|Republic of the Philippines|Phillipines|Philippine", "Mexico": "Mexico City|Mexico D F", "Brazil": "Brasil|Sao Paulo", "Switzerland": "Swiss|Swiss Confederation", "Israel": "State of Israel",
@@ -70,7 +70,7 @@ ADJECTIVES = {k: v for pair in ("american=United States|argentine=Argentina|arge
 
 
 _WRAPPED = re.compile(r"^\s*[(\[{]\s*(.*?)\s*[)\]}]\s*$")
-_SAID = re.compile(r"^(?:(?:a|an)\s+)?(?:organi[sz]ed|incorporated|registered|formed|domiciled)\s+(?:in|under the laws of)\s+(?:the\s+)?", re.I)
+_SAID = re.compile(r"^(?:(?:a|an)\s+)?(?:organi[sz]ed|incorporated|registered|formed|domiciled)\s+(?:in|under the laws of|[-–—:])\s+(?:the\s+)?", re.I)
 _TWO = re.compile(r"^(.{2,40}?)\s*(?:[(\[]\s*(.{2,40}?)\s*[)\]]|\s[-–—]+\s*(.{2,40})|[-–—/:;]\s*(.{2,40}))$")
 
 
