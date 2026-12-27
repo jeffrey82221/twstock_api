@@ -6,7 +6,7 @@ import pytest
 
 from app import (
     comtrade_source, delisted_source, factory_registry_source, mops_annual_statements, mops_financial_analysis, mops_material_info_source,
-    mops_quarterly_financials, mopsov_client, openfun_announcements_source, openfun_client, sec_client, sec_edgar_source, sources,
+    mops_quarterly_financials, mopsov_client, openfun_announcements_source, openfun_client, openfun_company_source, sec_client, sec_edgar_source, sources,
     us_macro_source, us_trade_source,
 )
 
@@ -77,6 +77,7 @@ def _isolated_openfun(tmp_path, monkeypatch):
     monkeypatch.setattr(openfun_client, "MIN_REQUEST_INTERVAL_S", 0.0)
     monkeypatch.setattr(openfun_announcements_source, "CACHE_ROOT", tmp_path / "openfun")
     openfun_announcements_source._recent.clear()
+    monkeypatch.setattr(openfun_company_source, "CACHE_DIR", tmp_path / "openfun_company")
 
 
 @pytest.fixture(autouse=True)

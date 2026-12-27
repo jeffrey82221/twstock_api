@@ -99,7 +99,7 @@ p.create_views()    # DROP SCHEMA poc CASCADE 後依 DAG 順序重建所有 view
 
 透過 create views 確認 SQL 語法皆正確且可運行。建立 view 不會打 API，所以不需要先啟動步驟 (5)。
 
-驗證：`poc` 的 view 數等於 `db/poc/*.sql` 的檔數（2026-12-05 為 70；2026-12-20 v0.0.12 加 TAIFEX 後為 73；2026-12-24 v0.0.13 加 MOPS 重大訊息後為 76；2026-12-25 v0.0.14 加登記工廠名錄後為 79；2026-12-26 v0.0.15 加美國殖利率與 WTI 後為 82；v0.0.17 加臺指 VIX 試算值後為 85；v0.0.18 加美國 HS4 進出口後為 88；v0.0.19 加 UN Comtrade 後為 92；v0.0.20 加歐噴公告歷史庫後為 96；v0.0.21 加 SEC EDGAR 後為 103）。
+驗證：`poc` 的 view 數等於 `db/poc/*.sql` 的檔數（2026-12-05 為 70；2026-12-20 v0.0.12 加 TAIFEX 後為 73；2026-12-24 v0.0.13 加 MOPS 重大訊息後為 76；2026-12-25 v0.0.14 加登記工廠名錄後為 79；2026-12-26 v0.0.15 加美國殖利率與 WTI 後為 82；v0.0.17 加臺指 VIX 試算值後為 85；v0.0.18 加美國 HS4 進出口後為 88；v0.0.19 加 UN Comtrade 後為 92；v0.0.20 加歐噴公告歷史庫後為 96；v0.0.21 加 SEC EDGAR 後為 103；v0.0.24 加公司登記歷史後為 108）。
 
 ```bash
 ls db/poc/*.sql | wc -l
@@ -235,11 +235,12 @@ WHERE n.nspname IN ('poc','pop','hidden') AND c.relkind IN ('r','v','m') GROUP B
 # 2026-12-26（v0.0.19 UN Comtrade）：hidden 34、poc 92、pop 92（seed 34 + IMMV 58）
 # 2026-12-26（v0.0.20 歐噴公告歷史庫）：hidden 35、poc 96、pop 96（seed 35 + IMMV 61）
 # 2026-12-26（v0.0.21 SEC EDGAR）：hidden 36、poc 103、pop 103（seed 36 + IMMV 67）
+# 2026-12-27（v0.0.24 歐噴公司登記歷史）：hidden 37、poc 108、pop 108（seed 37 + IMMV 71）
 
 .venv/bin/python -c "
 from collections import Counter; from pipeline import Pipeline
 print(Counter(d['status'] for d in Pipeline().pop_definition_drift()))"
-# Counter({'ok': 70})：pop 定義與 db/poc 的 SQL 一致（v0.0.12 起 73、v0.0.13 起 76、v0.0.14 起 79、v0.0.15 起 82、v0.0.17 起 85、v0.0.18 起 88、v0.0.19 起 92、v0.0.20 起 96、v0.0.21 起 103）
+# Counter({'ok': 70})：pop 定義與 db/poc 的 SQL 一致（v0.0.12 起 73、v0.0.13 起 76、v0.0.14 起 79、v0.0.15 起 82、v0.0.17 起 85、v0.0.18 起 88、v0.0.19 起 92、v0.0.20 起 96、v0.0.21 起 103、v0.0.24 起 108）
 ```
 
 接著開始試著 insert 資料，量測每張 seed 一次能 insert 幾列（需要步驟 (5) 的 API）：
@@ -279,6 +280,8 @@ p.setup_schedules()
 **讀 `mopsov.twse.com.tw` 的 6 個 seed 不排程、不測速**（`pipeline.ON_DEMAND_SEEDS`）：`financial_analysis_year_list`、`financial_month_twse_list`、`market_material_info_day_list`、`mops_quarterly_financials_quarter_list`、`product_revenue_filer_list`、`product_revenue_filer_scope_list`。該網站的 robots.txt 禁止自動擷取，所以只在研究需要時用 MCP `crawl_insert_filtered` 補，範圍由研究決定，可以是全市場與長期歷史；所有 mopsov 請求共用至少 3 秒的間隔，已存的不重抓；範圍大時先用 `tools/mopsov_prefetch.py` 下載頁面，再寫入資料庫（指令見 [§8.4](verify_questions/README.md#84-mopsov-只按需爬取)；舊版放在 `/tmp` 的頁面用 `tools/mopsov_prefetch.py import-cache` 複製過來）；資料只放本機資料庫，不進 repo；遇到驗證碼或封鎖就停下回報，不繞過。完整規則見 [`verify_questions/README.md` §8.4](verify_questions/README.md#84-mopsov-只按需爬取)。
 
 **歐噴公告歷史庫也不排程、不測速**（同在 `pipeline.ON_DEMAND_SEEDS`：`openfun_material_info_day_list`）。它不連 mopsov，但內容是 MOPS 公告，同樣只在研究需要時補、只存本機。需要 `OPENFUN_TOKEN`（放在 `envs/.env`）；做法見 [`db/poc/README.md`](db/poc/README.md#openfun_material_info_day_list)。
+
+**歐噴公司登記歷史也不排程，需要時手動補**（`pipeline.MANUAL_SEEDS`：`openfun_company_list`）。同樣需要 `OPENFUN_TOKEN`，每家公司一次請求；做法見 [`db/poc/README.md`](db/poc/README.md#openfun_company_list)。
 
 `setup_schedules()` 只是不再建立這些排程，不會移除以前建的 cron job。升級後用 MCP `crawl_status` 檢查一次，還有的話以 `crawl_pause` 停掉。
 

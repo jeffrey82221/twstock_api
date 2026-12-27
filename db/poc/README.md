@@ -275,6 +275,11 @@ ESTIMATE_OBSERVE_MINUTES=60 .venv/bin/python db/poc/scripts/estimate_seed_fill_a
 94. [sec_company](#sec_company)
 95. [sec_filing](#sec_filing)
 96. [sec_financial](#sec_financial)
+97. [openfun_company_list](#openfun_company_list)
+98. [raw_openfun_company](#raw_openfun_company)
+99. [openfun_company](#openfun_company)
+100. [openfun_company_version](#openfun_company_version)
+101. [openfun_company_board_seat](#openfun_company_board_seat)
 
 ---
 
@@ -298,6 +303,7 @@ ESTIMATE_OBSERVE_MINUTES=60 .venv/bin/python db/poc/scripts/estimate_seed_fill_a
 | `GET /us-trade/changes`（美國 HS4 進出口，普查局，v0.0.18） | [us_trade_change_list](#us_trade_change_list) | [raw_us_trade](#raw_us_trade) | [us_trade_hs4_monthly](#us_trade_hs4_monthly) |
 | `GET /market-material-information`（MOPS 重大訊息 t05st02，v0.0.13） | [market_material_info_day_list](#market_material_info_day_list) | [raw_market_material_info](#raw_market_material_info) | [material_info](#material_info) |
 | `GET /market-material-information/openfun`（歐噴公告歷史庫，v0.0.20） | [openfun_material_info_day_list](#openfun_material_info_day_list) | [raw_openfun_material_info](#raw_openfun_material_info) | [openfun_material_info](#openfun_material_info)、[openfun_material_info_day](#openfun_material_info_day) |
+| `GET /company/{stock_id}/registration/versions`（歐噴公司登記歷史，v0.0.24） | [openfun_company_list](#openfun_company_list) | [raw_openfun_company](#raw_openfun_company) | [openfun_company](#openfun_company)、[openfun_company_version](#openfun_company_version)、[openfun_company_board_seat](#openfun_company_board_seat) |
 
 **設計取捨**：
 
@@ -2197,3 +2203,119 @@ ESTIMATE_OBSERVE_MINUTES=60 .venv/bin/python db/poc/scripts/estimate_seed_fill_a
 | `accession_number` / `form` / `filing_date` | TEXT / TEXT / DATE | 這個版本所在的申報 | `items[].accession_number/form/filing_date` |
 | `available_at` / `available_date` / `available_basis` | TIMESTAMP / DATE / TEXT | 同 `sec_filing` | `items[].available_at/available_date/available_basis` |
 | `obtained_date` | DATE | 本系統取得日 | `raw_sec_financial.obtained_date` |
+
+---
+
+## openfun_company_list
+
+- **上游 SQL**：[listed_company_list](#listed_company_list)
+- 對應 [`/api/company/{stock_id}/registration/versions`](../../app/main.py)：歐噴 OpenFun「台灣公司資料」（CC-BY-4.0），原始來源經濟部公司登記。需要 `OPENFUN_TOKEN`。
+- **設計理念（rule 11）**：上游一次回傳一家公司的全部版本，所以母體是「公司」。版本帶有歐噴偵測到的時間，晚抓不會改變舊版本。
+- **不排程**（`pipeline.MANUAL_SEEDS`）。補資料的順序：
+  1. 先確認 Token 可用：`GET /api/company/2330/registration/versions` 回 200。
+  2. 用 MCP `crawl_insert_filtered`，seed 填 `openfun_company_list`、`filters` 填 `{}`，每次 15 列。每家公司向歐噴請求一次（間隔至少 1 秒），全部約 2,000 家實測 41 分鐘。
+  3. 遇到 503（限流、Token 失效）就停；補救用 `retry_failed.py --apply raw_openfun_company`。
+- **更新**：要取得新的變更時，用 `crawl_delete_rows` 刪掉該公司的列再補。直接 `DELETE` seed 會留下孤兒列，不要用。API 快取保留 1 天。
+  **一次最多刪 15 家**：攤平後的表沒有唯一索引，15 家實測約 40 秒，一次刪全部會跑非常久。
+
+| 欄位 | 型別 | 中文描述 | 來源 |
+| --- | --- | --- | --- |
+| `stk_code` | TEXT | 股票代號 | `listed_company_list.stk_code` |
+
+---
+
+## raw_openfun_company
+
+- **上游 SQL**：[openfun_company_list](#openfun_company_list)
+- **HTTP API endpoint**：`GET http://host.docker.internal:5002/api/company/{stk_code}/registration/versions`
+- NULL 代表上游失敗或沒有 Token；台灣沒有登記的公司是 `found=false`、`versions=[]`。不含任何姓名。
+
+| 欄位 | 型別 | 中文描述 | 來源 |
+| --- | --- | --- | --- |
+| `stk_code` | TEXT | 股票代號 | `openfun_company_list` |
+| `openfun_company` | JSONB | endpoint 回傳整包 JSON（`versions[]`） | `custom.http_get_content(url)` |
+
+---
+
+## openfun_company
+
+- **上游 SQL**：[raw_openfun_company](#raw_openfun_company)
+- **HTTP API endpoint**：無（純 JSON 攤平）
+- 主鍵 `stk_code`。[openfun_company_version](#openfun_company_version) 查不到某公司時先看這張表。
+
+| 欄位 | 型別 | 中文描述 | 來源 JSON 路徑 |
+| --- | --- | --- | --- |
+| `stk_code` | TEXT | 股票代號 | `raw_openfun_company` |
+| `is_loaded` | BOOLEAN | false = 上游失敗 | JSON 是否為 NULL |
+| `found` | BOOLEAN | 台灣是否有公司登記；存託憑證與多數外國公司（-KY）為 false | `found` |
+| `tax_id` | TEXT | 統一編號（交易所名單） | `tax_id` |
+| `fetched_at` | TIMESTAMP | 向歐噴讀取的台北時間 | `fetched_at` |
+| `version_count` | INTEGER | 版本數 | `count` |
+| `format_only_count` | INTEGER | 略過的紀錄數（只有寫法或欄位增減） | `format_only_count` |
+| `chain_breaks` | INTEGER | 變更紀錄前後接不上的次數；應為 0 | `chain_breaks` |
+
+---
+
+## openfun_company_version
+
+- **上游 SQL**：[raw_openfun_company](#raw_openfun_company)
+- **HTTP API endpoint**：無（純 JSON 攤平）
+- 主鍵 `(stk_code, version_no)`，公司登記的每個版本一列；每列都是當時的完整內容。2026-12-27 實測：1,995 檔、其中 1,895 檔有登記，51,549 個版本、282,264 個董監事席次列，五張表共 57 MB。
+- **PIT**：取 `available_date <= T` 的最大 `version_no`。`approval_date` 是核准日，外界當天不知道。
+  2013 年開始記錄以前就有的狀態是第 1 版（`detected_at` 為 NULL），從 2013-02-01 起可用。
+- **`approval_advanced = false`** 的版本沒有新的核准日期，多半是來源更正或換寫法（登記機關改名、2013 與 2019 年補資料），做事件研究時先排除。
+- **核對結果**（2026-12-27）：
+  - **統一編號對應**：1,895 檔對交易所名單，1,865 檔名稱相同，30 檔只是寫法不同（異體字、縮寫、「英屬開曼群島商」等前綴），沒有對錯公司。
+    其餘 100 檔（-KY 公司、存託憑證）沒有登記，經濟部也查無資料。
+  - **現況，對經濟部商工登記 API**（1,895 家）：名稱、登記現況 100% 相同。資本額扣除 20 家外國公司的台灣分公司（沒有資本額）後，
+    資本總額差 1 家、實收資本額差 41 家，這些公司的經濟部核准日期都比歐噴新，屬於更新時間差。另有 6 家歐噴的核准日期比經濟部 API 新，內容相同，原因未確認（3567、2855、3118、6570、2724、6220）。
+  - **歷史，對經濟部每月「公司變更登記清冊」**（2013-10 至 2026-11 抽 16 個月，4,182 筆）：4,079 筆（97.5%）有相同核准日期的版本，
+    其中名稱 100% 相同、實收資本額 4,062／4,065 相同（不同的 3 筆：84117341 核准 2013-10-16、27453928 核准 2025-11-24、27693238 核准 2025-11-19）。
+    沒有對應版本的 103 筆是兩次讀取之間又核准了一次，只看得到後一次。
+  - **可得日**：晚於核准日 0–108 天，中位數 17 天，95% 在 37 天內，沒有早於核准日的。
+  - **隨機抽 132 家未上市公司**：登記現況只有 93% 相同（已廢止的仍顯示核准設立），低於 99% 的標準，所以不提供未上市公司。
+- **限制**：
+  - 不含已下市公司（存活者偏誤），也不含公司登記以外的資料（例如股東名冊）。
+  - 歐噴定期讀取，兩次讀取之間核准兩次時，只看得到後一次。
+  - **園區公司的地址**：2015-10 至 2019-09，歐噴把 154 家的地址截成只剩園區名稱。這裡當作缺值、沿用前一個地址，所以這段期間搬家的公司會顯示舊地址。
+  - **無面額股的公司**（6969、7812，交易所名單的每股面額是「無面額」）：`authorized_capital` 是 0 或股數，不是金額，所以有 31 個版本的實收資本額大於它。Q144 的 C4 檢查其他公司都沒有這種情形。
+  - **11 檔的第 1 版沒有 `available_date`**（6492、1591、2748、2941、6846、8423、6811、6649、7642、4924、5907）：上游沒有那個狀態的核准日期，無法判斷何時看得到，所以 `as_of` 查詢不會回傳它。第 2 版的可得日之前視為沒有資料。
+  - **外國公司的台灣分公司**（約 20 家 -KY）：沒有資本額、地址與董監事。
+  - 登記的實收資本額比交易所公布的晚（可轉債、員工認股、庫藏股註銷要等變更登記）。
+
+| 欄位 | 型別 | 中文描述 | 來源 JSON 路徑 |
+| --- | --- | --- | --- |
+| `stk_code` / `tax_id` | TEXT | 股票代號、統一編號 | `raw_openfun_company` |
+| `version_no` | INTEGER | 版本序號，由舊到新 | `versions[].version_no` |
+| `detected_at` | TIMESTAMP | 歐噴第一次看到這個版本的台北時間 | `versions[].detected_at` |
+| `available_date` | DATE | **可得日** | `versions[].available_date` |
+| `approval_date` | DATE | 最後核准變更日期，不是公開日 | `versions[].approval_date` |
+| `approval_advanced` | BOOLEAN | 核准日期是否比前一版新 | `versions[].approval_advanced` |
+| `is_first` | BOOLEAN | 是否為第一個版本 | `versions[].is_first` |
+| `changed_fields` | JSONB | 和前一版不同的欄位 | `versions[].changed_fields` |
+| `company_name` / `status` | TEXT | 登記名稱、登記現況 | `versions[].company_name/status` |
+| `authorized_capital` / `paid_in_capital` | BIGINT | 資本總額、實收資本額（元）；無面額股的資本總額是 0 或股數 | `versions[].authorized_capital/paid_in_capital` |
+| `address` / `registry_office` | TEXT | 登記地址、登記機關 | `versions[].address/registry_office` |
+| `setup_date` | DATE | 核准設立日期 | `versions[].setup_date` |
+| `business_item_codes` | JSONB | 所營事業代碼 | `versions[].business_item_codes` |
+| `representative_changed` / `board_members_changed` | BOOLEAN | 代表人、董監事成員是否換人（不含姓名） | `versions[].representative_changed/board_members_changed` |
+
+---
+
+## openfun_company_board_seat
+
+- **上游 SQL**：[raw_openfun_company](#raw_openfun_company)
+- **HTTP API endpoint**：無（純 JSON 攤平）
+- 主鍵 `(stk_code, version_no, seat_no)`。只有名單（職稱、法人、股數）和前一版不同的版本才有列；某個版本的名單 = 不大於它、有列的最大 `version_no`。
+- 沒有姓名。同一個席次換人而職稱、法人、股數都相同時，這裡沒有新列，看 `openfun_company_version.board_members_changed`。
+- `shares` 是登記時的持股，不會隨買賣更新；要看最新持股請用其他來源。
+
+| 欄位 | 型別 | 中文描述 | 來源 JSON 路徑 |
+| --- | --- | --- | --- |
+| `stk_code` / `version_no` | TEXT / INTEGER | 同 `openfun_company_version` | `raw_openfun_company` |
+| `seat_no` | INTEGER | 名單順序 | `versions[].board[].seat_no` |
+| `available_date` / `approval_date` | DATE | 同 `openfun_company_version` | `versions[].available_date/approval_date` |
+| `title` | TEXT | 職稱 | `versions[].board[].title` |
+| `is_independent` / `is_vacant` | BOOLEAN | 獨立董事、缺額 | `versions[].board[].is_independent/is_vacant` |
+| `represented_entity` | TEXT | 所代表的法人；自然人席次為 NULL | `versions[].board[].represented_entity` |
+| `shares` | BIGINT | 登記持有股數 | `versions[].board[].shares` |

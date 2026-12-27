@@ -23,7 +23,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pathlib import Path
 
-from . import comtrade_source, factory_registry_source, finmind_news_source, foreign_ownership_source, icchain, institutional_source, mops_financial_analysis, mops_material_info_source, mops_quarterly_financials, ohlcv_source, openfun_announcements_source, sec_edgar_source, taifex_source, taiwan_vix_estimate, twse_sbl_source, us_macro_source, us_trade_source, valuation_source
+from . import comtrade_source, factory_registry_source, finmind_news_source, foreign_ownership_source, icchain, institutional_source, mops_financial_analysis, mops_material_info_source, mops_quarterly_financials, ohlcv_source, openfun_announcements_source, openfun_company_source, sec_edgar_source, taifex_source, taiwan_vix_estimate, twse_sbl_source, us_macro_source, us_trade_source, valuation_source
 from .request_deadline import run_with_deadline, shared
 from .errors import UpstreamQuotaError
 from .sources import UpstreamFetchError
@@ -61,6 +61,8 @@ from .schemas import (
     SecUpdateListResponse,
     SecUpdateProfileResponse,
     CompanyMaterialInfoResponse,
+    CompanyRegistrationResponse,
+    CompanyRegistrationVersionsResponse,
     OpenFunCompanyMaterialInfoResponse,
     OpenFunMarketMaterialInfoResponse,
     MarketValuationSummaryResponse,
@@ -1152,6 +1154,61 @@ async def api_market_material_information_openfun(
 ):
     _check_openfun_date("date", day)
     return await openfun_announcements_source.get_market_day(day)
+
+
+_REGISTRATION_NOTES = (
+    "**來源**：歐噴有限公司 OpenFun「台灣公司資料」（CC-BY-4.0，<https://data.openfun.tw>），原始來源是經濟部公司登記。"
+    "經濟部只提供現況，歐噴從 2013-01 起記錄每次變更。\n\n"
+    "**PIT**：用 `available_date`（歐噴偵測到變更的日期），不要用 `approval_date`（主管機關核准日，外界當天還不知道）。\n\n"
+    "**沒有姓名**：代表人、董監事、經理人的姓名在解析時就捨棄，只標示是否換人。\n\n"
+    "**需要 Token**：環境變數或 `envs/.env` 的 `OPENFUN_TOKEN`。沒有 Token、被限流或上游失敗時回 HTTP 503，不影響其他端點。\n\n"
+)
+
+
+@app.get(
+    "/api/company/{stock_id}/registration",
+    response_model=CompanyRegistrationResponse,
+    tags=["Company (per-source)"],
+    summary="個股在某日已知的公司登記（歐噴 OpenFun，2013 年起）",
+    description=(
+        "取得 `as_of` 當天已經看得到的最新公司登記：名稱、資本額、地址、登記現況、所營事業代碼、董監事席次。\n\n" + _REGISTRATION_NOTES
+        + "**狀態碼**：不在現行上市櫃名單（含已下市）、台灣沒有登記（多數 -KY 公司、存託憑證）、或當天還沒有已知版本回 HTTP 404；"
+        f"早於 {openfun_company_source.MIN_DATE.isoformat()} 或晚於今天回 HTTP 400。"
+    ),
+)
+async def api_company_registration(
+    stock_id: str,
+    as_of: date = Query(..., description="查詢日（`YYYY-MM-DD`）。"),
+):
+    earliest = openfun_company_source.MIN_DATE
+    if as_of < earliest or as_of > mops_material_info_source.taipei_today():
+        raise HTTPException(status_code=400, detail=f"as_of must be between {earliest.isoformat()} and today (Asia/Taipei)")
+    try:
+        result = await openfun_company_source.get_as_of(stock_id.strip().upper(), as_of)
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from None
+    if not result["found"]:
+        raise HTTPException(status_code=404, detail=(
+            f"No Taiwan company registration known for stock_id={stock_id!r} on {as_of.isoformat()} "
+            "(foreign companies and depositary receipts have none)"))
+    return result
+
+
+@app.get(
+    "/api/company/{stock_id}/registration/versions",
+    response_model=CompanyRegistrationVersionsResponse,
+    tags=["Company (per-source)"],
+    summary="個股公司登記的所有歷史版本（歐噴 OpenFun，2013 年起）",
+    description=(
+        "取得一家上市櫃公司 2013 年以來公司登記的每個版本，由舊到新；`db/poc` 以這個 endpoint 入庫。\n\n" + _REGISTRATION_NOTES
+        + "**狀態碼**：台灣沒有登記（多數 -KY 公司、存託憑證）回 HTTP 200、`found=false`；不在現行上市櫃名單（含已下市）回 404。"
+    ),
+)
+async def api_company_registration_versions(stock_id: str):
+    try:
+        return await openfun_company_source.get_history(stock_id.strip().upper())
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from None
 
 
 @app.get(
