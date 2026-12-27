@@ -85,16 +85,31 @@ WHERE near_days <> near_final_settlement_date - data_date OR next_days <> next_f
    OR (trade_date - prev_date <= 14 AND near_contract_month NOT IN (prev_near, prev_next))
 ```
 
-### C6 reasonableness — 遠期價格和期交所日表的近月收盤價相差不超過 5%（兩張表各自取得行情）
+### C6 reasonableness — 遠期價格和期交所日表的近月收盤價相差不超過 5%（兩張表各自取得行情；期貨整天鎖在同一價格的日子不比，另外列出）
+期貨有成交，但開＝高＝低＝收：價格整天沒有動，多半是漲跌停鎖住，收盤價沒有反映完當天的漲跌，不能當比對基準。
 ```sql
 SELECT v.trade_date, v.near_contract_month, v.near_forward, t.tx_contract_month, t.tx_close
 FROM pop.taiwan_vix_estimate v JOIN pop.taifex_derivatives_daily t USING (trade_date)
 WHERE v.vix_estimate IS NOT NULL AND abs(v.near_forward / t.tx_close - 1) > 0.05
+  AND (t.tx_volume > 0 AND t.tx_open = t.tx_close AND t.tx_high = t.tx_close AND t.tx_low = t.tx_close) IS NOT TRUE
+```
+可比對列數（`locked_days` 是沒有比的日子和當天的差距，每次都會印在結果裡）：
+```sql
+SELECT count(*) FILTER (WHERE d.locked IS NOT TRUE) AS comparable, count(*) FILTER (WHERE d.locked) AS locked_count,
+       string_agg(d.trade_date || ' ' || round(d.gap_pct, 2) || '%', '、' ORDER BY d.trade_date) FILTER (WHERE d.locked) AS locked_days
+FROM (
+  SELECT v.trade_date, (v.near_forward / t.tx_close - 1) * 100 AS gap_pct,
+         t.tx_volume > 0 AND t.tx_open = t.tx_close AND t.tx_high = t.tx_close AND t.tx_low = t.tx_close AS locked
+  FROM pop.taiwan_vix_estimate v JOIN pop.taifex_derivatives_daily t USING (trade_date)
+  WHERE v.vix_estimate IS NOT NULL AND t.tx_close IS NOT NULL
+) d
 ```
 
 ## 已知限制
 - C4 的 golden 是轉載值，不是期交所原檔；官網擋程式，付費資料（新版半年 3,000 元）還沒購買。
 - 急跌時掛牌履約價不夠（`strikes_truncated = true`），試算值偏低；2008-10-24、10-27 市場跌破所有掛牌履約價，完全算不出來。**這些剛好是最恐慌的時候**，長期統計要揭露，不能當成平靜。
+- C6 不比期貨整天鎖在同一價格的日子。2026-12-27 全部歷史中，有試算值的有 2008-10-16、2025-04-07、2025-04-10 三天；只有 2008-10-16 相差超過 5%：
+  期貨開高低收都是 4,978（跌 3.49%；[行政院公告](https://www.ey.gov.tw/Page/9277F759E41CCD91/79645459-ef34-46a5-95db-72b05e0013b4)當時跌幅限制由 7% 縮為 3.5%），選擇權推得的遠期價格是 4,709.01（−5.40%）。沒有查到期交所當天的公告。
 
 ## 歷次結果
 | 日期 | 結果 | run | 備註 |
