@@ -206,7 +206,7 @@
 - **盤點（指令 1）**：沒有新的全空欄位；raw 平均 usable 95.5%；24 小時 5xx 136 次（`/api/market-valuation-summary`）。
 - **PIT 稽核（指令 9）**：exit 0；K3b 0，K5 無。
 - **修復同步（§11.0 第 6 條）**：沒有 deployed 的 fixes。
-- **挑題**：使用者指定 [Q114](questions/Q114-basic-info-names-vs-gcis.md)，補爬 0，**C1 FAIL 1、C2 FAIL 43**：3714 董事長「彭&#21452;浪」vs 經濟部商工登記「彭双浪」；全表 43 家的董事長、總經理、全名、地址含 HTML 數字字元參照；C3（全表 1,995 家統一編號檢查碼）、C4、C5 PASS。
+- **挑題**：使用者指定 [Q114](questions/Q114-basic-info-names-vs-gcis.md)，補爬 0，**C1 FAIL 1、C2 FAIL 43**：3714 董事長「某&#21452;某」vs 經濟部商工登記「某双某」；全表 43 家的董事長、總經理、全名、地址含 HTML 數字字元參照；C3（全表 1,995 家統一編號檢查碼）、C4、C5 PASS。
 - **新 issue（指令 4）**：[I051](issues/I051-basic-info-html-character-references.md)（S3，有效性，L1）：`load_basic_table` 沒有解碼。同類掃描 `pop` 全部 180 個文字／JSON 欄位：只有 `company_basic_info_list` 與它的 raw。方案 A 建議：adapter 解碼、重爬 43 家。
 - **另外看到（L0，不開 issue）**：櫃買中心 `mopsfin_t187ap03_O` 的 `Address` 903 家全是英文（上市是中文）；寫進 Q114 已知限制。
 - **出題（指令 2）**：可跑的 draft 0 題；I050、I051 修完、關單後出題（使用者指定的順序）。
@@ -309,7 +309,7 @@
 - **PIT 稽核（指令 9）**：exit 0；K1、K2、K3b 0，K5 無。
 - **修復同步（§11.0 第 6 條）**：沒有 deployed 的 fixes。
 - **挑題**：最舊的 draft [Q111](questions/Q111-quarterly-margins-vs-t187ap06.md)（第 119 輪出題），補爬 6 列，**5／5 PASS**：上市季報三季加權的毛利率、營業利益率、稅前、稅後純益率與證交所 `t187ap06_L_ci` 前三季累計都在 0.01 個百分點內。2330、2454 業外撐盈餘。
-- **出題（指令 2）**：可跑的 draft 剩 2 題（Q112、Q113）→ 出 [Q114](questions/Q114-basic-info-names-vs-gcis.md)（有效性、準確性）：證交所 `t187ap03_L`（75 個欄位值）與櫃買中心 `mopsfin_t187ap03_O`（59 個）對 Big5 以外的罕用字輸出 HTML 字元參照（`&#21452;`），管線原樣存進 `company_basic_info_list`：全表 1,995 家裡 43 家的董事長、總經理、名稱或地址含字元參照（例：3714 富采董事長「彭&#21452;浪」，經濟部商工登記 GCIS 是「彭双浪」）。試跑 C1 FAIL 1、C2 FAIL 43；全表統一編號檢查碼都對。正式執行時開 issue（解碼是正規化問題，不是上游要改）。
+- **出題（指令 2）**：可跑的 draft 剩 2 題（Q112、Q113）→ 出 [Q114](questions/Q114-basic-info-names-vs-gcis.md)（有效性、準確性）：證交所 `t187ap03_L`（75 個欄位值）與櫃買中心 `mopsfin_t187ap03_O`（59 個）對 Big5 以外的罕用字輸出 HTML 字元參照（`&#21452;`），管線原樣存進 `company_basic_info_list`：全表 1,995 家裡 43 家的董事長、總經理、名稱或地址含字元參照（例：3714 富采董事長「某&#21452;某」，經濟部商工登記 GCIS 是「某双某」）。試跑 C1 FAIL 1、C2 FAIL 43；全表統一編號檢查碼都對。正式執行時開 issue（解碼是正規化問題，不是上游要改）。
 - **工具注意**：`server.select` 預設最多回 1,000 列（`DB_MAX_ROWS`），全表比對要給 `limit`；出題時第一次比對被截斷，改用 `limit=10000` 重算（卡片只用重算後的數字）。
 - **修復佇列（給修復 agent，§7.4）**：沒有。
 - **使用者決定（未處理）**：FinMind 股利歷史重抓的 pg_cron 排程（SETUP (9)）。

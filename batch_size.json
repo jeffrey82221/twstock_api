@@ -14,5 +14,6 @@
     "comtrade_change_list": 6,
     "sec_update_list": 10,
     "sec_text_update_list": 10,
-    "sec_tw_alias_list": 5000
+    "sec_tw_alias_list": 5000,
+    "finnhub_news_update_list": 12
 }
