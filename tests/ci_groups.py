@@ -28,6 +28,7 @@ LIVE_SQL_RULES: list[tuple[str, str]] = [
     ("sec-annual", r"^(raw_)?sec_(annual|business|subsidiary)"),   # same
     ("sec", r"^(raw_)?sec_"),                  # needs SEC_USER_AGENT; skipped as NOT VERIFIED without it
     ("finnhub", r"finnhub"),                   # needs FINNHUB_API_KEY; skipped as NOT VERIFIED without it
+    ("us-stock", r"us_stock"),                 # Yahoo is never read in CI: synthetic data (tests/us_stock_data.py)
     ("us-macro", r"us_macro"),
     ("factory", r"factory"),
     ("material-info", r"material_info"),

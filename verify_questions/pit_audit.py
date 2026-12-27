@@ -204,6 +204,19 @@ PIT_REGISTRY: dict[str, dict] = {
     "finnhub_news_day": dict(kind="event_key", event="news_day", known="obtained_date", known_src="column",
         rule="下載狀況（資料品質標記，不是市場資訊）；news_day 是 Finnhub 時鐘的日期，台灣的一天跨兩個 news_day",
         raw="raw_finnhub_news", endpoint="/us-news/finnhub/updates"),
+    "us_stock_daily": dict(kind="event_key", event="trade_date", known="available_date", known_src="column",
+        rule="available_date＝交易日的隔天（美股收盤是台灣隔天凌晨，app/pit.py us_close_available_date）；上游更正的版本從取得日起算。"
+             "open…close 是當天實際成交價；split_factor、total_return_factor 只含當天以前的事件，不隨之後的分割改變",
+        raw="raw_us_stock_price", endpoint="/us-stock/updates"),
+    "us_stock_coverage": dict(kind="event_key", event="last_date", known="obtained_date", known_src="column",
+        rule="下載狀況（資料品質標記，不是市場資訊），從取得日起有效", raw="raw_us_stock_price", endpoint="/us-stock/updates"),
+    "us_stock_valuation_daily": dict(kind="event_key", event="trade_date", known="available_date", known_src="column",
+        rule="同 us_stock_daily。財報只用 available_date <= trade_date 的版本（us_stock_valuation_basis.basis_date <= trade_date）；"
+             "事後補到的財報產生 revised 版本，從取得日起算",
+        raw="raw_us_stock_valuation", endpoint="/us-stock/updates"),
+    "us_stock_valuation_basis": dict(kind="event_key", event="shares_filing_date", known="available_date", known_src="column",
+        rule="available_date＝帶來這組數字的申報的可得日（同 sec_financial）；period_end 是會計期間結束日，不是可得日",
+        raw="raw_us_stock_valuation", endpoint="/us-stock/updates"),
     "company_basic_info_list": dict(kind="entity",
         rule="現行上市櫃清單（OpenAPI t187ap03）：沒有已下市公司（存活者偏差，K4）；產業別、公司名稱、實收資本額都是現在的值，"
              "套到歷史會有事後視角（I033、I034）"),
