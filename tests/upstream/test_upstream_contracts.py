@@ -448,7 +448,7 @@ def test_comtrade_contract(tmp_path, monkeypatch, record_property):
     record_property("live", f"UN Comtrade contract: {used} requests, {values} values checked, all relations hold")
 
 
-# ---- 歐噴 OpenFun 公告歷史庫（需要 OPENFUN_TOKEN；共 4 次請求，失敗訊息只有筆數，見 tests/openfun_live.py）--------
+# ---- 歐噴 OpenFun 公告歷史庫（需要 OPENFUN_TOKEN；連同公司登記共 5 次請求，失敗訊息只有筆數，見 tests/openfun_live.py）--------
 
 def test_openfun_day_contract():
     """One request: the token may read the archive, and a known day has the known rows and fields."""
@@ -486,6 +486,14 @@ def test_openfun_window_limit_contract():
         return False
 
     live.report([] if live.call(refused) else [f"{live.WINDOW_LIMIT + 1} rows were accepted, the limit has changed"])
+
+
+def test_openfun_company_history_contract():
+    """One request: the change log of a known company still yields the known versions, without a break."""
+    from app import openfun_company_source as company
+    from tests import openfun_live as live
+
+    live.report(live.company_problems(live.call(lambda: company._fetch(live.TAX_ID))))
 
 
 # ---- SEC EDGAR（app/sec_edgar_source.py，需要 SEC_USER_AGENT；公司的聯絡資訊只由 app/sec_client.py 送出）--------

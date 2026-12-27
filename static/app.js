@@ -1231,6 +1231,65 @@ resultEl.addEventListener('click', (e) => {
 });
 
 // ============================================================================
+// 公司登記歷史（GET /api/company/{stock_id}/registration/versions）
+// ============================================================================
+(function initRegistration() {
+  const form = document.getElementById("registrationForm");
+  const stk = document.getElementById("registrationStk");
+  const result = document.getElementById("registrationResult");
+  if (!form || !stk || !result) return;
+
+  const FIELDS = {
+    company_name: "名稱", status: "登記現況", authorized_capital: "資本總額", paid_in_capital: "實收資本額", address: "地址",
+    registry_office: "登記機關", setup_date: "設立日期", business_item_codes: "所營事業", board: "董監事席次或持股",
+    representative: "代表人", board_members: "董監事成員",
+  };
+  const message = (text) => `<div class="inst-card"><div class="inst-empty">${escapeHtml(text)}</div></div>`;
+
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const code = stk.value.trim();
+    if (!code) return;
+    const button = form.querySelector("button");
+    button.disabled = true;
+    result.innerHTML = `<div class="inst-empty">查詢中 ...</div>`;
+    try {
+      const response = await fetch(api(`/api/company/${encodeURIComponent(code)}/registration/versions`));
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        result.innerHTML = message(response.status === 404 ? `${code} 不在現在的上市櫃名單。`
+          : `錯誤：${typeof body.detail === "string" ? body.detail : `HTTP ${response.status}`}`);
+        return;
+      }
+      if (!body.found) {
+        result.innerHTML = message(`${code} 在台灣沒有公司登記（多數 -KY 公司與存託憑證都沒有）。`);
+        return;
+      }
+      const rows = [...body.versions].reverse().map((item) => `
+        <tr>
+          <td>${escapeHtml(item.available_date || "—")}</td>
+          <td>${escapeHtml(item.approval_date || "—")}</td>
+          <td>${escapeHtml(item.is_first ? "最早的版本" : item.changed_fields.map((f) => FIELDS[f]).filter(Boolean).join("、") || "只有核准日期")}</td>
+          <td>${escapeHtml(item.company_name)}</td>
+          <td>${item.paid_in_capital == null ? "—" : escapeHtml(item.paid_in_capital.toLocaleString())}</td>
+          <td>${escapeHtml(item.address || "—")}</td>
+        </tr>`).join("");
+      result.innerHTML = `
+        <div class="inst-card">
+          <div class="head"><span class="name">${escapeHtml(body.versions[body.count - 1].company_name)}</span><span class="code">${escapeHtml(body.stock_id)}</span><span class="meta">統一編號 ${escapeHtml(body.tax_id)}，共 ${body.count} 個版本</span></div>
+          <div class="fo-notice">回測請用「可得日」。核准日當天外界還不知道。</div>
+          <div class="mv-table-wrap"><table class="mv-table"><thead><tr><th>可得日</th><th>核准日</th><th>變更內容</th><th>公司名稱</th><th>實收資本額（元）</th><th>登記地址</th></tr></thead><tbody>${rows}</tbody></table></div>
+          <div class="inst-source">資料來源：${escapeHtml(body.source)}</div>
+        </div>`;
+    } catch (error) {
+      result.innerHTML = message(`請求失敗：${error.message}`);
+    } finally {
+      button.disabled = false;
+    }
+  });
+})();
+
+// ============================================================================
 // 美國 HS4 品項貿易（GET /api/us-trade/hs4/{hs4}）
 // ============================================================================
 (function initUsTrade() {

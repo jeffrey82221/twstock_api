@@ -86,7 +86,33 @@ GOOD = {
     "raw_openfun_material_info": dict(days=1, loaded=1, items=5),
     "openfun_material_info": dict(items=5, keys=5, timed=5, with_text=2, texts=2, event_dates=2),
     "openfun_material_info_day": dict(days=1, loaded=1, items=5, without_gap=1, all_types_counted=1),
+    "openfun_company_list": dict(companies=1),
+    "raw_openfun_company": dict(companies=1, loaded=1),
+    "openfun_company": dict(found=1, breaks=0, tax_ids=1, complete=1),
+    "openfun_company_version": dict(versions=live.VERSIONS, keys=live.VERSIONS, dated=live.VERSIONS, with_capital=live.VERSIONS, too_early=0),
+    "openfun_company_board_seat": dict(any_seat=True, repeated=0, untitled=0),
 }
+
+
+def company(**changes):
+    version = {"version_no": 1, "detected_at": None, "approval_date": "2012-07-01", "available_date": "2013-02-01", "company_name": TEXT,
+               "paid_in_capital": 1, "board": [{"title": TEXT}]}
+    return {"chain_breaks": 0, "versions": [{**version, **changes}]}
+
+
+@pytest.mark.parametrize("payload, problem", [
+    ({**company(), "versions": []}, "0 versions"),
+    (company(approval_date="2012-07-02"), "differ"),
+    ({**company(), "chain_breaks": 2}, "2 breaks"),
+    (company(paid_in_capital=None), "lacks"),
+    (company(approval_date="2013-02-02"), "before it was approved"),
+])
+def test_a_wrong_company_history_fails_without_its_content(monkeypatch, payload, problem):
+    monkeypatch.setattr(live, "VERSIONS", 1)
+    monkeypatch.setattr(live, "VERSIONS_SHA256", live.digest([[1, None, "2012-07-01"]]))
+    assert live.company_problems(company()) == []
+    problems = live.company_problems(payload)
+    assert any(problem in p for p in problems) and TEXT not in "".join(problems)
 
 
 @pytest.mark.parametrize("view", GOOD)
