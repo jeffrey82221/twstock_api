@@ -1,0 +1,246 @@
+"""Two parts of an annual report (10-K): the text of "Item 1. Business", and the subsidiaries listed in Exhibit 21.
+
+Rules only, no request and no model. Every answer has a `status`; only `extracted` (and, for the business section,
+`combined`) has content. Whatever cannot be cut out with certainty is reported as such, never guessed:
+
+business section   combined          one section covers Items 1 and 2 ("Business and Properties")
+                   refers_elsewhere  the heading is there, but only points to another place or document
+                   index_only        only a table of contents or a cross-reference index names the Item (Intel since 2018)
+                   not_found         no heading for Item 1
+subsidiaries       no_names          the exhibit was read, but no list was recognised in it
+"""
+from __future__ import annotations
+
+import re
+from typing import Optional
+
+from . import sec_places, sec_text
+
+# ---------- Item 1 ----------
+_DASH = r"[\s.:;|,()\-–—•]*"
+_TITLES = {"1A": r"(?:certain )?risk factors|factors (?:that|which) (?:may|could)", "1B": r"unresolved staff", "1C": r"cyber ?security",
+           "2": r"(?:description of )?propert(?:y|ies)", "3": r"legal proceedings", "4": r"submission of matters|mine safety|\(?removed|\(?reserved|executive officers",
+           "5": r"market for", "6": r"selected|\(?reserved", "7": r"management", "8": r"financial statements"}
+_START = re.compile(rf"(?:part i{_DASH})?items?{_DASH}(?:1(?![\dA-C])|I(?=[ .])){_DASH}(?P<both>(?:and|&|,){_DASH}(?:item{_DASH})?2{_DASH})?(?:(?:and|&){_DASH}3{_DASH})?"
+                    r"(?P<title>(?:description of |our |general )*business\b.*)?", re.I | re.S)
+_BARE_START = re.compile(rf"(?:part i{_DASH})?items?{_DASH}1{_DASH}", re.I)
+_END = re.compile(rf"(?:part i{_DASH})?items?{_DASH}(?:" + "|".join(rf"{n}{_DASH}(?:{t})" for n, t in _TITLES.items()) + ")", re.I)
+_BARE_END = re.compile(rf"items?{_DASH}(1[ABC]|[2-9]){_DASH}", re.I)
+_PART = re.compile(rf"part{_DASH}(?:ii|iii|iv)\b{_DASH}\d*", re.I)
+_NOISE = re.compile(rf"(?:table of contents|index|{_DASH}\d{{1,3}}{_DASH}|(?:page|f-){_DASH}\d+)", re.I)
+_ELSEWHERE = re.compile(r"incorporated (?:herein )?by reference|(?:is|are) (?:set forth|included|contained|presented) (?:in|under|on)|see (?:page|item|part)|refer to", re.I)
+HEADING_LIMIT = 200
+MIN_SECTION = 1500                   # characters; the shortest real section seen is far above, a list of contents far below
+
+
+def is_html(raw: bytes) -> bool:
+    """Plain-text filings use a few tags of their own (<PAGE>, <TABLE>, <S>, <C>), so those prove nothing."""
+    return bool(re.search(rb"<(?:html|body|div|font|br)\b|</(?:td|p)>", raw[:200_000], re.I))
+
+
+def _paragraphs(raw: bytes) -> list[str]:
+    if is_html(raw):
+        return sec_text.paragraphs(raw)
+    text = re.sub(r"<[^>\n]{1,80}>", "", sec_text.decode(raw))
+    # a heading is often not followed by an empty line
+    text = re.sub(r"(?im)^([ \t]*(?:items?[ \t]+\d{1,2}[a-c]?\b|part[ \t]+i+v?\b)[^\n]{0,120})$", r"\n\1\n", text)
+    return [p for p in map(sec_text._clean, re.split(r"\n[ \t\r]*\n", text)) if p]
+
+
+def _is_start(parts: list[str], at: int) -> Optional[str]:
+    part = parts[at]
+    if len(part) > HEADING_LIMIT:
+        return None
+    match = _START.fullmatch(part)
+    if not match:
+        return None
+    if match["title"] is None:                        # "Item 1." alone; the title is the next paragraph
+        following = parts[at + 1] if at + 1 < len(parts) else ""
+        if len(following) > HEADING_LIMIT or not re.match(r"(?:description of |our |general )*business\b", following, re.I):
+            return None
+        return "combined" if match["both"] or re.search(r"\bpropert", following, re.I) else "extracted"
+    return "combined" if match["both"] or re.search(r"business and propert", match["title"], re.I) else "extracted"
+
+
+def _is_end(parts: list[str], at: int, combined: bool) -> bool:
+    part = parts[at]
+    if len(part) > HEADING_LIMIT:
+        return False
+    if _PART.fullmatch(part):
+        return True
+    bare = _BARE_END.fullmatch(part)
+    if bare and at + 1 < len(parts):
+        part = f"{part} {parts[at + 1]}"
+    match = _END.match(part)
+    return bool(match) and not (combined and re.match(rf"items?{_DASH}2\b", part, re.I))
+
+
+def business_section(raw: bytes) -> dict:
+    """The text under "Item 1. Business", one paragraph a line. Page numbers and running heads are left out."""
+    parts = _paragraphs(raw)
+    starts = {i: kind for i in range(len(parts)) if (kind := _is_start(parts, i))}
+    best: Optional[tuple[int, int, str, str]] = None
+    at = 0
+    order = sorted(starts)
+    while order:
+        at = order[0]
+        kind = starts[at]
+        end = next((i for i in range(at + 1, len(parts)) if _is_end(parts, i, kind == "combined")), None)
+        stop = len(parts) if end is None else end
+        body = [p for i, p in enumerate(parts[at + 1:stop], at + 1) if i not in starts and not _NOISE.fullmatch(p)]
+        text = "\n".join(body)
+        if end is not None and (best is None or len(text) > len(best[2])):
+            best = (at, stop, text, kind)
+        order = [i for i in order if i >= stop]
+    empty = {"text": None, "text_length": 0, "heading": None, "next_heading": None}
+    if not best:
+        return {"status": "not_found", **empty}
+    at, stop, text, kind = best
+    if len(text) < MIN_SECTION:
+        return {"status": "refers_elsewhere" if len(text) > 60 and _ELSEWHERE.search(text) else "index_only", **empty}
+    return {"status": kind, "text": text, "text_length": len(text), "heading": parts[at], "next_heading": parts[stop]}
+
+
+# ---------- Exhibit 21 ----------
+SUBSIDIARY_EXHIBIT = re.compile(r"EX-?21(?:\.\w+)*", re.I)
+_HEADING = re.compile(r"subsidiaries\b|^(?:exhibit|ex-?\s?21|list of|schedule|as of|the following|page \d|names? of|name$|jurisdiction|state (?:or|of)|country|place of|percent|ownership"
+                      r"|incorporat|organi[sz]ed (?:in|under)|registrant|entity|legal (?:entity )?name|doing business)", re.I)
+_MARK = re.compile(r"[\W\d_]*(?:%|percent)?[\W\d_]*|(?:[(\[]\s*\w{1,3}\s*[)\]]\s*,?\s*)+|(?:\d{1,3}|[A-Za-z]|[ivx]{1,4})[.)]", re.I)     # "(1) (a)", "100%", "B."
+_COLUMNS = re.compile(r"\s*\|\s*|\t+|[ \xa0]{2,}|\s*\.{3,}\s*|(?:\s\.){3,}\s*|_{3,}")
+_FORM_WORD = re.compile(r"\b(?:inc|incorporated|corp|corporation|company|co|llc|l\.l\.c|ltd|limited|lp|l\.p|llp|gmbh|mbh|ag|sa|s\.a|srl|s\.r\.l|s\.a\.r\.l|sarl|sas|s\.a\.s|bv|b\.v|nv|n\.v|k\.?k|kft|spa|s\.p\.a|ab|oy|a/s|aps|as|a\.s|pty|pte|pvt|plc|"
+                        r"sdn|bhd|s\.?\s?de\s?r\.?\s?l|c\.v|ltda|s\.r\.o|sp\.? z|o\.o|kg|trust|partnership|holdings?|unlimited|ulc|branch|e\.?u\.?r\.?l|limitada|eood|doo|d\.o\.o|sl|s\.l|ooo|bvba|godo kaisha|kabushiki kaisha|yuhan hoesa)\b", re.I)
+_SENTENCE = re.compile(r"^(?P<name>.{2,120}?)[,;]?\s*(?:[-–—(]\s*)?\b(?:an?|organi[sz]ed|incorporated|registered|formed|existing)\s+(?P<rest>.*)$")
+_LAWS_OF = re.compile(r"(?:laws? of|(?:incorporated|registered|organi[sz]ed|formed|located|based|domiciled) in)\s+(?:the\s+)?(?P<place>[A-Z][\w.'’& ]*?(?:,\s*[A-Z][\w.' ]+?)?)\s*(?=[,;()]|\.(?:\s|$)|$|\s(?:and|is|with|which|on|as|in|under)\b)")
+_KIND = re.compile(r"\s+(?:(?:private|public|simplified|exempted|registered|non-?profit|professional|wholly[- ]owned|general|statutory|business|foreign)\s+)*(?:limited|liability|corporation|company|partnership|trust|stock|entity|subsidiary|unlimited|joint|branch|private|public|simplified|exempted|general|statutory|business)\b", re.I)
+_BRACKET = re.compile(r"^(?P<name>.*\S)\s*(?:[(\[{]\s*(?P<in>[^()\[\]{}]{2,60}?)\s*[)\]}]|\s[-–—]\s*(?P<dash>[^()\[\]{}]{2,60}?)|,\s*(?P<comma>[^,()\[\]{}]{2,60}?))\.?$")
+_VERB = re.compile(r"\b(?:is|are|were|was|which|that|have|has|owns?|owned|pursuant|following|included|omitted)\b")
+_NONE = re.compile(r"(?:\bno|not have any|has no)\s+(?:\w+\s+){0,2}subsidiar", re.I)
+_OMITTED = re.compile(r"(?:omitted|excluded|not (?:listed|included|named)|do(?:es)? not (?:include|list)|601\s*\(b\)|significant subsidiar|principal subsidiar|not constitute a)", re.I)
+
+
+def _rows(raw: bytes) -> list[list[str]]:
+    """The exhibit as rows of cells."""
+    if is_html(raw):
+        lines = sec_text.paragraphs(raw)
+    else:
+        lines = []
+        for line in re.sub(r"<[^>\n]{1,80}>", " ", sec_text.decode(raw)).splitlines():
+            if lines and re.match(r"\s*[a-z]", line) and lines[-1].strip() and _FORM_WORD.search(lines[-1]) and not re.search(r"\S {2,}\S", line.strip()):
+                lines[-1] = f"{lines[-1].rstrip()} {line.strip()}"            # a sentence that goes on
+            else:
+                lines.append(line)
+    return [cells for line in lines if (cells := [c.strip(" \t|") for c in _COLUMNS.split(line.strip()) if c.strip(" \t|.")])]
+
+
+def _name(text: str) -> str:
+    text = re.sub(r"(?:\s*(?:[(\[]\s*(?:\d{1,2}|[a-z])\s*[)\]]|[*†‡§]+))+\s*$", "", re.sub(r"\s+", " ", text))
+    return re.sub(r"^(?:[(\[]?\d{1,3}[.)\]]\s+|[•·●○▪*–—-]+\s*)", "", text).strip(" ,;:-–—")
+
+
+def _read_line(text: str) -> tuple[str, Optional[str], Optional[tuple[str, str]]]:
+    """(name, place as written, place) of a company described in one line: "X, a Delaware corporation", "X (Japan)",
+    "X, organized under the laws of France"."""
+    sentence = _SENTENCE.match(text)
+    if sentence:
+        rest = sentence["rest"]
+        laws = _LAWS_OF.search(text, sentence.end("name"))
+        if laws and (found := sec_places.find(laws["place"])):
+            return sentence["name"], laws["place"], found
+        kind = _KIND.search(" " + rest)
+        if kind and (found := sec_places.find(rest[:max(kind.start() - 1, 0)], adjectives=True)):
+            return sentence["name"], rest[:kind.start() - 1], found
+    bracket = _BRACKET.match(text)
+    if bracket:
+        written = bracket["in"] or bracket["dash"] or bracket["comma"]
+        if found := sec_places.find(written):
+            return bracket["name"], written, found
+    return text, None, None
+
+
+def subsidiaries(raw: bytes) -> dict:
+    """Names and places of incorporation, in the order of the exhibit. A company without a recognised place keeps
+    `place` = null; headings and notes are left out."""
+    items: list[dict] = []
+    rows = _rows(raw)
+    whole = " ".join(" ".join(r) for r in rows)
+    group: Optional[tuple[str, tuple[str, str]]] = None        # a place, followed by its companies
+    pending: Optional[dict] = None                             # a name on a line of its own; the place may be the next line
+
+    def add(name: str, place_text: Optional[str], found: Optional[tuple[str, str]]) -> dict:
+        items.append({"name": _name(name), "place_text": place_text, "found": found})
+        return items[-1]
+
+    for cells in rows:
+        cells = [c for c in cells if not _MARK.fullmatch(c)]
+        if not cells:
+            continue
+        found = [sec_places.find(c) for c in cells]
+        if len(cells) == 1 and found[0]:
+            if pending is not None:
+                pending |= {"place_text": cells[0], "found": found[0]}
+            else:
+                group = (cells[0], found[0])
+            pending = None
+            continue
+        pending = None
+        if found[0]:                                           # the place comes first
+            if len(cells) <= 3 and not found[1] and _FORM_WORD.search(cells[1]):
+                group = (cells[0], found[0])
+                add(cells[1], *group)
+            continue
+        first = _name(cells[0])
+        if not 2 <= len(first) <= 400 or _HEADING.search(first) and not (any(found) and _FORM_WORD.search(first)):
+            continue
+        at = next((i for i, f in enumerate(found) if f), None)
+        if at is not None:
+            if not _VERB.search(first) or _FORM_WORD.search(first) and len(first) < 100:
+                add(first, cells[at], found[at])
+                group = None
+            continue
+        name, written, place = _read_line(first)
+        if place and _name(name) and not _HEADING.search(name):
+            add(name, written, place)
+        elif not _FORM_WORD.search(first) or _VERB.search(first) or len(first) > 200:
+            continue
+        elif group and len(cells) == 1:
+            add(first, *group)
+        else:
+            item = add(first, cells[1][:80] if len(cells) > 1 else None, None)
+            pending = item if len(cells) == 1 else None
+    if any(i["found"] for i in items):
+        while items[0]["found"] is None and items[0]["place_text"] is None:      # the registrant's own name above the list
+            items.pop(0)
+    out = [{"number": n, "name": i["name"], "place_text": i["place_text"], "place": i["found"][0] if i["found"] else None,
+            "country": (i["found"][1] or None) if i["found"] else None} for n, i in enumerate(items, 1)]
+    return {"status": "extracted" if out else "no_subsidiaries" if _NONE.search(whole) else "no_names", "count": len(out),
+            "without_place": sum(i["place"] is None for i in out), "partial_list": bool(_OMITTED.search(whole)), "items": out}
+
+
+# ---------- which documents a filing has ----------
+def filing_documents(raw: bytes) -> list[dict]:
+    """The documents of a filing from its index page (<accession>-index.htm): type, file name, size and link."""
+    from lxml import html
+
+    out = []
+    for row in html.fromstring(sec_text.decode(raw)).iter("tr"):
+        cells = row.findall("td")
+        link = row.find(".//a[@href]")
+        if len(cells) != 5 or link is None:
+            continue
+        href = re.sub(r"^/ix\?doc=", "", link.get("href"))
+        if href.endswith("/"):
+            continue                                                   # before 2001: only inside the full text of the filing
+        size = sec_text._clean(cells[4].text_content())
+        out.append({"type": sec_text._clean(cells[3].text_content()), "description": sec_text._clean(cells[1].text_content()),
+                    "document": href.rsplit("/", 1)[-1], "url": f"https://www.sec.gov{href}", "size": int(size) if size.isdigit() else None})
+    return out
+
+
+def split_submission(raw: bytes) -> list[tuple[str, bytes]]:
+    """(type, content) of every document in the full text of a filing, the only form in which those before 2001 exist."""
+    out = []
+    for block in re.findall(rb"<DOCUMENT>(.*?)(?:</DOCUMENT>|\Z)", raw, re.S | re.I):
+        kind = re.search(rb"<TYPE>([^\r\n<]*)", block, re.I)
+        text = re.search(rb"<TEXT>(.*?)(?:</TEXT>|\Z)", block, re.S | re.I)
+        out.append((kind[1].decode("latin-1").strip() if kind else "", text[1] if text else block))
+    return out
