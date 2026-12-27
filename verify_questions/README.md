@@ -603,8 +603,10 @@ us_macro_change_list（美國市場層級，無個股上游）
 us_trade_change_list（美國市場層級，無個股上游）
 comtrade_change_list（各國層級，無個股上游；先手動執行 tools/comtrade_fetch.py）
 sec_update_list（美國公司層級，無台股上游；先手動執行 tools/sec_update.py download）
+sec_text_update_list、sec_tw_alias_list（美國公司層級，無 seed 上游；先手動執行 tools/sec_update.py aliases、mentions、agreements）
 finnhub_news_update_list（美國公司層級，無台股上游；先手動執行 tools/finnhub_update.py download）
 factory_registry_snapshot_list（市場層級，無個股上游；每月手動一次）
+listed_company_list ─► openfun_company_list（每家公司一列；不排程）
 taifex_derivatives_day_list → taiwan_vix_estimate_day_list（市場層級，無個股上游；不排程）
 ```
 
@@ -638,11 +640,14 @@ seed 的 INSERT 要求**所有欄位 NOT NULL**（[`pipeline.py` `_build_seed_in
 | `product_revenue_filer_list` | `stk_code`、`ym` | `report_month` | `raw_product_revenue`、`product_revenue` | MOPS t05st08 |
 | `market_material_info_day_list` | —（全市場一天一列，用 `since`／`until`） | `spoke_date` | `raw_market_material_info`、`material_info` | MOPS t05st02 |
 | `openfun_material_info_day_list` | —（上市櫃一天一列，用 `since`／`until`） | `spoke_date` | `raw_openfun_material_info`、`openfun_material_info`、`openfun_material_info_day` | 歐噴 OpenFun（原始來源 MOPS） |
+| `openfun_company_list` | `stk_code` | —（每家公司一列） | `raw_openfun_company`、`openfun_company`、`openfun_company_version`、`openfun_company_board_seat` | 歐噴 OpenFun（原始來源經濟部公司登記） |
 | `factory_registry_snapshot_list` | —（一份快照一列，`filters: {}`） | `available_date` | `raw_factory_registry`、`listed_company_factory` | 登記工廠名錄（經濟部） |
 | `us_macro_change_list` | —（一次異動一列，`filters: {}`） | `obtained_date` | `raw_us_macro`、`us_macro_daily` | 美國公債殖利率（聯準會理事會 H.15）、WTI 原油（EIA） |
 | `us_trade_change_list` | —（一個方向、月份、取得日一列，`filters: {}`） | `obtained_date` | `raw_us_trade`、`us_trade_hs4_monthly` | 美國 HS4 進出口（普查局） |
 | `comtrade_change_list` | —（一個期間、一個取得日一列，`filters: {}`） | `obtained_date`、`period` | `raw_comtrade`、`comtrade_dataset`、`comtrade_trade` | UN Comtrade（只讀本機已下載的資料；補爬不用額度） |
 | `sec_update_list` | `cik` | `obtained_date` | `raw_sec_company`、`raw_sec_filing`、`raw_sec_financial`、`sec_company`、`sec_filing`、`sec_financial` | SEC EDGAR（只讀本機已下載的資料；補爬不打 SEC） |
+| `sec_text_update_list` | `cik` | `obtained_date` | `raw_sec_tw_mention`、`raw_sec_agreement`、`raw_sec_filing_scan`、`sec_tw_mention`、`sec_agreement`、`sec_filing_scan` | 同上（`sec_event` 由 `sec_update_list` 帶出） |
+| `sec_tw_alias_list` | `stock_id` | `obtained_date` | —（seed 本身就是資料） | 經濟部出進口廠商登記資料、MOPS（只讀本機） |
 | `finnhub_news_update_list` | `symbol` | `obtained_date`、`news_month` | `raw_finnhub_news`、`finnhub_news`、`finnhub_news_day` | Finnhub（只讀本機已下載的資料；補爬不打 Finnhub）。**紀錄只寫通過／失敗與違規列數，不寫新聞內容、公司則數或衍生結果**（條款） |
 
 ### 8.3 預算與護欄

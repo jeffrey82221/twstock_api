@@ -448,7 +448,7 @@ def test_comtrade_contract(tmp_path, monkeypatch, record_property):
     record_property("live", f"UN Comtrade contract: {used} requests, {values} values checked, all relations hold")
 
 
-# ---- 歐噴 OpenFun 公告歷史庫（需要 OPENFUN_TOKEN；共 4 次請求，失敗訊息只有筆數，見 tests/openfun_live.py）--------
+# ---- 歐噴 OpenFun 公告歷史庫（需要 OPENFUN_TOKEN；連同公司登記共 5 次請求，失敗訊息只有筆數，見 tests/openfun_live.py）--------
 
 def test_openfun_day_contract():
     """One request: the token may read the archive, and a known day has the known rows and fields."""
@@ -486,6 +486,14 @@ def test_openfun_window_limit_contract():
         return False
 
     live.report([] if live.call(refused) else [f"{live.WINDOW_LIMIT + 1} rows were accepted, the limit has changed"])
+
+
+def test_openfun_company_history_contract():
+    """One request: the change log of a known company still yields the known versions, without a break."""
+    from app import openfun_company_source as company
+    from tests import openfun_live as live
+
+    live.report(live.company_problems(live.call(lambda: company._fetch(live.TAX_ID))))
 
 
 # ---- SEC EDGAR（app/sec_edgar_source.py，需要 SEC_USER_AGENT；公司的聯絡資訊只由 app/sec_client.py 送出）--------
@@ -546,6 +554,55 @@ def test_sec_ticker_list_contract():
     listed = {row[0] for row in table["data"]}
     gone = [r.ticker for r in sec.scope().values() if r.note != "predecessor" and r.cik not in listed]
     assert len(gone) <= 10, f"no longer listed, update {sec.SCOPE_FILE.name}: {gone}"
+
+
+def test_sec_full_text_search_contract():
+    """Every page arrives, and the sentence that NVIDIA's 10-K of fiscal 2024 has about TSMC is found and classified."""
+    import asyncio
+    from datetime import date
+
+    from app import sec_aliases, sec_client, sec_filing_text as text, sec_text_search
+    from tests.upstream_block import skip_without_sec_contact
+
+    skip_without_sec_contact()
+    rows = asyncio.run(sec_text_search.search_all('"TSMC" OR "Taiwan Semiconductor Manufacturing"', date(2023, 1, 1),
+                                                  date(2024, 12, 31), ["10-K"], [1045810]))
+    annual = {r["document"]: r for r in rows if r["document_type"] == "10-K"}
+    assert "nvda-20240128.htm" in annual and all(r["form"] == "10-K" for r in annual.values())
+    row = annual["nvda-20240128.htm"]
+    found = text.read_document(asyncio.run(sec_client.fetch(row["url"])), text.Matcher(sec_aliases.build([])), "10-K",
+                               row["filing_date"])
+    assert ("2330", "supplier") in {(m["stock_id"], m["relation"]) for m in found}
+
+
+def test_sec_agreement_contract():
+    """The Item code of the filing list leads to the section with the agreement."""
+    import asyncio
+
+    from app import sec_edgar_source as sec, sec_filing_text as text
+
+    body = _sec_json(sec.SUBMISSIONS_URL + "CIK0001045810.json")
+    filing = next(f for f in sec.parse_filings([body["filings"]["recent"]]) if f["form"] == "8-K" and "1.01" in f["items"])
+    answer = asyncio.run(text.fetch_agreement({**filing, "url": sec.filing_url(1045810, filing)}))
+    assert answer["status"] in ("extracted", "shared_section", "refers_elsewhere") and answer["excerpt"]
+
+
+def test_sec_name_registry_contract():
+    """The first lines of the registry of importers and exporters (100 MB, so not all of it): columns and a row."""
+    import httpx
+
+    from app import sec_aliases
+
+    head = b""
+    with httpx.stream("GET", sec_aliases.REGISTRY_URL, timeout=60, follow_redirects=True) as resp:
+        assert resp.status_code == 200
+        for part in resp.iter_bytes(65536):
+            head += part
+            if len(head) > 200_000:
+                break
+    lines = head.decode("utf-8-sig", errors="ignore").splitlines()[:-1]
+    assert len(sec_aliases.parse_registry(lines, {}) or []) == 0          # raises when a column is missing
+    assert len(lines) > 500
 
 
 # ---- Finnhub（app/finnhub_news_source.py，需要 FINNHUB_API_KEY；輸出不含新聞，見 tests/finnhub_live.py）----------

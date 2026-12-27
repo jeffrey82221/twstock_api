@@ -8,9 +8,12 @@
     "taiwan_vix_estimate_day_list": 7,
     "market_material_info_day_list": 7,
     "openfun_material_info_day_list": 15,
+    "openfun_company_list": 15,
     "us_macro_change_list": 4,
     "us_trade_change_list": 8,
     "comtrade_change_list": 6,
     "sec_update_list": 10,
+    "sec_text_update_list": 10,
+    "sec_tw_alias_list": 5000,
     "finnhub_news_update_list": 12
 }

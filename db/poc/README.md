@@ -275,10 +275,24 @@ ESTIMATE_OBSERVE_MINUTES=60 .venv/bin/python db/poc/scripts/estimate_seed_fill_a
 94. [sec_company](#sec_company)
 95. [sec_filing](#sec_filing)
 96. [sec_financial](#sec_financial)
-97. [finnhub_news_update_list](#finnhub_news_update_list)
-98. [raw_finnhub_news](#raw_finnhub_news)
-99. [finnhub_news](#finnhub_news)
-100. [finnhub_news_day](#finnhub_news_day)
+97. [openfun_company_list](#openfun_company_list)
+98. [raw_openfun_company](#raw_openfun_company)
+99. [openfun_company](#openfun_company)
+100. [openfun_company_version](#openfun_company_version)
+101. [openfun_company_board_seat](#openfun_company_board_seat)
+102. [sec_event](#sec_event)
+103. [sec_text_update_list](#sec_text_update_list)
+104. [raw_sec_tw_mention](#raw_sec_tw_mention)
+105. [raw_sec_agreement](#raw_sec_agreement)
+106. [raw_sec_filing_scan](#raw_sec_filing_scan)
+107. [sec_tw_mention](#sec_tw_mention)
+108. [sec_agreement](#sec_agreement)
+109. [sec_filing_scan](#sec_filing_scan)
+110. [sec_tw_alias_list](#sec_tw_alias_list)
+111. [finnhub_news_update_list](#finnhub_news_update_list)
+112. [raw_finnhub_news](#raw_finnhub_news)
+113. [finnhub_news](#finnhub_news)
+114. [finnhub_news_day](#finnhub_news_day)
 
 ---
 
@@ -302,6 +316,7 @@ ESTIMATE_OBSERVE_MINUTES=60 .venv/bin/python db/poc/scripts/estimate_seed_fill_a
 | `GET /us-trade/changes`（美國 HS4 進出口，普查局，v0.0.18） | [us_trade_change_list](#us_trade_change_list) | [raw_us_trade](#raw_us_trade) | [us_trade_hs4_monthly](#us_trade_hs4_monthly) |
 | `GET /market-material-information`（MOPS 重大訊息 t05st02，v0.0.13） | [market_material_info_day_list](#market_material_info_day_list) | [raw_market_material_info](#raw_market_material_info) | [material_info](#material_info) |
 | `GET /market-material-information/openfun`（歐噴公告歷史庫，v0.0.20） | [openfun_material_info_day_list](#openfun_material_info_day_list) | [raw_openfun_material_info](#raw_openfun_material_info) | [openfun_material_info](#openfun_material_info)、[openfun_material_info_day](#openfun_material_info_day) |
+| `GET /company/{stock_id}/registration/versions`（歐噴公司登記歷史，v0.0.24） | [openfun_company_list](#openfun_company_list) | [raw_openfun_company](#raw_openfun_company) | [openfun_company](#openfun_company)、[openfun_company_version](#openfun_company_version)、[openfun_company_board_seat](#openfun_company_board_seat) |
 
 **設計取捨**：
 
@@ -2201,6 +2216,283 @@ ESTIMATE_OBSERVE_MINUTES=60 .venv/bin/python db/poc/scripts/estimate_seed_fill_a
 | `accession_number` / `form` / `filing_date` | TEXT / TEXT / DATE | 這個版本所在的申報 | `items[].accession_number/form/filing_date` |
 | `available_at` / `available_date` / `available_basis` | TIMESTAMP / DATE / TEXT | 同 `sec_filing` | `items[].available_at/available_date/available_basis` |
 | `obtained_date` | DATE | 本系統取得日 | `raw_sec_financial.obtained_date` |
+
+---
+
+## openfun_company_list
+
+- **上游 SQL**：[listed_company_list](#listed_company_list)
+- 對應 [`/api/company/{stock_id}/registration/versions`](../../app/main.py)：歐噴 OpenFun「台灣公司資料」（CC-BY-4.0），原始來源經濟部公司登記。需要 `OPENFUN_TOKEN`。
+- **設計理念（rule 11）**：上游一次回傳一家公司的全部版本，所以母體是「公司」。版本帶有歐噴偵測到的時間，晚抓不會改變舊版本。
+- **不排程**（`pipeline.MANUAL_SEEDS`）。補資料的順序：
+  1. 先確認 Token 可用：`GET /api/company/2330/registration/versions` 回 200。
+  2. 用 MCP `crawl_insert_filtered`，seed 填 `openfun_company_list`、`filters` 填 `{}`，每次 15 列。每家公司向歐噴請求一次（間隔至少 1 秒），全部約 2,000 家實測 41 分鐘。
+  3. 遇到 503（限流、Token 失效）就停；補救用 `retry_failed.py --apply raw_openfun_company`。
+- **更新**：要取得新的變更時，用 `crawl_delete_rows` 刪掉該公司的列再補。直接 `DELETE` seed 會留下孤兒列，不要用。API 快取保留 1 天。
+  **一次最多刪 15 家**：攤平後的表沒有唯一索引，15 家實測約 40 秒，一次刪全部會跑非常久。
+
+| 欄位 | 型別 | 中文描述 | 來源 |
+| --- | --- | --- | --- |
+| `stk_code` | TEXT | 股票代號 | `listed_company_list.stk_code` |
+
+---
+
+## raw_openfun_company
+
+- **上游 SQL**：[openfun_company_list](#openfun_company_list)
+- **HTTP API endpoint**：`GET http://host.docker.internal:5002/api/company/{stk_code}/registration/versions`
+- NULL 代表上游失敗或沒有 Token；台灣沒有登記的公司是 `found=false`、`versions=[]`。不含任何姓名。
+
+| 欄位 | 型別 | 中文描述 | 來源 |
+| --- | --- | --- | --- |
+| `stk_code` | TEXT | 股票代號 | `openfun_company_list` |
+| `openfun_company` | JSONB | endpoint 回傳整包 JSON（`versions[]`） | `custom.http_get_content(url)` |
+
+---
+
+## openfun_company
+
+- **上游 SQL**：[raw_openfun_company](#raw_openfun_company)
+- **HTTP API endpoint**：無（純 JSON 攤平）
+- 主鍵 `stk_code`。[openfun_company_version](#openfun_company_version) 查不到某公司時先看這張表。
+
+| 欄位 | 型別 | 中文描述 | 來源 JSON 路徑 |
+| --- | --- | --- | --- |
+| `stk_code` | TEXT | 股票代號 | `raw_openfun_company` |
+| `is_loaded` | BOOLEAN | false = 上游失敗 | JSON 是否為 NULL |
+| `found` | BOOLEAN | 台灣是否有公司登記；存託憑證與多數外國公司（-KY）為 false | `found` |
+| `tax_id` | TEXT | 統一編號（交易所名單） | `tax_id` |
+| `fetched_at` | TIMESTAMP | 向歐噴讀取的台北時間 | `fetched_at` |
+| `version_count` | INTEGER | 版本數 | `count` |
+| `format_only_count` | INTEGER | 略過的紀錄數（只有寫法或欄位增減） | `format_only_count` |
+| `chain_breaks` | INTEGER | 變更紀錄前後接不上的次數；應為 0 | `chain_breaks` |
+
+---
+
+## openfun_company_version
+
+- **上游 SQL**：[raw_openfun_company](#raw_openfun_company)
+- **HTTP API endpoint**：無（純 JSON 攤平）
+- 主鍵 `(stk_code, version_no)`，公司登記的每個版本一列；每列都是當時的完整內容。2026-12-27 實測：1,995 檔、其中 1,895 檔有登記，51,549 個版本、282,264 個董監事席次列，五張表共 57 MB。
+- **PIT**：取 `available_date <= T` 的最大 `version_no`。`approval_date` 是核准日，外界當天不知道。
+  2013 年開始記錄以前就有的狀態是第 1 版（`detected_at` 為 NULL），從 2013-02-01 起可用。
+- **`approval_advanced = false`** 的版本沒有新的核准日期，多半是來源更正或換寫法（登記機關改名、2013 與 2019 年補資料），做事件研究時先排除。
+- **核對結果**（2026-12-27）：
+  - **統一編號對應**：1,895 檔對交易所名單，1,865 檔名稱相同，30 檔只是寫法不同（異體字、縮寫、「英屬開曼群島商」等前綴），沒有對錯公司。
+    其餘 100 檔（-KY 公司、存託憑證）沒有登記，經濟部也查無資料。
+  - **現況，對經濟部商工登記 API**（1,895 家）：名稱、登記現況 100% 相同。資本額扣除 20 家外國公司的台灣分公司（沒有資本額）後，
+    資本總額差 1 家、實收資本額差 41 家，這些公司的經濟部核准日期都比歐噴新，屬於更新時間差。另有 6 家歐噴的核准日期比經濟部 API 新，內容相同，原因未確認（3567、2855、3118、6570、2724、6220）。
+  - **歷史，對經濟部每月「公司變更登記清冊」**（2013-10 至 2026-11 抽 16 個月，4,182 筆）：4,079 筆（97.5%）有相同核准日期的版本，
+    其中名稱 100% 相同、實收資本額 4,062／4,065 相同（不同的 3 筆：84117341 核准 2013-10-16、27453928 核准 2025-11-24、27693238 核准 2025-11-19）。
+    沒有對應版本的 103 筆是兩次讀取之間又核准了一次，只看得到後一次。
+  - **可得日**：晚於核准日 0–108 天，中位數 17 天，95% 在 37 天內，沒有早於核准日的。
+  - **隨機抽 132 家未上市公司**：登記現況只有 93% 相同（已廢止的仍顯示核准設立），低於 99% 的標準，所以不提供未上市公司。
+- **限制**：
+  - 不含已下市公司（存活者偏誤），也不含公司登記以外的資料（例如股東名冊）。
+  - 歐噴定期讀取，兩次讀取之間核准兩次時，只看得到後一次。
+  - **園區公司的地址**：2015-10 至 2019-09，歐噴把 154 家的地址截成只剩園區名稱。這裡當作缺值、沿用前一個地址，所以這段期間搬家的公司會顯示舊地址。
+  - **無面額股的公司**（6969、7812，交易所名單的每股面額是「無面額」）：`authorized_capital` 是 0 或股數，不是金額，所以有 31 個版本的實收資本額大於它。Q144 的 C4 檢查其他公司都沒有這種情形。
+  - **11 檔的第 1 版沒有 `available_date`**（6492、1591、2748、2941、6846、8423、6811、6649、7642、4924、5907）：上游沒有那個狀態的核准日期，無法判斷何時看得到，所以 `as_of` 查詢不會回傳它。第 2 版的可得日之前視為沒有資料。
+  - **外國公司的台灣分公司**（約 20 家 -KY）：沒有資本額、地址與董監事。
+  - 登記的實收資本額比交易所公布的晚（可轉債、員工認股、庫藏股註銷要等變更登記）。
+
+| 欄位 | 型別 | 中文描述 | 來源 JSON 路徑 |
+| --- | --- | --- | --- |
+| `stk_code` / `tax_id` | TEXT | 股票代號、統一編號 | `raw_openfun_company` |
+| `version_no` | INTEGER | 版本序號，由舊到新 | `versions[].version_no` |
+| `detected_at` | TIMESTAMP | 歐噴第一次看到這個版本的台北時間 | `versions[].detected_at` |
+| `available_date` | DATE | **可得日** | `versions[].available_date` |
+| `approval_date` | DATE | 最後核准變更日期，不是公開日 | `versions[].approval_date` |
+| `approval_advanced` | BOOLEAN | 核准日期是否比前一版新 | `versions[].approval_advanced` |
+| `is_first` | BOOLEAN | 是否為第一個版本 | `versions[].is_first` |
+| `changed_fields` | JSONB | 和前一版不同的欄位 | `versions[].changed_fields` |
+| `company_name` / `status` | TEXT | 登記名稱、登記現況 | `versions[].company_name/status` |
+| `authorized_capital` / `paid_in_capital` | BIGINT | 資本總額、實收資本額（元）；無面額股的資本總額是 0 或股數 | `versions[].authorized_capital/paid_in_capital` |
+| `address` / `registry_office` | TEXT | 登記地址、登記機關 | `versions[].address/registry_office` |
+| `setup_date` | DATE | 核准設立日期 | `versions[].setup_date` |
+| `business_item_codes` | JSONB | 所營事業代碼 | `versions[].business_item_codes` |
+| `representative_changed` / `board_members_changed` | BOOLEAN | 代表人、董監事成員是否換人（不含姓名） | `versions[].representative_changed/board_members_changed` |
+
+---
+
+## openfun_company_board_seat
+
+- **上游 SQL**：[raw_openfun_company](#raw_openfun_company)
+- **HTTP API endpoint**：無（純 JSON 攤平）
+- 主鍵 `(stk_code, version_no, seat_no)`。只有名單（職稱、法人、股數）和前一版不同的版本才有列；某個版本的名單 = 不大於它、有列的最大 `version_no`。
+- 沒有姓名。同一個席次換人而職稱、法人、股數都相同時，這裡沒有新列，看 `openfun_company_version.board_members_changed`。
+- `shares` 是登記時的持股，不會隨買賣更新；要看最新持股請用其他來源。
+
+| 欄位 | 型別 | 中文描述 | 來源 JSON 路徑 |
+| --- | --- | --- | --- |
+| `stk_code` / `version_no` | TEXT / INTEGER | 同 `openfun_company_version` | `raw_openfun_company` |
+| `seat_no` | INTEGER | 名單順序 | `versions[].board[].seat_no` |
+| `available_date` / `approval_date` | DATE | 同 `openfun_company_version` | `versions[].available_date/approval_date` |
+| `title` | TEXT | 職稱 | `versions[].board[].title` |
+| `is_independent` / `is_vacant` | BOOLEAN | 獨立董事、缺額 | `versions[].board[].is_independent/is_vacant` |
+| `represented_entity` | TEXT | 所代表的法人；自然人席次為 NULL | `versions[].board[].represented_entity` |
+| `shares` | BIGINT | 登記持有股數 | `versions[].board[].shares` |
+
+---
+
+## sec_event
+
+- **上游 SQL**：[raw_sec_filing](#raw_sec_filing)（不需要另外下載）
+- **HTTP API endpoint**：無（純 JSON 攤平）
+- 8-K 的事件，每個 Item 代碼一列，主鍵 `(cik, accession_number, item_code)`。2026-12-26 共 101,324 列，涵蓋清單公司全部 49,896 份 8-K 與 8-K/A。
+- **事件種類由 SEC 的 Item 代碼決定，不靠關鍵字**。2004-08-23 起代碼改制，之前是 1–12 的整數（`item_scheme = 'before_2004'`），同一個數字意思不同；跨制度比較用 `item_name`。重大契約（`1.01`，5,763 份）只有新制才有。
+- **PIT**：取 `available_date <= T`。`event_date` 是公司填的事件日，早於公開日；有 69 列晚於申報日，是申報人填錯，照原樣保留。
+
+| 欄位 | 型別 | 中文描述 | 來源 JSON 路徑 |
+| --- | --- | --- | --- |
+| `cik` / `accession_number` / `form` / `filing_date` / `available_at` / `available_date` / `available_basis` / `url` / `obtained_date` | — | 同 [sec_filing](#sec_filing) | `items[]` |
+| `item_code` | TEXT | Item 代碼 | `items[].items[]` |
+| `item_name` | TEXT | 代碼的中文名稱（SQL 內對照） | 由 `item_code` 對照 |
+| `item_scheme` | TEXT | `since_2004` 或 `before_2004` | 由 `item_code` 判斷 |
+| `event_date` | DATE | 公司填的事件日 | `items[].report_date` |
+
+---
+
+## sec_text_update_list
+
+- **上游 SQL**：無（DAG 根節點 seed，rule 2 例外，同 `sec_update_list`）
+- **HTTP API endpoint**：[`/api/sec/text-updates`](../../app/main.py)（`app/sec_filing_text.py`；只讀 API 主機上已讀出的內容）
+- **設計理念（rule 11）**：母體是「公司 × 讀出新內容的日子」。第一次那一列帶全部歷史，之後只有新申報或新找到的句子。
+- **範圍**：[`app/sec_companies.csv`](../../app/sec_companies.csv) 的公司；2001 年起的 10-K、20-F、40-F、8-K，含附件與修正版。**10-Q 與 6-K 不搜尋**；2001 年以前沒有全文搜尋。
+- **不排程**（`pipeline.MANUAL_SEEDS`）。補資料的順序：
+  1. 先完成 [`sec_update_list`](#sec_update_list) 的 `download`。
+  2. `python tools/sec_update.py aliases`：下載公司英文名稱（一個 104 MB 的檔案，約 20 秒，只留上市櫃公司的名稱）。
+  3. `python tools/sec_update.py mentions`：第一次 約 170 次搜尋、約 4,100 份文件，約 35 分鐘（和下一步同時跑時的實測）。
+  4. `python tools/sec_update.py agreements`：第一次 5,763 份 8-K，約 31 分鐘。每秒最多 5 次；3、4 中斷後重跑會接續。之後只讀新的。
+  5. 補這張 seed 與 [`sec_tw_alias_list`](#sec_tw_alias_list)：421 列，約 17 秒，資料庫約增加 40 MB。清單在資料庫有 1 小時 http 快取，下載前查過的話用 `http_cache_evict` 清掉。
+- 名稱或規則改變（`RULES_VERSION`、`app/tw_company_aliases.csv`）後，`mentions` 會重讀全部文件。新找到的句子會進新的一列；已入庫的舊句子不會自動移除，要用 `crawl_delete_rows` 刪掉重補。
+
+| 欄位 | 型別 | 中文描述 | 來源 |
+| --- | --- | --- | --- |
+| `cik` | INTEGER | SEC 公司代碼 | `updates[].cik` |
+| `obtained_date` | DATE | 本系統讀出的日子（台北時間） | `updates[].obtained_date` |
+
+---
+
+## raw_sec_tw_mention
+
+- **上游 SQL**：[sec_text_update_list](#sec_text_update_list)
+- **HTTP API endpoint**：`GET http://host.docker.internal:5002/api/sec/text-updates/{cik}/mentions?obtained_date={obtained_date}`（只讀本機資料，不打 SEC）
+- 提到台灣公司的句子；2026-12-26 共 421 列、2.6 MB。NULL 代表 API 失敗；沒有新內容時 `items` 是空陣列。
+
+| 欄位 | 型別 | 中文描述 | 來源 |
+| --- | --- | --- | --- |
+| `cik` / `obtained_date` | INTEGER / DATE | 同 seed | `sec_text_update_list` |
+| `sec_tw_mention` | JSONB | endpoint 回傳整包 JSON（`items[]`） | `custom.http_get_content(url)` |
+
+---
+
+## raw_sec_agreement
+
+- **上游 SQL**：[sec_text_update_list](#sec_text_update_list)
+- **HTTP API endpoint**：`GET http://host.docker.internal:5002/api/sec/text-updates/{cik}/agreements?obtained_date={obtained_date}`（只讀本機資料，不打 SEC）
+- 8-K 的 Item 1.01 段落；2026-12-26 共 421 列、3.3 MB。NULL 代表 API 失敗；沒有新內容時 `items` 是空陣列。
+
+| 欄位 | 型別 | 中文描述 | 來源 |
+| --- | --- | --- | --- |
+| `cik` / `obtained_date` | INTEGER / DATE | 同 seed | `sec_text_update_list` |
+| `sec_agreement` | JSONB | endpoint 回傳整包 JSON（`items[]`） | `custom.http_get_content(url)` |
+
+---
+
+## raw_sec_filing_scan
+
+- **上游 SQL**：[sec_text_update_list](#sec_text_update_list)
+- **HTTP API endpoint**：`GET http://host.docker.internal:5002/api/sec/text-updates/{cik}/scans?obtained_date={obtained_date}`（只讀本機資料，不打 SEC）
+- 搜尋過的申報清單；2026-12-26 共 421 列、2.0 MB。NULL 代表 API 失敗；沒有新內容時 `items` 是空陣列。
+
+| 欄位 | 型別 | 中文描述 | 來源 |
+| --- | --- | --- | --- |
+| `cik` / `obtained_date` | INTEGER / DATE | 同 seed | `sec_text_update_list` |
+| `sec_filing_scan` | JSONB | endpoint 回傳整包 JSON（`items[]`） | `custom.http_get_content(url)` |
+
+---
+
+## sec_tw_mention
+
+- **上游 SQL**：[raw_sec_tw_mention](#raw_sec_tw_mention)
+- **HTTP API endpoint**：無（純 JSON 攤平）
+- 申報裡提到台灣上市櫃公司的句子，主鍵 `(cik, accession_number, document, stock_id, evidence_number)`。2026-12-26 共 15,073 列，144 家美國公司提到 307 家台灣公司。
+- **提到不等於供應關係**。`relation` 只在 [`app/sec_relations.py`](../../app/sec_relations.py) 的句型規則明確成立時有值（4,705 列，31%），其餘 NULL 是未分類；不使用 AI。合約附件（EX-1、2、3、4、10）一律不分類，因為合約裡的「the Company」不一定是申報公司。
+- **準確度**（2026-12-27 隨機抽樣，由開發時的 AI 逐句閱讀，不是第三方標註）：供應商 67/70、客戶 48/50、競爭者 50/50、合資 25/25 正確。**有關係的列數是下限**：未分類抽 40 句，約 10 句其實寫了關係，規則沒抓到。誤認例子：美光談 Inotera 供貨的句子裡，南亞科被一起標成供應商；日月光 2017 年申報同一句寫到和 TDK 合資、和矽品換股，矽品被標成合資。
+- **名稱**：見 [`sec_tw_alias_list`](#sec_tw_alias_list)。同一段文字有兩個名稱重疊時取較長的（Wistron NeWeb 是 6285，不是 3231）。
+- 每份文件、每家公司最多保留 20 句有關係的與 5 句未分類的；完整數量看 `sentence_count`、`mention_count`。
+- **沒有列的意思**：先看 [`sec_filing_scan`](#sec_filing_scan) 有沒有搜尋過，再看 `sec_tw_alias_list` 有沒有這家公司。
+- **PIT**：取 `available_date <= T`。
+
+| 欄位 | 型別 | 中文描述 | 來源 JSON 路徑 |
+| --- | --- | --- | --- |
+| `cik` / `accession_number` / `form` / `filing_date` / `available_at` / `available_date` / `available_basis` / `item_codes` / `obtained_date` | — | 同 [sec_filing](#sec_filing) | `items[]` |
+| `stock_id` / `company_name` | TEXT | 被提到的台灣公司；名稱是現值 | `items[].stock_id/company_name` |
+| `document` / `document_type` / `url` | TEXT | 檔名、主文件或附件編號、連結 | `items[].document/document_type/url` |
+| `evidence_number` | INTEGER | 同一份文件、同一家公司的第幾句 | `items[].evidence_number` |
+| `relation` / `relation_rule` | TEXT | 台灣公司對**申報公司**的角色：`supplier`、`customer`、`competitor`、`joint_venture`；成立的規則 | `items[].relation/relation_rule` |
+| `evidence` | TEXT | 證據句，最多約 400 字元，`…` 表示截斷 | `items[].evidence` |
+| `alias` / `alias_kind` / `matched_text` | TEXT | 命中的名稱、種類、文件上的寫法 | `items[].alias/alias_kind/matched_text` |
+| `section` | TEXT | 所在的 Item 編號，例如 `1A`；沒有標題時 NULL | `items[].section` |
+| `paragraph_number` / `paragraph_count` | INTEGER | 第幾段、文件總段數 | `items[].paragraph_number/paragraph_count` |
+| `mention_count` / `sentence_count` | INTEGER | 這份文件提到這家公司的次數與不同句數 | `items[].mention_count/sentence_count` |
+
+---
+
+## sec_agreement
+
+- **上游 SQL**：[raw_sec_agreement](#raw_sec_agreement)
+- **HTTP API endpoint**：無（純 JSON 攤平）
+- 帶 Item 1.01「簽訂重大契約」代碼的 8-K，主鍵 `(cik, accession_number)`。2026-12-26 共 5,763 列，和 `sec_event` 的 `1.01` 一一對應。
+- `status`：`extracted` 5,451、`refers_elsewhere` 216、`shared_section` 87、`not_found` 9。後三種沒有內容可看，不可當成沒有合約。
+- `agreement_type` 是段落裡最先出現的合約名稱所屬類別，只用來篩選：融資 2,913、薪酬 927、未分類 914、併購 676、租賃 151、授權 99、供應 83。
+- **PIT**：取 `available_date <= T`。
+
+| 欄位 | 型別 | 中文描述 | 來源 JSON 路徑 |
+| --- | --- | --- | --- |
+| `cik` / `accession_number` / `form` / `filing_date` / `available_at` / `available_date` / `available_basis` / `item_codes` / `url` / `obtained_date` | — | 同 [sec_filing](#sec_filing) | `items[]` |
+| `status` | TEXT | `extracted` 取得段落；`shared_section` 和其他 Item 共用一段；`refers_elsewhere` 只寫見其他 Item；`not_found` 切不出段落；`no_document`、`download_failed` 沒讀到 | `items[].status` |
+| `agreement_type` / `agreement_term` | TEXT | 類別（NULL 未分類）與據以分類的原文 | `items[].agreement_type/agreement_term` |
+| `excerpt` / `section_length` | TEXT / INTEGER | 段落開頭最多約 1,200 字元、整段字元數 | `items[].excerpt/section_length` |
+
+---
+
+## sec_filing_scan
+
+- **上游 SQL**：[raw_sec_filing_scan](#raw_sec_filing_scan)
+- **HTTP API endpoint**：無（純 JSON 攤平）
+- 搜尋過台灣公司名稱的申報，主鍵 `(cik, accession_number)`。2026-12-26 共 53,323 列，其中 2,192 份提到至少一家。
+- 用途：`companies_named = 0` 且 `unread_documents = 0` 是「搜尋過、沒有提到」；沒有列是「沒有搜尋」。有 31 份申報含讀不到的文件（29 個 PDF 或 XML 附件，3 個 2001 年的文字檔在 SEC 網站上已是 404），不可當成沒有提到。
+- **PIT**：`available_date` 是申報的可得日；`obtained_date` 是本系統完成搜尋的日子。
+
+| 欄位 | 型別 | 中文描述 | 來源 JSON 路徑 |
+| --- | --- | --- | --- |
+| `cik` / `accession_number` / `form` / `filing_date` / `available_at` / `available_date` / `available_basis` / `obtained_date` | — | 同 [sec_filing](#sec_filing) | `items[]` |
+| `candidate_documents` | INTEGER | 全文搜尋指出可能提到的文件數 | `items[].candidate_documents` |
+| `unread_documents` | INTEGER | 其中讀不到的份數 | `items[].unread_documents` |
+| `companies_named` | INTEGER | 提到幾家台灣公司 | `items[].companies_named` |
+
+---
+
+## sec_tw_alias_list
+
+- **上游 SQL**：無（DAG 根節點 seed，rule 2 例外：只打一個不帶參數的 URL）
+- **HTTP API endpoint**：[`/api/sec/tw-aliases`](../../app/main.py)（`app/sec_aliases.py`；只讀 API 主機上的資料）
+- 搜尋用的公司英文名稱，主鍵 `(stock_id, alias_kind, alias)`。2026-12-26 共 2,182 列、2,015 家公司。沒有列出的公司沒有被搜尋。
+- `valid_from`、`valid_to`：名稱指這家公司的申報日範圍（含）。只有先後指過兩家公司的名稱才有限制：`Powerchip`（2018 年底前是 5346，2020 年起是 6770，2019 年不歸屬）、`MiTAC`（2013-09-12 起是 3706，之前是 2315）、`BenQ`（2006 年底前是 2352）。
+- **來源**：法定名稱來自經濟部國際貿易署「[出進口廠商登記資料](https://data.gov.tw/dataset/79641)」（政府資料開放授權條款第 1 版），用統一編號對應，不用相似度；登記資料沒有的公司與簡稱、舊名在 [`app/tw_company_aliases.csv`](../../app/tw_company_aliases.csv)，每列有來源。
+- **避免誤中**：法定名稱後面一定要有公司字尾（Inc.、Corp.、Co., Ltd.…），前面不能緊接另一個大寫字（Rockwell Collins, Inc. 不是 Collins）；兩家公司共用的名稱不採用；容易誤認的列為 `exclude`。
+- **PIT**：名稱是現值。早期改名的公司會漏，不會提早看到。
+
+| 欄位 | 型別 | 中文描述 | 來源 |
+| --- | --- | --- | --- |
+| `stock_id` / `company_name` | TEXT | 台股代號、公司名稱 | `items[].stock_id/company_name` |
+| `alias` | TEXT | 名稱；`legal` 不含公司字尾 | `items[].alias` |
+| `alias_kind` | TEXT | `legal` 法定名稱、`short` 簡稱或品牌、`former` 舊名或已下市 | `items[].kind` |
+| `source` / `note` | TEXT | 來源與說明 | `items[].source/note` |
+| `valid_from` / `valid_to` | DATE | 名稱指這家公司的申報日範圍（含）；沒有限制是 0001-01-01／9999-12-31 | `items[].valid_from/valid_to` |
+| `obtained_date` | DATE | 名稱快照的取得日 | `obtained_date` |
 
 ---
 

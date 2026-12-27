@@ -24,6 +24,11 @@ ALL_TYPES, ROWS, WITH_TEXT = 6, 5, 2
 KEYS_SHA256 = "0fff59ce311d2b50"      # of (company, time, seq_no, subject): the values themselves stay out of the repo
 WINDOW_LIMIT = 10_000                 # rows per search; more is refused with HTTP 400, not cut short
 
+# The registry history of one large listed company. Its log only grows, so the versions up to 2025 stay as they are.
+COMPANY, TAX_ID = "2330", "22099131"
+VERSIONS_UNTIL = "2025-12-31"
+VERSIONS, VERSIONS_SHA256 = 57, "f91a0ca061f5f2c6"     # of (version_no, detected_at, approval_date)
+
 # Counts only: whatever a failure prints cannot contain an announcement.
 VIEW_SQL = {
     "openfun_material_info_day_list": f"SELECT count(*) AS days FROM poc.openfun_material_info_day_list WHERE spoke_date = DATE '{DAY}'",
@@ -39,6 +44,22 @@ VIEW_SQL = {
         "count(*) FILTER (WHERE coverage_status = 'no_gap_found') AS without_gap, "
         f"count(*) FILTER (WHERE all_types_count >= {ALL_TYPES}) AS all_types_counted "
         f"FROM poc.openfun_material_info_day WHERE spoke_date = DATE '{DAY}'"),
+    "openfun_company_list": f"SELECT count(*) AS companies FROM poc.openfun_company_list WHERE stk_code = '{COMPANY}'",
+    "raw_openfun_company": (
+        "SELECT count(*) AS companies, count(openfun_company) AS loaded "
+        f"FROM poc.raw_openfun_company WHERE stk_code = '{COMPANY}'"),
+    "openfun_company": (
+        "SELECT count(*) FILTER (WHERE is_loaded AND found) AS found, sum(chain_breaks) AS breaks, "
+        f"count(*) FILTER (WHERE tax_id = '{TAX_ID}') AS tax_ids, count(*) FILTER (WHERE version_count >= {VERSIONS}) AS complete "
+        f"FROM poc.openfun_company WHERE stk_code = '{COMPANY}'"),
+    "openfun_company_version": (
+        "SELECT count(*) AS versions, count(DISTINCT version_no) AS keys, count(available_date) AS dated, "
+        "count(paid_in_capital) AS with_capital, count(*) FILTER (WHERE approval_date > available_date) AS too_early "
+        f"FROM poc.openfun_company_version WHERE stk_code = '{COMPANY}' AND available_date <= DATE '{VERSIONS_UNTIL}'"),
+    "openfun_company_board_seat": (
+        "SELECT count(*) > 0 AS any_seat, count(*) - count(DISTINCT (version_no, seat_no)) AS repeated, "
+        "count(*) - count(title) AS untitled "
+        f"FROM poc.openfun_company_board_seat WHERE stk_code = '{COMPANY}'"),
 }
 
 
@@ -48,6 +69,11 @@ def view_problems(view: str, row: dict[str, Any]) -> list[str]:
         "raw_openfun_material_info": {"days": 1, "loaded": 1, "items": ROWS},
         "openfun_material_info": {"items": ROWS, "keys": ROWS, "timed": ROWS},
         "openfun_material_info_day": {"days": 1, "loaded": 1, "items": ROWS, "without_gap": 1, "all_types_counted": 1},
+        "openfun_company_list": {"companies": 1},
+        "raw_openfun_company": {"companies": 1, "loaded": 1},
+        "openfun_company": {"found": 1, "breaks": 0, "tax_ids": 1, "complete": 1},
+        "openfun_company_version": {"versions": VERSIONS, "keys": VERSIONS, "dated": VERSIONS, "with_capital": VERSIONS, "too_early": 0},
+        "openfun_company_board_seat": {"any_seat": True, "repeated": 0, "untitled": 0},
     }[view]
     problems = [f"{name}={row.get(name)}, expected {value}" for name, value in expected.items() if row.get(name) != value]
     if view == "openfun_material_info":     # OpenFun may still add texts, never fewer
@@ -69,6 +95,21 @@ def day_problems(payload: dict[str, Any]) -> list[str]:
         f"{len(with_text)} rows with the full text, expected at least {WITH_TEXT}": len(with_text) >= WITH_TEXT,
         "a row with the full text lacks its text, event date or clause":
             all(i["description"] and i["event_date"] and i["clause"] for i in with_text),
+    }
+    return [text for text, ok in checks.items() if not ok]
+
+
+def company_problems(payload: dict[str, Any]) -> list[str]:
+    settled = [v for v in payload["versions"] if (v["available_date"] or "") <= VERSIONS_UNTIL]
+    checks = {
+        f"{len(settled)} versions until {VERSIONS_UNTIL}, expected {VERSIONS}": len(settled) == VERSIONS,
+        "the times or approval dates of the known versions differ":
+            digest([[v["version_no"], v["detected_at"], v["approval_date"]] for v in settled]) == VERSIONS_SHA256,
+        f"{payload['chain_breaks']} breaks in the change log": payload["chain_breaks"] == 0,
+        "a version lacks its name, capital or board":
+            all(v["company_name"] and v["paid_in_capital"] and v["board"] for v in payload["versions"]),
+        "a version was seen before it was approved":
+            all(not v["approval_date"] or v["approval_date"] <= v["available_date"] for v in payload["versions"]),
     }
     return [text for text, ok in checks.items() if not ok]
 

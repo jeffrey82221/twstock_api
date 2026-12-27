@@ -23,7 +23,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pathlib import Path
 
-from . import comtrade_source, factory_registry_source, finmind_news_source, finnhub_news_source, foreign_ownership_source, icchain, institutional_source, mops_financial_analysis, mops_material_info_source, mops_quarterly_financials, ohlcv_source, openfun_announcements_source, sec_edgar_source, taifex_source, taiwan_vix_estimate, twse_sbl_source, us_macro_source, us_trade_source, valuation_source
+from . import comtrade_source, factory_registry_source, finmind_news_source, finnhub_news_source, foreign_ownership_source, icchain, institutional_source, mops_financial_analysis, mops_material_info_source, mops_quarterly_financials, ohlcv_source, openfun_announcements_source, openfun_company_source, sec_edgar_source, sec_filing_text, sec_text_search, taifex_source, taiwan_vix_estimate, twse_sbl_source, us_macro_source, us_trade_source, valuation_source
 from .request_deadline import run_with_deadline, shared
 from .errors import UpstreamQuotaError
 from .sources import UpstreamFetchError
@@ -59,11 +59,20 @@ from .schemas import (
     FinnhubUpdateResponse,
     SecFilingsResponse,
     SecFinancialsResponse,
+    SecSearchResponse,
+    SecTextUpdateAgreementsResponse,
+    SecTextUpdateListResponse,
+    SecTextUpdateMentionsResponse,
+    SecTextUpdateScansResponse,
+    SecTwAliasResponse,
+    SecTwMentionsResponse,
     SecUpdateFilingsResponse,
     SecUpdateFinancialsResponse,
     SecUpdateListResponse,
     SecUpdateProfileResponse,
     CompanyMaterialInfoResponse,
+    CompanyRegistrationResponse,
+    CompanyRegistrationVersionsResponse,
     OpenFunCompanyMaterialInfoResponse,
     OpenFunMarketMaterialInfoResponse,
     MarketValuationSummaryResponse,
@@ -1028,6 +1037,133 @@ def api_sec_update_financials(cik: int, obtained_date: date = Query(..., descrip
     return _sec_update(cik, obtained_date, "financials")
 
 
+@app.get(
+    "/api/sec/search",
+    response_model=SecSearchResponse,
+    tags=["SEC EDGAR"],
+    summary="SEC 申報全文搜尋（2001 年起，全部申報公司）",
+    description=(
+        "在申報文件與附件裡找字詞，例如訂單、長期合約、供應吃緊的線索。片語要加雙引號：`q=\"design win\"`；"
+        "可用 `OR`、`-排除字`、`字首*`。不分大小寫、不看標點，也不做詞形變化。\n\n"
+        "**找到不等於成立**：結果只是線索，要回到 `url` 的原文判讀。\n\n"
+        "**截斷**：`is_truncated=true` 表示還有文件沒有回傳；超過 10,000 份時上游不再計數（`total_is_lower_bound=true`），請縮短日期。"
+        "**失敗**：上游偶爾回 HTTP 500 或只搜尋了部分索引，重試後仍失敗回 503，**不會**回 0 筆。\n\n"
+        "**可得時間**：上游只有申報日，取當天美東 22:00（台北隔天上午），比申報清單的收件時間保守。\n\n" + _SEC_NOTES + "\n\n"
+        "**狀態碼**：日期超出範圍或上游不接受查詢字串 → 400；查無公司 → 404；上游失敗 → 503。"
+    ),
+)
+async def api_sec_search(
+    q: str = Query(..., min_length=2, max_length=500, description="查詢字串；片語加雙引號。"),
+    start: date | None = Query(None, description="申報日起（美東），預設 `end` 往前一年。最早 2001-01-01。"),
+    end: date | None = Query(None, description="申報日迄（美東），預設 `as_of` 的前一天。"),
+    as_of: date | None = Query(None, description="查詢日（台北），預設今天；只回當天已公開的申報。"),
+    form: list[str] | None = Query(None, description="只看這些表格（含修正版），可重複；例：`form=10-K&form=8-K`。"),
+    company: str | None = Query(None, description="只看這家公司：美股代號或 CIK。"),
+    limit: int = Query(20, ge=1, le=500, description="最多回傳幾份。每 100 份一次上游請求。"),
+):
+    day = _sec_day(as_of)
+    last = min(end or day, day - timedelta(days=1))          # filed on day X is public on X + 1 in Taipei (22:00 Eastern)
+    first = start or max(last - timedelta(days=365), sec_text_search.MIN_DATE)
+    if not sec_text_search.MIN_DATE <= first <= last:
+        raise HTTPException(status_code=400, detail=f"start must be from {sec_text_search.MIN_DATE} to {last} (the last day public on as_of)")
+    try:
+        cik = await sec_edgar_source.resolve(company) if company else None
+        found = await sec_text_search.search(q, first, last, form or [], cik, limit)
+    except sec_edgar_source.NoData as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    except sec_text_search.BadQuery as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    return {"q": q, "start": first, "end": last, "as_of": day, **found, "source": sec_edgar_source.SOURCE}
+
+
+@app.get(
+    "/api/sec/tw-aliases",
+    response_model=SecTwAliasResponse,
+    tags=["SEC EDGAR"],
+    summary="SEC：搜尋台灣公司用的英文名稱與來源",
+    description=(
+        "法定英文名來自[經濟部國際貿易署出進口廠商登記資料](https://data.gov.tw/dataset/79641)（政府資料開放授權條款第 1 版），"
+        "以統一編號對應，不做名稱相似度比對；KY 公司、控股公司、簡稱與舊名由 `app/tw_company_aliases.csv` 補充，每筆附出處。"
+        "**只讀本機**，先執行 `python tools/sec_update.py aliases`；還沒下載回 404。名稱是現值。"
+    ),
+)
+def api_sec_tw_aliases(stock_id: str | None = Query(None, pattern=r"^[0-9A-Z]{4,6}$", description="只看這檔台股。")):
+    return _sec_text(lambda: sec_filing_text.list_aliases(stock_id))
+
+
+@app.get(
+    "/api/sec/tw-mentions",
+    response_model=SecTwMentionsResponse,
+    tags=["SEC EDGAR"],
+    summary="美國公司申報裡提到台灣公司的句子",
+    description=(
+        "清單內美國公司 2001 年起的 10-K、20-F、40-F、8-K（含附件與修正版）提到台灣上市櫃公司的句子，附文件連結、段落位置與證據句。"
+        "**只讀本機已搜尋的內容，不打上游。**\n\n"
+        "**提到不等於供應關係**：`relation` 是台灣公司對申報公司的角色，只有句型規則明確成立時才有值，否則為 null（未分類）；"
+        "不使用 AI。附件裡的合約（EX-1、2、3、4、10）一律不分類，因為合約裡的「the Company」不一定是申報公司。\n\n"
+        "**沒有結果的意思**：這家台灣公司沒有被提到，或不在 `/api/sec/tw-aliases` 裡（沒有搜尋）。10-Q 與 6-K 不在搜尋範圍。\n\n"
+        + _SEC_NOTES + "\n\n**狀態碼**：公司不在清單或還沒搜尋 → 404；日期超出範圍 → 400。"
+    ),
+)
+async def api_sec_tw_mentions(
+    stock_id: str | None = Query(None, pattern=r"^[0-9A-Z]{4,6}$", description="台股代號，例：`2382`。"),
+    company: str | None = Query(None, description="只看這家美國公司：代號或 CIK。"),
+    relation: list[Literal["supplier", "customer", "competitor", "joint_venture", "unclassified"]] | None = Query(
+        None, description="只看這些關係，可重複；`unclassified` 是未分類。"),
+    as_of: date | None = Query(None, description="查詢日（台北），預設今天。"),
+    start: date | None = Query(None, description="只看這天起公開的申報（台北日期）。"),
+    limit: int = Query(100, ge=1, le=2000, description="最多回傳幾句。"),
+):
+    day = _sec_day(as_of)
+    try:
+        cik = await sec_edgar_source.resolve(company) if company else None
+        return await asyncio.to_thread(sec_filing_text.get_mentions, day, stock_id, cik, relation, start, limit)
+    except sec_edgar_source.NoData as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+
+
+def _sec_text(read):
+    try:
+        return read()
+    except sec_edgar_source.NoData as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+
+
+@app.get(
+    "/api/sec/text-updates",
+    response_model=SecTextUpdateListResponse,
+    tags=["SEC EDGAR"],
+    summary="SEC：公司清單裡已讀出的申報內容",
+    description=(
+        "哪家公司在哪一天讀出了新內容；`db/poc/sec_text_update_list.sql` 讀它。**只讀本機，不打上游**："
+        "先執行 `python tools/sec_update.py aliases`、`mentions`、`agreements`。\n\n" + _SEC_NOTES
+    ),
+)
+def api_sec_text_updates():
+    return sec_filing_text.list_updates()
+
+
+_SEC_TEXT_NOTE = "只讀本機已讀出的內容，不打上游；該日沒有內容回 404。值取自 `/api/sec/text-updates`。\n\n" + _SEC_NOTES
+
+
+@app.get("/api/sec/text-updates/{cik}/mentions", response_model=SecTextUpdateMentionsResponse, tags=["SEC EDGAR"],
+         summary="SEC：一次更新找到的台灣公司提及", description=_SEC_TEXT_NOTE)
+def api_sec_text_update_mentions(cik: int, obtained_date: date = Query(..., description="取得日。")):
+    return _sec_text(lambda: sec_filing_text.get_update(cik, obtained_date, "mentions"))
+
+
+@app.get("/api/sec/text-updates/{cik}/agreements", response_model=SecTextUpdateAgreementsResponse, tags=["SEC EDGAR"],
+         summary="SEC：一次更新讀出的 8-K 重大契約（Item 1.01）", description=_SEC_TEXT_NOTE)
+def api_sec_text_update_agreements(cik: int, obtained_date: date = Query(..., description="取得日。")):
+    return _sec_text(lambda: sec_filing_text.get_update(cik, obtained_date, "agreements"))
+
+
+@app.get("/api/sec/text-updates/{cik}/scans", response_model=SecTextUpdateScansResponse, tags=["SEC EDGAR"],
+         summary="SEC：一次更新搜尋過的申報（含沒有提到的）", description=_SEC_TEXT_NOTE)
+def api_sec_text_update_scans(cik: int, obtained_date: date = Query(..., description="取得日。")):
+    return _sec_text(lambda: sec_filing_text.get_update(cik, obtained_date, "scans"))
+
+
 _FINNHUB_NOTES = (
     "**上游**：[Finnhub](https://finnhub.io/docs/api/company-news) `company-news`。**只讀本機已下載的資料，不打上游**，"
     "也不需要金鑰；下載用 `python tools/finnhub_update.py download`。\n\n"
@@ -1228,6 +1364,61 @@ async def api_market_material_information_openfun(
 ):
     _check_openfun_date("date", day)
     return await openfun_announcements_source.get_market_day(day)
+
+
+_REGISTRATION_NOTES = (
+    "**來源**：歐噴有限公司 OpenFun「台灣公司資料」（CC-BY-4.0，<https://data.openfun.tw>），原始來源是經濟部公司登記。"
+    "經濟部只提供現況，歐噴從 2013-01 起記錄每次變更。\n\n"
+    "**PIT**：用 `available_date`（歐噴偵測到變更的日期），不要用 `approval_date`（主管機關核准日，外界當天還不知道）。\n\n"
+    "**沒有姓名**：代表人、董監事、經理人的姓名在解析時就捨棄，只標示是否換人。\n\n"
+    "**需要 Token**：環境變數或 `envs/.env` 的 `OPENFUN_TOKEN`。沒有 Token、被限流或上游失敗時回 HTTP 503，不影響其他端點。\n\n"
+)
+
+
+@app.get(
+    "/api/company/{stock_id}/registration",
+    response_model=CompanyRegistrationResponse,
+    tags=["Company (per-source)"],
+    summary="個股在某日已知的公司登記（歐噴 OpenFun，2013 年起）",
+    description=(
+        "取得 `as_of` 當天已經看得到的最新公司登記：名稱、資本額、地址、登記現況、所營事業代碼、董監事席次。\n\n" + _REGISTRATION_NOTES
+        + "**狀態碼**：不在現行上市櫃名單（含已下市）、台灣沒有登記（多數 -KY 公司、存託憑證）、或當天還沒有已知版本回 HTTP 404；"
+        f"早於 {openfun_company_source.MIN_DATE.isoformat()} 或晚於今天回 HTTP 400。"
+    ),
+)
+async def api_company_registration(
+    stock_id: str,
+    as_of: date = Query(..., description="查詢日（`YYYY-MM-DD`）。"),
+):
+    earliest = openfun_company_source.MIN_DATE
+    if as_of < earliest or as_of > mops_material_info_source.taipei_today():
+        raise HTTPException(status_code=400, detail=f"as_of must be between {earliest.isoformat()} and today (Asia/Taipei)")
+    try:
+        result = await openfun_company_source.get_as_of(stock_id.strip().upper(), as_of)
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from None
+    if not result["found"]:
+        raise HTTPException(status_code=404, detail=(
+            f"No Taiwan company registration known for stock_id={stock_id!r} on {as_of.isoformat()} "
+            "(foreign companies and depositary receipts have none)"))
+    return result
+
+
+@app.get(
+    "/api/company/{stock_id}/registration/versions",
+    response_model=CompanyRegistrationVersionsResponse,
+    tags=["Company (per-source)"],
+    summary="個股公司登記的所有歷史版本（歐噴 OpenFun，2013 年起）",
+    description=(
+        "取得一家上市櫃公司 2013 年以來公司登記的每個版本，由舊到新；`db/poc` 以這個 endpoint 入庫。\n\n" + _REGISTRATION_NOTES
+        + "**狀態碼**：台灣沒有登記（多數 -KY 公司、存託憑證）回 HTTP 200、`found=false`；不在現行上市櫃名單（含已下市）回 404。"
+    ),
+)
+async def api_company_registration_versions(stock_id: str):
+    try:
+        return await openfun_company_source.get_history(stock_id.strip().upper())
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from None
 
 
 @app.get(
