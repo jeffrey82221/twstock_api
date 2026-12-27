@@ -2720,7 +2720,7 @@ ESTIMATE_OBSERVE_MINUTES=60 .venv/bin/python db/poc/scripts/estimate_seed_fill_a
   2. `python tools/us_price_update.py download`：一次一個代號、間隔 1 秒，約 7 分鐘，接著自動算估值。被拒絕就全部停止，由人確認後才執行 `clear-block`。
   3. 看輸出：未分類的事件、股數變動超過 30% 的公司。要補的寫進 [`app/us_price_events.csv`](../../app/us_price_events.csv)，再執行 `valuation`。
   4. 當天全部完成後才補這張 seed，每次 5 列（`filters: {}`）。已入庫的（代號、取得日）不會重讀，太早補會少資料；清單有 1 小時 http 快取，下載前查過就先用 `http_cache_evict` 清掉。
-- **成本**（2026-12-28 實測，231 個代號、全部歷史）：231 次請求；股價 1,657,016 列、估值 768,004 列；本機 SQLite 約 350 MB。補 seed 約 2.5 分鐘（每次 5 列，最慢 9 秒），資料庫增加約 390 MB，另加 http 快取約 100 MB。Docker 偶爾連不上主機而逾時，該批會整批回復，重跑即可。
+- **成本**（2026-12-28 實測，231 個代號、全部歷史）：231 次請求；股價 1,650,854 列、估值 768,004 列；本機 SQLite 約 350 MB。補 seed 約 2.5 分鐘（每次 5 列，最慢 9 秒），資料庫增加約 390 MB，另加 http 快取約 100 MB。Docker 偶爾連不上主機而逾時，該批會整批回復，重跑即可。
 
 | 欄位 | 型別 | 中文描述 | 來源 |
 | --- | --- | --- | --- |
@@ -2774,7 +2774,14 @@ ESTIMATE_OBSERVE_MINUTES=60 .venv/bin/python db/poc/scripts/estimate_seed_fill_a
   - `auto_adjust=False` 的 `Close` 不是實際成交價，已除以之後所有的「分割」；成交量與股利也是。這裡乘回去。
   - 分拆（例：IBM 2021 年）也列為分割，但股數沒有變。`event_kind`、`share_ratio` 分得開，分類在 [`app/us_price_events.csv`](../../app/us_price_events.csv)。
   - 有 5 次調整沒有列在事件裡（ASML 2012、VSH 2010、ASX 2010–2012），有 1 次列了但沒有調整（MOD 2026）。都用「美股自 2001-04 起以整數美分報價」檢查出來並修正；檢查結果在 `price_check`。
-  - 分拆以前的股利有最多約 0.5% 的進位誤差。少數分拆記成大額現金分派（JCI 2007 年分出兩家公司）。
+  - 分拆以前的股利有最多約 0.5% 的進位誤差。
+  - **有些分拆被記成現金股利**（HPQ 2000、JCI 2007 與 2016、ROK 1997／1999／2001、GLW 1997、MGA 2003、MOD 2005、QCOM 1998）。`event_kind` 改標 `spin_off`，`dividend` 是分給股東的股票價值，不是現金。含息還原價會計入，**分割調整價不會**：用它算報酬會出現假的大跌。
+  - **有些分拆完全沒有列**（AME 1997、ROK 1996、APTV 2026；GME 2025 分派認股權證）。日期已用公司的 SEC 申報查證，價值查不到可靠數字，所以標 `return_status = 'value_missing'`，不估。
+  - 3 次早年的分割沒有列也沒有調整（ADI 1985、LOW 1983、LECO 1995）。已補上；LECO 有 10-K 佐證，另外兩次只有公開的分割紀錄可查。
+  - 2 次股利看來有誤（HPQ 1972-10-04、SWK 1988-08-05：遠高於平常而股價沒跌），標 `dividend_doubtful`，不計入還原因子。
+  - **連續 20 天以上零成交、只有一個價格**的區間是上游的填充值，不收錄：HUBB 1972-06-05～1994-10-28（價格約差 10 倍）、CMTL 1985-09-03～1988-01-19、DAN 2008-01-03～2008-01-31。見 `us_stock_coverage.excluded_ranges`。
+  - DORM 2008-10-09 單日大跌又回升**不是錯誤**：公司 10-K 寫的第四季最低價就是當天的價格。
+  - 未列出的小型分拆（價值約 10% 以下）若公司 10-K 沒有提到，或發生在 1993 年以前，仍可能漏掉。`python tools/us_price_update.py review` 每次更新後列出可疑的日子。
   - HUBB 2021-05-05 的開盤價低於最低價，照原樣保留。
 - **已下市的公司**上游會移除歷史（例：IRDM 只剩 1 天）；只有本機先前已下載的會留著。現行名單本身有存活者偏差。
 
@@ -2783,11 +2790,12 @@ ESTIMATE_OBSERVE_MINUTES=60 .venv/bin/python db/poc/scripts/estimate_seed_fill_a
 | `symbol` / `trade_date` | TEXT / DATE | 代號、交易日（美東） | `items[].symbol/trade_date` |
 | `open` / `high` / `low` / `close` | NUMERIC | 當天實際成交價（美元） | `items[].open/high/low/close` |
 | `volume` | BIGINT | 成交股數（當天的股數） | `items[].volume` |
-| `dividend` | NUMERIC | 除息日的每股現金分派（當天的股數基準） | `items[].dividend` |
+| `dividend` | NUMERIC | 除息日的每股分派（當天的股數基準）；`event_kind = 'spin_off'` 時是股票的價值 | `items[].dividend` |
 | `split_ratio` | NUMERIC | 除權日的價格調整比率，10 是一拆十 | `items[].split_ratio` |
-| `event_kind` | TEXT | `share_split`、`stock_dividend`、`spin_off`、`recapitalization`、`different_security`、`unclassified` | `items[].event_kind` |
+| `event_kind` | TEXT | `share_split`、`stock_dividend`、`spin_off`、`recapitalization`、`different_security`、`special_dividend`、`doubtful_dividend`、`unclassified` | `items[].event_kind` |
 | `share_ratio` | NUMERIC | 一股變成幾股；單純分拆是 1；NULL 是無法用一個比率表示 | `items[].share_ratio` |
 | `split_factor` / `total_return_factor` | DOUBLE PRECISION | 見上 | `items[].split_factor/total_return_factor` |
+| `return_status` | TEXT | 當天報酬能不能用：`ok`、`value_missing`、`dividend_doubtful`、`unclassified`。期間含有不是 `ok` 的日子，報酬不可用 | `items[].return_status` |
 | `price_check` | TEXT | `cents` 還原後是整數美分；`not_testable` 2001-04 以前或天數太少；`failed` 價格水準不可用 | `items[].price_check` |
 | `change_type` | TEXT | `first`、`revised` | `items[].change_type` |
 | `available_date` / `available_basis` | DATE / TEXT | 台灣可得日與依據（`us_close`、`obtained`） | `items[].available_date/available_basis` |
@@ -2809,6 +2817,7 @@ ESTIMATE_OBSERVE_MINUTES=60 .venv/bin/python db/poc/scripts/estimate_seed_fill_a
 | `price_check_failed_days` | INTEGER | 無法還原實際成交價的天數 | `coverage[].price_check_failed_days` |
 | `status` | TEXT | `ok`；`short_history` 不到 60 天，多半已下市 | `coverage[].status` |
 | `incomplete_days` / `unclassified_events` | JSONB | 上游缺價格的日子、還沒分類的事件 | `coverage[].incomplete_days/unclassified_events` |
+| `excluded_ranges` | JSONB | 沒有成交、只有填充值而不收錄的區間 | `coverage[].excluded_ranges` |
 | `obtained_date` | DATE | 本系統取得日 | `raw_us_stock_price.obtained_date` |
 
 ---

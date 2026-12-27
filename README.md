@@ -436,6 +436,7 @@ twstock_api/
 
 - 新增 `GET /api/us-stock/companies/{symbol}/prices`、`GET /api/us-stock/companies/{symbol}/valuation`、`GET /api/us-stock/updates`、`GET /api/us-stock/updates/{symbol}/prices|valuation`，只讀本機已下載的資料；`tools/us_price_update.py` 手動更新。
 - 程式：`app/us_price_source.py`（還原實際成交價、下載、保存）、`app/us_valuation.py`（估值）、`app/us_price_events.csv`（分拆、合併等事件的分類）。
+- 上游漏列或誤記的分拆、分割逐筆查證後修正；價值不明的分拆標 `return_status`，不估計；沒有成交的填充值不收錄。`tools/us_price_update.py review` 列出可能漏列的日子。
 - 可得日是交易日的隔天（`app/pit.py` 的 `us_close_available_date`）；上游更正與事後補到的財報另存一版，從取得日起算。
 - db/poc：`us_stock_update_list` → `raw_us_stock_price`、`raw_us_stock_valuation` → `us_stock_daily`、`us_stock_coverage`、`us_stock_valuation_daily`、`us_stock_valuation_basis`；不排程。
 - 測試：`tests/source/test_us_price_source.py`、`tests/source/test_us_valuation.py`、`tests/endpoint/test_us_stock_endpoint.py`、`tests/sql/test_us_stock_sql.py`，以及 CI 的 `us-stock` 組，全部是虛構資料。題目草稿 Q147、Q148。

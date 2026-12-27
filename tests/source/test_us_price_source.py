@@ -10,6 +10,7 @@ from tests.us_stock_data import ETF, META, SYMBOL, paid, yahoo
 
 ROWS = paid()
 DAYS = [r[0] for r in ROWS]
+START_REVIEW = date(2020, 1, 1)
 
 
 def after(rows, day, ratio):
@@ -101,6 +102,96 @@ def test_stock_dividend_takes_the_listed_ratio(events):
     events(f"{SYMBOL},{day},stock_dividend,,,made up")
     bar = rebuilt(yahoo(after(ROWS, day, 1.05), {day: 1.05}))[60]
     assert (bar["event_kind"], bar["share_ratio"]) == ("stock_dividend", 1.05)
+
+
+def _return(bars, i, factor):
+    return bars[i]["close"] * bars[i][factor] / (bars[i - 1]["close"] * bars[i - 1][factor]) - 1
+
+
+def test_spin_off_listed_as_cash_is_not_called_a_dividend(events):
+    day, given = DAYS[60], 40.0
+    fallen = [r if r[0] < day else (r[0], *(round(x - given, 2) for x in r[1:5]), r[5]) for r in ROWS]
+    events(f"{SYMBOL},{day},spin_off,1,,made up")
+    bars = rebuilt(yahoo(fallen, dividends={day: given}))
+    assert (bars[60]["event_kind"], bars[60]["dividend"], bars[60]["split_ratio"], bars[60]["return_status"]) == ("spin_off", given, None, "ok")
+    assert abs(_return(bars, 60, "total_return_factor")) < 0.08 and _return(bars, 60, "split_factor") < -0.3
+
+
+def test_spin_off_as_cash_with_a_reverse_split_on_the_same_day(events):
+    """One new share for four old ones, and then a fall by what was given (JCI 2007)."""
+    day = DAYS[60]
+    moved = [r if r[0] < day else (r[0], *(round(x * 4 - 200, 2) for x in r[1:5]), r[5]) for r in ROWS]
+    events(f"{SYMBOL},{day},spin_off,0.25,,made up")
+    bars = rebuilt(yahoo(moved, {day: 0.25}, {day: 50.0}))      # 50 for each old share
+    assert (bars[60]["split_ratio"], bars[60]["share_ratio"], bars[60]["return_status"]) == (0.25, 0.25, "ok")
+    assert abs(_return(bars, 60, "total_return_factor")) < 0.15 and _return(bars, 60, "split_factor") < -0.3
+
+
+def test_spin_off_without_a_value_is_marked_and_not_estimated(events):
+    day = DAYS[60]
+    events(f"{SYMBOL},{day},spin_off,1,,made up")
+    bars = rebuilt(yahoo(after(ROWS, day, 1.25)))
+    assert [b["return_status"] for b in bars].count("value_missing") == 1 and bars[60]["return_status"] == "value_missing"
+    assert bars[60]["total_return_factor"] == bars[59]["total_return_factor"] and bars[60]["dividend"] is None
+
+
+def test_split_that_yahoo_neither_lists_nor_applies(events):
+    day = DAYS[60]
+    events(f"{SYMBOL},{day},share_split,2,unadjusted,made up")
+    traded = after(ROWS, day, 2)
+    bars = rebuilt(yahoo(traded))
+    assert [b["close"] for b in bars] == [r[4] for r in traded]     # what was paid stays
+    assert (bars[60]["split_ratio"], bars[60]["share_ratio"]) == (2, 2) and abs(_return(bars, 60, "split_factor")) < 0.05
+
+
+def test_doubtful_dividend_is_kept_and_not_reinvested(events):
+    day = DAYS[60]
+    events(f"{SYMBOL},{day},doubtful_dividend,1,,made up")
+    bar = rebuilt(yahoo(ROWS, dividends={day: 9.0}))[60]
+    assert (bar["dividend"], bar["return_status"], bar["total_return_factor"]) == (9.0, "dividend_doubtful", 1.0)
+
+
+def _filler(rows, first, last, price):
+    return [(r[0], price, price, price, price, 0) if first <= i < last else r for i, r in enumerate(rows)]
+
+
+def test_long_stretch_without_trades_is_left_out(upstream):
+    upstream.frames[SYMBOL] = yahoo(_filler(ROWS, 0, 40, 9.0), dividends={DAYS[10]: 5.0})
+    src.download(SYMBOL)
+    body = src.get_prices(SYMBOL, date(2020, 7, 1), 500)
+    assert body["count"] == len(ROWS) - 40 and body["coverage"]["first_date"] == DAYS[40].isoformat()
+    assert body["coverage"]["excluded_ranges"] == [{"first_date": DAYS[0].isoformat(), "last_date": DAYS[39].isoformat()}]
+    assert body["items"][-1]["total_return_factor"] == 1            # the dividend before the first real day does not count
+
+
+def test_event_inside_a_stretch_without_trades_moves_to_the_next_day():
+    split = DAYS[50]
+    rows = _filler(after(ROWS, split, 2), 45, 70, 50.0)
+    kept, ranges = src.drop_placeholders(src.parse_history(yahoo(rows, {split: 2.0}, {DAYS[55]: 0.4}), SYMBOL)[0])
+    assert ranges == [[DAYS[45].isoformat(), DAYS[69].isoformat()]] and [r["day"] for r in kept[44:46]] == [DAYS[44], DAYS[70]]
+    assert (kept[45]["split"], kept[45]["dividend"]) == (2.0, 0.4)
+
+
+def test_short_stretch_without_trades_stays():
+    kept, ranges = src.drop_placeholders(src.parse_history(yahoo(_filler(ROWS, 30, 30 + src.PLACEHOLDER_DAYS - 1, 80.0)), SYMBOL)[0])
+    assert len(kept) == len(ROWS) and not ranges
+
+
+def test_review_lists_a_missing_event_and_not_a_market_fall(upstream, events):
+    fall, market, cash = DAYS[60], DAYS[80], DAYS[100]
+    events()
+    upstream.frames[SYMBOL] = yahoo(after(after(ROWS, fall, 1.25), market, 1.25), dividends={cash: 9.0})
+    other = paid(price=300, seed=2)
+    for etf in src.ETFS[:3]:                                    # they fall on `market` only
+        upstream.frames[etf] = yahoo(after(other, market, 1.25))
+    for symbol in upstream.frames:
+        src.download(symbol)
+    found = [(x["symbol"], x["trade_date"], x["reason"]) for x in src.review(START_REVIEW)]
+    assert found == [(SYMBOL, fall.isoformat(), "fall"), (SYMBOL, cash.isoformat(), "distribution")]
+    assert [x["reason"] for x in src.review(fall)] == ["distribution"]      # falls only after the day given
+    events(f"{SYMBOL},{fall},spin_off,1,,made up", f"{SYMBOL},{cash},special_dividend,1,,made up")
+    src.download(SYMBOL)
+    assert src.review(START_REVIEW) == []
 
 
 def test_odd_ratio_that_nobody_classified_is_reported():
@@ -279,7 +370,8 @@ def test_only_the_list_is_downloaded(upstream):
 
 def test_event_file_is_complete():
     names, seen = set(src.symbols()), set()
-    kinds = {"share_split", "stock_dividend", "spin_off", "recapitalization", "different_security", "share_issue"}
+    kinds = {"share_split", "stock_dividend", "spin_off", "recapitalization", "different_security", "share_issue",
+             "special_dividend", "doubtful_dividend"}
     for symbol, found in src._read_events(src.EVENTS_FILE, 0).items():
         assert symbol in names, symbol
         for day, event in found.items():

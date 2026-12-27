@@ -4,6 +4,7 @@
     python tools/us_price_update.py download              # every symbol, then the valuation: about 7 minutes
     python tools/us_price_update.py download NVDA SPY     # only these
     python tools/us_price_update.py valuation             # compute again (no request), after tools/sec_update.py download
+    python tools/us_price_update.py review 2026-12-01     # falls after a day, and odd distributions, that may be a missing event (no request)
     python tools/us_price_update.py clear-block           # after a person has looked at why Yahoo refused
 
 Yahoo's robots.txt disallows automated access. The owner decided (2026-12-27) to use it for their own research only: the data stays on this
@@ -20,6 +21,7 @@ import argparse
 import sys
 import time
 from concurrent.futures import ProcessPoolExecutor
+from datetime import date
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -50,6 +52,14 @@ def plan() -> int:
     return 0
 
 
+def review(since: date | None) -> None:
+    found = src.review(since)
+    print(f"{len(found)} days since {since or src.REVIEWED_UNTIL} that may be an event upstream does not list (spin-off, split) or lists as cash"
+          + (". Look each one up (8-K, 10-K, announcement); add real events to app/us_price_events.csv:" if found else ""))
+    for x in found:
+        print(f"  {x['symbol']} {x['trade_date']}: {x['reason']} {x['size']:+.1%}")
+
+
 def _compute(symbol: str) -> tuple[str, dict | str]:
     try:
         return symbol, us_valuation.compute(symbol)
@@ -78,7 +88,7 @@ def valuation(symbols: list[str]) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("command", nargs="?", choices=["plan", "download", "valuation", "clear-block"], default="plan")
+    parser.add_argument("command", nargs="?", choices=["plan", "download", "valuation", "review", "clear-block"], default="plan")
     parser.add_argument("symbols", nargs="*")
     args = parser.parse_args(argv)
     if args.command == "clear-block":
@@ -87,6 +97,9 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if args.command == "plan":
         return plan()
+    if args.command == "review":
+        review(date.fromisoformat(args.symbols[0]) if args.symbols else None)
+        return 0
     symbols = [s.upper() for s in args.symbols] or src.symbols()
     unknown = set(symbols) - set(src.symbols())
     if unknown:
@@ -101,6 +114,8 @@ def main(argv: list[str] | None = None) -> int:
         print(f"{result['changed']} new or changed days; failed: {result['failed'] or 'none'}")
         symbols = [s for s in symbols if s not in result["failed"]]
         code = 1 if result["failed"] else 0
+    if args.command == "download":
+        review(None)
     return valuation(symbols) or code
 
 

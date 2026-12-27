@@ -2298,6 +2298,13 @@ class TaiwanVixEstimateResponse(BaseModel):
 
 
 # ---------- US stocks (Yahoo Finance prices, SEC numbers) ----------
+class UsStockExcludedRange(BaseModel):
+    """一段沒有收錄的日期（含頭尾）。"""
+
+    first_date: date = Field(..., description="第一天。")
+    last_date: date = Field(..., description="最後一天。")
+
+
 class UsStockCoverage(BaseModel):
     """一個代號的股價涵蓋範圍（一次下載的結果）。"""
 
@@ -2312,6 +2319,7 @@ class UsStockCoverage(BaseModel):
     price_check_failed_days: int = Field(..., description="無法還原實際成交價的天數。")
     status: Literal["ok", "short_history"] = Field(..., description="`short_history`：不到 60 天，通常是下市後上游移除了歷史。")
     incomplete_days: list[date] = Field(..., description="上游有這一天但缺價格，沒有收錄。")
+    excluded_ranges: list[UsStockExcludedRange] = Field(..., description="上游填了價格、但連續 20 天以上沒有任何成交的區間，沒有收錄。跨過這種區間的報酬是整段期間的，不是單日的。")
     unclassified_events: list[date] = Field(..., description="還沒分類的分割事件；之後的估值留空，要在 `app/us_price_events.csv` 補上。")
 
 
@@ -2325,13 +2333,16 @@ class UsStockBar(BaseModel):
     low: float = Field(..., description="最低價，同上。")
     close: float = Field(..., description="收盤價，同上。")
     volume: int = Field(..., description="成交股數（當天的股數）。早年有些日子是 0。")
-    dividend: float | None = Field(None, description="除息日當天的每股現金分派（當天的股數基準，美元）。分拆以前的金額有最多約 0.5% 的進位誤差。")
+    dividend: float | None = Field(None, description="除息日當天的每股分派（當天的股數基準，美元）。`event_kind = spin_off` 而且有值時，是分給股東的股票價值，不是現金。分拆以前的金額有最多約 0.5% 的進位誤差。")
     split_ratio: float | None = Field(None, description="除權日的價格調整比率：分割、股票股利、分拆。10 代表一拆十。")
-    event_kind: Literal["share_split", "stock_dividend", "spin_off", "recapitalization", "different_security", "unclassified"] | None = Field(
-        None, description="事件種類。`spin_off` 是分拆，只調整價格，股數不變。")
+    event_kind: Literal["share_split", "stock_dividend", "spin_off", "recapitalization", "different_security", "unclassified",
+                        "special_dividend", "doubtful_dividend"] | None = Field(
+        None, description="事件種類。`spin_off` 是分拆或分派股票，只調整價格，股數不變；`doubtful_dividend` 是上游的股利看來有誤。")
     share_ratio: float | None = Field(None, description="一股變成幾股；分拆是 1。空白代表不是單純的比率或還沒分類。")
     split_factor: float = Field(..., description="從第一個交易日累乘到當天的 `split_ratio`。`close × split_factor` 可跨日比較。只含當天以前的事件。")
     total_return_factor: float = Field(..., description="同上，再加上股利再投入。兩天的 `close × total_return_factor` 相除就是含息報酬。")
+    return_status: Literal["ok", "value_missing", "dividend_doubtful", "unclassified"] = Field(
+        ..., description="當天的報酬能不能用。`value_missing`：分拆的價值不明，跌幅不是真的虧損，沒有估計；`dividend_doubtful`：上游的股利可疑，沒有計入；`unclassified`：事件還沒分類。期間含有不是 `ok` 的日子，兩種還原價的報酬都不可用。")
     price_check: Literal["cents", "not_testable", "failed"] = Field(
         ..., description="還原是否可靠：`cents` 還原後是整數美分；`not_testable` 2001-04-10 以前或天數太少；`failed` 有未知的調整，價格水準不可用。")
     change_type: Literal["first", "revised"] = Field(..., description="`revised`：上游後來更正，從取得日起算。")

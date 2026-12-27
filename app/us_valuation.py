@@ -371,7 +371,7 @@ def compute(symbol: str) -> dict[str, Any]:
                        (symbol, row["trade_date"], today, kind(old), *(row[c] for c in COLUMNS)))
             changed["valuation"] += 1
         if any(changed.values()) and run["obtained_date"] != today:     # today's update also has the valuation
-            db.execute(f"INSERT OR REPLACE INTO run VALUES ({','.join('?' * 13)})",
+            db.execute(f"INSERT OR REPLACE INTO run VALUES ({','.join('?' * 14)})",
                        (symbol, today, int(datetime.now(timezone.utc).timestamp()), *tuple(run)[3:]))
     explained = [d for d, e in prices.known_events(symbol).items() if e.share_ratio is None and e.kind != "stock_dividend"]
     return {**changed, "days": len(days), "until": until, "share_jumps": share_jumps(found, bars, explained)}

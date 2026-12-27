@@ -12,6 +12,10 @@ What the upstream does, measured 2026-12-27 over 231 symbols:
 * A few adjustments are not in its list of events (ASML 2012, VSH 2010, ASX 2010-2012), and one listed event was not
   applied to the prices (MOD 2026). US prices are whole cents since April 2001, which shows whether an undone price is
   right: `rebuild` uses that to choose, and `price_check` says when it could not.
+* Some spin-offs are listed as a cash dividend (Rockwell 2001) and some not at all (Aptiv 2026); a few old splits are
+  missing (Lowe's 1983). EVENTS_FILE corrects them. When what was given to the holders has no known value, the return of
+  that day is not usable and `return_status` says so: nothing is estimated. `review` lists days that look like more of these.
+* Long stretches without a single trade are filler (HUBB before 1994-10-31): dropped, and named in `excluded_ranges`.
 * Delisted companies disappear. A company that is delisted later keeps the history stored here.
 
 Three prices, never to be mixed:
@@ -51,6 +55,7 @@ EARLIEST = date(1962, 1, 2)
 PAUSE_S = 1.0                   # between two symbols
 MAX_FAILURES_IN_A_ROW = 3
 SHORT_HISTORY_DAYS = 60         # fewer days than this: upstream has dropped the history (a delisted company)
+PLACEHOLDER_DAYS = 20           # so many days in a row without volume and with one price: filler, not a market
 CENTS_SINCE = date(2001, 4, 10)  # all US exchanges quote in cents from 2001-04-09
 CENTS_ROWS = 250                # rows used to decide on an adjustment
 CENTS_MIN_ROWS = 20
@@ -91,9 +96,10 @@ def symbols() -> list[str]:
 @dataclass(frozen=True)
 class Event:
     ex_date: date
-    kind: str                       # share_split, stock_dividend, spin_off, recapitalization, different_security, unclassified
+    kind: str                       # share_split, stock_dividend, spin_off, recapitalization, different_security, unclassified,
+                                    # special_dividend, doubtful_dividend (upstream's cash did not move the price), share_issue
     share_ratio: Optional[float]    # new shares for one old share; None: not known, or not a plain exchange
-    price_ratio: Optional[str] = None   # only for events Yahoo does not list: a number, or "fit"
+    price_ratio: Optional[str] = None   # only for events Yahoo does not list: a number, "fit", or "unadjusted" (nor applied: share_ratio)
 
 
 @lru_cache(maxsize=2)
@@ -126,6 +132,29 @@ def classify(symbol: str, ex_date: date, ratio: float) -> Event:
 
 
 # ---------- from Yahoo's numbers to what was paid ----------
+def drop_placeholders(rows: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], list[list[str]]]:
+    """Without the stretches of PLACEHOLDER_DAYS or more in which nothing traded, and [first, last] day of each stretch.
+    Events inside a stretch count on the next day; before the first real day they do not matter."""
+    kept, ranges, cash, split, i = [], [], 0.0, 1.0, 0
+    while i < len(rows):
+        end = i
+        while end < len(rows) and rows[end]["volume"] == 0 and rows[end]["high"] == rows[end]["low"]:
+            end += 1
+        if end - i >= PLACEHOLDER_DAYS:
+            ranges.append([rows[i]["day"].isoformat(), rows[end - 1]["day"].isoformat()])
+            if kept:
+                for r in rows[i:end]:
+                    cash, split = cash + r["dividend"], split * (r["split"] or 1.0)
+            i = end
+            continue
+        for r in rows[i:max(end, i + 1)]:
+            ratio = (r["split"] or 1.0) * split
+            kept.append({**r, "dividend": r["dividend"] + cash, "split": ratio if ratio != 1 else 0.0})
+            cash, split = 0.0, 1.0
+        i = max(end, i + 1)
+    return kept, ranges
+
+
 def parse_history(frame: Any, symbol: str) -> tuple[list[dict[str, Any]], list[str]]:
     """(rows with Yahoo's own numbers, days without a complete price) of a yfinance history, oldest first."""
     needed = {"Open", "High", "Low", "Close", "Volume", "Dividends", "Stock Splits"}
@@ -191,7 +220,8 @@ def rebuild(symbol: str, rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     listed = {r["day"]: r["split"] for r in rows if r["split"]}
     first = rows[0]["day"]
     events = {day: classify(symbol, day, ratio) for day, ratio in listed.items()}
-    events |= {day: e for day, e in known_events(symbol).items() if e.price_ratio and first < day <= rows[-1]["day"]}
+    known = {day: e for day, e in known_events(symbol).items() if first < day <= rows[-1]["day"]}
+    events |= {day: e for day, e in known.items() if e.price_ratio}
     ratios: dict[date, float] = {}
     undo, checks = [1.0] * len(rows), ["not_testable"] * len(rows)
     total, end = 1.0, len(rows)
@@ -219,6 +249,8 @@ def rebuild(symbol: str, rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
                 # an event that Yahoo lists but has not applied to the prices
                 skipped = testable and _cents_share(closes, total * listed[day]) < CENTS_SHARE <= _cents_share(closes, total)
                 total *= 1.0 if skipped else listed[day]
+            elif event.price_ratio == "unadjusted":
+                ratios[day] = event.share_ratio or 1.0      # the prices before it are what was paid
             else:
                 ratio = _fit(closes, total) if event.price_ratio == "fit" and testable else \
                     None if event.price_ratio == "fit" else float(event.price_ratio)
@@ -228,6 +260,8 @@ def rebuild(symbol: str, rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
         for i in range(start, end):
             undo[i], checks[i] = total, check if check == "failed" or rows[i]["day"] >= CENTS_SINCE else "not_testable"
 
+    # events without a price ratio: what was given stands in the dividends, or its value is not known
+    events |= {day: e for day, e in known.items() if day not in events and e.kind in ("spin_off", "special_dividend", "doubtful_dividend")}
     out, split_factor, return_factor, before = [], 1.0, 1.0, None
     for i, r in enumerate(rows):
         f, day = undo[i], r["day"]
@@ -236,11 +270,19 @@ def rebuild(symbol: str, rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
             ratio = 1.0                                 # before the history starts
         dividend = r["dividend"] * f
         split_factor *= ratio
+        status = "ok"
+        if before and event:
+            if event.kind == "doubtful_dividend":
+                status = "dividend_doubtful"
+            elif event.kind == "spin_off" and ratio == 1 and not dividend:
+                status = "value_missing"
+            elif event.kind == "unclassified":
+                status = "unclassified"
         if before:
             previous = before / ratio                   # yesterday's price for what one share is today
-            cash = dividend
+            cash = 0.0 if status == "dividend_doubtful" else dividend
             if event and ratio != 1:
-                if event.kind == "spin_off":
+                if event.kind == "spin_off" and abs(ratio - (event.share_ratio or 0)) > 1e-6:
                     cash = 0.0                          # Yahoo sometimes gives the spin-off twice: as a ratio and as cash
                 elif ratio < 1:
                     cash = dividend / ratio             # paid for each share held before the consolidation
@@ -251,7 +293,7 @@ def rebuild(symbol: str, rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
                     "volume": round(r["volume"] / f), "dividend": round(dividend, 6) if dividend else None,
                     "split_ratio": ratio if ratio != 1 else None, "event_kind": event.kind if event and day != first else None,
                     "share_ratio": event.share_ratio if event and day != first else None,
-                    "split_factor": split_factor, "total_return_factor": return_factor, "price_check": checks[i]})
+                    "split_factor": split_factor, "total_return_factor": return_factor, "return_status": status, "price_check": checks[i]})
         before = r["close"] * f
     return out
 
@@ -261,12 +303,12 @@ _SCHEMA = """
 CREATE TABLE IF NOT EXISTS bar (
     symbol TEXT, trade_date TEXT, obtained_date TEXT, change_type TEXT, open REAL, high REAL, low REAL, close REAL,
     volume INTEGER, dividend REAL, split_ratio REAL, event_kind TEXT, share_ratio REAL, split_factor REAL,
-    total_return_factor REAL, price_check TEXT, PRIMARY KEY (symbol, trade_date, obtained_date)) WITHOUT ROWID;
+    total_return_factor REAL, return_status TEXT, price_check TEXT, PRIMARY KEY (symbol, trade_date, obtained_date)) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS bar_update ON bar (symbol, obtained_date);
 CREATE TABLE IF NOT EXISTS run (
     symbol TEXT, obtained_date TEXT, obtained_at INTEGER, name TEXT, instrument_type TEXT, exchange TEXT, first_date TEXT,
     last_date TEXT, day_count INTEGER, incomplete_days TEXT, price_check_failed_days INTEGER, unclassified_events TEXT,
-    status TEXT, PRIMARY KEY (symbol, obtained_date)) WITHOUT ROWID;
+    status TEXT, excluded_ranges TEXT, PRIMARY KEY (symbol, obtained_date)) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS basis (
     symbol TEXT, basis_date TEXT, obtained_date TEXT, change_type TEXT, content TEXT,
     PRIMARY KEY (symbol, basis_date, obtained_date)) WITHOUT ROWID;
@@ -277,7 +319,7 @@ CREATE TABLE IF NOT EXISTS valuation (
 CREATE INDEX IF NOT EXISTS valuation_update ON valuation (symbol, obtained_date);
 """
 BAR_COLUMNS = ("open", "high", "low", "close", "volume", "dividend", "split_ratio", "event_kind", "share_ratio",
-               "split_factor", "total_return_factor", "price_check")
+               "split_factor", "total_return_factor", "return_status", "price_check")
 
 
 def store_path() -> Path:
@@ -319,12 +361,14 @@ def _same_bar(old: dict[str, Any], new: dict[str, Any]) -> bool:
     return (all(_close_to(old[k], new[k], PRICE_TOLERANCE) for k in ("open", "high", "low", "close", "split_ratio",
                                                                      "split_factor", "total_return_factor"))
             and _close_to(old["dividend"], new["dividend"], 0.01) and old["event_kind"] == new["event_kind"]
+            and old["return_status"] == new["return_status"]
             and _close_to(old["share_ratio"], new["share_ratio"], 1e-6)
             and (old["price_check"] == "failed") == (new["price_check"] == "failed")      # the rest only depends on the number of days
             and (abs(old["volume"] - new["volume"]) <= 100 or _close_to(old["volume"], new["volume"], VOLUME_TOLERANCE)))
 
 
-def save(symbol: str, bars: list[dict[str, Any]], incomplete: list[str], meta: dict[str, Any]) -> int:
+def save(symbol: str, bars: list[dict[str, Any]], incomplete: list[str], meta: dict[str, Any],
+         excluded: list[list[str]] | None = None) -> int:
     """Store what is new or different. Returns the number of rows."""
     now = _now()
     today = now.astimezone(_TAIPEI).date().isoformat()
@@ -344,14 +388,14 @@ def save(symbol: str, bars: list[dict[str, Any]], incomplete: list[str], meta: d
                 continue
             kind = "first" if old is None or (old["obtained_date"] == today and old["change_type"] == "first") else "revised"
             rows.append((symbol, bar["trade_date"], today, kind, *(bar[k] for k in BAR_COLUMNS)))
-        db.executemany(f"INSERT OR REPLACE INTO bar VALUES ({','.join('?' * 16)})", rows)
+        db.executemany(f"INSERT OR REPLACE INTO bar VALUES ({','.join('?' * 17)})", rows)
         days = sorted({*known, *(b["trade_date"] for b in bars)})
         failed = sum(b["price_check"] == "failed" for b in bars)
         unknown = [b["trade_date"] for b in bars if b["event_kind"] == "unclassified"]
-        db.execute(f"INSERT OR REPLACE INTO run VALUES ({','.join('?' * 13)})",
+        db.execute(f"INSERT OR REPLACE INTO run VALUES ({','.join('?' * 14)})",
                    (symbol, today, int(now.timestamp()), meta.get("name"), meta.get("instrument_type"), meta.get("exchange"),
                     days[0], days[-1], len(days), json.dumps(incomplete), failed, json.dumps(unknown),
-                    "short_history" if len(days) < SHORT_HISTORY_DAYS else "ok"))
+                    "short_history" if len(days) < SHORT_HISTORY_DAYS else "ok", json.dumps(excluded or [])))
     return len(rows)
 
 
@@ -405,9 +449,13 @@ def download(symbol: str) -> int:
     if meta.get("currency") != "USD" or meta.get("symbol", symbol) != symbol:
         raise UpstreamFetchError(f"Yahoo {symbol}: this is not the US listing in dollars")
     rows, incomplete = parse_history(frame, symbol)
+    rows, excluded = drop_placeholders(rows)
+    if not rows:
+        raise UpstreamFetchError(f"Yahoo {symbol}: no day with a trade")
+    incomplete = [d for d in incomplete if not any(a <= d <= b for a, b in excluded)]
     return save(symbol, rebuild(symbol, rows), incomplete,
                 {"name": meta.get("longName") or meta.get("shortName"), "instrument_type": meta.get("instrumentType"),
-                 "exchange": meta.get("fullExchangeName") or meta.get("exchangeName")})
+                 "exchange": meta.get("fullExchangeName") or meta.get("exchangeName")}, excluded)
 
 
 def download_all(wanted: list[str], sleep: Callable[[float], None], progress: Callable[[str], None] = lambda text: None) -> dict[str, Any]:
@@ -452,7 +500,8 @@ def _bar(row: Any) -> dict[str, Any]:
 def coverage(row: Any) -> dict[str, Any]:
     out = {k: row[k] for k in ("symbol", "obtained_date", "name", "instrument_type", "exchange", "first_date", "last_date",
                                "day_count", "price_check_failed_days", "status")}
-    return {**out, "incomplete_days": json.loads(row["incomplete_days"]), "unclassified_events": json.loads(row["unclassified_events"])}
+    return {**out, "incomplete_days": json.loads(row["incomplete_days"]),
+            "excluded_ranges": [{"first_date": a, "last_date": b} for a, b in json.loads(row["excluded_ranges"])], "unclassified_events": json.loads(row["unclassified_events"])}
 
 
 def list_updates() -> dict[str, Any]:
@@ -497,6 +546,47 @@ def newest_run(db: sqlite3.Connection, symbol: str) -> Any:
     if row is None:
         raise NotDownloaded(f"{symbol} has not been downloaded (tools/us_price_update.py)")
     return row
+
+
+REVIEWED_UNTIL = date(2026, 12, 24)     # falls up to here were screened by hand against 10-K texts (2026-12-28)
+FALL, GAP = -0.10, -0.08                # against the median of all symbols; the gap is from the last close to the open
+CASH_SHARE = 0.08
+
+
+def review(since: Optional[date] = None) -> list[dict[str, Any]]:
+    """Days that look like an event nobody has classified. A person looks them up and adds a row to EVENTS_FILE, or moves REVIEWED_UNTIL.
+    fall            after `since`: the price opened far lower, more than the market, and stayed: a spin-off or split that upstream
+                    does not list looks like this, and so does bad news. A spin-off worth less than about 10% is not found.
+    distribution    any day: cash worth 8% of the price or more, or cash that did not move the price: may be a spin-off or an error"""
+    from collections import deque
+    from statistics import median
+
+    since = since or REVIEWED_UNTIL
+    out, falls, moves = [], [], {}
+    with store() as db:
+        for symbol in symbols():
+            before, volumes, usual = None, deque(maxlen=5), deque(maxlen=8)
+            for day, bar in latest_rows(db, "bar", "trade_date", symbol).items():
+                volumes.append(bar["volume"])
+                if before:
+                    previous = before["close"] * before["split_factor"] / bar["split_factor"]
+                    move = bar["close"] / previous - 1
+                    if day > since.isoformat():
+                        moves.setdefault(day, []).append(move)
+                        if not bar["event_kind"] and not bar["dividend"] and bar["volume"] < 10 * median(volumes):
+                            falls.append((symbol, day, move, bar["open"] / previous - 1))
+                    if bar["dividend"]:
+                        share = bar["dividend"] / previous
+                        still = share >= 0.035 and share > 3 * median(usual or [0]) and move > 0
+                        if not bar["event_kind"] and (share >= CASH_SHARE or still):
+                            out.append({"symbol": symbol, "trade_date": day, "reason": "distribution", "size": round(share, 3)})
+                        usual.append(share)
+                before = bar
+    for symbol, day, move, gap in falls:
+        market = median(moves[day])
+        if move - market <= FALL and gap - market <= GAP:
+            out.append({"symbol": symbol, "trade_date": day, "reason": "fall", "size": round(move, 3)})
+    return sorted(out, key=lambda x: (x["trade_date"], x["symbol"]))
 
 
 def get_prices(symbol: str, as_of: date, days: int = 30) -> dict[str, Any]:

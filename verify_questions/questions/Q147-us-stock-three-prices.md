@@ -43,12 +43,15 @@ ORDER BY total_return DESC
 ## 斷言（每句回傳違規列，0 列 = PASS）
 
 ### C1 completeness — 每個代號從第一天到最後一天，沒有少掉 SPY 有交易的日子，也沒有多出來的日子
+沒有成交而排除的區間（`excluded_ranges`）不算。
 ```sql
 WITH days AS (SELECT DISTINCT symbol, trade_date FROM pop.us_stock_daily),
 spy AS (SELECT trade_date FROM days WHERE symbol = 'SPY'),
 span AS (SELECT symbol, greatest(min(trade_date), (SELECT min(trade_date) FROM spy)) AS a, max(trade_date) AS b FROM days GROUP BY symbol)
 SELECT 'missing' AS problem, s.symbol, spy.trade_date FROM span s JOIN spy ON spy.trade_date BETWEEN s.a AND s.b
 LEFT JOIN days d ON d.symbol = s.symbol AND d.trade_date = spy.trade_date WHERE d.symbol IS NULL
+  AND NOT EXISTS (SELECT 1 FROM pop.us_stock_coverage c, jsonb_array_elements(c.excluded_ranges) x
+                  WHERE c.symbol = s.symbol AND spy.trade_date::text BETWEEN x->>'first_date' AND x->>'last_date')
 UNION ALL
 SELECT 'extra', d.symbol, d.trade_date FROM days d JOIN span s USING (symbol) LEFT JOIN spy ON spy.trade_date = d.trade_date
 WHERE d.trade_date BETWEEN s.a AND s.b AND spy.trade_date IS NULL
@@ -104,5 +107,32 @@ SELECT symbol, trade_date, split_ratio, dividend, event_kind FROM p
 WHERE (before IS NULL AND (split_factor <> 1 OR total_return_factor <> 1))
    OR (before IS NOT NULL AND abs(split_factor / sf / coalesce(split_ratio, 1) - 1) > 1e-6)
    OR (before IS NOT NULL AND split_ratio IS NULL
-       AND abs(total_return_factor / tf * (1 - coalesce(dividend, 0) / before) - 1) > 1e-6)
+       AND abs(total_return_factor / tf * (1 - CASE WHEN return_status = 'dividend_doubtful' THEN 0 ELSE coalesce(dividend, 0) END / before) - 1) > 1e-6)
+```
+
+### C7 completeness — 大額分派都分類過：不是分拆，就是查證過的現金股利
+有列代表要查公司公告，再補 `app/us_price_events.csv`。
+```sql
+WITH b AS (SELECT DISTINCT ON (symbol, trade_date) * FROM pop.us_stock_daily ORDER BY symbol, trade_date, obtained_date DESC),
+p AS (SELECT *, lag(close) OVER (PARTITION BY symbol ORDER BY trade_date) AS before FROM b)
+SELECT symbol, trade_date, round(dividend / before, 3) AS share FROM p WHERE dividend >= 0.08 * before AND event_kind IS NULL
+```
+
+### C8 accuracy — 沒有漏列的分拆或分割：2026-12-24 以後，開盤就比大盤多跌一成的日子都查證過
+真的壞消息也會列出來，所以有列是待查清單，不一定是錯。之前的日子已用公司 10-K 查過（2026-12-28）。同樣的檢查在 `python tools/us_price_update.py review`。
+```sql
+WITH b AS (SELECT DISTINCT ON (symbol, trade_date) * FROM pop.us_stock_daily WHERE trade_date > DATE '2026-12-14' ORDER BY symbol, trade_date, obtained_date DESC),
+p AS (SELECT symbol, trade_date, event_kind, dividend, close * split_factor / lag(close * split_factor) OVER w - 1 AS move,
+             open * split_factor / lag(close * split_factor) OVER w - 1 AS gap FROM b WINDOW w AS (PARTITION BY symbol ORDER BY trade_date)),
+m AS (SELECT trade_date, percentile_cont(0.5) WITHIN GROUP (ORDER BY move) AS market FROM p GROUP BY trade_date)
+SELECT p.symbol, p.trade_date, round(p.move::numeric, 3) AS move FROM p JOIN m USING (trade_date)
+WHERE p.trade_date > DATE '2026-12-24' AND p.event_kind IS NULL AND p.dividend IS NULL AND p.move - m.market <= -0.10 AND p.gap - m.market <= -0.08
+```
+
+### C9 completeness — 沒有連續 20 天以上零成交的填充值
+```sql
+WITH b AS (SELECT DISTINCT ON (symbol, trade_date) * FROM pop.us_stock_daily ORDER BY symbol, trade_date, obtained_date DESC),
+g AS (SELECT symbol, trade_date, volume = 0 AND high = low AS filler,
+             count(*) FILTER (WHERE NOT (volume = 0 AND high = low)) OVER (PARTITION BY symbol ORDER BY trade_date) AS run FROM b)
+SELECT symbol, min(trade_date), max(trade_date), count(*) FROM g WHERE filler GROUP BY symbol, run HAVING count(*) >= 20
 ```
