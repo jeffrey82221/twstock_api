@@ -11,8 +11,11 @@ subsidiaries       no_names          the exhibit was read, but no list was recog
 """
 from __future__ import annotations
 
+import html
 import re
 from typing import Optional
+
+from lxml import html as lxml_html
 
 from . import sec_places, sec_text
 
@@ -217,23 +220,31 @@ def subsidiaries(raw: bytes) -> dict:
 
 
 # ---------- which documents a filing has ----------
-def filing_documents(raw: bytes) -> list[dict]:
-    """The documents of a filing from its index page (<accession>-index.htm): type, file name, size and link."""
-    from lxml import html
+_XML_DECLARATION = re.compile(r"^\s*<\?xml[^>]*\?>")
 
+
+def filing_documents(raw: bytes) -> list[dict]:
+    """The documents of a filing from its index page (<accession>-index.htm): type, file name and link. The site answers
+    with a web page or, for the same address, with XML. ValueError if it is neither."""
+    page = _XML_DECLARATION.sub("", sec_text.decode(raw))
     out = []
-    for row in html.fromstring(sec_text.decode(raw)).iter("tr"):
-        cells = row.findall("td")
-        link = row.find(".//a[@href]")
-        if len(cells) != 5 or link is None:
-            continue
-        href = re.sub(r"^/ix\?doc=", "", link.get("href"))
-        if href.endswith("/"):
-            continue                                                   # before 2001: only inside the full text of the filing
-        size = sec_text._clean(cells[4].text_content())
-        out.append({"type": sec_text._clean(cells[3].text_content()), "description": sec_text._clean(cells[1].text_content()),
-                    "document": href.rsplit("/", 1)[-1], "url": f"https://www.sec.gov{href}", "size": int(size) if size.isdigit() else None})
-    return out
+    for block in re.findall(r"<file>(.*?)</file>", page, re.S):
+        fields = {tag: html.unescape(value).strip() for tag, value in re.findall(r"<(type|doc|doc-href)>(.*?)</\1>", block, re.S)}
+        out.append((fields.get("type", ""), fields.get("doc-href", "")))
+    if not out:
+        for row in lxml_html.fromstring(page).iter("tr"):
+            cells, link = row.findall("td"), row.find(".//a[@href]")
+            if len(cells) == 5 and link is not None:
+                out.append((sec_text._clean(cells[3].text_content()), link.get("href")))
+    documents = []
+    for kind, href in out:
+        path = re.sub(r"^(?:https://www\.sec\.gov)?(?:/ix\?doc=)?", "", href)
+        path = re.sub(r"/data/0+", "/data/", path)                     # the XML pads the number, which is redirected
+        if path.startswith("/Archives/") and not path.endswith("/"):   # before 2001 an exhibit has no file of its own
+            documents.append({"type": kind, "document": path.rsplit("/", 1)[-1], "url": f"https://www.sec.gov{path}"})
+    if not documents:
+        raise ValueError("no documents on the index page")
+    return documents
 
 
 def split_submission(raw: bytes) -> list[tuple[str, bytes]]:

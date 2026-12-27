@@ -1169,6 +1169,98 @@ class SecTextUpdateScansResponse(_SecUpdatePart):
     items: list[SecFilingScan] = Field(..., description="這次完成搜尋的申報，沒有提到任何台灣公司的也在內。")
 
 
+class _SecAnnualPart(BaseModel):
+    cik: int = Field(..., description="SEC 公司代碼。")
+    accession_number: str = Field(..., description="申報編號。")
+    form: str = Field(..., description="表格：`10-K`、`10-K405`、`10-KT`；`/A` 是修正申報，不取代原本的版本。")
+    filing_date: date = Field(..., description="申報日（美東）。")
+    report_date: date | None = Field(None, description="會計年度結束日。")
+    available_at: datetime = Field(..., description="公眾可讀到的台北時間。")
+    available_date: date = Field(..., description="可得日（台北）。")
+    available_basis: str = Field(..., description="可得時間的依據，同申報清單。")
+    obtained_date: date = Field(..., description="本系統讀出的日子。")
+    url: str | None = Field(None, description="所在文件的連結；沒有文件時為 null。")
+
+
+class SecBusiness(_SecAnnualPart):
+    """一份 10-K 的 Item 1 業務說明。"""
+
+    status: str = Field(..., description=(
+        "`extracted` 切出 Item 1；`combined` Item 1 和 2 合寫；其餘沒有內文：`refers_elsewhere` 只寫見他處；"
+        "`index_only` 只有目錄或對照索引；`not_found` 找不到標題（多半是只修正部分內容的 10-K/A）；`no_document`、`download_failed` 沒讀到文件。"))
+    text: str | None = Field(None, description="Item 1 全文，一段一行，去掉頁碼與目錄連結。")
+    text_length: int = Field(..., description="字元數。")
+    heading: str | None = Field(None, description="起點標題。")
+    next_heading: str | None = Field(None, description="終點標題。")
+
+
+class SecSubsidiary(BaseModel):
+    """Exhibit 21 的一列。"""
+
+    number: int = Field(..., description="在清單裡的順序。")
+    name: str = Field(..., description="公司名稱，照原文。")
+    place_text: str | None = Field(None, description="註冊地原文。")
+    place: str | None = Field(None, description="註冊地（美國為州名）；認不出為 null。")
+    country: str | None = Field(None, description="國家或地區，例：`Taiwan`。`Georgia` 可能是州也可能是國家，為 null。")
+    document: str | None = Field(None, description="附件檔名；2001 年以前包在整份申報裡，為 null。")
+
+
+class SecSubsidiaryList(_SecAnnualPart):
+    """一份 10-K 的 Exhibit 21 子公司名單。"""
+
+    status: str = Field(..., description=(
+        "`extracted` 有名單；`no_exhibit` 這份申報沒有附 Exhibit 21，**不代表沒有子公司**；`no_subsidiaries` 附件寫明沒有子公司；"
+        "`no_names` 讀了附件但認不出名單；`no_document`、`download_failed` 沒讀到。"))
+    count: int = Field(..., description="列數。")
+    without_place: int = Field(..., description="認不出註冊地的列數。")
+    partial_list: bool = Field(..., description="附件寫明只列重要子公司或省略部分公司。false 只代表沒有寫明。")
+    items: list[SecSubsidiary] = Field(..., description="名單。")
+
+
+class SecAmendment(BaseModel):
+    accession_number: str = Field(..., description="申報編號。")
+    form: str = Field(..., description="表格。")
+    filing_date: date = Field(..., description="申報日。")
+    available_date: date = Field(..., description="可得日。")
+    status: str = Field(..., description="這份修正申報裡同一部分的狀態。")
+
+
+class _SecAnnualReport(BaseModel):
+    as_of: date = Field(..., description="查詢日。")
+    amendments: list[SecAmendment] = Field(..., description="之後到查詢日已公開的修正申報；內容用 `accession_number` 另外查。")
+    source: str = Field(..., description="資料來源。")
+
+
+class SecBusinessResponse(_SecAnnualReport):
+    """`GET /api/sec/companies/{company}/business` 回應。"""
+
+    report: SecBusiness
+
+
+class SecSubsidiariesResponse(_SecAnnualReport):
+    """`GET /api/sec/companies/{company}/subsidiaries` 回應。"""
+
+    report: SecSubsidiaryList
+
+
+class SecAnnualUpdateListResponse(BaseModel):
+    """`GET /api/sec/annual-updates` 回應。"""
+
+    count: int = Field(..., description="筆數。")
+    updates: list[SecUpdate] = Field(..., description="哪家公司在哪一天讀出了年報內容。")
+    companies_in_scope: int = Field(..., description="公司清單的家數。")
+    not_read: list[str] = Field(..., description="還沒讀的公司。")
+    no_10k: list[str] = Field(..., description="沒有 10-K 的公司（多半改交 20-F），不適用。")
+
+
+class SecAnnualUpdateBusinessResponse(_SecUpdatePart):
+    items: list[SecBusiness] = Field(..., description="這次讀出的 Item 1，每份申報一筆，沒切出來的也在內。")
+
+
+class SecAnnualUpdateSubsidiariesResponse(_SecUpdatePart):
+    items: list[SecSubsidiaryList] = Field(..., description="這次讀出的 Exhibit 21，每份申報一筆，沒有附件的也在內。")
+
+
 class MaterialInfoItem(BaseModel):
     """MOPS 重大訊息的單則公告。"""
 

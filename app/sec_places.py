@@ -43,7 +43,10 @@ for _name in ("Afghanistan|Albania|Algeria|Andorra|Angola|Anguilla|Antigua and B
     COUNTRIES.setdefault(_name, "")
 
 _PREFIX = re.compile(r"^(?:the )?(?:state|commonwealth|province|kingdom|republic|laws|law) of (?:the )?", re.I)
-_SUFFIX = re.compile(r"\s+(?:usa|u s a|u s|us|corporation|corp|company|limited partnership|l p|lp|llc|l l c|inc|branch|limited liability company|general partnership|partnership|statutory trust|business trust)$", re.I)
+_SUFFIX = re.compile(r"\s+(?:usa|u s a|u s|us|corporation|corp|company|limited partnership|l p|lp|llc|l l c|inc|limited liability company|general partnership|partnership|statutory trust|business trust)$", re.I)
+
+
+_COMPANY = re.compile(r"\b(?:inc|corp|corporation|company|co|llc|ltd|limited|l\.?p|gmbh|s\.?a|b\.?v|n\.?v|a\.?g|pte|pty|plc)\b", re.I)
 
 
 def _key(text: str) -> str:
@@ -80,6 +83,6 @@ def find(text: str, adjectives: bool = False) -> Optional[tuple[str, str]]:
             return _LOOKUP[candidate]
     if adjectives and key in ADJECTIVES:
         return ADJECTIVES[key], ADJECTIVES[key]
-    if "," in cleaned and len(tail := cleaned.rsplit(",", 1)[1].strip()) > 2 and re.fullmatch(r"[^\W\d][\w .'’()/-]{1,40}", cleaned.rsplit(",", 1)[0].strip()):
+    if "," in cleaned and not _COMPANY.search(cleaned) and len(tail := cleaned.rsplit(",", 1)[1].strip()) > 2 and re.fullmatch(r"[^\W\d][\w .'’()/-]{1,40}", cleaned.rsplit(",", 1)[0].strip()):
         return find(tail)
     return None

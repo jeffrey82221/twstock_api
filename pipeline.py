@@ -36,6 +36,7 @@ MANUAL_SEEDS = frozenset({
     'openfun_company_list',             # OpenFun company registry, one request per company; refreshed only when research needs it
     'sec_update_list',                  # reads only what tools/sec_update.py has downloaded; run that first
     'sec_text_update_list',             # same, after `aliases`, `mentions` and `agreements` of the same tool
+    'sec_annual_update_list',           # same, after `annual`
     'sec_tw_alias_list',                # the names those scans looked for
     'taifex_derivatives_day_list',      # decided 2026-12-26: missing days are filled from FinMind when needed
     'taiwan_vix_estimate_day_list',     # same decision; three FinMind requests per month of data

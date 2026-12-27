@@ -23,11 +23,16 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pathlib import Path
 
-from . import comtrade_source, factory_registry_source, finmind_news_source, foreign_ownership_source, icchain, institutional_source, mops_financial_analysis, mops_material_info_source, mops_quarterly_financials, ohlcv_source, openfun_announcements_source, openfun_company_source, sec_edgar_source, sec_filing_text, sec_text_search, taifex_source, taiwan_vix_estimate, twse_sbl_source, us_macro_source, us_trade_source, valuation_source
+from . import comtrade_source, factory_registry_source, finmind_news_source, foreign_ownership_source, icchain, institutional_source, mops_financial_analysis, mops_material_info_source, mops_quarterly_financials, ohlcv_source, openfun_announcements_source, openfun_company_source, sec_annual_filings, sec_edgar_source, sec_filing_text, sec_text_search, taifex_source, taiwan_vix_estimate, twse_sbl_source, us_macro_source, us_trade_source, valuation_source
 from .request_deadline import run_with_deadline, shared
 from .errors import UpstreamQuotaError
 from .sources import UpstreamFetchError
 from .schemas import (
+    SecAnnualUpdateBusinessResponse,
+    SecAnnualUpdateListResponse,
+    SecAnnualUpdateSubsidiariesResponse,
+    SecBusinessResponse,
+    SecSubsidiariesResponse,
     BusinessItemsResponse,
     ChainResponse,
     ChainsListResponse,
@@ -1159,6 +1164,71 @@ def api_sec_text_update_agreements(cik: int, obtained_date: date = Query(..., de
          summary="SEC：一次更新搜尋過的申報（含沒有提到的）", description=_SEC_TEXT_NOTE)
 def api_sec_text_update_scans(cik: int, obtained_date: date = Query(..., description="取得日。")):
     return _sec_text(lambda: sec_filing_text.get_update(cik, obtained_date, "scans"))
+
+
+_SEC_ANNUAL_NOTES = (
+    "`as_of` 當天已公開的最新一份 10-K（不含修正申報）；之後的 10-K/A 列在 `amendments`，不會蓋掉原本的版本。"
+    "只有 `app/sec_companies.csv` 的公司，而且要先執行 `python tools/sec_update.py annual`；改交 20-F 的外國公司沒有資料。"
+    "**先看 `status`**：不是 `extracted`（或 `combined`）時沒有內容，原因寫在欄位說明，不可當成「沒有」。\n\n" + _SEC_NOTES
+)
+_SecAccession = Query(None, pattern=r"^\d{10}-\d{2}-\d{6}$", description="指定某一份申報（可以是修正申報）。")
+
+
+async def _sec_annual(company: str, as_of: date | None, part: str, accession: str | None) -> dict:
+    day = _sec_day(as_of)
+    try:
+        cik = await sec_edgar_source.resolve(company)
+        return await asyncio.to_thread(sec_annual_filings.get_report, cik, day, part, accession)
+    except sec_edgar_source.NoData as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+
+
+@app.get("/api/sec/companies/{company}/business", response_model=SecBusinessResponse, tags=["SEC EDGAR"],
+         summary="美國公司 10-K 的 Item 1 業務說明", description=_SEC_ANNUAL_NOTES)
+async def api_sec_business(
+    company: str = _SecCompanyId,
+    as_of: date | None = Query(None, description="查詢日（台北），預設今天。"),
+    accession_number: str | None = _SecAccession,
+):
+    return await _sec_annual(company, as_of, "business", accession_number)
+
+
+@app.get("/api/sec/companies/{company}/subsidiaries", response_model=SecSubsidiariesResponse, tags=["SEC EDGAR"],
+         summary="美國公司 10-K 的 Exhibit 21 子公司名單",
+         description="名稱與註冊地照原文；`country=Taiwan` 是台灣據點。依規定可以只列重要子公司，**名單沒有列出不代表不存在**。\n\n" + _SEC_ANNUAL_NOTES)
+async def api_sec_subsidiaries(
+    company: str = _SecCompanyId,
+    as_of: date | None = Query(None, description="查詢日（台北），預設今天。"),
+    country: str | None = Query(None, description="只看這個國家或地區，例：`Taiwan`。`count` 仍是整份名單的列數。"),
+    accession_number: str | None = _SecAccession,
+):
+    answer = await _sec_annual(company, as_of, "subsidiaries", accession_number)
+    if country:
+        items = [i for i in answer["report"]["items"] if (i["country"] or "").lower() == country.lower()]
+        answer = {**answer, "report": {**answer["report"], "items": items}}
+    return answer
+
+
+@app.get("/api/sec/annual-updates", response_model=SecAnnualUpdateListResponse, tags=["SEC EDGAR"],
+         summary="SEC：公司清單裡已讀出的年報內容",
+         description="`db/poc/sec_annual_update_list.sql` 讀它。**只讀本機，不打上游**：先執行 `python tools/sec_update.py annual`。\n\n" + _SEC_NOTES)
+def api_sec_annual_updates():
+    return sec_annual_filings.list_updates()
+
+
+_SEC_ANNUAL_UPDATE_NOTE = "只讀本機已讀出的內容，不打上游；該日沒有內容回 404。值取自 `/api/sec/annual-updates`。\n\n" + _SEC_NOTES
+
+
+@app.get("/api/sec/annual-updates/{cik}/business", response_model=SecAnnualUpdateBusinessResponse, tags=["SEC EDGAR"],
+         summary="SEC：一次更新讀出的 Item 1 業務說明", description=_SEC_ANNUAL_UPDATE_NOTE)
+def api_sec_annual_update_business(cik: int, obtained_date: date = Query(..., description="取得日。")):
+    return _sec_text(lambda: sec_annual_filings.get_update(cik, obtained_date, "business"))
+
+
+@app.get("/api/sec/annual-updates/{cik}/subsidiaries", response_model=SecAnnualUpdateSubsidiariesResponse, tags=["SEC EDGAR"],
+         summary="SEC：一次更新讀出的 Exhibit 21 子公司名單", description=_SEC_ANNUAL_UPDATE_NOTE)
+def api_sec_annual_update_subsidiaries(cik: int, obtained_date: date = Query(..., description="取得日。")):
+    return _sec_text(lambda: sec_annual_filings.get_update(cik, obtained_date, "subsidiaries"))
 
 
 _MATERIAL_INFO_NOTES = (
