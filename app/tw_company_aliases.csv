@@ -1,0 +1,477 @@
+stock_id,company_name,alias,kind,source,note,valid_from,valid_to
+1229,聯華實業控股股份有限公司,Lien Hwa Industrial Holdings Corporation,legal,MOPS 公司基本資料「英文全名」,
+1256,鮮活控股股份有限公司,"Sunjuice Holdings Co., Limited",legal,MOPS 公司基本資料「英文全名」,
+1337,亞洲塑膠再生資源控股有限公司,Asia Plastic Recycling Holding Limited,legal,MOPS 公司基本資料「英文全名」,
+1338,廣華控股有限公司,Hiroca Holdings Ltd.,legal,MOPS 公司基本資料「英文全名」,
+1340,勝悅新材料有限公司,VICTORY NEW MATERIALS LIMITED COMPANY,legal,MOPS 公司基本資料「英文全名」,
+1341,富林塑膠工業(開曼)控股(股)公司,"Fulin Plastic Industry (Cayman) Holding Co.,",legal,MOPS 公司基本資料「英文全名」,
+1591,英屬開曼群島商駿吉控股(股)公司,"Inmax Holding Co., Ltd.",legal,MOPS 公司基本資料「英文全名」,
+1626,艾美特(開曼)國際有限公司,Airmate (Cayman) International Co. Limited,legal,MOPS 公司基本資料「英文全名」,
+1702,南僑投資控股股份有限公司,"Namchow Holdings Co., Ltd.",legal,MOPS 公司基本資料「英文全名」,
+1907,永豐餘投資控股股份有限公司,YFY Inc.,legal,MOPS 公司基本資料「英文全名」,
+2104,國際中橡投資控股股份有限公司,"International CSRC Investment Holdings Co.,",legal,MOPS 公司基本資料「英文全名」,
+2115,六暉控股股份有限公司,LU HAI HOLDING CORP.,legal,MOPS 公司基本資料「英文全名」,
+2236,百達精密工業股份有限公司,"Patec Precision Industry Co., Ltd.",legal,MOPS 公司基本資料「英文全名」,
+2239,開曼英利工業股份有限公司,"Cayman Engley Industrial Co., Ltd.",legal,MOPS 公司基本資料「英文全名」,
+2248,華勝汽車電子股份有限公司,"Shining Victory Motor Electronic Co., Ltd.",legal,MOPS 公司基本資料「英文全名」,
+2250,第一化成控股(開曼)股份有限公司,IKKA Holdings (Cayman) Limited,legal,MOPS 公司基本資料「英文全名」,
+2505,國揚實業股份有限公司,"KUOYANG DEVELOPMENT CO.,LTD",legal,MOPS 公司基本資料「英文全名」,
+2524,京城建設股份有限公司,"King's Town Construction Co., LTD.",legal,MOPS 公司基本資料「英文全名」,
+2530,大華建設股份有限公司,"DELPHA CONSTRUCTION CO.,LTD.",legal,MOPS 公司基本資料「英文全名」,
+2536,宏普建設股份有限公司,"Hong Pu Real Estate Development CO.,LTD.",legal,MOPS 公司基本資料「英文全名」,
+2538,基泰建設股份有限公司,"Kee Tai Properties Co.,Ltd",legal,MOPS 公司基本資料「英文全名」,
+2539,櫻花建設股份有限公司,"SAKURA DEVELOPMENT CO.,LTD",legal,MOPS 公司基本資料「英文全名」,
+2596,綠意開發股份有限公司,ReaLy Development & Construction Corp.,legal,MOPS 公司基本資料「英文全名」,
+2637,慧洋海運股份有限公司,"Wisdom Marine Lines Co., Limited",legal,MOPS 公司基本資料「英文全名」,
+2641,正德海運股份有限公司,Franbo Lines Corp.,legal,MOPS 公司基本資料「英文全名」,
+2643,捷迅股份有限公司,"Soonest Express Co., Ltd.",legal,MOPS 公司基本資料「英文全名」,
+2701,萬華企業股份有限公司,WANHWA ENTERPRISE COMPANY,legal,MOPS 公司基本資料「英文全名」,
+2706,第一華僑大飯店股份有限公司,FIRST HOTEL COMPANY LTD.,legal,MOPS 公司基本資料「英文全名」,
+2719,台鋼燦星國際旅行社股份有限公司,TSG Star Travel Corp.,legal,MOPS 公司基本資料「英文全名」,
+2723,開曼美食達人股份有限公司,Gourmet Master Co. Ltd.,legal,MOPS 公司基本資料「英文全名」,
+2724,藝舍國際創新股份有限公司,Architectural Aesthetics Global Development,legal,MOPS 公司基本資料「英文全名」,
+2726,雅茗天地股份有限公司,Yummy Town (Cayman) Holdings Corporation,legal,MOPS 公司基本資料「英文全名」,
+2731,雄獅旅行社股份有限公司,"Lion Travel Service Co., Ltd.",legal,MOPS 公司基本資料「英文全名」,
+2734,易飛網國際旅行社股份有限公司,"Ezfly International Travel Agent Co., Ltd.",legal,MOPS 公司基本資料「英文全名」,
+2736,富野大飯店股份有限公司,HOYA Resort Hotel Group,legal,MOPS 公司基本資料「英文全名」,
+2743,山富國際旅行社股份有限公司,"Richmond International Travel & Tours Co.,Ltd",legal,MOPS 公司基本資料「英文全名」,
+2745,五福旅行社股份有限公司,"LIFE TRAVEL & TOURIST SERVICE CO., LTD.",legal,MOPS 公司基本資料「英文全名」,
+2762,世界健身股份有限公司,World Gym Corporation,legal,MOPS 公司基本資料「英文全名」,
+2812,台中商業銀行股份有限公司,"TAICHUNG COMMERCIAL BANK Co., Ltd.",legal,MOPS 公司基本資料「英文全名」,
+2816,旺旺友聯產物保險股份有限公司,"Union Insurance Co., Ltd.",legal,MOPS 公司基本資料「英文全名」,
+2820,中華票券金融股份有限公司,China Bills Finance Corporation,legal,MOPS 公司基本資料「英文全名」,
+2832,台灣產物保險股份有限公司,"Taiwan Fire & Marine Insurance Co., Ltd.",legal,MOPS 公司基本資料「英文全名」,
+2834,臺灣中小企業銀行股份有限公司,"TAIWAN BUSINESS BANK,LTD.",legal,MOPS 公司基本資料「英文全名」,
+2836,高雄銀行股份有限公司,"BANK OF KAOHSIUNG,CO.,LTD.",legal,MOPS 公司基本資料「英文全名」,
+2838,聯邦商業銀行股份有限公司,UNION BANK OF TAIWAN,legal,MOPS 公司基本資料「英文全名」,
+2845,遠東國際商業銀行股份有限公司,FAR EASTERN INTERNATIONAL BANK,legal,MOPS 公司基本資料「英文全名」,
+2849,安泰商業銀行股份有限公司,EnTie Commercial Bank,legal,MOPS 公司基本資料「英文全名」,
+2850,新光產物保險股份有限公司,"SHINKONG INSURANCE CO., LTD.",legal,MOPS 公司基本資料「英文全名」,
+2851,中央再保險股份有限公司,Central Reinsurance Corporation,legal,MOPS 公司基本資料「英文全名」,
+2852,第一產物保險股份有限公司,"THE FIRST INSURANCE CO., LTD.",legal,MOPS 公司基本資料「英文全名」,
+2855,統一綜合證券股份有限公司,President Securities Corporation,legal,MOPS 公司基本資料「英文全名」,
+2880,華南金融控股股份有限公司,"HUA NAN FINANCIAL HOLDINGS CO., LTD.",legal,MOPS 公司基本資料「英文全名」,
+2881,富邦金融控股股份有限公司,"Fubon Financial Holding Co., Ltd.",legal,MOPS 公司基本資料「英文全名」,
+2882,國泰金融控股股份有限公司,"CATHAY FINANCIAL HOLDING CO., LTD.",legal,MOPS 公司基本資料「英文全名」,
+2883,凱基金融控股股份有限公司,"KGI Financial Holding Co., Ltd.",legal,MOPS 公司基本資料「英文全名」,
+2884,玉山金融控股股份有限公司,"E.SUN FINANCIAL HOLDING COMPANY,LTD.",legal,MOPS 公司基本資料「英文全名」,
+2885,元大金融控股股份有限公司,"Yuanta Financial Holding Co., Ltd",legal,MOPS 公司基本資料「英文全名」,
+2886,兆豐金融控股股份有限公司,Mega Financial Holding Company Ltd.,legal,MOPS 公司基本資料「英文全名」,
+2887,台新新光金融控股股份有限公司,"TS Financial Holding Co., Ltd.",legal,MOPS 公司基本資料「英文全名」,
+2889,國票金融控股股份有限公司,"IBF Financial Holdings Co., Ltd.",legal,MOPS 公司基本資料「英文全名」,
+2890,永豐金融控股股份有限公司,SINOPAC FINANCIAL HOLDINGS COMPANY LIMITED,legal,MOPS 公司基本資料「英文全名」,
+2891,中國信託金融控股股份有限公司,"CTBC FINANCIAL HOLDING CO., LTD.",legal,MOPS 公司基本資料「英文全名」,
+2892,第一金融控股股份有限公司,First Financial Holding Co. Ltd.,legal,MOPS 公司基本資料「英文全名」,
+2897,王道商業銀行股份有限公司,"O-Bank Co., Ltd.",legal,MOPS 公司基本資料「英文全名」,
+2901,欣欣大眾市場股份有限公司,SHIN SHIN CO LTD.,legal,MOPS 公司基本資料「英文全名」,
+2905,三商投資控股股份有限公司,"MERCURIES & ASSOCIATES HOLDING, LTD.",legal,MOPS 公司基本資料「英文全名」,
+2923,鼎固控股有限公司,Sino Horizon Holdings Limited,legal,MOPS 公司基本資料「英文全名」,
+2924,開曼群島宏太股份有限公司,Cayman Island Grand Galactica Corp Limited,legal,MOPS 公司基本資料「英文全名」,
+2929,淘帝國際控股有限公司,TOPBI International Holdings Limited,legal,MOPS 公司基本資料「英文全名」,
+2939,永邑國際集團股份有限公司,"Yong Yi International Group Co., Ltd",legal,MOPS 公司基本資料「英文全名」,
+3661,世芯電子股份有限公司,"Alchip Technologies, Limited",legal,MOPS 公司基本資料「英文全名」,
+3664,安瑞科技股份有限公司,Array Inc.,legal,MOPS 公司基本資料「英文全名」,
+3665,貿聯控股(BizLink Holding Inc.),BizLink Holding Inc.,legal,MOPS 公司基本資料「英文全名」,
+3673,"TPK Holding Co., Ltd.","TPK Holding Co., Ltd.",legal,MOPS 公司基本資料「英文全名」,
+3702,大聯大控股股份有限公司,WPG HOLDINGS LIMITED,legal,MOPS 公司基本資料「英文全名」,
+3703,欣陸投資控股股份有限公司,CONTINENTAL HOLDINGS CORP.,legal,MOPS 公司基本資料「英文全名」,
+3704,合勤投資控股股份有限公司,Zyxel Group Corporation,legal,MOPS 公司基本資料「英文全名」,
+3705,永信國際投資控股股份有限公司,YungShin Global Holding Corporation,legal,MOPS 公司基本資料「英文全名」,
+3708,上緯國際控股股份有限公司,"Swancor Holding Co., LTD.",legal,MOPS 公司基本資料「英文全名」,
+3709,鑫聯大投資控股股份有限公司,Trigold Holdings Limited,legal,MOPS 公司基本資料「英文全名」,
+3710,連展投資控股股份有限公司,ACON Holding Inc.,legal,MOPS 公司基本資料「英文全名」,
+3711,日月光投資控股股份有限公司,"ASE Technology Holding Co., Ltd.",legal,MOPS 公司基本資料「英文全名」,
+3712,永崴投資控股股份有限公司,"FIT Holding Co., Ltd.",legal,MOPS 公司基本資料「英文全名」,
+3713,新晶投資控股股份有限公司,"Hsinjing Holding Co., Ltd.",legal,MOPS 公司基本資料「英文全名」,
+3714,富采控股股份有限公司,ENNOSTAR Inc.,legal,MOPS 公司基本資料「英文全名」,
+3715,定穎投資控股股份有限公司,"Dynamic Holding Co., Ltd.",legal,MOPS 公司基本資料「英文全名」,
+3716,中化控股股份有限公司,Cenra Inc.,legal,MOPS 公司基本資料「英文全名」,
+3717,聯嘉光電投資控股股份有限公司,"Excellence Optoelectronics Holding Co., Inc.",legal,MOPS 公司基本資料「英文全名」,
+3718,中光電投資控股股份有限公司,CoreIntelligence Holdings Corporation,legal,MOPS 公司基本資料「英文全名」,
+4137,麗豐股份有限公司,CHLITINA HOLDING LIMITED,legal,MOPS 公司基本資料「英文全名」,
+4139,馬光保健控股股份有限公司,MA KUANG HEALTHCARE HOLDING LIMITED,legal,MOPS 公司基本資料「英文全名」,
+4148,全宇生技控股有限公司,All Cosmos Bio-Tech Holding Corporation,legal,MOPS 公司基本資料「英文全名」,
+4154,樂威科股份有限公司,"Raku Co., Ltd",legal,MOPS 公司基本資料「英文全名」,
+4157,太景醫藥研發控股股份有限公司,TAIGEN BIOPHARMACEUTICALS HOLDINGS LIMITED,legal,MOPS 公司基本資料「英文全名」,
+4164,承業生醫投資控股股份有限公司,CHC Healthcare Group,legal,MOPS 公司基本資料「英文全名」,
+4178,永笙生技股份有限公司,"StemCyte International, Ltd.",legal,MOPS 公司基本資料「英文全名」,
+4190,佐登妮絲集團股份有限公司,JOURDENESS GROUP LIMITED,legal,MOPS 公司基本資料「英文全名」,
+4198,欣大健康投資控股股份有限公司,S&S Healthcare Holding Ltd.,legal,MOPS 公司基本資料「英文全名」,
+4439,冠星集團控股有限公司,TST Group Holding Ltd.,legal,MOPS 公司基本資料「英文全名」,
+4442,開曼群島商竣邦國際股份有限公司,J&B International Inc.,legal,MOPS 公司基本資料「英文全名」,
+4552,力達控股有限公司,Lida Holdings Limited,legal,MOPS 公司基本資料「英文全名」,
+4557,永新控股股份有限公司,Yusin Holding Corp.,legal,MOPS 公司基本資料「英文全名」,
+4560,強信機械科技股份有限公司,STRONG H MACHINERY TECHNOLOGY (CAYMAN) INC.,legal,MOPS 公司基本資料「英文全名」,
+4569,六方科技股份有限公司,"SIXXON TECH. CO., LTD.",legal,MOPS 公司基本資料「英文全名」,
+4571,鈞興機電國際股份有限公司,KHGEARS INTERNATIONAL LIMITED,legal,MOPS 公司基本資料「英文全名」,
+4581,World Known MFG(Cayman)Limited,World Known MFG (Cayman) Limited,legal,MOPS 公司基本資料「英文全名」,
+4745,合富醫療控股股份有限公司,"Cowealth Medical Holding Co., Ltd.",legal,MOPS 公司基本資料「英文全名」,
+4763,濟南大自然新材料股份有限公司,"Jinan Acetate Chemical Co., LTD.",legal,MOPS 公司基本資料「英文全名」,
+4804,大略國際控股有限公司,"Da Lue International Holding Co., Ltd.",legal,MOPS 公司基本資料「英文全名」,
+4807,日成控股股份有限公司,"Regal Holding Co., Ltd.",legal,MOPS 公司基本資料「英文全名」,
+4912,聯德控股股份有限公司,"Lemtech Holdings Co., Limited",legal,MOPS 公司基本資料「英文全名」,
+4935,茂林光電科技(開曼)股份有限公司,Global Lighting Technologies Inc.,legal,MOPS 公司基本資料「英文全名」,
+4943,開曼康而富控股股份有限公司,"CONCRAFT HOLDING CO., LTD",legal,MOPS 公司基本資料「英文全名」,
+4958,臻鼎科技控股股份有限公司,Zhen Ding Technology Holding Limited,legal,MOPS 公司基本資料「英文全名」,
+4971,英特磊科技股份有限公司,IntelliEPI Inc.（Cayman）,legal,MOPS 公司基本資料「英文全名」,
+4977,眾達科技股份有限公司,"PCL TECHNOLOGIES,INC.",legal,MOPS 公司基本資料「英文全名」,
+4991,環宇通訊半導體控股股份有限公司,"GCS Holdings, Inc.",legal,MOPS 公司基本資料「英文全名」,
+5215,科嘉(開曼)股份有限公司,"KO JA (CAYMAN) CO., LTD.",legal,MOPS 公司基本資料「英文全名」,
+5225,東科控股股份有限公司,Eastech Holding Limited,legal,MOPS 公司基本資料「英文全名」,
+5227,蓋曼群島商立凱電能科技(股)公司,"Advanced Lithium Electrochemistry(KY)Co.,Ltd.",legal,MOPS 公司基本資料「英文全名」,
+5243,乙盛精密工業股份有限公司,"Eson Precision Ind. Co., Ltd.",legal,MOPS 公司基本資料「英文全名」,
+5276,達輝股份有限公司,Da Hui Limited,legal,MOPS 公司基本資料「英文全名」,
+5284,經寶精密控股股份有限公司,JPP HOLDING COMPANY LIMITED,legal,MOPS 公司基本資料「英文全名」,
+5288,開曼商豐祥控股股份有限公司,"Eurocharm Holdings Co., Ltd.",legal,MOPS 公司基本資料「英文全名」,
+5514,三豐建設股份有限公司,"SUNFON CONSTRUCTION CO., LTD.",legal,MOPS 公司基本資料「英文全名」,
+5519,隆大營建事業股份有限公司,Long Da Construction&Development Corporation,legal,MOPS 公司基本資料「英文全名」,
+5533,皇鼎建設開發股份有限公司,FOUNDING CONSTRUCTION DEVELOPMENT CORP.,legal,MOPS 公司基本資料「英文全名」,
+5538,開曼東明控股股份有限公司,"TONG MING ENTERPRISE CO., LTD",legal,MOPS 公司基本資料「英文全名」,
+5543,桓鼎股份有限公司,Buima Group Inc.,legal,MOPS 公司基本資料「英文全名」,
+5546,永固集團股份有限公司,YONGGU GROUP INC.,legal,MOPS 公司基本資料「英文全名」,
+5547,久舜營造股份有限公司,"Jioushun Construction Co., Ltd.",legal,MOPS 公司基本資料「英文全名」,
+5604,中連誠企業股份有限公司,"CHUNG LIEN CO., LTD",legal,MOPS 公司基本資料「英文全名」,
+5607,遠雄自貿港投資控股股份有限公司,"Farglory F T Z Investment Holding Co.,Ltd.",legal,MOPS 公司基本資料「英文全名」,
+5704,知本老爺大酒店股份有限公司,Hotel royal chihpen,legal,MOPS 公司基本資料「英文全名」,
+5706,鳳凰國際旅行社股份有限公司,"Phoenix Tours International, Inc.",legal,MOPS 公司基本資料「英文全名」,
+5864,致和證券股份有限公司,"CONCORD INTERNATIONAL SECURITIES CO., LTD",legal,MOPS 公司基本資料「英文全名」,
+5871,中租控股股份有限公司,Chailease Holding Company Limited,legal,MOPS 公司基本資料「英文全名」,
+5876,上海商業儲蓄銀行股份有限公司,"THE SHANGHAI COMMERCIAL & SAVINGS BANK, LTD.",legal,MOPS 公司基本資料「英文全名」,
+5878,台名保險經紀人股份有限公司,"TAIMING ASSURANCE BROKER CO.,LTD.",legal,MOPS 公司基本資料「英文全名」,
+5880,合作金庫金融控股股份有限公司,"Taiwan Cooperative Financial Holding Co.,Ltd.",legal,MOPS 公司基本資料「英文全名」,
+5906,台南生活(開曼)股份有限公司,"TAINAN ENTERPRISE (CAYMAN) CO., LIMITED",legal,MOPS 公司基本資料「英文全名」,
+5907,Grand Ocean RetailGroupLimited,Grand Ocean Retail Group Limited,legal,MOPS 公司基本資料「英文全名」,
+6005,群益金鼎證券股份有限公司,CAPITAL SECURITIES CORP.,legal,MOPS 公司基本資料「英文全名」,
+6015,宏遠證券股份有限公司,"HORIZON SECURITIES CO., LTD.",legal,MOPS 公司基本資料「英文全名」,
+6016,康和綜合證券股份有限公司,"Concord Securities Co.,Ltd.",legal,MOPS 公司基本資料「英文全名」,
+6020,大展證券股份有限公司,"TACHAN SECURITIES CO.,LTD.",legal,MOPS 公司基本資料「英文全名」,
+6021,美好證券股份有限公司,"GOOD FINANCE SECURITIES CO., LTD.",legal,MOPS 公司基本資料「英文全名」,
+6023,元大期貨股份有限公司,"Yuanta Futures Co., Ltd.",legal,MOPS 公司基本資料「英文全名」,
+6024,群益期貨股份有限公司,Capital Futures Corp.,legal,MOPS 公司基本資料「英文全名」,
+6026,福邦證券股份有限公司,"Grand Fortune Securities Co.,Ltd",legal,MOPS 公司基本資料「英文全名」,
+6028,公勝保險經紀人股份有限公司,"Golden Insurance Brokers Co.,Ltd.",legal,MOPS 公司基本資料「英文全名」,
+6415,矽力杰股份有限公司,Silergy Corp.,legal,MOPS 公司基本資料「英文全名」,
+6431,光麗生技控股股份有限公司,"Kuangli Bio-Tech Holdings Co., Ltd.",legal,MOPS 公司基本資料「英文全名」,
+6451,訊芯科技控股股份有限公司,ShunSin Technology Holdings Limited,legal,MOPS 公司基本資料「英文全名」,
+6456,GIS Holding Limited,General Interface Solution (GIS) Holding Ltd.,legal,MOPS 公司基本資料「英文全名」,
+6464,台灣數位光訊科技股份有限公司,"Taiwan Optical Platform Co., Ltd.",legal,MOPS 公司基本資料「英文全名」,
+6525,捷敏股份有限公司,"GEM Services, Inc",legal,MOPS 公司基本資料「英文全名」,
+6550,北極星藥業集團股份有限公司,Polaris Group,legal,MOPS 公司基本資料「英文全名」,
+6591,動力科技股份有限公司,SUN MAX TECH LIMITED,legal,MOPS 公司基本資料「英文全名」,
+6598,Applied BioCode Corporation,Applied BioCode Corporation,legal,MOPS 公司基本資料「英文全名」,
+6616,特昇國際股份有限公司,Techcential International Ltd,legal,MOPS 公司基本資料「英文全名」,
+6617,共信醫藥科技控股股份有限公司,"Gongwin Biopharm Holdings Co., Ltd.",legal,MOPS 公司基本資料「英文全名」,
+6629,泰金投資控股股份有限公司,"THAI KIN CO., LTD.",legal,MOPS 公司基本資料「英文全名」,
+6641,基士德科技股份有限公司,"GSD Technologies Co., Ltd.",legal,MOPS 公司基本資料「英文全名」,
+6666,羅麗芬控股股份有限公司,"Luo Lih-Fen Holding Co., Ltd.",legal,MOPS 公司基本資料「英文全名」,
+6671,三能集團控股股份有限公司,"San Neng Group Holdings Co., LTD.",legal,MOPS 公司基本資料「英文全名」,
+6672,騰輝電子國際集團股份有限公司,"Ventec International Group Co.,Ltd.",legal,MOPS 公司基本資料「英文全名」,
+6721,信實保全股份有限公司,Sincere Security Corp. Ltd.,legal,MOPS 公司基本資料「英文全名」,
+6741,"91APP, Inc.","91APP, Inc.",legal,MOPS 公司基本資料「英文全名」,
+6768,志強國際企業股份有限公司,"Sports Gear Co., Ltd.",legal,MOPS 公司基本資料「英文全名」,
+6771,平和環保科技股份有限公司,"Ping Ho Environmental Technology Co., Ltd.",legal,MOPS 公司基本資料「英文全名」,
+6781,"AES Holding Co., Ltd.","Advanced Energy Solution Holding Co., Ltd.",legal,MOPS 公司基本資料「英文全名」,
+6807,峰源集團股份有限公司,FY Group Ltd.,legal,MOPS 公司基本資料「英文全名」,
+6854,PlayNitride Inc.,PlayNitride Inc.,legal,MOPS 公司基本資料「英文全名」,
+6862,三集瑞科技國際集團股份有限公司,"Trio Technology International Group Co., Ltd.",legal,MOPS 公司基本資料「英文全名」,
+6863,Arizon RFID Technology,"Arizon RFID Technology (Cayman) Co., Ltd.",legal,MOPS 公司基本資料「英文全名」,
+6865,偉康科技股份有限公司,"WebComm Technology Co., Ltd.",legal,MOPS 公司基本資料「英文全名」,
+6887,寶綠特資源再生工程股份有限公司,"BORETECH Resource Recovery Engineering CO., L",legal,MOPS 公司基本資料「英文全名」,
+6890,來億興業股份有限公司,"Lai Yih Footwear Co.,Ltd.",legal,MOPS 公司基本資料「英文全名」,
+6907,雅特力科技(開曼)股份有限公司,Artery Technology Corporation,legal,MOPS 公司基本資料「英文全名」,
+6924,榮惠集團(開曼)股份有限公司,"EIKEI Group (Cayman) Co., Ltd.",legal,MOPS 公司基本資料「英文全名」,
+6931,青松健康股份有限公司,"Qing Song Health Co.,Ltd.",legal,MOPS 公司基本資料「英文全名」,
+6933,艾瑪斯科技控股股份有限公司,"AMAX HOLDING CO., LTD.",legal,MOPS 公司基本資料「英文全名」,
+6961,旅天下聯合國際旅行社(股)公司,"UNITRAVEL SERVICES CO., LTD.",legal,MOPS 公司基本資料「英文全名」,
+6962,ITH Corporation,ITH Corporation,legal,MOPS 公司基本資料「英文全名」,
+6965,中傑投資控股股份有限公司,"CHUNG JYE INVESTMENT HOLDING CO., LTD/",legal,MOPS 公司基本資料「英文全名」,
+7716,昱臺國際股份有限公司,ITI INTERNATIONAL TRANSPORTATION INC.,legal,MOPS 公司基本資料「英文全名」,
+7749,意騰科技股份有限公司,Intelligo Technology Inc.,legal,MOPS 公司基本資料「英文全名」,
+7777,能率亞洲資本股份有限公司,ABICO ASIA CAPITAL CORPORATION,legal,MOPS 公司基本資料「英文全名」,
+7823,奧義賽博科技股份有限公司,CyCraft Technology Corporation,legal,MOPS 公司基本資料「英文全名」,
+7827,英屬開曼群島商漢康生技(股)公司,HanchorBio Inc.,legal,MOPS 公司基本資料「英文全名」,
+7874,開曼禾碩康股份有限公司,NPIC Cayman,legal,MOPS 公司基本資料「英文全名」,
+8404,百和興業股份有限公司(開曼),PAIHO SHIH HOLDINGS CORPORATION,legal,MOPS 公司基本資料「英文全名」,
+8411,福貞控股股份有限公司,KINGCAN HOLDINGS LIMITED,legal,MOPS 公司基本資料「英文全名」,
+8423,保綠資源股份有限公司,"Polygreen Resources Co., Ltd.",legal,MOPS 公司基本資料「英文全名」,
+8426,紅木集團有限公司,Redwood Group Ltd,legal,MOPS 公司基本資料「英文全名」,
+8429,金麗集團控股有限公司,Jinli Group Holdings Limited,legal,MOPS 公司基本資料「英文全名」,
+8437,大地幼教股份有限公司,Dadi Early-Childhood Education Group Ltd.,legal,MOPS 公司基本資料「英文全名」,
+8442,威宏控股股份有限公司,WW Holding Inc.,legal,MOPS 公司基本資料「英文全名」,
+8444,綠河股份有限公司,Green River Holding Co. Ltd.,legal,MOPS 公司基本資料「英文全名」,
+8455,蓋曼群島商日本大拓股份有限公司,"Daito Me Holdings Co., Ltd",legal,MOPS 公司基本資料「英文全名」,
+8466,美吉吉國際股份有限公司,"M.J. International Co., Ltd.",legal,MOPS 公司基本資料「英文全名」,
+8467,波力環球企業股份有限公司,BONNY WORLDWIDE LIMITED,legal,MOPS 公司基本資料「英文全名」,
+8482,商億全球控股有限公司,Shane Global Holding Inc.,legal,MOPS 公司基本資料「英文全名」,
+8488,吉源控股股份有限公司,Jiyuan Packaging Holdings Limited,legal,MOPS 公司基本資料「英文全名」,
+8499,鼎炫投資控股股份有限公司,"TOP BRIGHT HOLDING CO., LTD.",legal,MOPS 公司基本資料「英文全名」,
+9103,美德向邦醫療國際股份有限公司,Medtecs International Corporation Ltd.,legal,MOPS 公司基本資料「英文全名」,
+910322,康師傅控股有限公司,Tingyi (Cayman Islands) Holding Corp.,legal,MOPS 公司基本資料「英文全名」,
+9105,泰金寶科技股份有限公司,Cal-Comp Electronics (Thailand) Pub Co Ltd,legal,MOPS 公司基本資料「英文全名」,
+910861,神州數碼控股有限公司,Digital China Holdings Limited,legal,MOPS 公司基本資料「英文全名」,
+9110,越南製造加工出口控股有限公司,Vietnam Manufacturing and Export Processing,legal,MOPS 公司基本資料「英文全名」,
+911608,明輝環球企業有限公司,BH Global Corporation LTD,legal,MOPS 公司基本資料「英文全名」,
+911622,聚亨企業集團(泰國)大眾有限公司,Tycoons Worldwide Group (Thailand) Public Co.,legal,MOPS 公司基本資料「英文全名」,
+911868,同方友友控股有限公司,Neo-Neon Holdings Limited,legal,MOPS 公司基本資料「英文全名」,
+912000,晨訊科技集團有限公司,SIM Technology Group Limited,legal,MOPS 公司基本資料「英文全名」,
+9136,巨騰國際控股有限公司,Ju Teng International Holdings Limited,legal,MOPS 公司基本資料「英文全名」,
+9802,鈺齊國際股份有限公司,"Fulgent Sun International (Holding) Co., Ltd.",legal,MOPS 公司基本資料「英文全名」,
+9925,台灣新光保全股份有限公司,"TAIWAN SHIN KONG SECURITY CO.,LTD.",legal,MOPS 公司基本資料「英文全名」,
+9940,信義房屋股份有限公司,Sinyi Realty Inc.,legal,MOPS 公司基本資料「英文全名」,
+1301,台灣塑膠工業股份有限公司,Formosa Plastics,short,人工檢查 SEC 命中句子,
+1303,南亞塑膠工業股份有限公司,Nan Ya Plastics,short,人工檢查 SEC 命中句子,
+1303,南亞塑膠工業股份有限公司,Nanya Plastic,short,人工檢查 SEC 命中句子,
+1303,南亞塑膠工業股份有限公司,Nanya Plastics,short,人工檢查 SEC 命中句子,
+1476,儒鴻企業股份有限公司,Eclat Textile,short,人工檢查 SEC 命中句子,
+1477,聚陽實業股份有限公司,Makalot,short,人工檢查 SEC 命中句子,
+1504,東元電機股份有限公司,TECO Electric,short,人工檢查 SEC 命中句子,
+2049,上銀科技股份有限公司,HIWIN,short,人工檢查 SEC 命中句子,
+2059,川湖科技股份有限公司,King Slide,short,人工檢查 SEC 命中句子,
+2301,光寶科技股份有限公司,Lite-On Technology,short,人工檢查 SEC 命中句子,
+2303,聯華電子股份有限公司,UMC,short,人工檢查 SEC 命中句子,
+2303,聯華電子股份有限公司,United Microelectronics,short,人工檢查 SEC 命中句子,
+2308,台達電子工業股份有限公司,Delta Electronics,short,人工檢查 SEC 命中句子,
+2312,金寶電子工業股份有限公司,Kinpo,short,人工檢查 SEC 命中句子,
+2313,華通電腦股份有限公司,Compeq,short,人工檢查 SEC 命中句子,
+2316,楠梓電子股份有限公司,WUS Printed Circuit,short,人工檢查 SEC 命中句子,
+2317,鴻海精密工業股份有限公司,Foxconn,short,人工檢查 SEC 命中句子,
+2317,鴻海精密工業股份有限公司,Hon Hai,short,人工檢查 SEC 命中句子,
+2324,仁寶電腦工業股份有限公司,Compal,short,人工檢查 SEC 命中句子,
+2327,國巨股份有限公司,Yageo,short,人工檢查 SEC 命中句子,
+2329,華泰電子股份有限公司,Orient Semiconductor Electronics,short,人工檢查 SEC 命中句子,
+2330,台灣積體電路製造股份有限公司,Taiwan Semiconductor Manufacturing,short,人工檢查 SEC 命中句子,
+2330,台灣積體電路製造股份有限公司,TSMC,short,人工檢查 SEC 命中句子,
+2331,精英電腦股份有限公司,Elitegroup Computer,short,人工檢查 SEC 命中句子,
+2332,友訊科技股份有限公司,D-Link,short,人工檢查 SEC 命中句子,
+2337,旺宏電子股份有限公司,Macronix,short,人工檢查 SEC 命中句子,
+2338,台灣光罩股份有限公司,Taiwan Mask,short,人工檢查 SEC 命中句子,
+2344,華邦電子股份有限公司,Winbond,short,人工檢查 SEC 命中句子,
+2345,智邦科技股份有限公司,Accton,short,人工檢查 SEC 命中句子,
+2347,聯強國際股份有限公司,Synnex Technology International,short,人工檢查 SEC 命中句子,
+2352,佳世達科技股份有限公司,Qisda,short,人工檢查 SEC 命中句子,
+2353,宏碁股份有限公司,Acer,short,人工檢查 SEC 命中句子,
+2355,敬鵬工業股份有限公司,Chin-Poon,short,人工檢查 SEC 命中句子,
+2356,英業達股份有限公司,Inventec,short,人工檢查 SEC 命中句子,
+2357,華碩電腦股份有限公司,ASUS,short,人工檢查 SEC 命中句子,
+2357,華碩電腦股份有限公司,ASUSTeK,short,人工檢查 SEC 命中句子,
+2360,致茂電子股份有限公司,Chroma ATE,short,人工檢查 SEC 命中句子,
+2363,矽統科技股份有限公司,Silicon Integrated Systems,short,人工檢查 SEC 命中句子,
+2368,金像電子(股)公司,Gold Circuit Electronics,short,人工檢查 SEC 命中句子,
+2371,大同股份有限公司,Tatung,short,人工檢查 SEC 命中句子,
+2376,技嘉科技股份有限公司,Giga-Byte Technology,short,人工檢查 SEC 命中句子,
+2376,技嘉科技股份有限公司,Gigabyte Technology,short,人工檢查 SEC 命中句子,
+2377,微星科技股份有限公司,Micro-Star International,short,人工檢查 SEC 命中句子,
+2379,瑞昱半導體股份有限公司,Realtek,short,人工檢查 SEC 命中句子,
+2382,廣達電腦股份有限公司,Quanta Computer,short,人工檢查 SEC 命中句子,
+2383,台光電子材料股份有限公司,Elite Material,short,人工檢查 SEC 命中句子,
+2385,群光電子股份有限公司,Chicony,short,人工檢查 SEC 命中句子,
+2388,威盛電子股份有限公司,VIA Technologies,short,人工檢查 SEC 命中句子,
+2392,正崴精密工業股份有限公司,Cheng Uei,short,人工檢查 SEC 命中句子,
+2392,正崴精密工業股份有限公司,Foxlink,short,人工檢查 SEC 命中句子,
+2395,研華股份有限公司,Advantech,short,人工檢查 SEC 命中句子,
+2401,凌陽科技股份有限公司,Sunplus,short,人工檢查 SEC 命中句子,
+2404,漢唐集成股份有限公司,United Integrated Services,short,人工檢查 SEC 命中句子,
+2408,南亞科技股份有限公司,Nanya,short,人工檢查 SEC 命中句子,
+2408,南亞科技股份有限公司,Nanya Technology,short,人工檢查 SEC 命中句子,
+2409,友達光電股份有限公司,AU Optronics,short,人工檢查 SEC 命中句子,
+2409,友達光電股份有限公司,AUO,short,人工檢查 SEC 命中句子,
+2412,中華電信股份有限公司,Chunghwa Telecom,short,人工檢查 SEC 命中句子,
+2441,超豐電子股份有限公司,Greatek,short,人工檢查 SEC 命中句子,
+2449,京元電子股份有限公司,King Yuan Electronics,short,人工檢查 SEC 命中句子,
+2449,京元電子股份有限公司,KYEC,short,人工檢查 SEC 命中句子,
+2454,聯發科技股份有限公司,MediaTek,short,人工檢查 SEC 命中句子,
+2455,全新光電科技股份有限公司,Visual Photonics Epitaxy,short,人工檢查 SEC 命中句子,
+2457,飛宏科技股份有限公司,Phihong,short,人工檢查 SEC 命中句子,
+2458,義隆電子股份有限公司,Elan Microelectronics,short,人工檢查 SEC 命中句子,
+2474,可成科技股份有限公司,Catcher Technology,short,人工檢查 SEC 命中句子,
+2481,強茂股份有限公司,PANJIT,short,人工檢查 SEC 命中句子,
+2492,華新科技股份有限公司,Walsin Technology,short,人工檢查 SEC 命中句子,
+2498,宏達國際電子股份有限公司,HTC,short,人工檢查 SEC 命中句子,
+2610,中華航空股份有限公司,China Airlines,short,人工檢查 SEC 命中句子,
+2618,長榮航空股份有限公司,EVA Airways,short,人工檢查 SEC 命中句子,
+3017,奇鋐科技股份有限公司,Asia Vital Components,short,人工檢查 SEC 命中句子,
+3034,聯詠科技股份有限公司,Novatek,short,人工檢查 SEC 命中句子,
+3035,智原科技股份有限公司,Faraday Technology,short,人工檢查 SEC 命中句子,
+3036,文曄科技股份有限公司,WT Microelectronics,short,人工檢查 SEC 命中句子,
+3037,欣興電子股份有限公司,Unimicron,short,人工檢查 SEC 命中句子,
+3044,健鼎科技股份有限公司,Tripod Technology,short,人工檢查 SEC 命中句子,
+3045,台灣大哥大股份有限公司,Taiwan Mobile,short,人工檢查 SEC 命中句子,
+3048,益登科技股份有限公司,Edom Technology,short,人工檢查 SEC 命中句子,
+3062,建漢科技股份有限公司,CyberTAN,short,人工檢查 SEC 命中句子,
+3105,穩懋半導體股份有限公司,WIN Semiconductors,short,人工檢查 SEC 命中句子,
+3189,景碩科技股份有限公司,Kinsus,short,人工檢查 SEC 命中句子,
+3227,原相科技股份有限公司,PixArt,short,人工檢查 SEC 命中句子,
+3231,緯創資通股份有限公司,Wistron,short,人工檢查 SEC 命中句子,
+3260,威剛科技股份有限公司,ADATA Technology,short,人工檢查 SEC 命中句子,
+3264,欣銓科技股份有限公司,Ardentec,short,人工檢查 SEC 命中句子,
+3324,雙鴻科技股份有限公司,Auras Technology,short,人工檢查 SEC 命中句子,
+3380,明泰科技股份有限公司,Alpha Networks,short,人工檢查 SEC 命中句子,
+3413,京鼎精密科技股份有限公司,Foxsemicon,short,人工檢查 SEC 命中句子,
+3438,台灣類比科技股份有限公司,Advanced Analog Technology,short,人工檢查 SEC 命中句子,
+3443,創意電子股份有限公司,Global Unichip,short,人工檢查 SEC 命中句子,
+3481,群創光電股份有限公司,Innolux,short,人工檢查 SEC 命中句子,
+3532,台塑勝高科技股份有限公司,Formosa Sumco,short,人工檢查 SEC 命中句子,
+3545,敦泰電子股份有限公司,FocalTech Systems,short,人工檢查 SEC 命中句子,
+3558,神準科技股份有限公司,Senao Networks,short,人工檢查 SEC 命中句子,
+3592,瑞鼎科技股份有限公司,Raydium Semiconductor,short,人工檢查 SEC 命中句子,
+3596,智易科技股份有限公司,Arcadyan,short,人工檢查 SEC 命中句子,
+3653,健策精密工業股份有限公司,Jentech,short,人工檢查 SEC 命中句子,
+3661,世芯電子股份有限公司,Alchip,short,人工檢查 SEC 命中句子,
+3665,貿聯控股(BizLink Holding Inc.),BizLink,short,人工檢查 SEC 命中句子,
+3673,"TPK Holding Co., Ltd.",TPK Holding,short,人工檢查 SEC 命中句子,
+3680,家登精密工業股份有限公司,Gudeng,short,人工檢查 SEC 命中句子,
+3702,大聯大控股股份有限公司,WPG Holdings,short,人工檢查 SEC 命中句子,
+3706,神達控股股份有限公司,MiTAC,short,人工檢查 SEC 命中句子,神達控股 2013-09-12 成立並取代神達電腦上市,2013-09-12,
+3706,神達控股股份有限公司,MiTAC Holdings,short,人工檢查 SEC 命中句子,
+3707,漢磊科技股份有限公司,Episil,short,人工檢查 SEC 命中句子,
+3711,日月光投資控股股份有限公司,ASE Technology,short,人工檢查 SEC 命中句子,
+4904,遠傳電信股份有限公司,Far EasTone,short,人工檢查 SEC 命中句子,
+4919,新唐科技股份有限公司,Nuvoton,short,人工檢查 SEC 命中句子,
+4935,茂林光電科技(開曼)股份有限公司,Global Lighting Technologies,short,人工檢查 SEC 命中句子,
+4938,和碩聯合科技股份有限公司,Pegatron,short,人工檢查 SEC 命中句子,
+4958,臻鼎科技控股股份有限公司,Zhen Ding,short,人工檢查 SEC 命中句子,
+4961,天鈺科技股份有限公司,FitiPower,short,人工檢查 SEC 命中句子,
+4966,譜瑞科技股份有限公司,Parade Technologies,short,人工檢查 SEC 命中句子,
+5269,祥碩科技股份有限公司,ASMedia,short,人工檢查 SEC 命中句子,
+5274,信驊科技股份有限公司,ASPEED Technology,short,人工檢查 SEC 命中句子,
+5347,世界先進積體電路股份有限公司,Vanguard International Semiconductor,short,人工檢查 SEC 命中句子,
+5351,鈺創科技股份有限公司,Etron,short,人工檢查 SEC 命中句子,
+5388,中磊電子股份有限公司,Sercomm,short,人工檢查 SEC 命中句子,
+5483,中美矽晶製品股份有限公司,Sino-American Silicon,short,人工檢查 SEC 命中句子,
+5871,中租控股股份有限公司,Chailease,short,人工檢查 SEC 命中句子,
+5880,合作金庫金融控股股份有限公司,Taiwan Cooperative Financial Holding,short,人工檢查 SEC 命中句子,
+6116,瀚宇彩晶股份有限公司,HannStar Display,short,人工檢查 SEC 命中句子,
+6121,新普科技股份有限公司,Simplo Technology,short,人工檢查 SEC 命中句子,
+6147,頎邦科技股份有限公司,Chipbond,short,人工檢查 SEC 命中句子,
+6196,帆宣系統科技股份有限公司,Marketech,short,人工檢查 SEC 命中句子,
+6202,盛群半導體股份有限公司,Holtek Semiconductor,short,人工檢查 SEC 命中句子,
+6235,華孚科技股份有限公司,Waffer Technology,short,人工檢查 SEC 命中句子,
+6239,力成科技股份有限公司,Powertech Technology,short,人工檢查 SEC 命中句子,
+6244,茂迪股份有限公司,Motech,short,人工檢查 SEC 命中句子,
+6257,矽格股份有限公司,Sigurd Microelectronics,short,人工檢查 SEC 命中句子,
+6261,久元電子股份有限公司,Youngtek Electronics,short,人工檢查 SEC 命中句子,
+6282,康舒科技股份有限公司,AcBel,short,人工檢查 SEC 命中句子,
+6284,佳邦科技股份有限公司,INPAQ Technology,short,人工檢查 SEC 命中句子,
+6285,啟碁科技股份有限公司,Wistron New Web,short,人工檢查 SEC 命中句子,
+6285,啟碁科技股份有限公司,Wistron NeWeb,short,人工檢查 SEC 命中句子,
+6412,群光電能科技股份有限公司,Chicony Power,short,人工檢查 SEC 命中句子,
+6414,樺漢科技股份有限公司,Ennoconn,short,人工檢查 SEC 命中句子,
+6415,矽力杰股份有限公司,Silergy,short,人工檢查 SEC 命中句子,
+6462,神盾股份有限公司,Egis Technology,short,人工檢查 SEC 命中句子,
+6488,環球晶圓股份有限公司,GlobalWafers,short,人工檢查 SEC 命中句子,
+6526,達發科技股份有限公司,Airoha,short,人工檢查 SEC 命中句子,
+6669,緯穎科技服務股份有限公司,Wiwynn,short,人工檢查 SEC 命中句子,
+6674,鋐寶科技股份有限公司,Compal Broadband,short,人工檢查 SEC 命中句子,
+6770,力晶積成電子製造股份有限公司,Powerchip,short,人工檢查 SEC 命中句子,力積電官網沿革 https://www.powerchip.com/en-global/milestone ：2019 年取得舊力晶三座 12 吋廠，沒有寫日期，所以 2019 年的申報不歸屬,2020-01-01,
+6770,力晶積成電子製造股份有限公司,Powerchip Semiconductor Manufacturing,short,人工檢查 SEC 命中句子,
+6789,采鈺科技股份有限公司,VisEra,short,人工檢查 SEC 命中句子,
+7769,鴻勁精密股份有限公司,Hon Precision,short,人工檢查 SEC 命中句子,
+7805,威聯通科技股份有限公司,QNAP Systems,short,人工檢查 SEC 命中句子,
+8016,矽創電子股份有限公司,Sitronix,short,人工檢查 SEC 命中句子,
+8046,南亞電路板股份有限公司,Nan Ya PCB,short,人工檢查 SEC 命中句子,
+8046,南亞電路板股份有限公司,Nan Ya Printed Circuit Board,short,人工檢查 SEC 命中句子,
+8046,南亞電路板股份有限公司,Nanya PCB,short,人工檢查 SEC 命中句子,
+8046,南亞電路板股份有限公司,Nanya Printed Circuit Board,short,人工檢查 SEC 命中句子,
+8086,宏捷科技股份有限公司,Advanced Wireless Semiconductor,short,人工檢查 SEC 命中句子,
+8104,錸寶科技股份有限公司,RiTdisplay,short,人工檢查 SEC 命中句子,
+8150,南茂科技股份有限公司,ChipMOS,short,人工檢查 SEC 命中句子,
+8210,勤誠興業股份有限公司,Chenbro,short,人工檢查 SEC 命中句子,
+8299,群聯電子股份有限公司,Phison,short,人工檢查 SEC 命中句子,
+9904,寶成工業股份有限公司,Pou Chen,short,人工檢查 SEC 命中句子,
+9910,豐泰企業股份有限公司,Feng Tay,short,人工檢查 SEC 命中句子,
+9921,巨大機械工業股份有限公司,Giant Manufacturing,short,人工檢查 SEC 命中句子,
+2311,日月光半導體製造,Advanced Semiconductor Engineering,former,證交所終止上市公司名單,2018-04-30 下市，併入日月光投控（3711）
+2315,神達電腦,MiTAC,former,證交所終止上市公司名單,神達控股 2013-09-12 成立並取代神達電腦上市,,2013-09-11
+2315,神達電腦,MiTAC International,former,證交所終止上市公司名單,2013-09-12 下市，成為神達控股（3706）的子公司
+2319,大眾電腦,First International Computer,former,證交所終止上市公司名單,2004-08-30 下市
+2325,矽品精密工業,Siliconware,former,證交所終止上市公司名單,2018-04-30 下市，併入日月光投控（3711）
+2325,矽品精密工業,SPIL,former,證交所終止上市公司名單,同上
+2352,佳世達,BenQ,former,MOPS,2007 年改名佳世達；之後 BenQ 是其子公司,,2006-12-31
+2381,華宇光能,Arima Computer,former,證交所終止上市公司名單,2009-07-12 下市
+2384,勝華科技,Wintek,former,證交所終止上市公司名單,2015-07-07 下市
+2448,晶元光電,Epistar,former,證交所終止上市公司名單,2021-01-06 下市，併入富采（3714）
+2475,中華映管,Chunghwa Picture Tubes,former,證交所終止上市公司名單,2019-05-13 下市
+3009,奇美電子,Chi Mei Optoelectronics,former,證交所終止上市公司名單,2010-03-18 下市，併入群創（3481）
+3367,英華達,Inventec Appliances,former,證交所終止上市公司名單,2011-10-07 下市，由英業達（2356）收購
+3474,華亞科技,Inotera,former,證交所終止上市公司名單,2016-12-06 下市，由 Micron 收購
+3697,晨星半導體,MStar Semiconductor,former,證交所終止上市公司名單,2014-02-01 下市，併入聯發科（2454）
+5305,敦南科技,Lite-On Semiconductor,former,證交所終止上市公司名單,2020-11-30 下市，由 Diodes 收購
+5346,力晶科技,Powerchip,former,證交所終止上市公司名單,力積電官網沿革 https://www.powerchip.com/en-global/milestone ：2019 年取得舊力晶三座 12 吋廠，沒有寫日期，所以 2019 年的申報不歸屬,,2018-12-31
+5346,力晶科技,Powerchip Semiconductor,former,證交所終止上市公司名單,後來英文名改為 Powerchip Technology，2012-12-11 下櫃；晶圓廠 2019 年移轉給力積電（6770）
+5346,力晶科技,Powerchip Technology,former,證交所終止上市公司名單,同上
+5387,茂德科技,ProMOS,former,MOPS,已下櫃
+6286,立錡科技,Richtek,former,證交所終止上市公司名單,2016-04-29 下市，由聯發科（2454）收購
+8078,華寶通訊,Compal Communications,former,證交所終止上市公司名單,2014-02-27 下市，併入仁寶（2324）
+1304,台灣聚合化學品股份有限公司,USI,exclude,人工檢查 SEC 命中句子,日月光集團的 USI Inc.（環鴻），不是台聚
+2102,泰豐輪胎股份有限公司,Federal,exclude,人工檢查 SEC 命中句子,「Federal Corporation Law」等一般用語
+2373,震旦行股份有限公司,Aurora,exclude,人工檢查 SEC 命中句子,美國地名與子公司名稱
+2906,高林實業股份有限公司,Collins,exclude,人工檢查 SEC 命中句子,"別家公司的子公司 Collins, LLC"
+3130,一零四資訊科技股份有限公司,104,exclude,人工檢查 SEC 命中句子,「104 company-operated stores」是數量
+5425,台灣半導體股份有限公司,Taiwan Semiconductor,exclude,人工檢查 SEC 命中句子,多半是指台積電（2330）
+8436,大江生醫股份有限公司,TCI,exclude,人工檢查 SEC 命中句子,"威斯康辛州的 TCI, LLC"
+2308,台達電子工業股份有限公司,Delta Electronics Capital,other,人工檢查 SEC 命中句子,投資子公司
+2308,台達電子工業股份有限公司,Delta Electronics India,other,人工檢查 SEC 命中句子,印度子公司
+2308,台達電子工業股份有限公司,Delta Electronics Thailand,other,人工檢查 SEC 命中句子,泰達電，另在泰國上市
+2313,華通電腦股份有限公司,ASE-Compeq,other,人工檢查 SEC 命中句子,日月光與華通的合資公司
+2317,鴻海精密工業股份有限公司,Foxconn Interconnect Technology,other,人工檢查 SEC 命中句子,鴻騰精密，另在香港上市
+2317,鴻海精密工業股份有限公司,Foxconn International Holdings,other,人工檢查 SEC 命中句子,富士康國際，另在香港上市
+2325,,Siliconware Electronics,other,人工檢查 SEC 命中句子,福建子公司
+2325,,Siliconware Investment,other,人工檢查 SEC 命中句子,投資子公司
+2325,,Siliconware Precision Malaysia,other,人工檢查 SEC 命中句子,馬來西亞子公司
+2325,,Siliconware Technology,other,人工檢查 SEC 命中句子,蘇州子公司
+2325,,Siliconware USA,other,人工檢查 SEC 命中句子,美國子公司
+2329,華泰電子股份有限公司,Orient Semiconductor Electronics Philippines,other,人工檢查 SEC 命中句子,菲律賓子公司
+2330,台灣積體電路製造股份有限公司,TSMC China,other,人工檢查 SEC 命中句子,中國子公司
+2330,台灣積體電路製造股份有限公司,TSMC Solar,other,人工檢查 SEC 命中句子,子公司
+2330,台灣積體電路製造股份有限公司,TSMC Solid State Lighting,other,人工檢查 SEC 命中句子,子公司
+2337,旺宏電子股份有限公司,Macronix America,other,人工檢查 SEC 命中句子,美國子公司
+2337,旺宏電子股份有限公司,Macronix Asia,other,人工檢查 SEC 命中句子,海外子公司
+2344,華邦電子股份有限公司,Winbond Electronics Holding,other,人工檢查 SEC 命中句子,海外子公司
+2344,華邦電子股份有限公司,Winbond Israel,other,人工檢查 SEC 命中句子,以色列子公司
+2345,智邦科技股份有限公司,Accton Wireless Broadband,other,人工檢查 SEC 命中句子,子公司
+2353,宏碁股份有限公司,Acer America,other,人工檢查 SEC 命中句子,美國子公司
+2353,宏碁股份有限公司,Acer American,other,人工檢查 SEC 命中句子,美國子公司
+2353,宏碁股份有限公司,Acer Communications and Multimedia,other,人工檢查 SEC 命中句子,明基，後改名佳世達（2352）
+2353,宏碁股份有限公司,Acer Display,other,人工檢查 SEC 命中句子,達碁科技，後併入友達（2409）
+2353,宏碁股份有限公司,Acer Laboratories,other,人工檢查 SEC 命中句子,揚智（3041）的前身
+2353,宏碁股份有限公司,Acer Labs,other,人工檢查 SEC 命中句子,揚智（3041）的前身
+2353,宏碁股份有限公司,Acer Semiconductor,other,人工檢查 SEC 命中句子,德碁半導體
+2353,宏碁股份有限公司,Texas Instruments-Acer,other,人工檢查 SEC 命中句子,德碁半導體
+2353,宏碁股份有限公司,TI-Acer,other,人工檢查 SEC 命中句子,德碁半導體
+2353,宏碁股份有限公司,TI/Acer,other,人工檢查 SEC 命中句子,德碁半導體
+2353,宏碁股份有限公司,TSMC-Acer,other,人工檢查 SEC 命中句子,台積電併購的晶圓廠，前身德碁半導體
+2355,敬鵬工業股份有限公司,Chin-Poon Holdings,other,人工檢查 SEC 命中句子,Aspocomp Chin-Poon Holdings，合資公司
+2371,大同股份有限公司,Tatung Institute,other,人工檢查 SEC 命中句子,學校
+2371,大同股份有限公司,Tatung University,other,人工檢查 SEC 命中句子,學校
+2395,研華股份有限公司,Advantech AMT,other,人工檢查 SEC 命中句子,加拿大衛星通訊公司
+2395,研華股份有限公司,Advantech Wireless,other,人工檢查 SEC 命中句子,加拿大衛星通訊公司
+2408,南亞科技股份有限公司,Nanya Technology Corporation Delaware,other,人工檢查 SEC 命中句子,美國子公司
+2408,南亞科技股份有限公司,Nanya Technology Corporation U S A,other,人工檢查 SEC 命中句子,美國子公司
+2408,南亞科技股份有限公司,Nanya Technology Corporation USA,other,人工檢查 SEC 命中句子,美國子公司
+2454,聯發科技股份有限公司,MediaTek Singapore,other,人工檢查 SEC 命中句子,新加坡子公司
+2454,聯發科技股份有限公司,MediaTek USA,other,人工檢查 SEC 命中句子,美國子公司
+2498,宏達國際電子股份有限公司,HTC America,other,人工檢查 SEC 命中句子,美國子公司
+2498,宏達國際電子股份有限公司,HTC Communications,other,人工檢查 SEC 命中句子,美國電信業者
+2498,宏達國際電子股份有限公司,HTC Ltd,other,人工檢查 SEC 命中句子,以色列公司
+3009,,Chi Mei Optoelectronics Japan,other,人工檢查 SEC 命中句子,日本子公司
+3009,,NanHai Chi Mei Optoelectronics,other,人工檢查 SEC 命中句子,中國子公司
+3009,,NingBo Chi Mei Optoelectronics,other,人工檢查 SEC 命中句子,中國子公司
+3037,欣興電子股份有限公司,Unimicron Holding,other,人工檢查 SEC 命中句子,子公司
+3443,創意電子股份有限公司,Global Unichip Corporation NA,other,人工檢查 SEC 命中句子,美國子公司
+3443,創意電子股份有限公司,Global Unichip Europe,other,人工檢查 SEC 命中句子,歐洲子公司
+3443,創意電子股份有限公司,Global Unichip Japan,other,人工檢查 SEC 命中句子,日本子公司
+3665,貿聯控股(BizLink Holding Inc.),Bizlink Group,other,人工檢查 SEC 命中句子,美國資訊服務公司
+3706,神達控股股份有限公司,MiTAC Corp,other,人工檢查 SEC 命中句子,神通電腦
+3706,神達控股股份有限公司,MiTAC Corporation,other,人工檢查 SEC 命中句子,神通電腦
+3706,神達控股股份有限公司,MiTAC Digital,other,人工檢查 SEC 命中句子,神達數位，神達電腦的子公司
+3706,神達控股股份有限公司,MiTAC Group,other,人工檢查 SEC 命中句子,神通集團
+3706,神達控股股份有限公司,MiTAC Industrial,other,人工檢查 SEC 命中句子,神通集團的另一家公司
+5305,,Lite-On Semiconductor HK,other,人工檢查 SEC 命中句子,香港子公司
+6415,矽力杰股份有限公司,Hangzhou Silergy,other,人工檢查 SEC 命中句子,中國子公司
+6488,環球晶圓股份有限公司,GlobalWafers Singapore,other,人工檢查 SEC 命中句子,新加坡子公司
+6770,力晶積成電子製造股份有限公司,Powerchip Semiconductor Manufacturing International,other,人工檢查 SEC 命中句子,並列的 Powerchip 與中芯國際（SMIC）
+6789,采鈺科技股份有限公司,VisEra Holding,other,人工檢查 SEC 命中句子,采鈺的控股公司，不是采鈺
+2303,聯華電子股份有限公司,1033767,self,SEC 申報人資料,自己的申報不算提及
+2311,日月光半導體製造股份有限公司,1122411,self,SEC 申報人資料,自己的申報不算提及
+2330,台灣積體電路製造股份有限公司,1046179,self,SEC 申報人資料,自己的申報不算提及
+3711,日月光投資控股股份有限公司,1122411,self,SEC 申報人資料,自己的申報不算提及

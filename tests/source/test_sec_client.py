@@ -5,11 +5,12 @@ import json
 import logging
 import multiprocessing
 import traceback
+from datetime import date
 
 import httpx
 import pytest
 
-from app import sec_client as sc
+from app import sec_client as sc, sec_text_search
 from app.errors import UpstreamFetchError
 from app.sources import _request_source_errors
 
@@ -93,11 +94,16 @@ def test_a_redirect_is_not_followed(site):
     assert [r.url.host for r in site.requests] == ["data.sec.gov"]
 
 
+def _search():
+    return sec_text_search.search_page("x", date(2026, 1, 1), date(2026, 1, 2), ["10-K"], [1])
+
+
+@pytest.mark.parametrize("ask", [lambda: sc.fetch_json(URL, cache_key="page.json"), _search], ids=["document", "full-text search"])
 @pytest.mark.parametrize("answer", [
-    httpx.Response(200, json={}), httpx.Response(200, text="not json " + SECRET), httpx.Response(404, text=SECRET),
+    httpx.Response(200, json={}), httpx.Response(400, text=SECRET), httpx.Response(200, text="not json " + SECRET), httpx.Response(404, text=SECRET),
     httpx.Response(403, text=f"Undeclared tool {SECRET}"), httpx.Response(500, text=SECRET),
     httpx.ConnectError(f"failed for {SECRET}"), httpx.ReadTimeout(SECRET)])
-def test_the_contact_is_in_no_log_error_file_or_recorded_source_error(site, tmp_path, answer):
+def test_the_contact_is_in_no_log_error_file_or_recorded_source_error(site, tmp_path, answer, ask):
     site.answers = [answer]
     stream = io.StringIO()
     handler = logging.StreamHandler(stream)
@@ -111,8 +117,8 @@ def test_the_contact_is_in_no_log_error_file_or_recorded_source_error(site, tmp_
     errors: list = []
     token, seen = _request_source_errors.set(errors), ""
     try:
-        asyncio.run(sc.fetch_json(URL, cache_key="page.json"))
-    except (UpstreamFetchError, LookupError) as exc:
+        asyncio.run(ask())
+    except (UpstreamFetchError, LookupError, sec_text_search.BadQuery) as exc:
         seen = "".join(traceback.format_exception(exc)) + repr(exc.__context__)
     finally:
         _request_source_errors.reset(token)
@@ -200,3 +206,14 @@ def test_a_clock_set_back_does_not_stop_requests(monkeypatch):
     now = sc._now()
     monkeypatch.setattr(sc, "_now", lambda: now - 3600)
     assert sc._reserve_slot() == 0
+
+
+def test_the_request_limit_counts_retries_and_stops_before_sending(site, monkeypatch):
+    monkeypatch.setenv(sc.REQUEST_LIMIT, "4")
+    site.answers = [httpx.Response(500)] * 3 + [httpx.Response(200, content=b"x")]
+    with pytest.raises(UpstreamFetchError):
+        get()
+    assert get() == b"x"
+    with pytest.raises(sc.SecRequestLimit, match="4 requests"):
+        get()
+    assert len(site.requests) == 4 and sc.block_status() is None
