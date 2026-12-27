@@ -51,7 +51,7 @@ async def _document(url: str, key: str) -> bytes:
 
 async def read_filing(cik: int, accession: str) -> dict:
     """{main, main_url, exhibits: [(document, url, content)], problem...} of one filing."""
-    folder = f"https://www.sec.gov/Archives/edgar/data/{cik}/{accession.replace('-', '')}"
+    folder = f"{edgar.ARCHIVES_URL}/{cik}/{accession.replace('-', '')}"
     key = f"annual/{accession}"
     out: dict = {"main": None, "main_url": None, "main_problem": None, "exhibits": [], "exhibit_problem": None}
     try:

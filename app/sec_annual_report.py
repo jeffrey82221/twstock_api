@@ -18,6 +18,7 @@ from typing import Optional
 from lxml import html as lxml_html
 
 from . import sec_places, sec_text
+from .sec_edgar_source import ARCHIVES_URL
 
 # ---------- Item 1 ----------
 _DASH = r"[\s.:;|,()\-–—•]*"
@@ -220,6 +221,7 @@ def subsidiaries(raw: bytes) -> dict:
 
 
 # ---------- which documents a filing has ----------
+_ARCHIVES = "/Archives/edgar/data"
 _XML_DECLARATION = re.compile(r"^\s*<\?xml[^>]*\?>")
 
 
@@ -240,8 +242,8 @@ def filing_documents(raw: bytes) -> list[dict]:
     for kind, href in out:
         path = re.sub(r"^(?:https://www\.sec\.gov)?(?:/ix\?doc=)?", "", href)
         path = re.sub(r"/data/0+", "/data/", path)                     # the XML pads the number, which is redirected
-        if path.startswith("/Archives/") and not path.endswith("/"):   # before 2001 an exhibit has no file of its own
-            documents.append({"type": kind, "document": path.rsplit("/", 1)[-1], "url": f"https://www.sec.gov{path}"})
+        if path.startswith(_ARCHIVES) and not path.endswith("/"):   # before 2001 an exhibit has no file of its own
+            documents.append({"type": kind, "document": path.rsplit("/", 1)[-1], "url": ARCHIVES_URL + path[len(_ARCHIVES):]})
     if not documents:
         raise ValueError("no documents on the index page")
     return documents
