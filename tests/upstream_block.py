@@ -2,9 +2,10 @@
 
 Only Cloudflare's challenge page counts as a block (`app.errors.is_cloudflare_challenge`), and only the TAIFEX
 tests use that. The US trade tests are skipped the same way without CENSUS_API_KEY, the OpenFun tests without
-OPENFUN_TOKEN (tests/openfun_live.py), the SEC tests without SEC_USER_AGENT, and the UN Comtrade tests
-without COMTRADE_API_KEY or when its daily quota is used up (tests/comtrade_live.py). A blocked test is skipped
-with `NOT VERIFIED` in its reason; every other error still fails.
+OPENFUN_TOKEN (tests/openfun_live.py), the SEC tests without SEC_USER_AGENT, the Finnhub tests without
+FINNHUB_API_KEY (tests/finnhub_live.py), and the UN Comtrade tests without COMTRADE_API_KEY or when its daily quota is used up (tests/comtrade_live.py). A blocked test is skipped
+with `NOT VERIFIED` in its reason; every other error still fails. In a PR from this repository a missing key fails too
+(`key_missing`).
 Nothing here tries to get past the block.
 
 `publish` (called from tests/conftest.py) prints the blocked tests, and on GitHub Actions also writes them to the
@@ -13,6 +14,7 @@ job summary, a warning annotation and the step output `<group>=verified|not_veri
 """
 from __future__ import annotations
 
+import os
 import re
 from typing import Callable, Mapping, Optional
 
@@ -30,15 +32,23 @@ def skip_not_verified(detail: str) -> None:
     pytest.skip(f"{NOT_VERIFIED}: the upstream blocked this host with a Cloudflare challenge page: {detail}")
 
 
+def key_missing(name: str) -> None:
+    """End a live test that has no key: a failure where the secret has to be there (REQUIRE_LIVE_KEYS, set by
+    test-all.yml for every PR from this repository), NOT VERIFIED elsewhere (a fork's PR, a machine without the key)."""
+    if os.environ.get("REQUIRE_LIVE_KEYS"):
+        pytest.fail(f"no {name}: the repository secret is missing or empty, so nothing was checked", pytrace=False)
+    pytest.skip(f"{NOT_VERIFIED}: no {name}, nothing was checked")
+
+
 def skip_without_census_key() -> None:
-    """The Census API answers nobody without a key, and a fork's PR has none. With a key, every problem must fail."""
+    """The Census API answers nobody without a key. With a key, every problem must fail."""
     from app.errors import UpstreamFetchError
     from app.us_trade_source import KEY_NAME, _api_key
 
     try:
         _api_key()
     except UpstreamFetchError:
-        pytest.skip(f"{NOT_VERIFIED}: no {KEY_NAME}, nothing was checked")
+        key_missing(KEY_NAME)
 
 
 def skip_without_comtrade(need: str) -> None:
@@ -46,17 +56,17 @@ def skip_without_comtrade(need: str) -> None:
     from app import comtrade_source
 
     if need == "key" and not comtrade_source.api_key():
-        pytest.skip(f"{NOT_VERIFIED}: no {comtrade_source.KEY_NAME}, nothing was checked")
+        key_missing(comtrade_source.KEY_NAME)
     if need == "data" and not comtrade_source._path().exists():
         pytest.skip(f"{NOT_VERIFIED}: no UN Comtrade data on this machine (tools/comtrade_fetch.py), nothing was checked")
 
 
 def skip_without_sec_contact() -> None:
-    """The SEC wants a contact in the User-Agent, and CI has none."""
+    """The SEC wants a contact in the User-Agent."""
     from app import sec_client
 
     if not sec_client.is_configured():
-        pytest.skip(f"{NOT_VERIFIED}: no {sec_client.CONTACT_NAME}, nothing was checked")
+        key_missing(sec_client.CONTACT_NAME)
 
 
 def taifex_block_in_api_log(log: str) -> Optional[str]:

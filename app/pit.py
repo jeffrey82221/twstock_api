@@ -26,10 +26,11 @@ US daily data (app/us_macro_source.py) has no filing deadline; `h15_available_da
 turn the publishers' release schedules into the Taipei date a value could first be read.
 UN Comtrade (app/comtrade_source.py) publishes the release time of every dataset; see `comtrade_available_date`.
 SEC filings (app/sec_edgar_source.py) carry their own acceptance time; `sec_available_at` turns it into Taipei time.
+Finnhub news (app/finnhub_news_source.py) carries a wrong clock for some media; see `finnhub_published_at`.
 """
 from __future__ import annotations
 
-from datetime import date, datetime, time, timedelta
+from datetime import date, datetime, time, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 REVENUE_DEADLINE_DAY = 10
@@ -172,3 +173,26 @@ def sec_available_at(accepted_at: datetime | None, filing_date: date) -> tuple[d
         if accepted_at < opening and accepted_at.astimezone(_US_EASTERN).date() < filing_date:
             moment, basis = opening, "dissemination"
     return moment.astimezone(_TAIPEI), basis
+
+
+# ---- Finnhub company news: `datetime` is not UTC for every medium ----
+# Evidence, checked 2026-12-26 against the original pages of 2025-12 to 2026-12 (numbers: db/poc/README.md, `finnhub_news`).
+# Finnhub documents `datetime` as a UNIX time. For some media it is a local wall clock read as if it were UTC, which
+# dates the article hours too early: a look-ahead error in a backtest.
+#   utc                    as documented (Yahoo and the media it carries, ChartMill; Fintel by the order of the ids)
+#   us_eastern             the New York wall clock, with daylight saving time (CNBC)
+#   utc_minus_4            a fixed UTC-4 clock, winter and summer (Benzinga)
+#   us_eastern_estimated   SeekingAlpha refuses readers without an account; the order of Finnhub's ids fits New York time
+#   unverified             any other medium: 5 hours later, the largest error seen, so it is never dated too early
+FINNHUB_CLOCKS = {"Yahoo": "utc", "ChartMill": "utc", "Fintel": "utc", "CNBC": "us_eastern", "Benzinga": "utc_minus_4",
+                  "SeekingAlpha": "us_eastern_estimated"}
+
+
+def finnhub_published_at(medium: str, stamp: int) -> tuple[datetime, str]:
+    """(publication time with a time zone, how it was read) of an article that Finnhub dates `stamp`."""
+    basis = FINNHUB_CLOCKS.get(medium, "unverified")
+    as_utc = datetime.fromtimestamp(stamp, timezone.utc)
+    if basis.startswith("us_eastern"):
+        moment = as_utc.replace(tzinfo=_US_EASTERN, fold=1)     # the hour that occurs twice: the later one
+        return moment.astimezone(timezone.utc), basis
+    return as_utc + timedelta(hours={"utc": 0, "utc_minus_4": 4}.get(basis, 5)), basis
