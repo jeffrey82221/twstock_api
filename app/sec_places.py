@@ -113,3 +113,19 @@ def _one(text: str, adjectives: bool = False) -> Optional[tuple[str, str]]:
     if "," in cleaned and not _COMPANY.search(cleaned) and len(tail := cleaned.rsplit(",", 1)[1].strip()) > 2 and re.fullmatch(r"[^\W\d][\w .'’()/-]{1,40}", cleaned.rsplit(",", 1)[0].strip()):
         return _one(tail)
     return None
+
+
+_FORMS = {"gmbh": {"Germany", "Austria", "Switzerland"}, "b.v.": {"Netherlands", "Belgium", "Curacao"}, "k.k.": {"Japan"}, "sdn": {"Malaysia"},
+          "s.p.a.": {"Italy"}, "pty": {"Australia", "South Africa"}, "oy": {"Finland"}, "kft": {"Hungary"}, "pte": {"Singapore"}}
+_AMBIGUOUS = {"Georgia", "Jersey", "United States", "Guinea", "Jordan", "Chad", "Mali", "Niger"}
+_IN_NAME = re.compile(r"\b(" + "|".join(re.escape(c) for c in COUNTRIES if c not in _AMBIGUOUS) + r")\b", re.I)
+
+
+def hinted(name: str) -> set[str]:
+    """Countries the name of a company points to: "Alpha GmbH", "Alpha Japan Ltd.". Only used to tell which of two
+    readings of a list fits; never as the place of a company."""
+    for form, countries in _FORMS.items():
+        if re.search(rf"(?<!\w){re.escape(form)}(?!\w)", name, re.I):
+            return countries
+    found = {c.title() for c in _IN_NAME.findall(name)}
+    return found if len(found) == 1 else set()

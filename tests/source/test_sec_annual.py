@@ -236,3 +236,25 @@ def test_business_without_an_item_number():
     ("PT Alpha Indonesia (Indonesia) (51%)", ("PT Alpha Indonesia", "Indonesia")), ("41.6% of Alpha Taiwan Corp., organized under the laws of the Republic of China", ("Alpha Taiwan Corp.", "Taiwan"))])
 def test_one_line_descriptions(line, expected):
     assert names(page(f"<p>{line}</p>")) == [expected]
+
+
+@pytest.mark.parametrize("lines, expected", [
+    (["Alpha GmbH", "(Incorporated in Germany)", "Alpha Australia | Ltd", "(Incorporated in Australia)", "Alpha FSC", "(Incorporated in Barbados)", "Beta B.V.", "(Incorporated in the Netherlands)"],
+     [("Alpha GmbH", "Germany"), ("Alpha Australia Ltd", "Australia"), ("Alpha FSC", "Barbados"), ("Beta B.V.", "Netherlands")]),
+    (["Registrant, Inc.", "Taiwan", "Alpha Ltd.", "Beta Ltd.", "Japan", "Gamma K.K."], [("Alpha Ltd.", "Taiwan"), ("Beta Ltd.", "Taiwan"), ("Gamma K.K.", "Japan")]),
+    (["Alpha Inc.,", "a Delaware corporation", "Alpha Pty Ltd", "Alpha K.K."], [("Alpha Inc.", "United States"), ("Alpha Pty Ltd", None), ("Alpha K.K.", None)]),
+    (["Cayman Islands | Alpha Finance Ltd.", "Chile | Alpha Security S.A. (Chile)", "Beta S.A.", "China | Gamma Co. Ltd"],
+     [("Alpha Finance Ltd.", "Cayman Islands"), ("Alpha Security S.A.", "Chile"), ("Beta S.A.", "Chile"), ("Gamma Co. Ltd", "China")]),
+    (["Alpha One, LLC | DE", "Alpha of the South, Inc. | CO"], [("Alpha One, LLC", "United States"), ("Alpha of the South, Inc.", "United States")]),
+    (["Alpha Ltd.", "Canada", "Gamma Ltd.", "Japan", "Delta Ltd."], [("Alpha Ltd.", None), ("Gamma Ltd.", None), ("Delta Ltd.", None)])])
+def test_places_on_their_own_lines_are_never_moved_by_one(lines, expected):
+    rows = "".join("<tr>" + "".join(f"<td>{c}</td>" for c in line.split(" | ")) + "</tr>" for line in lines)
+    assert names(page(f"<table>{rows}</table>")) == expected
+
+
+def test_names_tell_which_way_places_on_their_own_lines_are_read():
+    lines = ["Alpha Holding Inc.", "Canada", "Alpha Canada Ltd.", "Beta Canada Ltd.", "Germany", "Alpha GmbH", "Japan", "Alpha K.K.", "Beta K.K."]
+    assert names(page("".join(f"<p>{x}</p>" for x in lines)))[-5:] == [
+        ("Alpha Canada Ltd.", "Canada"), ("Beta Canada Ltd.", "Canada"), ("Alpha GmbH", "Germany"), ("Alpha K.K.", "Japan"), ("Beta K.K.", "Japan")]
+    wrong = ["Italy", "Alpha GmbH", "France", "Beta K.K.", "Chile", "Gamma Sdn. Bhd.", "Peru", "Delta Oy"]     # neither way fits: no place at all
+    assert {place for _, place in names(page("".join(f"<p>{x}</p>" for x in wrong)))} == {None}

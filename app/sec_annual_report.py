@@ -116,7 +116,7 @@ def business_section(raw: bytes) -> dict:
 
 # ---------- Exhibit 21 ----------
 SUBSIDIARY_EXHIBIT = re.compile(r"EX-?21(?:\.\w+)*", re.I)
-_HEADING = re.compile(r"subsidiaries\b|^(?:(?:an? )?(?:consolidated |domestic |foreign )?subsidiary of|also does business|which incorporated|(?-i:[a-z]+) (?:of|and|in)\b|owned \d|exhibit|ex-?\s?21|list of|schedule|as of|the following|page \d|(?:company |legal |entity )?names?(?: and\b| of\b| under\b|$)|jurisdiction|state (?:or|of)|country|place of|percent|ownership"
+_HEADING = re.compile(r"subsidiaries\b|^(?:(?:an? )?(?:wholly[- ]owned )?(?:consolidated |domestic |foreign )?subsidiary of|also does business|which incorporated|(?-i:[a-z]+) (?:of|and|in)\b|owned \d|exhibit|ex-?\s?21|list of|schedule|as of|the following|page \d|(?:company |legal |entity )?names?(?: and\b| of\b| under\b|$)|jurisdiction|state (?:or|of)|country|place of|percent|ownership"
                       r"|incorporat|organi[sz]ed (?:in|under)|registrant|entity|legal (?:entity )?name|doing business)", re.I)
 _MARK = re.compile(r"[\W\d_]*(?:%|percent)?[\W\d_]*|(?:[(\[]\s*\w{1,3}\s*[)\]]\s*,?\s*)+|(?:\d{1,3}|[A-Za-z]|[ivx]{1,4})[.)]", re.I)     # "(1) (a)", "100%", "B."
 _COLUMNS = re.compile(r"\s*\|\s*|\t+|[ \xa0]{2,}|\s*\.{3,}\s*|(?:\s\.){3,}\s*|_{3,}")
@@ -157,6 +157,8 @@ def _join_wrapped(rows: list[list[str]]) -> list[list[str]]:
         cells = [c for c in cells if not _MARK.fullmatch(c)]
         if not cells:
             continue
+        if len(cells) > 1 and not _FORM_WORD.search(cells[0]) and _ONLY_FORM.fullmatch(cells[1]) and re.search(r"[a-z]{2}", cells[1], re.I) and not sec_places.find(cells[1]):  # "Alpha Australia | Ltd"
+            cells = [f"{cells[0]} {cells[1]}", *cells[2:]]
         first, last = cells[0], out[-1] if out else None
         if last and len(last[0]) < 120 and not _HEADING.search(first) and not _HEADING.search(last[0]) and not sec_places.find(last[0]) and not sec_places.find(first):
             placed, here = any(sec_places.find(c) for c in last[1:]), any(sec_places.find(c) for c in cells[1:])
@@ -169,6 +171,28 @@ def _join_wrapped(rows: list[list[str]]) -> list[list[str]]:
                 continue
         out.append(cells)
     return out
+
+
+_DESCRIPTION = re.compile(r"^\(|^an? |incorporated|organi[sz]ed|corporation|company", re.I)   # "(Incorporated in Germany)" is about the company above it
+
+
+def _place_lines(rows: list[list[str]]) -> Optional[str]:
+    """Where a bare place on a line of its own belongs: "after" its company or "before" a group of companies. None when
+    the order of the lines does not tell; such places are not used, because a wrong guess moves every place by one company."""
+    order = ""
+    for cells in rows:
+        if len(cells) == 1 and not _HEADING.search(cells[0]):
+            if sec_places.find(cells[0]) or _kind_of_company(cells[0]):
+                order += "" if _DESCRIPTION.search(cells[0]) else "P"
+            elif _FORM_WORD.search(cells[0]) and not _VERB.search(cells[0]) and len(cells[0]) < 200 and not _read_line(_name(cells[0]))[2]:
+                order += "C"
+    if "P" not in order or "C" not in order:
+        return "after" if order else None
+    if order[0] == "P":
+        return "before" if order[-1] == "C" or "CC" in order else None
+    if order[-1] == "P":
+        return "after"
+    return "before" if "CC" in order and order.count("C") > 1.5 * order.count("P") else None
 
 
 def _name(text: str) -> str:
@@ -218,20 +242,23 @@ def _read_line(text: str) -> tuple[str, Optional[str], Optional[tuple[str, str]]
     return _place_at_the_end(text)
 
 
-def subsidiaries(raw: bytes) -> dict:
-    """Names and places of incorporation, in the order of the exhibit. A company without a recognised place keeps
-    `place` = null; headings and notes are left out."""
-    items: list[dict] = []
-    rows = _join_wrapped(_rows(raw))
-    whole = " ".join(" ".join(r) for r in rows)
+def _fit(items: list[dict]) -> tuple[int, int]:
+    """How many names of companies agree with the place that stood on a line of its own, and how many do not."""
+    hints = [(i["found"][1] in countries) for i in items if i["alone"] and i["found"] and (countries := sec_places.hinted(i["name"]))]
+    return sum(hints), len(hints) - sum(hints)
+
+
+def _companies(rows: list[list[str]], layout: Optional[str]) -> tuple[list[dict], bool]:
+    """The companies, and whether part of the exhibit is text in one piece. layout: see _place_lines."""
     group: Optional[tuple[str, tuple[str, str]]] = None        # a place, followed by its companies
+    items: list[dict] = []
     run_together = in_address = False                          # in_address: below a name stand its street and city
     pending: Optional[dict] = None                             # a name on a line of its own; the place may be the next line
 
-    def add(name: str, place_text: Optional[str], found: Optional[tuple[str, str]]) -> Optional[dict]:
+    def add(name: str, place_text: Optional[str], found: Optional[tuple[str, str]], alone: bool = False) -> Optional[dict]:
         if _ONLY_FORM.fullmatch(name):                         # what is left of a name that was cut in two
             return None
-        items.append({"name": _name(name), "place_text": place_text, "found": found, "row": row})
+        items.append({"name": _name(name), "place_text": place_text, "found": found, "row": row, "alone": alone})
         return items[-1]
 
     for row, cells in enumerate(rows):
@@ -239,17 +266,28 @@ def subsidiaries(raw: bytes) -> dict:
         if found[0] and len(cells) > 1 and re.search(r",\s*(?:inc|llc|l\.l\.c|ltd|l\.?p)\b", cells[0], re.I):
             found[0] = None                                    # "TN, Inc. | Arizona" is a company
         if len(cells) == 1 and found[0]:
-            if pending is not None:
-                pending |= {"place_text": cells[0], "found": found[0]}
-            else:
-                group = None if in_address else (cells[0], found[0])
+            about_above = _DESCRIPTION.search(cells[0])
+            group = None
+            if not about_above and layout == "before":
+                group = None if in_address else (cells[0], found[0])     # the last line of an address is not a heading
+            elif not about_above and layout is None:
+                pass
+            elif pending is not None:
+                pending |= {"place_text": cells[0], "found": found[0], "alone": not about_above}
+            elif not in_address and row and len(rows[row - 1]) == 1 and items and not _HEADING.search(rows[row - 1][0]) \
+                    and rows[row - 1][0].split(" ")[0] == items[-1]["name"].split(" ")[0] != rows[row - 1][0] and items[-1]["row"] < row - 1:
+                add(rows[row - 1][0], cells[0], found[0])      # a name without "Ltd.", but like the one before it
             pending = None
             continue
         pending = None
         if found[0]:                                           # the place comes first
-            if len(cells) <= 3 and not found[1] and _FORM_WORD.search(cells[1]):
-                group = (cells[0], found[0])
-                add(cells[1], *group)
+            own = _read_line(_name(cells[1]))
+            own = own if own[2] and _FORM_WORD.search(own[0]) else None
+            if not cells[0].startswith("(") and len(cells) <= 3 and (own or not found[1] and _FORM_WORD.search(cells[1])):
+                group = (cells[0], found[0])                   # "Chile | Alpha S.A. (Chile)", then more companies in Chile
+                add(*(own or (cells[1], *group)))
+            elif own:                                          # the end of the left column's name, then a company of the right column
+                add(*own)
             continue
         if len(cells) > 1 and all((line := _read_line(_name(c)))[2] and _FORM_WORD.search(line[0]) for c in cells):
             for c in cells:                                    # companies side by side, each with its place
@@ -285,11 +323,31 @@ def subsidiaries(raw: bytes) -> dict:
             in_address = in_address or bool(items) and len(cells) == 1 and bool(re.search(r"\d", first))
             continue
         elif group and len(cells) == 1:
-            add(first, *group)
+            add(first, *group, alone=True)
         else:
             item = add(first, cells[1][:80] if len(cells) > 1 else None, None)
             pending = item if len(cells) == 1 else None
             in_address = False
+    return items, run_together
+
+
+def subsidiaries(raw: bytes) -> dict:
+    """Names and places of incorporation, in the order of the exhibit. A company without a recognised place keeps
+    `place` = null; headings and notes are left out."""
+    rows = _join_wrapped(_rows(raw))
+    whole = " ".join(" ".join(r) for r in rows)
+    order = _place_lines(rows)
+    items, run_together = _companies(rows, order)
+    read = {way: _companies(rows, way) for way in ("before", "after")}
+    if any(i["alone"] for found, _ in read.values() for i in found):   # places on lines of their own: the names tell which way fits
+        fit = {way: _fit(found) for way, (found, _) in read.items()}
+        best = max(fit, key=lambda way: (fit[way][0] - fit[way][1], way == order))
+        if sum(fit[best]) < 3 and order:
+            best = order
+        if fit[best][0] >= 3 and fit[best][0] > 2 * fit[best][1]:
+            items, run_together = read[best]
+        elif sum(fit[best]) >= 3:                              # neither way fits
+            items, run_together = _companies(rows, None)
     if any(i["found"] for i in items):
         if items[0]["found"] is None and items[0]["place_text"] is None and (len(items) == 1 or items[1]["row"] > items[0]["row"] + 1):      # the registrant's own name above the list
             items.pop(0)
