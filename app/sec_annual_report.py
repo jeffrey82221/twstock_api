@@ -110,7 +110,7 @@ def business_section(raw: bytes) -> dict:
 
 # ---------- Exhibit 21 ----------
 SUBSIDIARY_EXHIBIT = re.compile(r"EX-?21(?:\.\w+)*", re.I)
-_HEADING = re.compile(r"subsidiaries\b|^(?:subsidiary of|exhibit|ex-?\s?21|list of|schedule|as of|the following|page \d|names? of|name$|jurisdiction|state (?:or|of)|country|place of|percent|ownership"
+_HEADING = re.compile(r"subsidiaries\b|^(?:(?:an? )?subsidiary of|owned \d|exhibit|ex-?\s?21|list of|schedule|as of|the following|page \d|names? of|name$|jurisdiction|state (?:or|of)|country|place of|percent|ownership"
                       r"|incorporat|organi[sz]ed (?:in|under)|registrant|entity|legal (?:entity )?name|doing business)", re.I)
 _MARK = re.compile(r"[\W\d_]*(?:%|percent)?[\W\d_]*|(?:[(\[]\s*\w{1,3}\s*[)\]]\s*,?\s*)+|(?:\d{1,3}|[A-Za-z]|[ivx]{1,4})[.)]", re.I)     # "(1) (a)", "100%", "B."
 _COLUMNS = re.compile(r"\s*\|\s*|\t+|[ \xa0]{2,}|\s*\.{3,}\s*|(?:\s\.){3,}\s*|_{3,}")
@@ -145,11 +145,21 @@ def _name(text: str) -> str:
     return re.sub(r"^(?:[(\[]?\d{1,3}[.)\]]\s+|[•·●○▪*–—-]+\s*)", "", text).strip(" ,;:-–—")
 
 
+def _kind_of_company(cell: str) -> Optional[tuple[str, str]]:
+    """The place in "a Delaware limited liability company (Parent)"."""
+    if not re.match(r"an?\s", cell, re.I):
+        return None
+    rest = re.sub(r"\s*\([^)]*\)$", "", cell).split(" ", 1)[-1]
+    kind = _KIND.search(" " + rest)
+    return sec_places.find(rest[:max(kind.start() - 1, 0)], adjectives=True) if kind else None
+
+
 def _place_at_the_end(text: str) -> tuple[str, Optional[str], Optional[tuple[str, str]]]:
     """"Example Pte Ltd Singapore": the last one to four words are a place, and a company's name ends before them."""
     words = text.split(" ")
-    for size in range(min(4, len(words) - 2), 0, -1):
-        name, written = " ".join(words[:-size]), " ".join(words[-size:])
+    cuts = [(" ".join(words[:-n]), " ".join(words[-n:])) for n in range(min(4, len(words) - 2), 0, -1)]
+    cuts += [(text[:m.end()], text[m.end():]) for m in re.finditer(r"[a-z.)](?=[A-Z])", text)]        # "Example Ltd.Korea"
+    for name, written in cuts:
         if len(written) > 2 and re.search(rf"(?:{_FORM_WORD.pattern})[.)]*$", name, re.I) and (found := sec_places.find(written)):
             return name, written, found
     return text, None, None
@@ -193,7 +203,7 @@ def subsidiaries(raw: bytes) -> dict:
         cells = [c for c in cells if not _MARK.fullmatch(c)]
         if not cells:
             continue
-        found = [sec_places.find(c) for c in cells]
+        found = [sec_places.find(c) or _kind_of_company(c) for c in cells]
         if len(cells) == 1 and found[0]:
             if pending is not None:
                 pending |= {"place_text": cells[0], "found": found[0]}
@@ -214,6 +224,12 @@ def subsidiaries(raw: bytes) -> dict:
             continue
         if any(len(c) > 200 and len(_FORM_WORD.findall(c)) >= 4 and not _VERB.search(c[:200]) for c in cells):
             run_together = True                                # a picture of the page with its text in one piece
+            continue
+        if len(cells) > 1 and not any(found) and all(_FORM_WORD.search(c) and c[0].isupper() and not _VERB.search(c) and not _HEADING.search(c)
+                                                     for c in cells):
+            for c in cells:                                    # companies side by side, perhaps with their addresses
+                address = re.match(rf"(.*?{_FORM_WORD.pattern}[.,]?)\s+(\d.*)", c, re.I)
+                add(address[1] if address else c, address[2][:80] if address else None, None)
             continue
         first = _name(cells[0])
         if not 2 <= len(first) <= 400 or _HEADING.search(first) and not (any(found) and _FORM_WORD.search(first)):

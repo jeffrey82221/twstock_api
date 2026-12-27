@@ -80,6 +80,9 @@ def test_a_table():
     (b"SUBSIDIARIES\n\n  Alpha, Inc. ......... Delaware\n  Beta Company Limited     Hong Kong   51%\n  Unknown Place Ltd.       Atlantis\n",
      [("Alpha, Inc.", "United States"), ("Beta Company Limited", "Hong Kong"), ("Unknown Place Ltd.", None)]),
     (page("<p>Alpha Pte Ltd Singapore</p><p>Beta (Holdings) Pty. Ltd. New Zealand</p>"), [("Alpha Pte Ltd", "Singapore"), ("Beta (Holdings) Pty. Ltd.", "New Zealand")]),
+    (page("<p>Alpha Ltd.Korea</p><p>Owned 50% by Alpha Ltd.</p>"), [("Alpha Ltd.", "South Korea")]),
+    (page("<table><tr><td>Alpha, LLC</td><td>a Delaware limited liability company (Parent)</td></tr></table>"), [("Alpha, LLC", "United States")]),
+    (page("<table><tr><td>Alpha Corporation 12 Any Street</td><td>Beta Limited 3 Other Road</td></tr></table>"), [("Alpha Corporation", None), ("Beta Limited", None)]),
     (page("<table><tr><td>Alpha GmbH (Germany) (50%)</td><td>Beta S.A. (France)</td></tr></table>"), [("Alpha GmbH", "Germany"), ("Beta S.A.", "France")])])
 def test_other_layouts(raw, expected):
     assert names(raw) == expected
