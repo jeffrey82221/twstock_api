@@ -293,6 +293,12 @@ ESTIMATE_OBSERVE_MINUTES=60 .venv/bin/python db/poc/scripts/estimate_seed_fill_a
 112. [raw_finnhub_news](#raw_finnhub_news)
 113. [finnhub_news](#finnhub_news)
 114. [finnhub_news_day](#finnhub_news_day)
+115. [sec_annual_update_list](#sec_annual_update_list)
+116. [raw_sec_business](#raw_sec_business)
+117. [raw_sec_subsidiary](#raw_sec_subsidiary)
+118. [sec_business](#sec_business)
+119. [sec_subsidiary_exhibit](#sec_subsidiary_exhibit)
+120. [sec_subsidiary](#sec_subsidiary)
 
 ---
 
@@ -2493,6 +2499,110 @@ ESTIMATE_OBSERVE_MINUTES=60 .venv/bin/python db/poc/scripts/estimate_seed_fill_a
 | `source` / `note` | TEXT | 來源與說明 | `items[].source/note` |
 | `valid_from` / `valid_to` | DATE | 名稱指這家公司的申報日範圍（含）；沒有限制是 0001-01-01／9999-12-31 | `items[].valid_from/valid_to` |
 | `obtained_date` | DATE | 名稱快照的取得日 | `obtained_date` |
+
+---
+
+## sec_annual_update_list
+
+- **上游 SQL**：無（DAG 根節點 seed，rule 2 例外，同 `sec_update_list`）
+- **HTTP API endpoint**：[`/api/sec/annual-updates`](../../app/main.py)（`app/sec_annual_filings.py`；只讀 API 主機上已讀出的內容）
+- **設計理念（rule 11）**：母體是「公司 × 讀出新年報的日子」。第一次那一列帶全部歷史，之後只有新的 10-K 或 10-K/A。
+- **範圍**：[`app/sec_companies.csv`](../../app/sec_companies.csv) 的公司裡交 10-K 的 202 個 CIK。另外 18 個只交 20-F 等表格，沒有 Item 1 與 Exhibit 21，不產生列；API 的 `no_10k` 列出它們。
+- **不排程**（`pipeline.MANUAL_SEEDS`）。補資料的順序：
+  1. 先完成 [`sec_update_list`](#sec_update_list) 的 `download`。
+  2. `python tools/sec_update.py annual`：第一次 5,236 份年報，實測 14,653 次請求、約 2 小時（每秒最多 2 次），原文快取約 820 MB。中斷後重跑會接續；之後每份新年報最多 3 次請求。
+  3. 補這張 seed：202 列，每次 5 列，約 50 秒，資料庫約增加 370 MB（含 http 快取）。清單在資料庫有 1 小時 http 快取，下載前查過的話用 `http_cache_evict` 清掉。
+- 原文留在 `~/.cache/twstock_api/sec/files/annual`。切段規則改變（`RULES_VERSION`）後會從快取重讀，不必重新下載；刪掉快取就要重抓。已入庫的列不會自動更新，要用 `crawl_delete_rows` 刪掉重補。
+
+| 欄位 | 型別 | 中文描述 | 來源 |
+| --- | --- | --- | --- |
+| `cik` | INTEGER | SEC 公司代碼 | `updates[].cik` |
+| `obtained_date` | DATE | 本系統讀出的日子（台北時間） | `updates[].obtained_date` |
+
+---
+
+## raw_sec_business
+
+- **上游 SQL**：[sec_annual_update_list](#sec_annual_update_list)
+- **HTTP API endpoint**：`GET http://host.docker.internal:5002/api/sec/annual-updates/{cik}/business?obtained_date={obtained_date}`（只讀本機資料，不打 SEC）
+- 10-K 的 Item 1 全文；2026-12-27 共 202 列、92 MB。NULL 代表 API 失敗。
+
+| 欄位 | 型別 | 中文描述 | 來源 |
+| --- | --- | --- | --- |
+| `cik` / `obtained_date` | INTEGER / DATE | 同 seed | `sec_annual_update_list` |
+| `sec_business` | JSONB | endpoint 回傳整包 JSON（`items[]`） | `custom.http_get_content(url)` |
+
+---
+
+## raw_sec_subsidiary
+
+- **上游 SQL**：[sec_annual_update_list](#sec_annual_update_list)
+- **HTTP API endpoint**：`GET http://host.docker.internal:5002/api/sec/annual-updates/{cik}/subsidiaries?obtained_date={obtained_date}`（只讀本機資料，不打 SEC）
+- 10-K 的 Exhibit 21 子公司名單；2026-12-27 共 202 列、11 MB。NULL 代表 API 失敗。
+
+| 欄位 | 型別 | 中文描述 | 來源 |
+| --- | --- | --- | --- |
+| `cik` / `obtained_date` | INTEGER / DATE | 同 seed | `sec_annual_update_list` |
+| `sec_subsidiary` | JSONB | endpoint 回傳整包 JSON（`items[]`，每份申報裡再有 `items[]`） | `custom.http_get_content(url)` |
+
+---
+
+## sec_business
+
+- **上游 SQL**：[raw_sec_business](#raw_sec_business)
+- **HTTP API endpoint**：無（純 JSON 攤平）
+- 每份 10-K（含 10-K405、10-KT 與修正申報）一列，主鍵 `(cik, accession_number)`。2026-12-27 共 5,236 列；原始申報 4,719 份裡切出 4,686 份（99.3%）。
+- **先看 `status`**：只有 `extracted`、`combined` 有內文。原始申報沒切出的 33 份：`index_only` 17（Intel 2018 年起只有對照索引）、`refers_elsewhere` 10、`not_found` 6。修正申報 517 份，多半只改部分章節，402 份沒有切出 Item 1。
+- **PIT**：取 `available_date <= T`。`report_date` 是會計年度結束日，不是可得日，有 4 份申報人填成了申報日。修正申報自成一列，不取代原本的版本。
+
+| 欄位 | 型別 | 中文描述 | 來源 JSON 路徑 |
+| --- | --- | --- | --- |
+| `cik` / `accession_number` / `form` / `filing_date` / `report_date` / `available_at` / `available_date` / `available_basis` / `url` / `obtained_date` | — | 同 [sec_filing](#sec_filing) | `items[]` |
+| `status` | TEXT | `extracted` 切出；`combined` Item 1、2 合寫；`refers_elsewhere` 只寫見他處；`index_only` 只有目錄或對照索引；`not_found` 找不到標題；`no_document`、`download_failed` 沒讀到 | `items[].status` |
+| `business_text` / `text_length` | TEXT / INTEGER | Item 1 全文（一段一行，表格攤平）與字元數 | `items[].text/text_length` |
+| `heading` / `next_heading` | TEXT | 起點與終點的標題原文 | `items[].heading/next_heading` |
+
+---
+
+## sec_subsidiary_exhibit
+
+- **上游 SQL**：[raw_sec_subsidiary](#raw_sec_subsidiary)
+- **HTTP API endpoint**：無（純 JSON 攤平）
+- 每份 10-K 一列，說明有沒有子公司名單，主鍵 `(cik, accession_number)`。2026-12-27 共 5,236 列。
+- **用途**：分開「有名單、名單裡沒有台灣」（`status = extracted`）和「不知道」。原始申報：`extracted` 4,241、`no_exhibit` 374、`no_names` 56、`partly_read` 36、`no_subsidiaries` 8、`names_omitted` 4。
+- `partial_list = true` 是附件寫明只列重要子公司；`false` 只代表沒有寫明，不代表名單完整。
+- **PIT**：取 `available_date <= T`。
+
+| 欄位 | 型別 | 中文描述 | 來源 JSON 路徑 |
+| --- | --- | --- | --- |
+| `cik` / `accession_number` / `form` / `filing_date` / `report_date` / `available_at` / `available_date` / `available_basis` / `url` / `obtained_date` | — | 同 [sec_filing](#sec_filing) | `items[]` |
+| `status` | TEXT | `extracted` 有名單；`partly_read` 只讀出一部分；`no_exhibit` 沒有附；`no_subsidiaries` 寫明沒有子公司；`names_omitted` 寫明省略名稱；`no_names` 附件認不出名單（多半是整頁沒有換行的文字）；`no_document`、`download_failed` 沒讀到 | `items[].status` |
+| `subsidiary_count` / `without_place` | INTEGER | 列數、其中認不出註冊地的列數 | `items[].count/without_place` |
+| `partial_list` | BOOLEAN | 附件寫明只列重要子公司或省略部分公司 | `items[].partial_list` |
+
+---
+
+## sec_subsidiary
+
+- **上游 SQL**：[raw_sec_subsidiary](#raw_sec_subsidiary)
+- **HTTP API endpoint**：無（純 JSON 攤平）
+- Exhibit 21 的每家公司一列，主鍵 `(cik, accession_number, subsidiary_number)`。2026-12-27 共 297,671 列，96.8% 認得出註冊地；台灣 2,561 列、103 家申報公司。
+- 台灣據點用 `country = 'Taiwan'` 篩。**查不到時先看 [`sec_subsidiary_exhibit`](#sec_subsidiary_exhibit)**，沒有列不代表沒有。
+- **限制**：
+  - 依規定可以只列重要子公司；註冊地也不等於營運地點。
+  - 註冊地照原文。有申報人把中國寫成 Republic of China，會被歸為台灣，要對照 `place_text` 與名稱。Avnet 2020 年的附件本身把公司和國家排錯，照原樣保留。
+  - 有些附件只寫名稱（27 家公司的 94 份），`country` 是 NULL，名稱裡有 Taiwan 也篩不到。單獨成行的地名分不出屬於哪家公司時也留 NULL。
+  - 斷行或地址偶爾被當成公司名稱。抽樣準確度見 PR 說明。
+- **PIT**：取 `available_date <= T`。名單是會計年度結束時的狀態，兩次年報之間的變動看不到。
+
+| 欄位 | 型別 | 中文描述 | 來源 JSON 路徑 |
+| --- | --- | --- | --- |
+| `cik` / `accession_number` / `form` / `filing_date` / `report_date` / `available_at` / `available_date` / `obtained_date` | — | 同 [sec_filing](#sec_filing) | `items[]` |
+| `subsidiary_number` | INTEGER | 在名單裡的順序 | `items[].items[].number` |
+| `subsidiary_name` | TEXT | 公司名稱，照原文 | `items[].items[].name` |
+| `country` | TEXT | 國家或地區；認不出是 NULL。只寫 Georgia 時分不出是州還是國家，也是 NULL | `items[].items[].country` |
+| `place` / `place_text` | TEXT | 註冊地（美國為州名）與原文 | `items[].items[].place/place_text` |
+| `document` | TEXT | 附件檔名；2001 年以前包在整份申報裡，是 NULL | `items[].items[].document` |
 
 ---
 

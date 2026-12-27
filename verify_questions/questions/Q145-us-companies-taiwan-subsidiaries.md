@@ -66,7 +66,7 @@ GROUP BY 1, 2 HAVING count(*) <> count(DISTINCT subsidiary_number) OR count(*) <
 ```sql
 SELECT x.cik, x.accession_number, x.available_at, f.available_at AS filing_available, x.report_date
 FROM pop.sec_subsidiary_exhibit x LEFT JOIN pop.sec_filing f ON f.cik = x.cik AND f.accession_number = x.accession_number
-WHERE x.available_at IS DISTINCT FROM f.available_at OR x.available_date < x.filing_date OR x.available_date <= x.report_date
+WHERE x.available_at IS DISTINCT FROM f.available_at OR x.available_date < x.filing_date OR x.available_date < x.report_date
 ```
 
 ### C5 validity — 名稱、註冊地、國家的內容合理
@@ -88,12 +88,31 @@ HAVING count(*) FILTER (WHERE status IN ('no_names', 'partly_read')) > 0.03 * co
 SELECT count(*) FILTER (WHERE place IS NULL) AS unplaced, count(*) AS total FROM pop.sec_subsidiary
 HAVING count(*) FILTER (WHERE place IS NULL) > 0.05 * count(*)
 ```
-@@C8@@
+
+### C8 accuracy — 開發時由 AI 逐列讀過的名單，家數與台灣家數正確
+```sql
+WITH read_by_ai (cik, accession_number, companies, in_taiwan) AS (VALUES
+  (1101302, '0001045969-00-000907', 13, 0),
+  (797721, '0000936392-06-000591', 11, 0),
+  (46129, '0001047469-11-002331', 7, 0),
+  (1336917, '0001336917-13-000011', 4, 0),
+  (1730168, '0001730168-22-000118', 7, 0),
+  (936395, '0000950133-07-005124', 1, 0),
+  (1158449, '0001158449-14-000058', 15, 0),
+  (1101302, '0001101302-21-000011', 39, 2),
+  (4127, '0000004127-17-000033', 31, 1))
+SELECT r.*, count(s.subsidiary_number) AS listed, count(*) FILTER (WHERE s.country = 'Taiwan') AS listed_in_taiwan
+FROM read_by_ai r LEFT JOIN pop.sec_subsidiary s ON s.cik = r.cik AND s.accession_number = r.accession_number
+GROUP BY 1, 2, 3, 4 HAVING count(s.subsidiary_number) <> r.companies OR count(*) FILTER (WHERE s.country = 'Taiwan') <> r.in_taiwan
+```
+
 ## 已知限制
 - SEC 只要求列「重要」子公司，也允許省略；`partial_list = true` 是附件自己寫明的，`false` 不代表名單完整。沒有列不代表沒有台灣據點。
 - 註冊地照原文。有申報人把中國寫成 Republic of China，會被歸為台灣，請對照 `place_text` 與名稱；有些附件只寫名稱、不寫註冊地，這時 `country` 是 NULL，名稱裡有 Taiwan 也不會被 `country` 篩到。
 - 名單是會計年度結束時的狀態；子公司的註冊地不等於營運地點。交 20-F 的外國公司沒有 10-K，不在這張表。
+- 4 份申報（3 份 10-K/A、1995 年思科 10-K）在 SEC 的期間結束日填的是申報日當天，`report_date` 照原樣保留；可得日不受影響。
 
 ## 歷次結果
 | 日期 | 結果 | run | 備註 |
 | --- | --- | --- | --- |
+| 2026-12-27 | 試跑 | — | 出題（未部署共享 DB）：拋棄式 Postgres 以分支 SQL 建 127 個 pop 物件，載入 202 列 seed（297,671 列子公司）。決策 SQL 123 列；C1–C8 全部 0 違規。C4 原本不許可得日等於 `report_date`，有 4 份期間結束日填成申報日，改為「不得早於」 |

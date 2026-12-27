@@ -15,5 +15,6 @@
     "sec_update_list": 10,
     "sec_text_update_list": 10,
     "sec_tw_alias_list": 5000,
+    "sec_annual_update_list": 5,
     "finnhub_news_update_list": 12
 }

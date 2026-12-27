@@ -60,7 +60,7 @@ SELECT cik, accession_number, count(*) FROM pop.sec_business GROUP BY 1, 2 HAVIN
 ```sql
 SELECT b.cik, b.accession_number, b.available_at, f.available_at AS filing_available, b.report_date
 FROM pop.sec_business b LEFT JOIN pop.sec_filing f ON f.cik = b.cik AND f.accession_number = b.accession_number
-WHERE b.available_at IS DISTINCT FROM f.available_at OR b.available_date < b.filing_date OR b.available_date <= b.report_date
+WHERE b.available_at IS DISTINCT FROM f.available_at OR b.available_date < b.filing_date OR b.available_date < b.report_date
 ```
 
 ### C5 validity — 長度合理，後面接的是另一個 Item 的標題
@@ -85,7 +85,9 @@ WHERE a.form LIKE '10-K%/A' AND NOT EXISTS (SELECT 1 FROM pop.sec_business b WHE
 - Intel 2018 年起的 10-K 只有對照索引，沒有連續的 Item 1，標為 `index_only`；內容在年報其他章節，要到 `url` 讀原文。
 - 修正申報多半只改部分章節，常是 `not_found`，要讀原本的那份。`combined` 是 Item 1 和 Item 2 合寫，內文含不動產段落。
 - 內文是從 HTML 取出的純文字，表格會攤平成一行一列，圖片裡的內容沒有。
+- 4 份申報（3 份 10-K/A、1995 年思科 10-K）在 SEC 的期間結束日填的是申報日當天，`report_date` 照原樣保留；可得日不受影響。
 
 ## 歷次結果
 | 日期 | 結果 | run | 備註 |
 | --- | --- | --- | --- |
+| 2026-12-27 | 試跑 | — | 出題（未部署共享 DB）：同 Q145 的測試資料庫，5,236 列。決策 SQL 202 列；C1–C7 全部 0 違規。C4 的條件同 Q145 一起調整 |
