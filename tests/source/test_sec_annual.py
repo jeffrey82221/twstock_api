@@ -249,6 +249,8 @@ def test_one_line_descriptions(line, expected):
      [("Alpha Pty Limited", "Australia"), ("Beta Pty Limited", "Australia"), ("Alpha GesmbH", "Austria"), ("Gamma Ltd.", "Austria"),
       ("Delta Servicios", "Chile"), ("Epsilon S.A.", "Chile"), ("Zeta S.A.", "Peru")]),
     (["Alpha, Inc.", "1 Example Road", "Austin, TX 78701", "Beta, Inc."], [("Alpha, Inc.", None), ("Beta, Inc.", None)]),
+    (["JAPAN", "Alpha K.K.", "Beta K.K.", "MACAO SPECIAL ADMINISTRATIVE REGION", "Gamma Ltd.", "KINGDOM OF NOWHERE", "Delta Ltd.", "GERMANY", "Epsilon GmbH"],
+     [("Alpha K.K.", "Japan"), ("Beta K.K.", "Japan"), ("Gamma Ltd.", "Macau"), ("Delta Ltd.", None), ("Epsilon GmbH", "Germany")]),
     (["Alpha One, LLC | DE", "Alpha of the South, Inc. | CO"], [("Alpha One, LLC", "United States"), ("Alpha of the South, Inc.", "United States")]),
     (["Alpha Ltd.", "Canada", "Gamma Ltd.", "Japan", "Delta Ltd."], [("Alpha Ltd.", None), ("Gamma Ltd.", None), ("Delta Ltd.", None)])])
 def test_places_on_their_own_lines_are_never_moved_by_one(lines, expected):

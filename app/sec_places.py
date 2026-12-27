@@ -15,7 +15,7 @@ US_STATES = {
     "Wyoming": "WY", "District of Columbia": "DC|D C|Washington D C|Washington DC", "Puerto Rico": "PR|P R"}
 
 COUNTRIES = {
-    "Taiwan": "Taiwan R O C|Taiwan ROC|Taiwan Republic of China|Republic of China|Republic of China Taiwan|R O C|ROC|Taiwan Province of China|Taipei|Taipei Taiwan|Taiwan China|Chinese Taipei|Republic of Taiwan|Taiwan PRC|Taiwan P R C|Hsinchu Taiwan",
+    "Taiwan": "Taiwan R O C|Taiwan ROC|Taiwan Republic of China|Republic of China|Republic of China Taiwan|R O C|ROC|Taiwan Province of China|Taiwan Province|Taipei|Taipei Taiwan|Taiwan China|Chinese Taipei|Republic of Taiwan|Taiwan PRC|Taiwan P R C|Hsinchu Taiwan",
     "China": "Peoples' Republic of China|People's Republic of China|Peoples Republic of China|P R C|PRC|P R China|PR China|P R of China|PR of China|The People's Republic of China|China PRC|China P R C|Mainland China|Shanghai|Beijing|Shenzhen|Shanghai China|Beijing China|Suzhou China|Shenzhen China|Tianjin China|Wuxi China|Suzhou|Tianjin",
     "Hong Kong": "Hong Kong SAR|Hong Kong China|Hong Kong SAR China|HK|Hongkong|Hong Kong S A R", "Macau": "Macao|Macau SAR|Macao SAR",
     "United States": "USA|U S A|US|U S|United States of America|Federal|U S Federal",
@@ -100,6 +100,7 @@ def find(text: str, adjectives: bool = False) -> Optional[tuple[str, str]]:
 
 def _one(text: str, adjectives: bool = False) -> Optional[tuple[str, str]]:
     text = re.sub(r"[\s,(\-–]+cont(?:inued|['’]d|\.)?\s*\)?\.?\s*$", "", text, flags=re.I)      # "France cont."
+    text = re.sub(r"\s*,?\s*\(?special administrative region\)?(?: of china)?\s*$", "", text, flags=re.I)
     cleaned = re.sub(r"[(\[]\s*\d+\s*[)\]]|[*†‡§]+|\d+(?:\.\d+)?\s*%", " ", text)
     key = _key(cleaned)
     if not key or len(key) > 60:

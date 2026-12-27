@@ -285,6 +285,8 @@ def _companies(rows: list[list[str]], layout: Optional[str]) -> tuple[list[dict]
         if len(cells) == 1 and re.fullmatch(r"[A-Z][\w .]+,?\s+[A-Z]{2}\.?,?\s+\d{5}(?:-\d{4})?", cells[0]):     # "Austin, TX 78701"
             in_address = True
             continue
+        if group and len(cells) == 1 and (group[0].isupper() and cells[0].isupper() and len(cells[0]) > 12 or cells[0].endswith(":")) and not _FORM_WORD.search(cells[0]):
+            group = None                                       # the next country, written in a way that is not recognised: do not go on with the last one
         if found[0]:                                           # the place comes first
             own = _read_line(_name(cells[1]))
             own = own if own[2] and _FORM_WORD.search(own[0]) else None
