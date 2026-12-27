@@ -99,7 +99,7 @@ p.create_views()    # DROP SCHEMA poc CASCADE 後依 DAG 順序重建所有 view
 
 透過 create views 確認 SQL 語法皆正確且可運行。建立 view 不會打 API，所以不需要先啟動步驟 (5)。
 
-驗證：`poc` 的 view 數等於 `db/poc/*.sql` 的檔數（2026-12-05 為 70；2026-12-20 v0.0.12 加 TAIFEX 後為 73；2026-12-24 v0.0.13 加 MOPS 重大訊息後為 76；2026-12-25 v0.0.14 加登記工廠名錄後為 79；2026-12-26 v0.0.15 加美國殖利率與 WTI 後為 82；v0.0.17 加臺指 VIX 試算值後為 85；v0.0.18 加美國 HS4 進出口後為 88；v0.0.19 加 UN Comtrade 後為 92；v0.0.20 加歐噴公告歷史庫後為 96；v0.0.21 加 SEC EDGAR 後為 103；v0.0.23 加 SEC 申報文字後為 112；v0.0.24 加公司登記歷史後為 117；v0.0.25 加 Finnhub 美股新聞後為 121；v0.0.26 加 SEC 年報後為 127）。
+驗證：`poc` 的 view 數等於 `db/poc/*.sql` 的檔數（2026-12-05 為 70；2026-12-20 v0.0.12 加 TAIFEX 後為 73；2026-12-24 v0.0.13 加 MOPS 重大訊息後為 76；2026-12-25 v0.0.14 加登記工廠名錄後為 79；2026-12-26 v0.0.15 加美國殖利率與 WTI 後為 82；v0.0.17 加臺指 VIX 試算值後為 85；v0.0.18 加美國 HS4 進出口後為 88；v0.0.19 加 UN Comtrade 後為 92；v0.0.20 加歐噴公告歷史庫後為 96；v0.0.21 加 SEC EDGAR 後為 103；v0.0.23 加 SEC 申報文字後為 112；v0.0.24 加公司登記歷史後為 117；v0.0.25 加 Finnhub 美股新聞後為 121；v0.0.26 加 SEC 年報後為 127；v0.0.27 加美股日線與估值後為 134）。
 
 ```bash
 ls db/poc/*.sql | wc -l
@@ -239,11 +239,12 @@ WHERE n.nspname IN ('poc','pop','hidden') AND c.relkind IN ('r','v','m') GROUP B
 # 2026-12-27（v0.0.24 歐噴公司登記歷史）：hidden 39、poc 117、pop 117（seed 39 + IMMV 78）
 # 2026-12-27（v0.0.25 Finnhub 美股新聞）：hidden 40、poc 121、pop 121（seed 40 + IMMV 81）
 # 2026-12-27（v0.0.26 SEC 年報）：hidden 41、poc 127、pop 127（seed 41 + IMMV 86）
+# 2026-12-28（v0.0.27 美股日線與估值）：hidden 42、poc 134、pop 134（seed 42 + IMMV 92）
 
 .venv/bin/python -c "
 from collections import Counter; from pipeline import Pipeline
 print(Counter(d['status'] for d in Pipeline().pop_definition_drift()))"
-# Counter({'ok': 70})：pop 定義與 db/poc 的 SQL 一致（v0.0.12 起 73、v0.0.13 起 76、v0.0.14 起 79、v0.0.15 起 82、v0.0.17 起 85、v0.0.18 起 88、v0.0.19 起 92、v0.0.20 起 96、v0.0.21 起 103、v0.0.23 起 112、v0.0.24 起 117、v0.0.25 起 121、v0.0.26 起 127）
+# Counter({'ok': 70})：pop 定義與 db/poc 的 SQL 一致（v0.0.12 起 73、v0.0.13 起 76、v0.0.14 起 79、v0.0.15 起 82、v0.0.17 起 85、v0.0.18 起 88、v0.0.19 起 92、v0.0.20 起 96、v0.0.21 起 103、v0.0.23 起 112、v0.0.24 起 117、v0.0.25 起 121、v0.0.26 起 127、v0.0.27 起 134）
 ```
 
 接著開始試著 insert 資料，量測每張 seed 一次能 insert 幾列（需要步驟 (5) 的 API）：
@@ -283,6 +284,8 @@ p.setup_schedules()
 **SEC 年報的業務說明與子公司名單也要手動下載**（同在 `pipeline.MANUAL_SEEDS`：`sec_annual_update_list`）。`download` 之後執行 `tools/sec_update.py annual`，再補這個 seed。第一次約 14,700 次請求、2 小時；中斷後重跑會接續。做法見 [`db/poc/README.md`](db/poc/README.md#sec_annual_update_list)。
 
 **Finnhub 美股新聞不排程，需要時手動下載**（`pipeline.MANUAL_SEEDS`：`finnhub_news_update_list`）。先設定 `FINNHUB_API_KEY`（環境變數或 `envs/.env`），執行 `tools/finnhub_update.py` 看還缺多少天，再用 `download <代號…>` 下載、補 seed；做法見 [`db/poc/README.md`](db/poc/README.md#finnhub_news_update_list)。**上游只有約 1 年歷史，不定期更新的話，超過 1 年的缺口補不回來。** 資料存在 `~/.local/share/twstock_api/finnhub_news`（可用 `FINNHUB_NEWS_DIR` 改），限個人使用，不得散布資料或衍生結果；訂閱結束時執行 `tools/finnhub_update.py purge --yes` 全部刪除。
+
+**美股日線與估值不排程，需要時手動更新**（`pipeline.MANUAL_SEEDS`：`us_stock_update_list`）。先執行 `tools/sec_update.py download`，再執行 `tools/us_price_update.py download`（約 7 分鐘），最後補 seed；做法見 [`db/poc/README.md`](db/poc/README.md#us_stock_update_list)。資料來自 Yahoo Finance，只供自己的研究，不得散布。
 
 **登記工廠名錄不排程，每月手動保存一份**（`pipeline.MANUAL_SEEDS`：`factory_registry_snapshot_list`）。上游只有現況，漏掉的月份之後補不回來；做法見 [`db/poc/README.md`](db/poc/README.md#factory_registry_snapshot_list)。快照存在 `~/.local/share/twstock_api/factory_registry`（可用 `FACTORY_REGISTRY_DIR` 改），不是快取，刪掉就無法重新下載，換電腦時要一起搬。
 

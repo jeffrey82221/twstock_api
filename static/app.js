@@ -1508,6 +1508,79 @@ resultEl.addEventListener('click', (e) => {
 })();
 
 // ============================================================================
+// 美股日線與估值（GET /api/us-stock/companies/{symbol}/prices、/valuation）
+// ============================================================================
+(function initUsStock() {
+  const form = document.getElementById("usStockForm");
+  const symbol = document.getElementById("usStockSymbol");
+  const day = document.getElementById("usStockDate");
+  const result = document.getElementById("usStockResult");
+  if (!form || !symbol || !day || !result) return;
+
+  const message = (text) => `<div class="inst-card"><div class="inst-empty">${escapeHtml(text)}</div></div>`;
+  const kinds = { share_split: "分割", stock_dividend: "股票股利", spin_off: "分拆", recapitalization: "資本重整", different_security: "換成另一種證券", unclassified: "未分類事件" };
+  const read = async (part, query) => {
+    const response = await fetch(api(`/api/us-stock/companies/${encodeURIComponent(symbol.value.trim())}/${part}?${query}`));
+    const body = await response.json().catch(() => ({}));
+    return { ok: response.ok, status: response.status, body, error: typeof body.detail === "string" ? body.detail : `HTTP ${response.status}` };
+  };
+
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const button = form.querySelector("button");
+    button.disabled = true;
+    result.innerHTML = `<div class="inst-empty">查詢中 ...</div>`;
+    try {
+      const query = new URLSearchParams({ as_of: day.value });
+      const [prices, valuation] = await Promise.all([read("prices", `${query}&days=10`), read("valuation", query)]);
+      if (!prices.ok) {
+        result.innerHTML = message(`錯誤：${prices.error}`);
+        return;
+      }
+      const body = prices.body;
+      const event_ = (item) => [
+        item.dividend ? `股利 ${fmtFloat(item.dividend, 4)}` : "",
+        item.split_ratio ? `${kinds[item.event_kind] || "調整"} ${fmtFloat(item.split_ratio, 4)}` : "",
+      ].filter(Boolean).join("；");
+      const rows = body.items.map((item) => `
+        <tr>
+          <td>${escapeHtml(item.trade_date)}</td>
+          <td>${fmtFloat(item.open)}</td><td>${fmtFloat(item.high)}</td><td>${fmtFloat(item.low)}</td><td><b>${fmtFloat(item.close)}</b></td>
+          <td>${fmtInt(item.volume)}</td>
+          <td>${fmtFloat(item.split_adjusted_close)}</td><td>${fmtFloat(item.total_return_close)}</td>
+          <td>${escapeHtml(event_(item))}</td>
+        </tr>`).join("");
+      let multiples;
+      if (valuation.ok) {
+        const v = valuation.body;
+        const cell = (label, value, status, text) => `${label} ${status === "ok" ? value : `—（${escapeHtml(text)}）`}`;
+        multiples = [
+          cell("市值", `${fmtFloat(v.item.market_cap / 1e9, 1)} 十億美元`, v.item.market_cap_status, v.status_text.market_cap_status),
+          ...(v.item.market_cap_status === "ok" ? [
+            cell("本益比", fmtFloat(v.item.pe_ttm), v.item.pe_status, v.status_text.pe_status),
+            cell("股價淨值比", fmtFloat(v.item.pb), v.item.pb_status, v.status_text.pb_status),
+            cell("股價營收比", fmtFloat(v.item.ps_ttm), v.item.ps_status, v.status_text.ps_status)] : []),
+          `交易日 ${escapeHtml(v.data_date)}，財報期末 ${escapeHtml(v.basis.period_end || "—")}（${escapeHtml(v.basis.newest_form)}，${escapeHtml(v.basis.basis_date)} 起可用）`,
+        ].join("；");
+      } else {
+        multiples = `沒有估值：${escapeHtml(valuation.error)}`;
+      }
+      result.innerHTML = `
+        <div class="inst-card">
+          <div class="head"><span class="name">${escapeHtml(body.symbol)} ${escapeHtml(body.coverage.name || "")}</span><span class="meta">${escapeHtml(body.as_of)} 可得的最後交易日 ${escapeHtml(body.data_date)}</span></div>
+          <div class="inst-empty">${multiples}</div>
+          <div class="mv-table-wrap"><table class="mv-table"><thead><tr><th>交易日</th><th>開盤</th><th>最高</th><th>最低</th><th>實際收盤</th><th>成交量</th><th>分割調整</th><th>含息還原</th><th>事件</th></tr></thead><tbody>${rows}</tbody></table></div>
+          <div class="inst-source">資料來源：Yahoo Finance、SEC EDGAR，限自己的研究，不得散布</div>
+        </div>`;
+    } catch (error) {
+      result.innerHTML = message(`請求失敗：${error.message}`);
+    } finally {
+      button.disabled = false;
+    }
+  });
+})();
+
+// ============================================================================
 // 美國公債殖利率 / WTI 原油（GET /api/us-macro/series/{series_id}）
 // ============================================================================
 (function initUsMacro() {

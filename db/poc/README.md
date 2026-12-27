@@ -299,6 +299,13 @@ ESTIMATE_OBSERVE_MINUTES=60 .venv/bin/python db/poc/scripts/estimate_seed_fill_a
 118. [sec_business](#sec_business)
 119. [sec_subsidiary_exhibit](#sec_subsidiary_exhibit)
 120. [sec_subsidiary](#sec_subsidiary)
+121. [us_stock_update_list](#us_stock_update_list)
+122. [raw_us_stock_price](#raw_us_stock_price)
+123. [raw_us_stock_valuation](#raw_us_stock_valuation)
+124. [us_stock_daily](#us_stock_daily)
+125. [us_stock_coverage](#us_stock_coverage)
+126. [us_stock_valuation_daily](#us_stock_valuation_daily)
+127. [us_stock_valuation_basis](#us_stock_valuation_basis)
 
 ---
 
@@ -2698,3 +2705,175 @@ ESTIMATE_OBSERVE_MINUTES=60 .venv/bin/python db/poc/scripts/estimate_seed_fill_a
 | `is_settled` | BOOLEAN | 該日結束滿 2 天後才下載 | `days[].is_settled` |
 | `not_returned_count` | INTEGER | 以前看過、這次上游沒再給的則數（原來的列保留） | `days[].not_returned_count` |
 | `obtained_date` | DATE | 本系統取得日 | `raw_finnhub_news.obtained_date` |
+
+---
+
+## us_stock_update_list
+
+- **上游 SQL**：無（DAG 根節點 seed，rule 2 例外，同 `sec_update_list`）
+- **HTTP API endpoint**：[`/api/us-stock/updates`](../../app/main.py)（`app/us_price_source.py`；只讀 API 主機上已下載的資料，不打 Yahoo）
+- **使用限制**：Yahoo 的 [robots.txt](https://query1.finance.yahoo.com/robots.txt) 是 `Disallow: /`，禁止自動擷取。repo 擁有者已知悉（2026-12-27）：只為自己的研究、只存本機、不排程、CI 不抓、遇到限流或封鎖就停。**不得對外提供資料、不得公開這個服務，repo、PR、log 都不可有股價。**
+- **設計理念（rule 11 / 15）**：母體是「代號 × 取得新內容的日子」。第一次取得日帶全部歷史，之後每列只有新的交易日與更正。
+- **範圍**：[`app/sec_companies.csv`](../../app/sec_companies.csv) 的 217 家，加 14 檔 ETF（`us_price_source.ETFS`：SPY、QQQ、11 檔產業 SPDR、SMH）。
+- **不排程**（`pipeline.MANUAL_SEEDS`）。更新順序：
+  1. `python tools/sec_update.py download`。估值只算到 SEC 下載日的前一天，因為之後可能還有沒抓到的財報。
+  2. `python tools/us_price_update.py download`：一次一個代號、間隔 1 秒，約 7 分鐘，接著自動算估值。被拒絕就全部停止，由人確認後才執行 `clear-block`。
+  3. 看輸出：未分類的事件、股數變動超過 30% 的公司。要補的寫進 [`app/us_price_events.csv`](../../app/us_price_events.csv)，再執行 `valuation`。
+  4. 當天全部完成後才補這張 seed，每次 5 列（`filters: {}`）。已入庫的（代號、取得日）不會重讀，太早補會少資料；清單有 1 小時 http 快取，下載前查過就先用 `http_cache_evict` 清掉。
+- **成本**（2026-12-28 實測，231 個代號、全部歷史）：231 次請求；股價 1,657,016 列、估值 768,004 列；本機 SQLite 約 350 MB。補 seed 約 2.5 分鐘（每次 5 列，最慢 9 秒），資料庫增加約 390 MB，另加 http 快取約 100 MB。Docker 偶爾連不上主機而逾時，該批會整批回復，重跑即可。
+
+| 欄位 | 型別 | 中文描述 | 來源 |
+| --- | --- | --- | --- |
+| `symbol` | TEXT | 美股代號 | `updates[].symbol` |
+| `obtained_date` | DATE | 本系統取得日（台北時間） | `updates[].obtained_date` |
+
+---
+
+## raw_us_stock_price
+
+- **上游 SQL**：[us_stock_update_list](#us_stock_update_list)
+- **HTTP API endpoint**：`GET http://host.docker.internal:5002/api/us-stock/updates/{symbol}/prices?obtained_date={obtained_date}`（只讀本機資料）
+- NULL 代表 API 失敗；沒有新的交易日時 `items` 是空陣列。
+
+| 欄位 | 型別 | 中文描述 | 來源 |
+| --- | --- | --- | --- |
+| `symbol` / `obtained_date` | TEXT / DATE | 同 seed | `us_stock_update_list` |
+| `us_stock_price` | JSONB | endpoint 回傳整包 JSON（`items[]`、`coverage[]`） | `custom.http_get_content(url)` |
+
+---
+
+## raw_us_stock_valuation
+
+- **上游 SQL**：[us_stock_update_list](#us_stock_update_list)
+- **HTTP API endpoint**：`GET http://host.docker.internal:5002/api/us-stock/updates/{symbol}/valuation?obtained_date={obtained_date}`（只讀本機資料）
+- NULL 代表 API 失敗；ETF 的 `items`、`bases` 是空陣列。
+
+| 欄位 | 型別 | 中文描述 | 來源 |
+| --- | --- | --- | --- |
+| `symbol` / `obtained_date` | TEXT / DATE | 同 seed | `us_stock_update_list` |
+| `us_stock_valuation` | JSONB | endpoint 回傳整包 JSON（`items[]`、`bases[]`） | `custom.http_get_content(url)` |
+
+---
+
+## us_stock_daily
+
+- **上游 SQL**：[raw_us_stock_price](#raw_us_stock_price)
+- **HTTP API endpoint**：無（純 JSON 攤平）
+- 主鍵 `(symbol, trade_date, obtained_date)`。
+- **三種價格，不可混用**：
+
+  | 價格 | 算法 | 用途 |
+  | --- | --- | --- |
+  | 實際成交價 | `close`（以及 `open`、`high`、`low`） | 當天唯一看得到的價格；算市值、比較價位 |
+  | 分割調整價 | `close × split_factor` | 跨日比較漲跌 |
+  | 含息還原價 | `close × total_return_factor` | 含息報酬 |
+
+- **還原價會隨未來事件改變**：一般網站的還原價以「今天」為基準，每次分割或配息都改寫全部歷史，**不可當成當時看得到的價格**。這裡存的兩個因子從第一個交易日的 1 開始累乘，只含當天以前的事件，歷史列不會改變。以 T 日為基準的還原價 = `close × 因子 ÷ T 日的因子`。兩個因子的絕對值沒有意義，只能相除。
+- **PIT**：取 `available_date <= T`，每個 `(symbol, trade_date)` 再取 `obtained_date` 最大的一列。美股收盤是台灣隔天凌晨，所以 `available_date` 是交易日的隔天。上游後來更正的列另存一版（`revised`），從取得日起算。
+- **上游的問題與處理**（2026-12-27 實測 231 個代號）：
+  - `auto_adjust=False` 的 `Close` 不是實際成交價，已除以之後所有的「分割」；成交量與股利也是。這裡乘回去。
+  - 分拆（例：IBM 2021 年）也列為分割，但股數沒有變。`event_kind`、`share_ratio` 分得開，分類在 [`app/us_price_events.csv`](../../app/us_price_events.csv)。
+  - 有 5 次調整沒有列在事件裡（ASML 2012、VSH 2010、ASX 2010–2012），有 1 次列了但沒有調整（MOD 2026）。都用「美股自 2001-04 起以整數美分報價」檢查出來並修正；檢查結果在 `price_check`。
+  - 分拆以前的股利有最多約 0.5% 的進位誤差。少數分拆記成大額現金分派（JCI 2007 年分出兩家公司）。
+  - HUBB 2021-05-05 的開盤價低於最低價，照原樣保留。
+- **已下市的公司**上游會移除歷史（例：IRDM 只剩 1 天）；只有本機先前已下載的會留著。現行名單本身有存活者偏差。
+
+| 欄位 | 型別 | 中文描述 | 來源 JSON 路徑 |
+| --- | --- | --- | --- |
+| `symbol` / `trade_date` | TEXT / DATE | 代號、交易日（美東） | `items[].symbol/trade_date` |
+| `open` / `high` / `low` / `close` | NUMERIC | 當天實際成交價（美元） | `items[].open/high/low/close` |
+| `volume` | BIGINT | 成交股數（當天的股數） | `items[].volume` |
+| `dividend` | NUMERIC | 除息日的每股現金分派（當天的股數基準） | `items[].dividend` |
+| `split_ratio` | NUMERIC | 除權日的價格調整比率，10 是一拆十 | `items[].split_ratio` |
+| `event_kind` | TEXT | `share_split`、`stock_dividend`、`spin_off`、`recapitalization`、`different_security`、`unclassified` | `items[].event_kind` |
+| `share_ratio` | NUMERIC | 一股變成幾股；單純分拆是 1；NULL 是無法用一個比率表示 | `items[].share_ratio` |
+| `split_factor` / `total_return_factor` | DOUBLE PRECISION | 見上 | `items[].split_factor/total_return_factor` |
+| `price_check` | TEXT | `cents` 還原後是整數美分；`not_testable` 2001-04 以前或天數太少；`failed` 價格水準不可用 | `items[].price_check` |
+| `change_type` | TEXT | `first`、`revised` | `items[].change_type` |
+| `available_date` / `available_basis` | DATE / TEXT | 台灣可得日與依據（`us_close`、`obtained`） | `items[].available_date/available_basis` |
+| `obtained_date` | DATE | 本系統取得日 | `raw_us_stock_price.obtained_date` |
+
+---
+
+## us_stock_coverage
+
+- **上游 SQL**：[raw_us_stock_price](#raw_us_stock_price)
+- **HTTP API endpoint**：無（純 JSON 攤平）
+- 主鍵 `(symbol, obtained_date)`；取 `obtained_date` 最大的一列看現況。
+- **用途**：哪些代號歷史不完整。從來沒有下載成功的代號不在這裡，看 `GET /api/us-stock/updates` 的 `not_downloaded`。
+
+| 欄位 | 型別 | 中文描述 | 來源 JSON 路徑 |
+| --- | --- | --- | --- |
+| `symbol` / `name` / `instrument_type` / `exchange` | TEXT | 代號、名稱、`EQUITY` 或 `ETF`、交易所 | `coverage[].symbol/name/instrument_type/exchange` |
+| `first_date` / `last_date` / `day_count` | DATE / DATE / INTEGER | 範圍與交易日數 | `coverage[].first_date/last_date/day_count` |
+| `price_check_failed_days` | INTEGER | 無法還原實際成交價的天數 | `coverage[].price_check_failed_days` |
+| `status` | TEXT | `ok`；`short_history` 不到 60 天，多半已下市 | `coverage[].status` |
+| `incomplete_days` / `unclassified_events` | JSONB | 上游缺價格的日子、還沒分類的事件 | `coverage[].incomplete_days/unclassified_events` |
+| `obtained_date` | DATE | 本系統取得日 | `raw_us_stock_price.obtained_date` |
+
+---
+
+## us_stock_valuation_daily
+
+- **上游 SQL**：[raw_us_stock_valuation](#raw_us_stock_valuation)
+- **HTTP API endpoint**：無（純 JSON 攤平；計算在 [`app/us_valuation.py`](../../app/us_valuation.py)）
+- 主鍵 `(symbol, trade_date, obtained_date)`。ETF 沒有列。
+- **算法**：
+  - `market_cap` = 當天實際收盤價 × `shares`。
+  - `shares` = 最近一期的**稀釋加權平均股數**，乘上申報日之後的 `share_ratio`。申報日以前的分割已經反映在申報數字裡。分拆不改變股數。
+  - `pe_ttm` = 市值 ÷ 近四季歸屬母公司淨利；`pb` = 市值 ÷ 歸屬母公司權益；`ps_ttm` = 市值 ÷ 近四季營收。等於股價 ÷ 稀釋 EPS，但不必把分割前後的單季 EPS 相加。
+- **為什麼用稀釋平均股數**：`pop.sec_financial` 沒有申報封面的流通股數。和封面比對 2,806 份，差距中位數 1.3%、90% 在 5% 以內。
+- **多種股別**（例：GOOGL、META）：稀釋股數已包含全部股別，一律用這個代號的股價計算，沒有分別計價。
+- **留空**：算不出來是 NULL，原因在 `*_status`，不要當成 0：
+
+  | 狀態 | 意思 |
+  | --- | --- |
+  | `loss` | 近四季淨利為零或負，不計本益比 |
+  | `negative_equity` | 淨值為零或負，不計股價淨值比 |
+  | `no_revenue` | 近四季營收為零或負 |
+  | `foreign_filer` | 申報 20-F、40-F、6-K：幣別、ADR 換股比率或季報不足，無法可靠換算 |
+  | `not_usd` | 財報不是美元 |
+  | `stale` | 最新財報的期末已超過 200 天 |
+  | `missing_net_income` | 湊不出連續四季的歸屬母公司淨利 |
+  | `missing_revenue` | 湊不出連續四季的營收 |
+  | `missing_equity` | 沒有同一期末的歸屬母公司權益 |
+  | `missing_shares` | 沒有近期的稀釋股數 |
+  | `share_count_conflict` | 申報的股數和淨利除以 EPS 差 25% 以上，或和其他期差 50 倍以上（單位填錯，或只含一種股別） |
+  | `share_count_changed` | 掛牌、大型合併或重整之後，還沒有整段期間都在那之後的平均股數 |
+  | `restated_basis` | 公司重編了去年同期（差 10% 以上）而其餘季度還沒重編，或兩種加總方式差 5% 以上（重編，或申報的標記有錯），不能相加 |
+  | `different_security` | 這一天之前的股價屬於另一種證券 |
+  | `price_unverified` | 無法確認當天實際成交價 |
+- **PIT**：財報只用 `available_date <= trade_date` 的版本，之後的重編不會回頭改寫。美國盤後公布的財報從下一個交易日起使用。取用規則同 [us_stock_daily](#us_stock_daily)。
+- **限制**：20-F、40-F 公司（TSM、ASML 等 20 家）全部留空。部分公司只申報含少數股權的權益，P/B 留空（例：AVGO、QCOM、T、VZ）。
+
+| 欄位 | 型別 | 中文描述 | 來源 JSON 路徑 |
+| --- | --- | --- | --- |
+| `symbol` / `trade_date` | TEXT / DATE | 代號、交易日（美東） | `items[].symbol/trade_date` |
+| `basis_date` | DATE | 使用的財報依據，對應 `us_stock_valuation_basis` | `items[].basis_date` |
+| `shares` / `market_cap` | NUMERIC | 換算到當天分割基準的股數、市值（美元） | `items[].shares/market_cap` |
+| `pe_ttm` / `pb` / `ps_ttm` | NUMERIC | 本益比、股價淨值比、股價營收比 | `items[].pe_ttm/pb/ps_ttm` |
+| `market_cap_status` / `pe_status` / `pb_status` / `ps_status` | TEXT | `ok` 或留空的原因 | `items[].*_status` |
+| `change_type` | TEXT | `first`、`revised`（事後補到財報或更正） | `items[].change_type` |
+| `available_date` / `available_basis` | DATE / TEXT | 同 `us_stock_daily` | `items[].available_date/available_basis` |
+| `obtained_date` | DATE | 計算日 | `raw_us_stock_valuation.obtained_date` |
+
+---
+
+## us_stock_valuation_basis
+
+- **上游 SQL**：[raw_us_stock_valuation](#raw_us_stock_valuation)
+- **HTTP API endpoint**：無（純 JSON 攤平）
+- 主鍵 `(symbol, basis_date, obtained_date)`。財報數字每次改變就多一列，從 `basis_date` 起使用。
+- **近四季的算法**（`net_income_method`、`revenue_method`）：`annual` 年報；`quarters` 連續四季相加；`year_to_date` 去年全年 ＋ 今年累計 － 去年同期累計。後兩種都算得出來但差 5% 以上時留空（`restated_basis`）：不是重編了一半，就是申報的標記有錯。
+
+| 欄位 | 型別 | 中文描述 | 來源 JSON 路徑 |
+| --- | --- | --- | --- |
+| `symbol` / `basis_date` | TEXT / DATE | 代號、開始使用的日子（申報的台北可得日） | `bases[].symbol/basis_date` |
+| `period_end` | DATE | 近四季的期末日 | `bases[].period_end` |
+| `net_income_ttm` / `net_income_method` / `net_income_basis` | NUMERIC / TEXT / TEXT | 近四季歸屬母公司淨利、算法；`eps_x_shares` 是用同一份申報的稀釋 EPS × 稀釋股數 | `bases[].net_income_*` |
+| `revenue_ttm` / `revenue_method` | NUMERIC / TEXT | 近四季營收、算法 | `bases[].revenue_*` |
+| `equity` / `equity_date` | NUMERIC / DATE | 歸屬母公司權益與日期 | `bases[].equity/equity_date` |
+| `shares` / `shares_period_start` / `shares_period_end` / `shares_filing_date` | NUMERIC / DATE | 申報的稀釋平均股數（還沒換算分割）、平均期間、申報日 | `bases[].shares*` |
+| `newest_accession` / `newest_form` | TEXT | 當時最新一份申報 | `bases[].newest_accession/newest_form` |
+| `net_income_status` / `revenue_status` / `equity_status` / `shares_status` | TEXT | 各數字的狀態 | `bases[].*_status` |
+| `change_type` / `available_date` / `obtained_date` | TEXT / DATE / DATE | 版本、台灣可得日、計算日 | `bases[].change_type/available_date` |
