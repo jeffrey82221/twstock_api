@@ -7,7 +7,10 @@ business section   combined          one section covers Items 1 and 2 ("Business
                    refers_elsewhere  the heading is there, but only points to another place or document
                    index_only        only a table of contents or a cross-reference index names the Item (Intel since 2018)
                    not_found         no heading for Item 1
-subsidiaries       no_names          the exhibit was read, but no list was recognised in it
+subsidiaries       partly_read       some names were recognised, but others stand in a block of text without line breaks
+                   no_names          the exhibit was read, but no list was recognised in it
+                   names_omitted     it only says that the names are left out, as the rules allow
+                   no_subsidiaries   it says that there are none
 """
 from __future__ import annotations
 
@@ -107,11 +110,11 @@ def business_section(raw: bytes) -> dict:
 
 # ---------- Exhibit 21 ----------
 SUBSIDIARY_EXHIBIT = re.compile(r"EX-?21(?:\.\w+)*", re.I)
-_HEADING = re.compile(r"subsidiaries\b|^(?:exhibit|ex-?\s?21|list of|schedule|as of|the following|page \d|names? of|name$|jurisdiction|state (?:or|of)|country|place of|percent|ownership"
+_HEADING = re.compile(r"subsidiaries\b|^(?:subsidiary of|exhibit|ex-?\s?21|list of|schedule|as of|the following|page \d|names? of|name$|jurisdiction|state (?:or|of)|country|place of|percent|ownership"
                       r"|incorporat|organi[sz]ed (?:in|under)|registrant|entity|legal (?:entity )?name|doing business)", re.I)
 _MARK = re.compile(r"[\W\d_]*(?:%|percent)?[\W\d_]*|(?:[(\[]\s*\w{1,3}\s*[)\]]\s*,?\s*)+|(?:\d{1,3}|[A-Za-z]|[ivx]{1,4})[.)]", re.I)     # "(1) (a)", "100%", "B."
 _COLUMNS = re.compile(r"\s*\|\s*|\t+|[ \xa0]{2,}|\s*\.{3,}\s*|(?:\s\.){3,}\s*|_{3,}")
-_FORM_WORD = re.compile(r"\b(?:inc|incorporated|corp|corporation|company|co|llc|l\.l\.c|ltd|limited|lp|l\.p|llp|gmbh|mbh|ag|sa|s\.a|srl|s\.r\.l|s\.a\.r\.l|sarl|sas|s\.a\.s|bv|b\.v|nv|n\.v|k\.?k|kft|spa|s\.p\.a|ab|oy|a/s|aps|as|a\.s|pty|pte|pvt|plc|"
+_FORM_WORD = re.compile(r"\b(?:inc|incorporated|corp|corporation|company|co|llc|l\.l\.c|ltd|limited|lp|l\.p|llp|gmbh|mbh|ag|sa|s\.a|srl|s\.r\.l|s\.a\.r\.l|sarl|s\.?\s?à\.?\s?r\.?\s?l|sas|s\.a\.s|bv|b\.v|nv|n\.v|k\.?k|kft|spa|s\.p\.a|ab|oy|a/s|aps|as|a\.s|pty|pte|pvt|plc|"
                         r"sdn|bhd|s\.?\s?de\s?r\.?\s?l|c\.v|ltda|s\.r\.o|sp\.? z|o\.o|kg|trust|partnership|holdings?|unlimited|ulc|branch|e\.?u\.?r\.?l|limitada|eood|doo|d\.o\.o|sl|s\.l|ooo|bvba|godo kaisha|kabushiki kaisha|yuhan hoesa)\b", re.I)
 _SENTENCE = re.compile(r"^(?P<name>.{2,120}?)[,;]?\s*(?:[-–—(]\s*)?\b(?:an?|organi[sz]ed|incorporated|registered|formed|existing)\s+(?P<rest>.*)$")
 _LAWS_OF = re.compile(r"(?:laws? of|(?:incorporated|registered|organi[sz]ed|formed|located|based|domiciled) in)\s+(?:the\s+)?(?P<place>[A-Z][\w.'’& ]*?(?:,\s*[A-Z][\w.' ]+?)?)\s*(?=[,;()]|\.(?:\s|$)|$|\s(?:and|is|with|which|on|as|in|under)\b)")
@@ -119,6 +122,7 @@ _KIND = re.compile(r"\s+(?:(?:private|public|simplified|exempted|registered|non-
 _BRACKET = re.compile(r"^(?P<name>.*\S)\s*(?:[(\[{]\s*(?P<in>[^()\[\]{}]{2,60}?)\s*[)\]}]|\s[-–—]\s*(?P<dash>[^()\[\]{}]{2,60}?)|,\s*(?P<comma>[^,()\[\]{}]{2,60}?))\.?$")
 _VERB = re.compile(r"\b(?:is|are|were|was|which|that|have|has|owns?|owned|pursuant|following|included|omitted)\b")
 _NONE = re.compile(r"(?:\bno|not have any|has no)\s+(?:\w+\s+){0,2}subsidiar", re.I)
+_LEFT_OUT = re.compile(r"omitted|not (?:listed|included|named)|601\s*\(b\)", re.I)
 _OMITTED = re.compile(r"(?:omitted|excluded|not (?:listed|included|named)|do(?:es)? not (?:include|list)|601\s*\(b\)|significant subsidiar|principal subsidiar|not constitute a)", re.I)
 
 
@@ -141,6 +145,16 @@ def _name(text: str) -> str:
     return re.sub(r"^(?:[(\[]?\d{1,3}[.)\]]\s+|[•·●○▪*–—-]+\s*)", "", text).strip(" ,;:-–—")
 
 
+def _place_at_the_end(text: str) -> tuple[str, Optional[str], Optional[tuple[str, str]]]:
+    """"Example Pte Ltd Singapore": the last one to four words are a place, and a company's name ends before them."""
+    words = text.split(" ")
+    for size in range(min(4, len(words) - 2), 0, -1):
+        name, written = " ".join(words[:-size]), " ".join(words[-size:])
+        if len(written) > 2 and re.search(rf"(?:{_FORM_WORD.pattern})[.)]*$", name, re.I) and (found := sec_places.find(written)):
+            return name, written, found
+    return text, None, None
+
+
 def _read_line(text: str) -> tuple[str, Optional[str], Optional[tuple[str, str]]]:
     """(name, place as written, place) of a company described in one line: "X, a Delaware corporation", "X (Japan)",
     "X, organized under the laws of France"."""
@@ -158,7 +172,7 @@ def _read_line(text: str) -> tuple[str, Optional[str], Optional[tuple[str, str]]
         written = bracket["in"] or bracket["dash"] or bracket["comma"]
         if found := sec_places.find(written):
             return bracket["name"], written, found
-    return text, None, None
+    return _place_at_the_end(text)
 
 
 def subsidiaries(raw: bytes) -> dict:
@@ -168,6 +182,7 @@ def subsidiaries(raw: bytes) -> dict:
     rows = _rows(raw)
     whole = " ".join(" ".join(r) for r in rows)
     group: Optional[tuple[str, tuple[str, str]]] = None        # a place, followed by its companies
+    run_together = False
     pending: Optional[dict] = None                             # a name on a line of its own; the place may be the next line
 
     def add(name: str, place_text: Optional[str], found: Optional[tuple[str, str]]) -> dict:
@@ -191,6 +206,14 @@ def subsidiaries(raw: bytes) -> dict:
             if len(cells) <= 3 and not found[1] and _FORM_WORD.search(cells[1]):
                 group = (cells[0], found[0])
                 add(cells[1], *group)
+            continue
+        if len(cells) > 1 and all((line := _read_line(_name(c)))[2] and _FORM_WORD.search(line[0]) for c in cells):
+            for c in cells:                                    # companies side by side, each with its place
+                name, written, place = _read_line(_name(c))
+                add(name, written, place)
+            continue
+        if any(len(c) > 200 and len(_FORM_WORD.findall(c)) >= 4 and not _VERB.search(c[:200]) for c in cells):
+            run_together = True                                # a picture of the page with its text in one piece
             continue
         first = _name(cells[0])
         if not 2 <= len(first) <= 400 or _HEADING.search(first) and not (any(found) and _FORM_WORD.search(first)):
@@ -216,7 +239,11 @@ def subsidiaries(raw: bytes) -> dict:
             items.pop(0)
     out = [{"number": n, "name": i["name"], "place_text": i["place_text"], "place": i["found"][0] if i["found"] else None,
             "country": (i["found"][1] or None) if i["found"] else None} for n, i in enumerate(items, 1)]
-    return {"status": "extracted" if out else "no_subsidiaries" if _NONE.search(whole) else "no_names", "count": len(out),
+    if out:
+        status = "partly_read" if run_together else "extracted"
+    else:
+        status = "no_names" if run_together else "no_subsidiaries" if _NONE.search(whole) else "names_omitted" if _LEFT_OUT.search(whole) else "no_names"
+    return {"status": status, "count": len(out),
             "without_place": sum(i["place"] is None for i in out), "partial_list": bool(_OMITTED.search(whole)), "items": out}
 
 

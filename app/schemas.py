@@ -1209,7 +1209,7 @@ class SecSubsidiaryList(_SecAnnualPart):
     """一份 10-K 的 Exhibit 21 子公司名單。"""
 
     status: str = Field(..., description=(
-        "`extracted` 有名單；`no_exhibit` 這份申報沒有附 Exhibit 21，**不代表沒有子公司**；`no_subsidiaries` 附件寫明沒有子公司；"
+        "`extracted` 有名單；`partly_read` 只讀出一部分（其餘名稱擠在一段沒有換行的文字裡）；`names_omitted` 附件只說明省略了名稱；`no_exhibit` 這份申報沒有附 Exhibit 21，**不代表沒有子公司**；`no_subsidiaries` 附件寫明沒有子公司；"
         "`no_names` 讀了附件但認不出名單；`no_document`、`download_failed` 沒讀到。"))
     count: int = Field(..., description="列數。")
     without_place: int = Field(..., description="認不出註冊地的列數。")

@@ -12,6 +12,7 @@ business_status      extracted, combined        there is text
 subsidiaries_status  extracted                  there is a list, perhaps of the significant subsidiaries only (`partial_list`)
                      no_exhibit                 the filing has no Exhibit 21; this does not mean that there are no subsidiaries
                      no_subsidiaries            the exhibit says that there are none
+                     partly_read, names_omitted see sec_annual_report.py
                      no_names                   the exhibit was read, but no list was recognised
                      no_document, download_failed
 """
@@ -113,7 +114,7 @@ def read_parts(files: dict) -> dict:
             found = {"status": "no_names", "partial_list": False, "items": []}
         lists.append({**found, "url": url})
         items += [{**item, "number": len(items) + n, "document": document} for n, item in enumerate(found["items"], 1)]
-    status = ("download_failed" if files["exhibit_problem"] == "download_failed" else "extracted" if items
+    status = ("download_failed" if files["exhibit_problem"] == "download_failed" else ("partly_read" if any(e["status"] == "partly_read" for e in lists) else "extracted") if items
               else lists[0]["status"] if lists else files["exhibit_problem"] or "no_exhibit")
     return {"rules": RULES_VERSION,
             "business": {**business, "url": files["main_url"]},

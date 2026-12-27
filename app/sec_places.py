@@ -69,9 +69,33 @@ ADJECTIVES = {k: v for pair in ("american=United States|argentine=Argentina|arge
               "|swedish=Sweden|swiss=Switzerland|taiwanese=Taiwan|thai=Thailand|turkish=Turkey|ukrainian=Ukraine|venezuelan=Venezuela|vietnamese=Vietnam|bermudian=Bermuda").split("|") for k, v in [pair.split("=")]}
 
 
+_WRAPPED = re.compile(r"^\s*[(\[{]\s*(.*?)\s*[)\]}]\s*$")
+_SAID = re.compile(r"^(?:(?:a|an)\s+)?(?:organi[sz]ed|incorporated|registered|formed|domiciled)\s+(?:in|under the laws of)\s+(?:the\s+)?", re.I)
+_TWO = re.compile(r"^(.{2,40}?)\s*(?:[(\[]\s*(.{2,40}?)\s*[)\]]|\s[-–—]+\s*(.{2,40})|[-–—/:;]\s*(.{2,40}))$")
+
+
 def find(text: str, adjectives: bool = False) -> Optional[tuple[str, str]]:
     """(place, country) if `text` is nothing but a place, a city in front of it allowed ("Durban, South Africa"). The
     country is "" for "Georgia", which may be either. `adjectives`: "German" counts too."""
+    found = _one(text, adjectives)
+    if found:
+        return found
+    inner = _WRAPPED.match(text)
+    plain = _SAID.sub("", inner[1] if inner else text.strip())
+    if plain != text and (found := _one(plain, adjectives)):
+        return found
+    two = _TWO.match(plain)                                   # "USA (Delaware)", "UK - Scotland", "Delaware, USA"
+    if two:
+        first, second = _one(two[1]), _one(next(filter(None, two.groups()[1:])))
+        if first and second:
+            if {first[0], second[0]} == {"Georgia", "United States"}:
+                return "Georgia", "United States"
+            if first[1] == second[1]:
+                return second if first[0] == first[1] else first
+    return None
+
+
+def _one(text: str, adjectives: bool = False) -> Optional[tuple[str, str]]:
     cleaned = re.sub(r"[(\[]\s*\d+\s*[)\]]|[*†‡§]+|\d+(?:\.\d+)?\s*%", " ", text)
     key = _key(cleaned)
     if not key or len(key) > 60:
@@ -84,5 +108,5 @@ def find(text: str, adjectives: bool = False) -> Optional[tuple[str, str]]:
     if adjectives and key in ADJECTIVES:
         return ADJECTIVES[key], ADJECTIVES[key]
     if "," in cleaned and not _COMPANY.search(cleaned) and len(tail := cleaned.rsplit(",", 1)[1].strip()) > 2 and re.fullmatch(r"[^\W\d][\w .'’()/-]{1,40}", cleaned.rsplit(",", 1)[0].strip()):
-        return find(tail)
+        return _one(tail)
     return None

@@ -78,7 +78,9 @@ def test_a_table():
     (page("<p>1. Alpha GmbH, a German limited liability company, is a subsidiary of Delta.</p><p>Beta Co., Ltd., a corporation organized under the laws of the Republic of China</p>"
           "<p>Gamma Inc. {Delaware}</p>"), [("Alpha GmbH", "Germany"), ("Beta Co., Ltd.", "Taiwan"), ("Gamma Inc.", "United States")]),
     (b"SUBSIDIARIES\n\n  Alpha, Inc. ......... Delaware\n  Beta Company Limited     Hong Kong   51%\n  Unknown Place Ltd.       Atlantis\n",
-     [("Alpha, Inc.", "United States"), ("Beta Company Limited", "Hong Kong"), ("Unknown Place Ltd.", None)])])
+     [("Alpha, Inc.", "United States"), ("Beta Company Limited", "Hong Kong"), ("Unknown Place Ltd.", None)]),
+    (page("<p>Alpha Pte Ltd Singapore</p><p>Beta (Holdings) Pty. Ltd. New Zealand</p>"), [("Alpha Pte Ltd", "Singapore"), ("Beta (Holdings) Pty. Ltd.", "New Zealand")]),
+    (page("<table><tr><td>Alpha GmbH (Germany) (50%)</td><td>Beta S.A. (France)</td></tr></table>"), [("Alpha GmbH", "Germany"), ("Beta S.A.", "France")])])
 def test_other_layouts(raw, expected):
     assert names(raw) == expected
 
@@ -86,12 +88,17 @@ def test_other_layouts(raw, expected):
 def test_an_empty_answer_says_why():
     assert report.subsidiaries(page("<p>The registrant has no subsidiaries.</p>"))["status"] == "no_subsidiaries"
     assert report.subsidiaries(page("<p>See the chart.</p>"))["status"] == "no_names"
+    assert report.subsidiaries(page("<p>The names have been omitted.</p>"))["status"] == "names_omitted"
+    block = "Alpha Holdings International Company Limited Hong Kong " * 9
+    assert report.subsidiaries(page(f"<p>{block}</p>"))["status"] == "no_names"
+    assert report.subsidiaries(page(f"<p>First, Inc.</p><p>{block}</p>"))["status"] == "partly_read"
     assert report.subsidiaries(page("<p>Alpha, Inc. (Delaware)</p><p>Names are omitted under Item 601(b)(21).</p>"))["partial_list"]
 
 
 @pytest.mark.parametrize("written, country", [
     ("Taiwan", "Taiwan"), ("Republic of China", "Taiwan"), ("People’s Republic of China", "China"), ("P.R.C.", "China"), ("DE", "United States"), ("de", None),
-    ("State of Delaware", "United States"), ("Georgia", ""), ("Durban, South Africa", "South Africa"), ("Alpha Ltd.", None)])
+    ("State of Delaware", "United States"), ("Georgia", ""), ("USA (Delaware)", "United States"), ("UK - Scotland", "United Kingdom"),
+    ("(Organized in Mexico)", "Mexico"), ("(Hefei, P.R.C.)", "China"), ("United States – Georgia", "United States"), ("Durban, South Africa", "South Africa"), ("Alpha Ltd.", None)])
 def test_places(written, country):
     found = sec_places.find(written)
     assert (found and found[1]) == country
