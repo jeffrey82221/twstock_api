@@ -99,6 +99,7 @@ def find(text: str, adjectives: bool = False) -> Optional[tuple[str, str]]:
 
 
 def _one(text: str, adjectives: bool = False) -> Optional[tuple[str, str]]:
+    text = re.sub(r"[\s,(\-–]+cont(?:inued|['’]d|\.)?\s*\)?\.?\s*$", "", text, flags=re.I)      # "France cont."
     cleaned = re.sub(r"[(\[]\s*\d+\s*[)\]]|[*†‡§]+|\d+(?:\.\d+)?\s*%", " ", text)
     key = _key(cleaned)
     if not key or len(key) > 60:

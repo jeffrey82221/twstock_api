@@ -245,6 +245,10 @@ def test_one_line_descriptions(line, expected):
     (["Alpha Inc.,", "a Delaware corporation", "Alpha Pty Ltd", "Alpha K.K."], [("Alpha Inc.", "United States"), ("Alpha Pty Ltd", None), ("Alpha K.K.", None)]),
     (["Cayman Islands | Alpha Finance Ltd.", "Chile | Alpha Security S.A. (Chile)", "Beta S.A.", "China | Gamma Co. Ltd"],
      [("Alpha Finance Ltd.", "Cayman Islands"), ("Alpha Security S.A.", "Chile"), ("Beta S.A.", "Chile"), ("Gamma Co. Ltd", "China")]),
+    (["Australia cont. | Alpha Pty Limited", "Beta Pty Limited", "Austria | Alpha GesmbH", "Gamma Ltd.", "Chile | Delta Servicios", "Epsilon S.A.", "Peru | Zeta S.A."],
+     [("Alpha Pty Limited", "Australia"), ("Beta Pty Limited", "Australia"), ("Alpha GesmbH", "Austria"), ("Gamma Ltd.", "Austria"),
+      ("Delta Servicios", "Chile"), ("Epsilon S.A.", "Chile"), ("Zeta S.A.", "Peru")]),
+    (["Alpha, Inc.", "1 Example Road", "Austin, TX 78701", "Beta, Inc."], [("Alpha, Inc.", None), ("Beta, Inc.", None)]),
     (["Alpha One, LLC | DE", "Alpha of the South, Inc. | CO"], [("Alpha One, LLC", "United States"), ("Alpha of the South, Inc.", "United States")]),
     (["Alpha Ltd.", "Canada", "Gamma Ltd.", "Japan", "Delta Ltd."], [("Alpha Ltd.", None), ("Gamma Ltd.", None), ("Delta Ltd.", None)])])
 def test_places_on_their_own_lines_are_never_moved_by_one(lines, expected):

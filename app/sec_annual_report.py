@@ -121,7 +121,7 @@ _HEADING = re.compile(r"subsidiaries\b|^(?:(?:an? )?(?:wholly[- ]owned )?(?:cons
 _MARK = re.compile(r"[\W\d_]*(?:%|percent)?[\W\d_]*|(?:[(\[]\s*\w{1,3}\s*[)\]]\s*,?\s*)+|(?:\d{1,3}|[A-Za-z]|[ivx]{1,4})[.)]", re.I)     # "(1) (a)", "100%", "B."
 _COLUMNS = re.compile(r"\s*\|\s*|\t+|[ \xa0]{2,}|\s*\.{3,}\s*|(?:\s\.){3,}\s*|_{3,}")
 _FORM_WORD = re.compile(r"\b(?:inc|incorporated|corp|corporation|company|co|llc|l\.l\.c|ltd|limited|lp|l\.p|llp|gmbh|mbh|ag|sa|s\.a|srl|s\.r\.l|s\.a\.r\.l|sarl|s\.?\s?à\.?\s?r\.?\s?l|sas|s\.a\.s|bv|b\.v|nv|n\.v|k\.?k|kft|spa|s\.p\.a|ab|oy|a/s|aps|as|a\.s|pty|pte|pvt|plc|"
-                        r"sdn|bhd|s\.?\s?de\s?r\.?\s?l|c\.v|ltda|s\.r\.o|sp\.? z|o\.o|kg|trust|partnership|holdings?|unlimited|ulc|branch|e\.?u\.?r\.?l|limitada|eood|doo|d\.o\.o|sl|s\.l|ooo|bvba|godo kaisha|kabushiki kaisha|yuhan hoesa)\b", re.I)
+                        r"sdn|bhd|s\.?\s?de\s?r\.?\s?l|c\.v|ltda|s\.r\.o|sp\.? z|o\.o|kg|trust|partnership|holdings?|unlimited|ulc|branch|e\.?u\.?r\.?l|limitada|eood|doo|d\.o\.o|sl|s\.l|ooo|bvba|godo kaisha|kabushiki kaisha|yuhan hoesa|gesmbh|ges\.\s?m\.\s?b\.\s?h|c\.a|p\.t|pt|fze|fzco|d\.d|sp\.?\s?z\.?\s?o\.?\s?o|zrt|spol|lda|eurl|snc|aktiebolag|unipessoal)\b", re.I)
 _SENTENCE = re.compile(r"^(?P<name>.{2,120}?)[,;]?\s*(?:[-–—(]\s*)?\b(?:an?|organi[sz]ed|incorporated|registered|formed|existing)\s+(?P<rest>.*)$")
 _LAWS_OF = re.compile(r"(?:laws? of|(?:incorporated|registered|organi[sz]ed|formed|located|based|domiciled) in)\s+(?:the\s+)?(?P<place>[A-Z][\w.'’& ]*?(?:,\s*[A-Z][\w.' ]+?)?)\s*(?=[,;()]|\.(?:\s|$)|$|\s(?:and|is|with|which|on|as|in|under)\b)")
 _KIND = re.compile(r"\s+(?:(?:private|public|simplified|exempted|registered|non-?profit|professional|wholly[- ]owned|general|statutory|business|foreign)\s+)*(?:limited|liability|corporation|company|partnership|trust|stock|entity|subsidiary|unlimited|joint|branch|private|public|simplified|exempted|general|statutory|business|llc|llp|l\.l\.c|insurance|captive)\b", re.I)
@@ -252,6 +252,8 @@ def _companies(rows: list[list[str]], layout: Optional[str]) -> tuple[list[dict]
     """The companies, and whether part of the exhibit is text in one piece. layout: see _place_lines."""
     group: Optional[tuple[str, tuple[str, str]]] = None        # a place, followed by its companies
     items: list[dict] = []
+    by_place = sum(len(cells) > 1 and not cells[0].startswith("(") and sec_places.find(cells[0]) is not None and bool(_FORM_WORD.search(cells[1]))
+                   for cells in rows) >= 3                     # "Austria | Alpha", a table with the place first
     run_together = in_address = False                          # in_address: below a name stand its street and city
     pending: Optional[dict] = None                             # a name on a line of its own; the place may be the next line
 
@@ -280,10 +282,14 @@ def _companies(rows: list[list[str]], layout: Optional[str]) -> tuple[list[dict]
             pending = None
             continue
         pending = None
+        if len(cells) == 1 and re.fullmatch(r"[A-Z][\w .]+,?\s+[A-Z]{2}\.?,?\s+\d{5}(?:-\d{4})?", cells[0]):     # "Austin, TX 78701"
+            in_address = True
+            continue
         if found[0]:                                           # the place comes first
             own = _read_line(_name(cells[1]))
             own = own if own[2] and _FORM_WORD.search(own[0]) else None
-            if not cells[0].startswith("(") and len(cells) <= 3 and (own or not found[1] and _FORM_WORD.search(cells[1])):
+            if not cells[0].startswith("(") and len(cells) <= 3 and (
+                    own or not found[1] and (_FORM_WORD.search(cells[1]) or by_place and re.match(r"[A-Z]\w+ \w", cells[1]) and not _HEADING.search(cells[1]))):
                 group = (cells[0], found[0])                   # "Chile | Alpha S.A. (Chile)", then more companies in Chile
                 add(*(own or (cells[1], *group)))
             elif own:                                          # the end of the left column's name, then a company of the right column
