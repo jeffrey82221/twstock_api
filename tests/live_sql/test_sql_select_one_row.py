@@ -399,14 +399,18 @@ def _skip_if_taifex_blocked(view: str, log_offset: int) -> None:
 
 def _prepare_sec(view: str) -> None:
     """The sec views read only what was downloaded: have the API download one company first (3 requests to the SEC), then
-    read a few of its filings (tests/sec_live.py, 5 requests; the API reads the same folder).
+    read a few of its filings (tests/sec_live.py, 4 requests; the API reads the same folder). The annual report views need one filing (3 requests).
     Without SEC_USER_AGENT nothing can be checked."""
     from tests.ci_groups import live_sql_group
     from tests.upstream_block import skip_without_sec_contact
 
-    if live_sql_group(view) != "sec":
+    if live_sql_group(view) not in ("sec", "sec-annual"):
         return
     skip_without_sec_contact()
+    if live_sql_group(view) == "sec-annual":
+        from tests.sec_live import read_one_annual_report
+
+        return read_one_annual_report()
     url = f"http://127.0.0.1:{APP_PORT}/api/sec/companies/NVDA/filings?limit=1"
     with urllib.request.urlopen(url, timeout=60) as resp:
         assert json.load(resp)["count"] == 1

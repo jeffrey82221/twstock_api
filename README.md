@@ -92,7 +92,7 @@ UPSTREAM_GROUP=comtrade RUN_UPSTREAM_CONTRACT_TESTS=1 pytest tests/upstream/ -m 
 
 ### SEC EDGAR 的即時測試需要聯絡資訊
 
-SEC 要求程式在 User-Agent 附聯絡方式。CI 從 repository secret `SEC_USER_AGENT` 讀取，只傳給 `sec` 組；來自 fork 的 PR 沒有這個值，`sec` 的 contract 與 live view 測試會略過並標示 `NOT VERIFIED`，不算驗證通過。兩個 job 平常合計約 15 次請求（本機實測 8 次與 7 次）；`SEC_MAX_REQUESTS` 強制上限 9 次與 11 次（含重試），合計不超過 20 次，超過就失敗，每個 job 最後會印出實際次數。CI 只讀 NVDA 的少量文件，準確度在本機抽樣檢查。本機設定後（環境變數或 `envs/.env`）用 8 次請求：
+SEC 要求程式在 User-Agent 附聯絡方式。CI 從 repository secret `SEC_USER_AGENT` 讀取，只傳給 `sec` 與 `sec-annual` 組；來自 fork 的 PR 沒有這個值，這些 contract 與 live view 測試會略過並標示 `NOT VERIFIED`，不算驗證通過。三個 job 平常合計約 17 次請求；`SEC_MAX_REQUESTS` 強制上限分別是 7、4、9 次（含重試），合計不超過 20 次，超過就失敗，每個 job 最後會印出實際次數。CI 只讀 NVDA 與 Apple 的少量文件，準確度在本機抽樣檢查。本機設定後（環境變數或 `envs/.env`）用 8 次請求：
 
 ```bash
 UPSTREAM_GROUP=sec RUN_UPSTREAM_CONTRACT_TESTS=1 pytest tests/upstream/ -m upstream_contract -q
@@ -169,7 +169,7 @@ RUN_POC_VIEW_SELECT_TESTS=1 pytest -m poc_view_select tests/live_sql/ -v
 
 # TWStock Query · 台灣上市櫃公司查詢平台
 
-> **Version: v0.0.25**
+> **Version: v0.0.26**
 
 整合免費公開資料源（TWSE OpenAPI、TPEx OpenAPI、FinMind v4、經濟部商工 API），
 提供任一上市/上櫃公司的基本資料、主要營業項目、EPS、營收、淨利、股利、營業利潤率、營收成長率、總經理等資訊。
@@ -255,6 +255,9 @@ uvicorn app.main:app --host 0.0.0.0 --port 5000
 - `GET /api/sec/companies/{company}/financials?as_of=YYYY-MM-DD&metric=&period_type=&start=` 美國上市公司財報主要科目（SEC EDGAR XBRL）：每個科目與期間在 `as_of`（台北日期）已公開的最新版本，附實際採用的 XBRL 科目、申報編號、可得時間、前一版的值與是否推算。`company` 是代號或 CIK，任何美國申報公司都可查；第一次查詢會下載該公司（約 2–5 次 SEC 請求）
 - `GET /api/sec/companies/{company}/filings?as_of=YYYY-MM-DD&form=&item=&limit=` 申報清單（10-K、10-Q、8-K、20-F、6-K 等），8-K 附 Item 代碼
 - `GET /api/sec/updates` 本機已下載的更新清單；`GET /api/sec/updates/{cik}/profile|filings|financials?obtained_date=YYYY-MM-DD` 一家公司在某一天取得的新內容。都不會呼叫 SEC
+- `GET /api/sec/companies/{company}/business?as_of=YYYY-MM-DD&accession_number=` 美國公司最新一份 10-K 的 Item 1 業務說明全文，附可得時間、起訖標題與 `status`；沒切出來時說明原因，不回看似正常的空值。之後的修正申報（10-K/A）列在 `amendments`，不取代原本的版本。第一次查詢最多下載 3 份文件
+- `GET /api/sec/companies/{company}/subsidiaries?as_of=YYYY-MM-DD&country=Taiwan&accession_number=` 同一份 10-K 的 Exhibit 21 子公司名單與註冊地。`status` 分得出「有名單但沒有」「沒有附名單」「讀不出來」；**名單沒有列出不代表不存在**
+- `GET /api/sec/annual-updates` 本機已讀出的年報清單；`GET /api/sec/annual-updates/{cik}/business|subsidiaries?obtained_date=YYYY-MM-DD` 一家公司在某一天讀出的內容。都不會呼叫 SEC
 - `GET /api/us-news/finnhub/companies/{symbol}?as_of=YYYY-MM-DD&mention=` 美股個股新聞（Finnhub）：`as_of` 當天（台灣時間）可得的新聞，附修正時區後的發布時間、公司名稱是否出現在標題或摘要、當天是否被上游截斷。`mention` 可填 `headline` 或 `any`。只讀本機已下載的資料；還沒下載回 503，沒有新聞或不在公司清單回 404。**限個人使用，不得散布資料或衍生結果**
 - `GET /api/us-news/finnhub/updates` 本機已下載的更新清單；`GET /api/us-news/finnhub/updates/{symbol}?news_month=YYYY-MM-01&obtained_date=YYYY-MM-DD` 一家公司一個月在某一天取得的新聞。都不會呼叫 Finnhub
 - `GET /api/market-derivatives-summary?date=YYYY-MM-DD` 臺股期貨（TX）近月行情與全市場未平倉、臺指選擇權（TXO）買賣權成交量／未平倉與 Put/Call 比（TAIFEX 公布值＋本服務由逐履約價行情計算的 `pcr_volume`／`pcr_oi`）、三大法人期貨／選擇權未平倉（TAIFEX）；最早 `date=1998-07-21`，非交易日回溯最多 14 天並以 `data_date` 標示
@@ -361,6 +364,11 @@ Swagger UI: http://localhost:5000/docs
   - **搜尋範圍**：清單公司 2001 年起的 10-K、20-F、40-F、8-K 與附件。10-Q、6-K 不搜尋。
   - **8-K 事件**：由 Item 代碼決定（重大契約是 1.01），不靠關鍵字。
   - **保存位置**：和上面相同，另加約 7 MB。
+- **SEC 10-K 的業務說明與子公司名單**（2026-12-27 查閱與實測）：[Form 10-K](https://www.sec.gov/files/form10-k.pdf) 的 Item 1，與 [Regulation S-K 第 601(b)(21) 項](https://www.ecfr.gov/current/title-17/section-229.601)的 Exhibit 21。規範與聯絡資訊同上。
+  - **範圍**：公司清單裡的 10-K、10-K405、10-KT 與修正申報，1993 年起。交 20-F 的公司沒有這兩部分。
+  - **切不出來就標明**：`status` 寫原因，例如 `index_only`、`refers_elsewhere`、`no_exhibit`、`no_names`。不使用 AI。
+  - **名單可能不完整**：規定允許省略合計不重大的子公司。註冊地照原文，不等於營運地點；有些附件不寫註冊地。
+  - **保存位置**：結果在 `~/.local/share/twstock_api/sec_edgar`，約 60 MB；年報原文在 `~/.cache/twstock_api/sec`，約 820 MB。
 - **Finnhub 美股個股新聞**（2026-12-26 查閱與實測）：[`company-news`](https://finnhub.io/docs/api/company-news)，要設定免費金鑰 `FINNHUB_API_KEY`（環境變數或 `envs/.env`），用標頭傳送。
   - **條款**：[服務條款](https://finnhub.io/terms-of-service)限個人使用；未經書面同意不得把資料或衍生結果提供給他人；訂閱結束時必須刪除全部資料，指令是 `python tools/finnhub_update.py purge --yes`。沒有禁止存在本機。這個服務不可以公開，repo 與 CI 都沒有實際新聞。
   - **速率**：本服務所有程式合計每分鐘最多 48 次；遇到 401、403、429 就停止全部請求，由人確認後執行 `python tools/finnhub_update.py clear-block`。
@@ -410,6 +418,15 @@ twstock_api/
 ```
 
 ## 版本紀錄
+
+### v0.0.26 — 2026-12-27
+
+**新增 SEC 年報（10-K）：Item 1 業務說明與 Exhibit 21 子公司名單**
+
+- 新增 `GET /api/sec/companies/{company}/business`、`GET /api/sec/companies/{company}/subsidiaries`、`GET /api/sec/annual-updates`、`GET /api/sec/annual-updates/{cik}/business|subsidiaries`；`tools/sec_update.py` 新增 `annual`。
+- 程式：`app/sec_annual_report.py`（切段與名單）、`app/sec_places.py`（註冊地對照）、`app/sec_annual_filings.py`（下載與保存）。
+- db/poc：`sec_annual_update_list` → `raw_sec_business`、`raw_sec_subsidiary` → `sec_business`、`sec_subsidiary_exhibit`、`sec_subsidiary`；不排程。
+- 測試：`tests/source/test_sec_annual.py`、`tests/endpoint/test_sec_annual_endpoint.py`、`tests/sql/test_sec_annual_sql.py`（都是虛構資料）；即時測試是 CI 的 `sec-annual` 組。題目草稿 Q145、Q146。
 
 ### v0.0.25 — 2026-12-27
 

@@ -190,6 +190,13 @@ PIT_REGISTRY: dict[str, dict] = {
     "sec_filing_scan": dict(kind="event_key", event="filing_date", known="available_date", known_src="column",
         rule="available_date＝被搜尋的申報的可得日；obtained_date 是本系統完成搜尋的日子", raw="raw_sec_filing_scan",
         endpoint="/sec/text-updates"),
+    "sec_business": dict(kind="event_key", event="filing_date", known="available_date", known_src="column",
+        rule="available_date＝該 10-K 的可得日（同 sec_filing）。10-K/A 自成一列，不取代原本的版本；report_date 是會計年度結束日，不是可得日",
+        raw="raw_sec_business", endpoint="/sec/annual-updates"),
+    "sec_subsidiary_exhibit": dict(kind="event_key", event="filing_date", known="available_date", known_src="column",
+        rule="available_date＝該 10-K 的可得日（同 sec_filing）", raw="raw_sec_subsidiary", endpoint="/sec/annual-updates"),
+    "sec_subsidiary": dict(kind="event_key", event="filing_date", known="available_date", known_src="column",
+        rule="available_date＝該 10-K 的可得日（同 sec_filing）。名單是會計年度結束時的狀態", raw="raw_sec_subsidiary", endpoint="/sec/annual-updates"),
     "finnhub_news": dict(kind="event_key", event="published_at::date", known="available_date", known_src="column",
         rule="available_at＝修正時區後的發布時間（台北，app/pit.py finnhub_published_at）；改寫的版本從本系統取得時間起算。"
              "上游 finnhub_datetime 對 CNBC、Benzinga、SeekingAlpha 早 4–5 小時，不可使用。is_backfilled＝看不到取得日以前被刪除或改寫的版本",

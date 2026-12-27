@@ -93,6 +93,8 @@ RAW = {
     "raw_sec_tw_mention": ("sec_tw_mention", "sec_text_update_list", {"cik": "cik", "obtained_date": "obtained_date"}),
     "raw_sec_agreement": ("sec_agreement", "sec_text_update_list", {"cik": "cik", "obtained_date": "obtained_date"}),
     "raw_sec_filing_scan": ("sec_filing_scan", "sec_text_update_list", {"cik": "cik", "obtained_date": "obtained_date"}),
+    "raw_sec_business": ("sec_business", "sec_annual_update_list", {"cik": "cik", "obtained_date": "obtained_date"}),
+    "raw_sec_subsidiary": ("sec_subsidiary", "sec_annual_update_list", {"cik": "cik", "obtained_date": "obtained_date"}),
     "raw_finnhub_news": ("finnhub_news", "finnhub_news_update_list",
                          {"symbol": "symbol", "news_month": "news_month", "obtained_date": "obtained_date"}),
     "raw_factory_registry": ("factory_registry", "factory_registry_snapshot_list", {"available_date": "available_date"}),
