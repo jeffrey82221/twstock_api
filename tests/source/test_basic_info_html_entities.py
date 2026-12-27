@@ -18,7 +18,7 @@ def test_text_unescapes_numeric_character_references():
 
 def test_load_basic_table_decodes_both_markets(monkeypatch):
     twse = [{"公司代號": "3714", "公司名稱": "富采控股股份有限公司", "公司簡稱": "富采", "董事長": "虛&#21452;構",
-             "總經理": "范&#29831;益", "住址": "新竹科學園區&#21147;行路", "實收資本額": "4000000000"}]
+             "總經理": "擬&#29831;名", "住址": "新竹科學園區&#21147;行路", "實收資本額": "4000000000"}]
     tpex = [{"SecuritiesCompanyCode": "8070", "CompanyAbbreviation": "長華*", "GeneralManager": "虛構&#21234;",
              "Paidin.Capital.NTDollars": "725648455"}]
 
@@ -33,7 +33,7 @@ def test_load_basic_table_decodes_both_markets(monkeypatch):
     finally:
         src._basic_cache.clear()
     assert table["3714"]["chairman"] == "虛双構"
-    assert table["3714"]["general_manager"] == "范璇益"
+    assert table["3714"]["general_manager"] == "擬璇名"
     assert table["3714"]["address"] == "新竹科學園區力行路"
     assert table["8070"]["general_manager"] == "虛構勲"
     assert all("&#" not in str(v) for row in table.values() for v in row.values())

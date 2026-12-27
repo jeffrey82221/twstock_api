@@ -23,11 +23,11 @@ last_run: 2026-12-21
 
 | 股票 | 統一編號 | GCIS 代表人 | 實收資本額 | 設立日（民國） | 資料庫董事長 |
 | --- | --- | --- | ---: | --- | --- |
-| 2330 | 22099131 | 魏哲家 | 259,323,649,700 | 0760221 | 魏哲家 |
-| 2317 | 04541302 | 劉揚偉 | 140,757,464,970 | 0630220 | 劉揚偉 |
-| 2327 | 22636630 | 陳泰銘 | 5,157,821,155 | 0760909 | 陳泰銘 |
-| 8070 | 23307811 | 洪全成 | 725,648,455 | 0780513 | 洪全成 |
-| 3714 | 83202930 | 彭双浪 | 4,000,000,000 | 1100106 | 彭&#21452;浪 |
+| 2330 | 22099131 | 某董事長甲 | 259,323,649,700 | 0760221 | 某董事長甲 |
+| 2317 | 04541302 | 某董事長乙 | 140,757,464,970 | 0630220 | 某董事長乙 |
+| 2327 | 22636630 | 某董事長丙 | 5,157,821,155 | 0760909 | 某董事長丙 |
+| 8070 | 23307811 | 某董事長丁 | 725,648,455 | 0780513 | 某董事長丁 |
+| 3714 | 83202930 | 某双某 | 4,000,000,000 | 1100106 | 某&#21452;某 |
 
 預期：C1 FAIL 1（3714 董事長）、C2 FAIL 43（全表）；其餘 PASS。
 
@@ -45,16 +45,18 @@ ORDER BY stk_code
 ## 斷言（每句回傳違規列，0 列 = PASS）
 
 ### C1 accuracy — 五檔的統一編號、董事長、實收資本額、設立日 = 經濟部商工登記（GCIS）
+公開 repo 不放真實人名：董事長比對 GCIS 代表人姓名（UTF-8）的 MD5，不是保密用途。執行紀錄也不要寫姓名，寫「某董事長」。
+
 ```sql
-WITH g(stk_code, tax_id, chairman, capital, setup) AS (VALUES
-  ('2330', '22099131', '魏哲家', 259323649700::numeric, DATE '1987-02-21'),
-  ('2317', '04541302', '劉揚偉', 140757464970, DATE '1974-02-20'),
-  ('2327', '22636630', '陳泰銘', 5157821155, DATE '1987-09-09'),
-  ('8070', '23307811', '洪全成', 725648455, DATE '1989-05-13'),
-  ('3714', '83202930', '彭双浪', 4000000000, DATE '2021-01-06'))
-SELECT g.stk_code, b.tax_id, b.chairman, g.chairman AS gcis_chairman, b.paid_in_capital, b.incorporation_date
+WITH g(stk_code, tax_id, chairman_md5, capital, setup) AS (VALUES
+  ('2330', '22099131', 'f19f80e1dcbdaf855c341d1fb10983f7', 259323649700::numeric, DATE '1987-02-21'),
+  ('2317', '04541302', 'ed4aebd0e528c5e853b374411e59a87d', 140757464970, DATE '1974-02-20'),
+  ('2327', '22636630', 'c5fdaa3db2103dfe7ec50f832b19772c', 5157821155, DATE '1987-09-09'),
+  ('8070', '23307811', '2d9cd3effba832f4c33fc9bf455da56d', 725648455, DATE '1989-05-13'),
+  ('3714', '83202930', '1e5e21064c7cd2136fd072d35870091e', 4000000000, DATE '2021-01-06'))
+SELECT g.stk_code, b.tax_id, md5(b.chairman) IS NOT DISTINCT FROM g.chairman_md5 AS chairman_same, b.paid_in_capital, b.incorporation_date
 FROM g JOIN (SELECT DISTINCT stk_code, tax_id, chairman, paid_in_capital, incorporation_date FROM pop.company_basic_info_list) b USING (stk_code)
-WHERE b.tax_id IS DISTINCT FROM g.tax_id OR b.chairman IS DISTINCT FROM g.chairman
+WHERE b.tax_id IS DISTINCT FROM g.tax_id OR md5(b.chairman) IS DISTINCT FROM g.chairman_md5
    OR b.paid_in_capital::numeric IS DISTINCT FROM g.capital OR b.incorporation_date::date IS DISTINCT FROM g.setup
 ```
 可比對列數（預期 5）：

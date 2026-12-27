@@ -22,8 +22,8 @@ WHERE concat_ws('|', chairman, general_manager, company_name, full_name, short_n
 
 | 欄位 | 列數 | 例 |
 | --- | ---: | --- |
-| chairman | 25 | 6281「林政&#21234;」、6111「&#20931;俊光」、3714「某&#21452;某」 |
-| general_manager | 19 | 8070「某某&#21234;」、5410「&#28201;健良」 |
+| chairman | 25 | 6281「某某&#21234;」、6111「&#20931;某某」、3714「某&#21452;某」 |
+| general_manager | 19 | 8070「某某&#21234;」、5410「&#28201;某某」 |
 | full_name | 2 | — |
 | address | 1 | — |
 | 合計 | 43 家 | 上市、上櫃都有 |
