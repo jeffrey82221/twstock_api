@@ -58,8 +58,8 @@ def report(number, filed, period, form="10-Q", available=None, **values):
     out = []
     for metric, value in values.items():
         value, previous = value if isinstance(value, tuple) else (value, None)
-        instant = metric == "equity"
-        out.append({"metric": metric, "unit": {"diluted_shares": "shares", "eps_diluted": "USD/shares"}.get(metric, "USD"),
+        instant = metric in ("equity", "equity_from_total", "cover_shares", "balance_shares")
+        out.append({"metric": metric, "unit": "shares" if metric.endswith("_shares") else "USD/shares" if metric == "eps_diluted" else "USD",
                     "period_start": None if instant else period[0], "period_end": period[1], "period_type": "instant" if instant else kind,
                     "value": value, "previous_value": previous, "is_derived": False, "scale_suspect": False, "form": form,
                     "accession_number": f"0009999999-20-{number:06d}", "filing_date": filed, "available_date": available,
@@ -75,7 +75,12 @@ def year(first=2019, **values):
     for n, (a, b, filed) in enumerate(quarters, 1):
         out += report(n, f"{first}-{filed}", (f"{first}-{a}", f"{first}-{b}"), equity=200e6, **numbers)
     return out + report(4, f"{first + 1}-02-10", (f"{first}-01-01", f"{first}-12-31"), "10-K", equity=200e6,
-                        **{k: v * (1 if k == "diluted_shares" else 4) for k, v in numbers.items()})
+                        **{k: v * (1 if k.endswith("_shares") else 4) for k, v in numbers.items()})
+
+
+def counts(**values):
+    """Only these share counts (or equity) for the four reports of `year`, as sec_edgar_source.valuation_facts gives them."""
+    return [v for v in year(**values) if v["metric"] in values]
 
 
 def fill_store(patch):
@@ -88,6 +93,7 @@ def fill_store(patch):
               ETF: (yahoo(paid(date(2018, 12, 3), 380, price=300, seed=2)), {**META, "symbol": ETF, "instrumentType": "ETF"})}
     patch.setattr(prices, "_fetch", lambda symbol: frames[symbol])
     patch.setattr(sec_edgar_source, "versions", lambda cik: tuple(year()))
+    patch.setattr(sec_edgar_source, "valuation_facts", lambda cik: counts(basic_shares=0.98e6, balance_shares=0.99e6))
     patch.setattr(sec_edgar_source, "last_checked", lambda cik: datetime(2026, 1, 1, tzinfo=timezone.utc))
     for symbol in frames:
         prices.download(symbol)

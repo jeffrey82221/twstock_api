@@ -385,7 +385,7 @@ Swagger UI: http://localhost:5000/docs
   - **沒有上游 contract 測試**：和 mopsov 一樣，CI 不連線。解析用虛構資料測試，`test-live-sql (us-stock)` 也用虛構資料走完 API 與 SQL。「不會新增沒測試的資料源」的檢查只看程式裡的網址，而這裡經由套件連線，所以不會擋；這是刻意留下的缺口。
   - **三種價格**：實際成交價、分割調整價、含息還原價。還原價會隨未來的分割與配息改變，不可當成當時看得到的價格；算法見 [`db/poc/README.md`](db/poc/README.md#us_stock_daily)。
   - **已下市的公司**：上游會移除歷史，只保留本機先前下載的。
-  - **估值**：由股價和 SEC 財報計算（`app/us_valuation.py`），不是上游提供。算法與留空的原因見 [`db/poc/README.md`](db/poc/README.md#us_stock_valuation_daily)。
+  - **估值**：由股價和 SEC 財報計算（`app/us_valuation.py`），不是上游提供。市值用申報封面的流通股數，本益比用稀釋股數。封面流通股數等科目只供估值使用（`sec_edgar_source.valuation_facts`），不在財報端點與 `sec_financial`。算法與留空的原因見 [`db/poc/README.md`](db/poc/README.md#us_stock_valuation_daily)。
   - **保存位置**：`~/.local/share/twstock_api/us_price`（可用 `US_PRICE_DIR` 改），約 350 MB。
 - **MOPS 重大訊息（t05st02）**（2026-12-24 實測）：`POST https://mopsov.twse.com.tw/mops/web/ajax_t05st02`，`TYPEK=all` 一次回傳全市場一天的全文（UTF-8 HTML，忙碌日約 2.6 MB、約 1 秒），免費、免 API key。
   - **日界**：頁面寫明「本日重大訊息包含前一日17:30以後之訊息」，服務只取發言日期等於查詢日的公告。
@@ -437,6 +437,7 @@ twstock_api/
 - 新增 `GET /api/us-stock/companies/{symbol}/prices`、`GET /api/us-stock/companies/{symbol}/valuation`、`GET /api/us-stock/updates`、`GET /api/us-stock/updates/{symbol}/prices|valuation`，只讀本機已下載的資料；`tools/us_price_update.py` 手動更新。
 - 程式：`app/us_price_source.py`（還原實際成交價、下載、保存）、`app/us_valuation.py`（估值）、`app/us_price_events.csv`（分拆、合併等事件的分類）。
 - 上游漏列或誤記的分拆、分割逐筆查證後修正；價值不明的分拆標 `return_status`，不估計；沒有成交的填充值不收錄。`tools/us_price_update.py review` 列出可能漏列的日子。
+- 市值用 SEC 申報的流通股數（封面，其次資產負債表，再其次稀釋平均），來源寫在 `shares_source`；只申報權益總額的公司扣掉少數股權後計算 P/B。`app/sec_edgar_source.py` 因此多收 6 個 XBRL 科目，**舊的下載要重新執行 `tools/sec_update.py download`**；`sec_financial` 的內容不變。
 - 可得日是交易日的隔天（`app/pit.py` 的 `us_close_available_date`）；上游更正與事後補到的財報另存一版，從取得日起算。
 - db/poc：`us_stock_update_list` → `raw_us_stock_price`、`raw_us_stock_valuation` → `us_stock_daily`、`us_stock_coverage`、`us_stock_valuation_daily`、`us_stock_valuation_basis`；不排程。
 - 測試：`tests/source/test_us_price_source.py`、`tests/source/test_us_valuation.py`、`tests/endpoint/test_us_stock_endpoint.py`、`tests/sql/test_us_stock_sql.py`，以及 CI 的 `us-stock` 組，全部是虛構資料。題目草稿 Q147、Q148。

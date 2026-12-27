@@ -1559,6 +1559,7 @@ resultEl.addEventListener('click', (e) => {
         const cell = (label, value, status, text) => `${label} ${status === "ok" ? value : `—（${escapeHtml(text)}）`}`;
         multiples = [
           cell("市值", `${fmtFloat(v.item.market_cap / 1e9, 1)} 十億美元`, v.item.market_cap_status, v.status_text.market_cap_status),
+          ...(v.item.market_cap_status === "ok" ? [`股數 ${fmtInt(v.item.shares)}（${{ cover: "申報封面", balance_sheet: "資產負債表", diluted_average: "稀釋平均" }[v.item.shares_source]}）`] : []),
           ...(v.item.market_cap_status === "ok" ? [
             cell("本益比", fmtFloat(v.item.pe_ttm), v.item.pe_status, v.status_text.pe_status),
             cell("股價淨值比", fmtFloat(v.item.pb), v.item.pb_status, v.status_text.pb_status),

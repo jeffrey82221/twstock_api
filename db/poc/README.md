@@ -2716,7 +2716,7 @@ ESTIMATE_OBSERVE_MINUTES=60 .venv/bin/python db/poc/scripts/estimate_seed_fill_a
 - **設計理念（rule 11 / 15）**：母體是「代號 × 取得新內容的日子」。第一次取得日帶全部歷史，之後每列只有新的交易日與更正。
 - **範圍**：[`app/sec_companies.csv`](../../app/sec_companies.csv) 的 217 家，加 14 檔 ETF（`us_price_source.ETFS`：SPY、QQQ、11 檔產業 SPDR、SMH）。
 - **不排程**（`pipeline.MANUAL_SEEDS`）。更新順序：
-  1. `python tools/sec_update.py download`。估值只算到 SEC 下載日的前一天，因為之後可能還有沒抓到的財報。
+  1. `python tools/sec_update.py download`。估值只算到 SEC 下載日的前一天，因為之後可能還有沒抓到的財報。v0.0.27 以前下載的沒有流通股數，一定要重新下載。
   2. `python tools/us_price_update.py download`：一次一個代號、間隔 1 秒，約 7 分鐘，接著自動算估值。被拒絕就全部停止，由人確認後才執行 `clear-block`。
   3. 看輸出：未分類的事件、股數變動超過 30% 的公司。要補的寫進 [`app/us_price_events.csv`](../../app/us_price_events.csv)，再執行 `valuation`。
   4. 當天全部完成後才補這張 seed，每次 5 列（`filters: {}`）。已入庫的（代號、取得日）不會重讀，太早補會少資料；清單有 1 小時 http 快取，下載前查過就先用 `http_cache_evict` 清掉。
@@ -2829,10 +2829,15 @@ ESTIMATE_OBSERVE_MINUTES=60 .venv/bin/python db/poc/scripts/estimate_seed_fill_a
 - 主鍵 `(symbol, trade_date, obtained_date)`。ETF 沒有列。
 - **算法**：
   - `market_cap` = 當天實際收盤價 × `shares`。
-  - `shares` = 最近一期的**稀釋加權平均股數**，乘上申報日之後的 `share_ratio`。申報日以前的分割已經反映在申報數字裡。分拆不改變股數。
-  - `pe_ttm` = 市值 ÷ 近四季歸屬母公司淨利；`pb` = 市值 ÷ 歸屬母公司權益；`ps_ttm` = 市值 ÷ 近四季營收。等於股價 ÷ 稀釋 EPS，但不必把分割前後的單季 EPS 相加。
-- **為什麼用稀釋平均股數**：`pop.sec_financial` 沒有申報封面的流通股數。和封面比對 2,806 份，差距中位數 1.3%、90% 在 5% 以內。
-- **多種股別**（例：GOOGL、META）：稀釋股數已包含全部股別，一律用這個代號的股價計算，沒有分別計價。
+  - `shares` = 最近一期申報的**流通股數**，乘上申報日之後的 `share_ratio`。申報日以前的分割已經反映在申報數字裡。分拆不改變股數。
+  - `pb` = 市值 ÷ 歸屬母公司權益；`ps_ttm` = 市值 ÷ 近四季營收。
+  - `pe_ttm` = 股價 ÷ 近四季稀釋 EPS，以股價 × 稀釋平均股數 ÷ 歸屬母公司淨利計算，不必把分割前後的單季 EPS 相加。**它不等於市值 ÷ 淨利**，因為稀釋股數含選擇權與可轉債。
+- **股數來源**（`shares_source`），依序採用：
+  - `cover`：申報封面的流通股數，計算日通常在申報前幾天。封面只寫三位以內有效數字（例：「2.5 billion」）時，改用資產負債表的。
+  - `balance_sheet`：資產負債表的期末流通股數。
+  - `diluted_average`：前兩者沒有或不可信，用稀釋加權平均股數，通常高 1% 左右，可轉債多的公司可能高三成以上。2026-12-24 有 14 家：封面只分股別列出的 CHTR、CMCSA、CRWV、F、GPRO、LEVI、META、NKE、PTON、RL、UAA，以及流通股數漏掉可交換股或 B 股的 LULU、MBLY、VSH。
+- **流通股數怎麼檢查**：和同一份申報的基本平均股數相比，0.85～4 倍才採用；封面與資產負債表一致時放寬到 0.7 倍（大量買回）；掛牌或合併後的第一份申報放寬到 50 倍。另外不得低於稀釋股數的 0.55 倍。沒有基本平均股數就和稀釋平均比；完全沒有平均股數時，封面和資產負債表要相差 5% 以內。用來擋掉只含一種股別或填錯單位的數字。
+- **多種股別**（例：GOOGL、META）：全部股別都用這個代號的股價計算，沒有分別計價。
 - **留空**：算不出來是 NULL，原因在 `*_status`，不要當成 0：
 
   | 狀態 | 意思 |
@@ -2846,20 +2851,21 @@ ESTIMATE_OBSERVE_MINUTES=60 .venv/bin/python db/poc/scripts/estimate_seed_fill_a
   | `missing_net_income` | 湊不出連續四季的歸屬母公司淨利 |
   | `missing_revenue` | 湊不出連續四季的營收 |
   | `missing_equity` | 沒有同一期末的歸屬母公司權益 |
-  | `missing_shares` | 沒有近期的稀釋股數 |
+  | `missing_shares` | 沒有近期的流通股數或稀釋股數 |
   | `share_count_conflict` | 申報的股數和淨利除以 EPS 差 25% 以上，或和其他期差 50 倍以上（單位填錯，或只含一種股別） |
-  | `share_count_changed` | 掛牌、大型合併或重整之後，還沒有整段期間都在那之後的平均股數 |
+  | `share_count_changed` | 掛牌、大型合併或重整之後，還沒有那之後的股數（本益比：還沒有整段期間都在那之後的平均股數） |
   | `restated_basis` | 公司重編了去年同期（差 10% 以上）而其餘季度還沒重編，或兩種加總方式差 5% 以上（重編，或申報的標記有錯），不能相加 |
   | `different_security` | 這一天之前的股價屬於另一種證券 |
   | `price_unverified` | 無法確認當天實際成交價 |
 - **PIT**：財報只用 `available_date <= trade_date` 的版本，之後的重編不會回頭改寫。美國盤後公布的財報從下一個交易日起使用。取用規則同 [us_stock_daily](#us_stock_daily)。
-- **限制**：20-F、40-F 公司（TSM、ASML 等 20 家）全部留空。部分公司只申報含少數股權的權益，P/B 留空（例：AVGO、QCOM、T、VZ）。
+- **限制**：20-F、40-F 公司（TSM、ASML 等 20 家）全部留空。只申報權益總額的公司，扣掉同日少數股權後使用；少數股權存在但金額沒有申報時，P/B 留空（2026-12-24 有 ADTN、FOXF、GNTX、SANM）。
 
 | 欄位 | 型別 | 中文描述 | 來源 JSON 路徑 |
 | --- | --- | --- | --- |
 | `symbol` / `trade_date` | TEXT / DATE | 代號、交易日（美東） | `items[].symbol/trade_date` |
 | `basis_date` | DATE | 使用的財報依據，對應 `us_stock_valuation_basis` | `items[].basis_date` |
 | `shares` / `market_cap` | NUMERIC | 換算到當天分割基準的股數、市值（美元） | `items[].shares/market_cap` |
+| `shares_source` | TEXT | 股數來源：`cover`、`balance_sheet`、`diluted_average` | `items[].shares_source` |
 | `pe_ttm` / `pb` / `ps_ttm` | NUMERIC | 本益比、股價淨值比、股價營收比 | `items[].pe_ttm/pb/ps_ttm` |
 | `market_cap_status` / `pe_status` / `pb_status` / `ps_status` | TEXT | `ok` 或留空的原因 | `items[].*_status` |
 | `change_type` | TEXT | `first`、`revised`（事後補到財報或更正） | `items[].change_type` |
@@ -2881,8 +2887,10 @@ ESTIMATE_OBSERVE_MINUTES=60 .venv/bin/python db/poc/scripts/estimate_seed_fill_a
 | `period_end` | DATE | 近四季的期末日 | `bases[].period_end` |
 | `net_income_ttm` / `net_income_method` / `net_income_basis` | NUMERIC / TEXT / TEXT | 近四季歸屬母公司淨利、算法；`eps_x_shares` 是用同一份申報的稀釋 EPS × 稀釋股數 | `bases[].net_income_*` |
 | `revenue_ttm` / `revenue_method` | NUMERIC / TEXT | 近四季營收、算法 | `bases[].revenue_*` |
-| `equity` / `equity_date` | NUMERIC / DATE | 歸屬母公司權益與日期 | `bases[].equity/equity_date` |
-| `shares` / `shares_period_start` / `shares_period_end` / `shares_filing_date` | NUMERIC / DATE | 申報的稀釋平均股數（還沒換算分割）、平均期間、申報日 | `bases[].shares*` |
+| `equity` / `equity_date` / `equity_basis` | NUMERIC / DATE / TEXT | 歸屬母公司權益與日期；`from_total` 是權益總額扣掉同日少數股權 | `bases[].equity*` |
+| `outstanding_shares` / `outstanding_date` / `outstanding_source` / `outstanding_filing_date` | NUMERIC / DATE / TEXT / DATE | 市值用的流通股數（還沒換算分割）、計算日、來源、申報日；沒有可信的數字時是 NULL | `bases[].outstanding_*` |
+| `outstanding_to_basic` | NUMERIC | 流通股數 ÷ 同期基本平均股數（沒有就用稀釋的），檢查用；都沒有申報時是 NULL | `bases[].outstanding_to_basic` |
+| `diluted_shares` / `diluted_period_start` / `diluted_period_end` / `diluted_filing_date` | NUMERIC / DATE | 本益比用的稀釋平均股數（還沒換算分割）、平均期間、申報日 | `bases[].diluted_*` |
 | `newest_accession` / `newest_form` | TEXT | 當時最新一份申報 | `bases[].newest_accession/newest_form` |
-| `net_income_status` / `revenue_status` / `equity_status` / `shares_status` | TEXT | 各數字的狀態 | `bases[].*_status` |
+| `net_income_status` / `revenue_status` / `equity_status` / `diluted_shares_status` | TEXT | 各數字的狀態 | `bases[].*_status` |
 | `change_type` / `available_date` / `obtained_date` | TEXT / DATE / DATE | 版本、台灣可得日、計算日 | `bases[].change_type/available_date` |

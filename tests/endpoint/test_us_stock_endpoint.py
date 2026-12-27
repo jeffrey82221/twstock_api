@@ -44,7 +44,7 @@ def test_same_day_is_adjusted_differently_later(stored):
 
 def test_valuation_at_a_day(stored):
     body = get(f"companies/{SYMBOL}/valuation", as_of="2020-03-02").json()
-    assert body["item"]["market_cap"] == round(body["close"] * 1e6) and body["item"]["pe_status"] == "ok"
+    assert body["item"]["market_cap"] == round(body["close"] * 0.99e6) and body["item"]["pe_status"] == "ok"
     assert body["basis"]["basis_date"] == body["item"]["basis_date"] == "2020-02-11"
     early = get(f"companies/{SYMBOL}/valuation", as_of="2020-02-11").json()
     assert early["item"]["pe_ttm"] is None and early["status_text"]["pe_status"] == us_valuation.STATUSES["missing_net_income"]

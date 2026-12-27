@@ -4,17 +4,17 @@ from datetime import date, datetime, timezone
 import pytest
 
 from app import sec_edgar_source, us_price_source as prices, us_valuation as val
-from tests.us_stock_data import ETF, SYMBOL, fill_store, report, year
+from tests.us_stock_data import ETF, SYMBOL, counts, fill_store, report, year
 
 
 def bar(day, close=50.0, **event):
     return {"trade_date": day, "close": close, "event_kind": None, "share_ratio": None, "price_check": "cents", **event}
 
 
-def one(versions, day, close=50.0, bars=(), issues=()):
+def one(versions, day, close=50.0, bars=(), issues=(), **options):
     """The valuation of one day. The shares have been listed since 2000."""
     rows = [bar("2000-01-03"), *bars, bar(day, close)]
-    got = val.valuations(sorted(rows, key=lambda b: b["trade_date"]), val.bases(versions), "2099-01-01", issues)
+    got = val.valuations(sorted(rows, key=lambda b: b["trade_date"]), val.bases(versions, [d.isoformat() for d in issues], **options), "2099-01-01", issues)
     return next(r for r in got if r["trade_date"] == day)
 
 
@@ -84,7 +84,7 @@ def test_every_blank_has_its_reason(versions, day, status):
 
 def test_shares_in_thousands_are_not_used():
     versions = [{**v, "value": 1e3} if v["metric"] == "diluted_shares" and v["period_end"] == "2019-09-30" else v for v in year()]
-    assert val.bases(versions)[2]["status"]["shares"] == "share_count_conflict"
+    assert val.bases(versions)[2]["status"]["diluted_shares"] == "share_count_conflict"
 
 
 @pytest.mark.parametrize("event", [
@@ -109,6 +109,88 @@ def test_average_from_before_the_listing_is_not_used():
 def test_price_that_could_not_be_verified_gives_no_value():
     bars = [bar("2000-01-03"), {**bar("2020-03-02"), "price_check": "failed"}]
     assert val.valuations(bars, val.bases(year()), "2099-01-01")[-1]["market_cap_status"] == "price_unverified"
+
+
+def cover(day, count, filed="2020-02-10", number=4):
+    return report(number, filed, (day, day), "10-K", cover_shares=count)
+
+
+def test_cover_page_first_then_balance_sheet_then_diluted_average():
+    exact = year() + counts(basic_shares=0.98e6, balance_shares=0.97e6)
+    got = one(exact + cover("2020-02-03", 0.96e6), "2020-03-02")
+    assert (got["shares"], got["shares_source"], got["market_cap"], got["pb"]) == (960_000, "cover", 48e6, 0.24)
+    assert got["pe_ttm"] == 1.25                                    # the price over the diluted EPS, whatever the count
+    assert [one(v, "2020-03-02")["shares_source"] for v in (exact, year())] == ["balance_sheet", "diluted_average"]
+
+
+@pytest.mark.parametrize("basic, diluted, count", [
+    (0.98e6, 1e6, 0.7e6),               # one of two classes
+    (0.98e6, 1e6, 0.96e9),              # thousands
+    (0.3e6, 1e6, 0.31e6),               # the basic average has one class only, the diluted one has both
+])
+def test_count_that_is_not_the_whole_company_is_not_used(basic, diluted, count):
+    got = one(year(diluted_shares=diluted) + counts(basic_shares=basic) + cover("2020-02-03", count), "2020-03-02")
+    assert (got["shares"], got["shares_source"]) == (1e6, "diluted_average")
+
+
+def test_large_buyback_needs_both_counts():
+    versions = year() + counts(basic_shares=1e6, balance_shares=0.76e6) + cover("2020-02-03", 0.75e6)
+    assert one(versions, "2020-03-02")["shares"] == 750_000
+    assert one(versions, "2020-03-02", one_class=True)["shares_source"] == "diluted_average"       # ONE_CLASS
+
+
+def test_diluted_average_is_the_yardstick_when_there_is_no_basic_one():
+    assert one(year() + cover("2020-02-03", 0.96e6), "2020-03-02")["shares_source"] == "cover"
+    assert one(year() + cover("2020-02-03", 0.8e6), "2020-03-02")["shares_source"] == "diluted_average"
+
+
+def test_without_any_average_the_two_counts_must_agree():
+    rest = [v for v in year() if v["metric"] != "diluted_shares"]
+    got = one(rest + counts(balance_shares=0.95e6) + cover("2020-02-03", 0.96e6), "2020-03-02")
+    assert (got["shares"], got["pe_status"], got["pb_status"]) == (960_000, "missing_shares", "ok")
+    assert one(rest + counts(balance_shares=0.7e6) + cover("2020-02-03", 0.96e6), "2020-03-02")["market_cap_status"] == "missing_shares"
+    assert one(rest + cover("2020-02-03", 0.96e6), "2020-03-02")["market_cap_status"] == "missing_shares"
+
+
+def test_rounded_cover_count_gives_way_to_the_balance_sheet():
+    versions = year() + counts(basic_shares=0.98e6, balance_shares=987_654) + cover("2020-02-03", 0.99e6)
+    assert one(versions, "2020-03-02")["shares"] == 987_654
+
+
+def test_cover_count_older_than_the_report_is_not_used():
+    versions = year() + counts(basic_shares=1e6) + cover("2019-11-01", 0.95e6, filed="2019-11-01", number=3)
+    assert one(versions, "2020-01-02")["shares_source"] == "cover"
+    assert one(versions, "2020-03-02")["shares_source"] == "diluted_average"
+
+
+@pytest.mark.parametrize("ex_date, shares", [("2020-02-20", 3.84e6), ("2020-02-05", 0.96e6)])
+def test_split_moves_the_exact_count_only_after_the_filing(ex_date, shares):
+    versions = year() + counts(basic_shares=0.98e6) + cover("2020-02-03", 0.96e6)
+    assert one(versions, "2020-03-02", bars=[bar(ex_date, event_kind="share_split", share_ratio=4.0)])["shares"] == shares
+
+
+def test_exact_count_after_a_merger_or_the_listing_fills_the_market_value_but_not_pe():
+    """The average began before, the count is from after: up to 50 times the average is believed."""
+    versions = year() + counts(basic_shares=0.98e6) + cover("2020-02-03", 9e6)
+    assert one(versions, "2020-03-02")["shares_source"] == "diluted_average"                       # no known reason: a slip
+    got = one(versions, "2020-03-02", issues=[date(2020, 1, 20)])
+    assert (got["shares"], got["pe_status"]) == (9e6, "share_count_changed")
+    assert one(versions, "2020-03-02", issues=[date(2020, 2, 20)])["market_cap_status"] == "share_count_changed"
+    first = bar("2020-01-20")
+    got = val.valuations([first, bar("2020-03-02")], val.bases(versions, ["2020-01-20"]), "2099-01-01")[-1]
+    assert (got["shares"], got["pe_status"]) == (9e6, "share_count_changed")
+
+
+def test_balance_sheet_from_before_the_listing_is_not_used():
+    versions = year() + counts(basic_shares=0.98e6, balance_shares=0.97e6)
+    got = val.valuations([bar("2020-01-20"), bar("2020-03-02")], val.bases(versions, ["2020-01-20"]), "2099-01-01")[-1]
+    assert got["market_cap_status"] == "share_count_changed"
+
+
+def test_equity_from_the_total():
+    versions = [v for v in year() if v["metric"] != "equity"] + counts(equity_from_total=100e6 / 4)
+    found = val.bases(versions)[-1]
+    assert (found["equity"], found["equity_basis"], val.bases(year())[-1]["equity_basis"]) == (100e6, "from_total", "parent")
 
 
 def test_quarters_on_two_bases_are_not_added():
@@ -153,7 +235,7 @@ def stored(monkeypatch):
 def test_stored_valuation_and_its_basis(stored):
     got = val.get_valuation(SYMBOL, date(2020, 3, 2))
     assert got["data_date"] == "2020-02-28" and got["basis"]["net_income_ttm"] == 40e6
-    assert got["item"]["market_cap"] == round(got["close"] * 1e6)
+    assert got["item"]["market_cap"] == round(got["close"] * 0.99e6) and got["item"]["shares_source"] == "balance_sheet"
     assert got["item"]["available_date"] == "2020-02-29"
     assert val.compute(SYMBOL)["valuation"] == 0                             # nothing changed: nothing is written
 

@@ -214,7 +214,7 @@ PIT_REGISTRY: dict[str, dict] = {
         rule="同 us_stock_daily。財報只用 available_date <= trade_date 的版本（us_stock_valuation_basis.basis_date <= trade_date）；"
              "事後補到的財報產生 revised 版本，從取得日起算",
         raw="raw_us_stock_valuation", endpoint="/us-stock/updates"),
-    "us_stock_valuation_basis": dict(kind="event_key", event="shares_filing_date", known="available_date", known_src="column",
+    "us_stock_valuation_basis": dict(kind="event_key", event="diluted_filing_date", known="available_date", known_src="column",
         rule="available_date＝帶來這組數字的申報的可得日（同 sec_financial）；period_end 是會計期間結束日，不是可得日",
         raw="raw_us_stock_valuation", endpoint="/us-stock/updates"),
     "company_basic_info_list": dict(kind="entity",

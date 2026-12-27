@@ -50,19 +50,24 @@ WHERE b.basis_date > v.trade_date OR f.available_date > v.trade_date OR v.availa
 ```
 
 ### C3 accuracy — 市值與倍數，用股價、股數和財報數字重算一次；分割以外股數不變
-股數 = 申報股數 × 申報日之後到交易日的 `share_ratio`。
+市值股數 = 申報的流通股數（`shares_source = diluted_average` 時是稀釋平均股數）× 該申報日之後到交易日的 `share_ratio`；本益比一律用稀釋平均股數。
 ```sql
 WITH p AS (SELECT DISTINCT ON (symbol, trade_date) symbol, trade_date, close FROM pop.us_stock_daily ORDER BY symbol, trade_date, obtained_date DESC),
 e AS (SELECT DISTINCT symbol, trade_date, share_ratio FROM pop.us_stock_daily WHERE share_ratio IS NOT NULL AND share_ratio <> 1),
 v AS (SELECT DISTINCT ON (symbol, trade_date) * FROM pop.us_stock_valuation_daily ORDER BY symbol, trade_date, obtained_date DESC),
 b AS (SELECT DISTINCT ON (symbol, basis_date) * FROM pop.us_stock_valuation_basis ORDER BY symbol, basis_date, obtained_date DESC),
-f AS (SELECT v.symbol, v.trade_date, exp(sum(ln(e.share_ratio))) AS factor FROM v JOIN b USING (symbol, basis_date)
-      JOIN e ON e.symbol = v.symbol AND e.trade_date > b.shares_filing_date AND e.trade_date <= v.trade_date GROUP BY 1, 2)
+f AS (SELECT v.symbol, v.trade_date,
+        exp(sum(ln(e.share_ratio)) FILTER (WHERE e.trade_date > b.outstanding_filing_date)) AS outstanding,
+        exp(sum(ln(e.share_ratio)) FILTER (WHERE e.trade_date > b.diluted_filing_date)) AS diluted
+      FROM v JOIN b USING (symbol, basis_date) JOIN e ON e.symbol = v.symbol AND e.trade_date <= v.trade_date
+        AND e.trade_date > least(b.outstanding_filing_date, b.diluted_filing_date) GROUP BY 1, 2)
 SELECT v.symbol, v.trade_date FROM v JOIN b USING (symbol, basis_date) JOIN p ON p.symbol = v.symbol AND p.trade_date = v.trade_date
 LEFT JOIN f ON f.symbol = v.symbol AND f.trade_date = v.trade_date
-WHERE v.market_cap IS NOT NULL AND (abs(v.shares / (b.shares * coalesce(f.factor, 1)) - 1) > 1e-5
+WHERE v.shares_source <> coalesce(b.outstanding_source, 'diluted_average')
+  OR abs(v.pe_ttm - p.close * b.diluted_shares * coalesce(f.diluted, 1) / nullif(b.net_income_ttm, 0)) > 0.0001 + 1e-5 * abs(v.pe_ttm)
+  OR v.market_cap IS NOT NULL AND (abs(v.shares / CASE WHEN v.shares_source = 'diluted_average' THEN b.diluted_shares * coalesce(f.diluted, 1)
+                                          ELSE b.outstanding_shares * coalesce(f.outstanding, 1) END - 1) > 1e-5
   OR abs(v.market_cap / (p.close * v.shares) - 1) > 1e-6
-  OR abs(v.pe_ttm - v.market_cap / nullif(b.net_income_ttm, 0)) > 0.0001 + 1e-6 * abs(v.pe_ttm)
   OR abs(v.pb - v.market_cap / nullif(b.equity, 0)) > 0.0001 + 1e-6 * abs(v.pb)
   OR abs(v.ps_ttm - v.market_cap / nullif(b.revenue_ttm, 0)) > 0.0001 + 1e-6 * abs(v.ps_ttm))
 ```
@@ -97,7 +102,17 @@ SELECT p.symbol, p.trade_date, p.market_cap / p.before AS change FROM p JOIN s U
 WHERE p.before IS NOT NULL AND p.market_cap / p.before NOT BETWEEN 0.67 AND 1.5
 ```
 
-### C7 completeness — 最近 20 個交易日，美國申報公司至少九成有市值
+### C7 validity — 流通股數和同一份申報的平均股數相符，不是單一股別或填錯單位
+範圍 0.7～4 倍；掛牌或合併後的第一份申報可以到 50 倍，這種日子本益比會留空。
+```sql
+SELECT v.symbol, v.basis_date, max(b.outstanding_to_basic) AS ratio FROM pop.us_stock_valuation_daily v
+JOIN pop.us_stock_valuation_basis b ON b.symbol = v.symbol AND b.basis_date = v.basis_date AND b.obtained_date = v.obtained_date
+WHERE v.shares_source <> 'diluted_average' AND (b.outstanding_to_basic < 0.7 OR b.outstanding_to_basic > 50
+   OR b.outstanding_to_basic > 4 AND v.pe_ttm IS NOT NULL)
+GROUP BY v.symbol, v.basis_date
+```
+
+### C8 completeness — 最近 20 個交易日，美國申報公司至少九成有市值
 ```sql
 WITH recent AS (SELECT DISTINCT trade_date FROM pop.us_stock_valuation_daily ORDER BY 1 DESC LIMIT 20)
 SELECT trade_date, count(*) FILTER (WHERE market_cap IS NOT NULL) AS filled, count(*) AS companies
