@@ -2569,14 +2569,14 @@ ESTIMATE_OBSERVE_MINUTES=60 .venv/bin/python db/poc/scripts/estimate_seed_fill_a
 - **上游 SQL**：[raw_sec_subsidiary](#raw_sec_subsidiary)
 - **HTTP API endpoint**：無（純 JSON 攤平）
 - 每份 10-K 一列，說明有沒有子公司名單，主鍵 `(cik, accession_number)`。2026-12-27 共 5,236 列。
-- **用途**：分開「有名單、名單裡沒有台灣」（`status = extracted`）和「不知道」。原始申報：`extracted` 4,241、`no_exhibit` 374、`no_names` 56、`partly_read` 36、`no_subsidiaries` 8、`names_omitted` 4。
+- **用途**：分開「有名單、名單裡沒有台灣」（`status = extracted`）和「不知道」。原始申報：`extracted` 4,216、`no_exhibit` 374、`partly_read` 61、`no_names` 56、`no_subsidiaries` 8、`names_omitted` 4。
 - `partial_list = true` 是附件寫明只列重要子公司；`false` 只代表沒有寫明，不代表名單完整。
 - **PIT**：取 `available_date <= T`。
 
 | 欄位 | 型別 | 中文描述 | 來源 JSON 路徑 |
 | --- | --- | --- | --- |
 | `cik` / `accession_number` / `form` / `filing_date` / `report_date` / `available_at` / `available_date` / `available_basis` / `url` / `obtained_date` | — | 同 [sec_filing](#sec_filing) | `items[]` |
-| `status` | TEXT | `extracted` 有名單；`partly_read` 只讀出一部分；`no_exhibit` 沒有附；`no_subsidiaries` 寫明沒有子公司；`names_omitted` 寫明省略名稱；`no_names` 附件認不出名單（多半是整頁沒有換行的文字）；`no_document`、`download_failed` 沒讀到 | `items[].status` |
+| `status` | TEXT | `extracted` 有名單；`partly_read` 只讀出一部分，或有幾家擠在同一個名稱裡；`no_exhibit` 沒有附；`no_subsidiaries` 寫明沒有子公司；`names_omitted` 寫明省略名稱；`no_names` 附件認不出名單（多半是整頁沒有換行的文字）；`no_document`、`download_failed` 沒讀到 | `items[].status` |
 | `subsidiary_count` / `without_place` | INTEGER | 列數、其中認不出註冊地的列數 | `items[].count/without_place` |
 | `partial_list` | BOOLEAN | 附件寫明只列重要子公司或省略部分公司 | `items[].partial_list` |
 
@@ -2586,7 +2586,7 @@ ESTIMATE_OBSERVE_MINUTES=60 .venv/bin/python db/poc/scripts/estimate_seed_fill_a
 
 - **上游 SQL**：[raw_sec_subsidiary](#raw_sec_subsidiary)
 - **HTTP API endpoint**：無（純 JSON 攤平）
-- Exhibit 21 的每家公司一列，主鍵 `(cik, accession_number, subsidiary_number)`。2026-12-27 共 297,671 列，96.8% 認得出註冊地；台灣 2,561 列、103 家申報公司。
+- Exhibit 21 的每家公司一列，主鍵 `(cik, accession_number, subsidiary_number)`。2026-12-27 共 297,860 列，96.8% 認得出註冊地；台灣 2,572 列、104 家申報公司。
 - 台灣據點用 `country = 'Taiwan'` 篩。**查不到時先看 [`sec_subsidiary_exhibit`](#sec_subsidiary_exhibit)**，沒有列不代表沒有。
 - **限制**：
   - 依規定可以只列重要子公司；註冊地也不等於營運地點。
