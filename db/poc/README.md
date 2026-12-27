@@ -2502,13 +2502,13 @@ ESTIMATE_OBSERVE_MINUTES=60 .venv/bin/python db/poc/scripts/estimate_seed_fill_a
 - **HTTP API endpoint**：[`/api/us-news/finnhub/updates`](../../app/main.py)（`app/finnhub_news_source.py`；只讀 API 主機上已下載的資料，不打 Finnhub）
 - **使用限制**：[條款](https://finnhub.io/terms-of-service)（2026-12-26 查閱）限個人使用；未經書面同意不得把資料或衍生結果提供給他人；訂閱結束時必須刪除全部資料。
 - **設計理念（rule 11）**：母體是「公司 × 新聞月份 × 取得日」。第一次取得日帶整個月，之後每列只有新增或被改寫的新聞。一列一個月，是因為大型股一個月可能有上千則。
-- **公司範圍**：[`app/finnhub_companies.csv`](../../app/finnhub_companies.csv)，48 家建議名單（從 [`app/sec_companies.csv`](../../app/sec_companies.csv) 的 217 家挑出），`keywords` 是判斷新聞有沒有提到該公司的規則。增減公司只改這個檔案，或用 `FINNHUB_COMPANIES_FILE` 指到自己的清單。只下載指令裡點名的公司。
+- **公司範圍**：[`app/finnhub_companies.csv`](../../app/finnhub_companies.csv)，48 家建議名單（人工挑選，偏重 AI 與半導體：47 家出自 [`app/sec_companies.csv`](../../app/sec_companies.csv) 的 217 家，另加中華電信 ADR `CHT`），`keywords` 是判斷新聞有沒有提到該公司的規則。增減公司只改這個檔案，或用 `FINNHUB_COMPANIES_FILE` 指到自己的清單。只下載指令裡點名的公司。
 - **不排程**（`pipeline.MANUAL_SEEDS`）。**上游只有約 1 年歷史（2026-12-26 實測 360 天），不定期更新的話，超過 1 年的缺口補不回來。** 補資料的順序：
   1. `python tools/finnhub_update.py` 看缺多少天；`download TSM NVDA …`（或 `--all`）下載。中斷後重跑會接著做。最近 2 天的新聞還會陸續收錄，下次下載會自動重讀。
   2. **當天的下載全部完成後**才補這張 seed；已入庫的（公司、月份、取得日）不會重讀，太早補會少資料，Q141 的 C1 查得到缺日。清單有 1 小時 http 快取，下載前查過就先用 `http_cache_evict` 清掉。
   3. 補 seed：每次 12 列。2026-12-27 實測 91 列、24,330 則，每批最慢 1.5 秒。
   - 太早補的修復：刪掉那幾列 seed，**再**清掉 `http_cache` 裡同一家公司的 `/api/us-news/finnhub/updates/…`，然後重補。
-- **成本**（實測每則：SQLite 約 520 B、資料表約 1.3 kB、http 快取約 0.5 kB）：一般公司一年 13 次請求，新聞多的約 25–150 次，NVDA 估計超過 350 次。48 家一年估計約 3,900 次請求、84 分鐘、45 萬則：SQLite 約 250 MB，資料庫約 800 MB。
+- **成本**（2026-12-27 實測，48 家、2026-01-02～2026-12-26）：3,663 次請求、76 分鐘、337,826 列（公司 × 新聞，不重複的新聞 193,275 則）；SQLite 177 MB，資料庫增加 392 MB。平均每列：SQLite 約 520 B、資料表約 0.8 kB、http 快取約 0.3 kB。每家一年 13–353 次請求，一半的公司不超過 31 次。
 
 | 欄位 | 型別 | 中文描述 | 來源 |
 | --- | --- | --- | --- |
