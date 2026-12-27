@@ -258,6 +258,46 @@ def test_places_on_their_own_lines_are_never_moved_by_one(lines, expected):
     assert names(page(f"<table>{rows}</table>")) == expected
 
 
+def test_companies_in_a_paragraph():
+    first = "Alpha Trading, Inc. (AT), a British Virgin Islands corporation, is a wholly-owned subsidiary of the Company. AT and its subsidiaries, "
+    last = " do business under their own names. The Company consolidates AT in its financial statements."
+    listed = ("Alpha Asia Pte. Ltd., incorporated in Singapore, Alpha (UK) Limited, incorporated in the United Kingdom; Beta LLC, registered under the laws of the State of California; "
+              "Alpha Technologies, T.Y.K., incorporated in Japan, Alpha Communication Ltd., incorporated in Taiwan and Alpha GmbH, incorporated in Germany,")
+    answer = report.subsidiaries(page(f"<p>Exhibit 21</p><p>{first}{listed}{last}</p>"))
+    assert [(i["name"], i["place"]) for i in answer["items"]] == [
+        ("Alpha Trading, Inc. (AT)", "British Virgin Islands"), ("Alpha Asia Pte. Ltd.", "Singapore"), ("Alpha (UK) Limited", "United Kingdom"), ("Beta LLC", "California"),
+        ("Alpha Technologies, T.Y.K.", "Japan"), ("Alpha Communication Ltd.", "Taiwan"), ("Alpha GmbH", "Germany")]
+    assert answer["status"] == "extracted"
+    unknown = report.subsidiaries(page(f"<p>{first}{listed.replace('Taiwan', 'Nowhereland')}{last}</p>"))
+    assert (unknown["status"], unknown["count"]) == ("partly_read", 6)
+
+
+def test_far_fewer_rows_than_companies_is_not_a_full_list():
+    text = "The Company holds shares in " + ", ".join(f"Alpha {n} Ltd. of the {n}th group" for n in range(1, 13)) + ", which are described elsewhere."
+    answer = report.subsidiaries(page(f"<p>Beta, Inc., a Delaware corporation</p><p>{text}</p>"))
+    assert (answer["status"], answer["count"]) == ("partly_read", 1)
+
+
+def test_several_companies_in_one_cell_is_not_a_full_list():
+    table = "<table><tr><td>Name</td><td>Jurisdiction</td></tr><tr><td>Alpha, Inc.</td><td>Delaware</td></tr><tr><td>{}</td><td>{}</td></tr></table>"
+    joined = report.subsidiaries(page(table.format("Beta, Inc. Gamma Corporation Delta GmbH", "Delaware Delaware Germany")))
+    assert (joined["status"], joined["count"]) == ("partly_read", 2)
+    for name in ("Beta (Hong Kong) Limited Taiwan Branch (f/k/a Beta Limited Gamma Limited Taiwan Branch)", "Beta Corporation Ukraine Limited Liability Company", "Beta-Technik GmbH Verwaltungs GmbH"):
+        assert report.subsidiaries(page(table.format(name, "Taiwan")))["status"] == "extracted", name
+
+
+def test_the_owner_on_every_line_is_not_a_missing_company():
+    rows = "".join(f"<p>Alpha {n} Ltd., a Taiwan corporation, is a subsidiary 50% owned by Beta Corporation and 50% owned by Beta Holdings, Inc.</p>" for n in "ABCD")
+    answer = report.subsidiaries(page(rows))
+    assert (answer["status"], answer["count"]) == ("extracted", 4)
+
+
+def test_an_owner_with_one_subsidiary_in_a_paragraph():
+    text = ("Alpha, Inc. (Alpha), a California corporation, is a wholly-owned subsidiary of the Company. Alpha and its subsidiary, Alpha Japan, Inc., incorporated in Japan, "
+            "do business under their own names. The Company consolidates Alpha in its financial statements.")
+    assert [(i["name"], i["place"]) for i in report.subsidiaries(page(f"<p>{text}</p>"))["items"]] == [("Alpha, Inc. (Alpha)", "California"), ("Alpha Japan, Inc.", "Japan")]
+
+
 def test_names_tell_which_way_places_on_their_own_lines_are_read():
     lines = ["Alpha Holding Inc.", "Canada", "Alpha Canada Ltd.", "Beta Canada Ltd.", "Germany", "Alpha GmbH", "Japan", "Alpha K.K.", "Beta K.K."]
     assert names(page("".join(f"<p>{x}</p>" for x in lines)))[-5:] == [

@@ -242,6 +242,46 @@ def _read_line(text: str) -> tuple[str, Optional[str], Optional[tuple[str, str]]
     return _place_at_the_end(text)
 
 
+_INCORPORATED = re.compile(r",?\s+(?:incorporated|registered|organi[sz]ed|formed) (?:in|under the laws of)\s+(?:the\s+)?(?:state of\s+)?(?P<place>[A-Z][^,;.]*?)(?=\s*[,;.]|\s+and\s|\s+do(?:es)?\s|$)")
+_JOINED = re.compile(r"\b(?:Inc\.?|LLC|L\.L\.C\.|Ltd\.?|Limited|GmbH|B\.V\.|K\.K\.|Corporation)(?: \([^)]*\))? (?=[A-Z][\w&-]+)(?!(?:Inc|LLC|Ltd|Limited|Liability|GmbH|Corp|Corporation|Co|Company|SA|KK|Pte|Pty|LP|PLC|Sdn|Bhd)\b)")
+_COMPANY = re.compile(r"((?:[\w&().'’-]+,?\s+){1,3})(?:[Ii]nc|INC|Incorporated|Corp|Corporation|LLC|L\.L\.C|Ltd|LTD|Limited|G[Mm][Bb][Hh]|B\.?V|S\.A|S\.?[Rr]\.?[Ll]|SARL|K\.?K|O[Yy]|AB|PLC|plc)\b")
+
+
+def _several(name: str) -> bool:
+    """A cell with more than one company in it ("Alpha, Inc. Beta GmbH Gamma, LLC"), read as one name. A branch or a former name is not another company."""
+    name = re.sub(r"\s*\((?:f/?k/?a|formerly)\b.*", "", name, flags=re.I)
+    if re.search(r"\b(?:Branch|Office)\)?$", name):
+        return False
+    joined = len(_JOINED.findall(name))
+    return joined >= 2 or (joined == 1 and bool(re.search(r"(?:LLC|L\.L\.C\.) [A-Z]\w+.*(?:Inc|LLC|Ltd|Limited|Corporation)\.?$", name)))
+
+
+def _paragraph(text: str) -> Optional[tuple[list[tuple[str, str, tuple[str, str]]], bool]]:
+    """Companies listed in running text: "Alpha, Inc., a Delaware corporation, is a subsidiary of the Company. Alpha and its
+    subsidiaries, Beta Ltd., incorporated in Taiwan, and Gamma GmbH, incorporated in Germany, do business ...", and
+    whether every one was read. None if the text is not such a list."""
+    found = list(_INCORPORATED.finditer(text))
+    start = 0 if not found else max((m.end() for m in re.finditer(r"\bsubsidiar(?:y|ies),\s+", text[:found[0].start()])), default=0)
+    if len(found) < (1 if start else 2):
+        return None
+    out, complete = [], True
+    if start:
+        owner = _read_line(_name(re.split(r",\s+(?:is|are)\s", text[:start], maxsplit=1)[0]))
+        if owner[2]:
+            out.append(owner)
+        else:
+            complete = False
+    for match in found:
+        name = _name(re.sub(r"^[\s,;]*(?:and\s+)?", "", text[start:match.start()]))
+        place = sec_places.find(match["place"])
+        start = match.end()
+        if place and 2 <= len(name) <= 150 and not _VERB.search(name) and not re.search(r"[;]|\.\s+[A-Z][a-z]+ (?:and|does|do)\b", name):
+            out.append((name, match["place"], place))
+        else:
+            complete = False
+    return out, complete
+
+
 def _fit(items: list[dict]) -> tuple[int, int]:
     """How many names of companies agree with the place that stood on a line of its own, and how many do not."""
     hints = [(i["found"][1] in countries) for i in items if i["alone"] and i["found"] and (countries := sec_places.hinted(i["name"]))]
@@ -264,6 +304,13 @@ def _companies(rows: list[list[str]], layout: Optional[str]) -> tuple[list[dict]
         return items[-1]
 
     for row, cells in enumerate(rows):
+        listed = _paragraph(cells[0]) if len(cells) == 1 and len(cells[0]) > 200 else None
+        if listed:
+            for name, written, place in listed[0]:
+                add(name, written, place)
+            run_together = run_together or not listed[1]
+            pending = group = None
+            continue
         found = [sec_places.find(c) or _kind_of_company(c) for c in cells]
         if found[0] and len(cells) > 1 and re.search(r",\s*(?:inc|llc|l\.l\.c|ltd|l\.?p)\b", cells[0], re.I):
             found[0] = None                                    # "TN, Inc. | Arizona" is a company
@@ -359,6 +406,9 @@ def subsidiaries(raw: bytes) -> dict:
     if any(i["found"] for i in items):
         if items[0]["found"] is None and items[0]["place_text"] is None and (len(items) == 1 or items[1]["row"] > items[0]["row"] + 1):      # the registrant's own name above the list
             items.pop(0)
+    companies = len({re.sub(r"\W+", "", words).lower() for words in _COMPANY.findall(whole)})       # different names: an owner repeated on every line is one
+    if (companies >= 5 and len(items) < 0.35 * companies) or (companies >= 10 and len(items) < 0.55 * companies) or any(_several(i["name"]) for i in items):
+        run_together = True                                    # far more companies in the text than were read, or several in one name: never call that a full list
     out = [{"number": n, "name": i["name"], "place_text": i["place_text"], "place": i["found"][0] if i["found"] else None,
             "country": (i["found"][1] or None) if i["found"] else None} for n, i in enumerate(items, 1)]
     if out:
