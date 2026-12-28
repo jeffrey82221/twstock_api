@@ -2,6 +2,17 @@
 
 > LEDGER.md 只保留最近兩輪的盤點發現；更早的依時間由新到舊附在這裡（README §6.4）。
 
+## 前次盤點發現（2026-12-21 第 148 輪，修復同步（批次收尾），`snapshots/2026-12-21_0913.json`）
+
+- **第 147 輪的提交**：CI run 50705340067：只有 `test-live-sql` 失敗（runner 連 TWSE／TPEx 逾時，上游）。I060、I061 修復 `4e64afd`（`app/service.py`、測試、Q102 題卡）隨本輪 push。
+- **盤點（指令 1）**：沒有新的全空欄位；raw 平均 usable 95.5%。
+- **PIT 稽核（指令 9）**：exit 0；K3b 0，K5 無。
+- **修復同步**：[I060](issues/I060-finmind-dividend-component-sum-float-noise.md) 修後重跑 Q068 **4／4** → closed；[I061](issues/I061-eps-vs-consolidated-margin-sign-nci.md) 修後重跑 Q102 **5／5**（C5 可比對 169）→ closed。未結 issue 0。
+- **批次總結（第 139 ～ 148 輪，使用者 2026-12-21 決定的重跑節奏例外）**：重建後還沒重新確認的 87 題 passing 全部重新確認；重跑補 906 列種子（run 檔「補 N 列」加總），另修 I057、I058 時補 99 列；開／修／關 5 個 issue（I057 S3、I058 S4、I059 S3、I060 S4、I061 S4），批次結束時未結 0。
+- **Q071 題卡**：`issues` 欄補上 I059（關單時漏寫）。
+- **使用者決定（未處理）**：pg_cron 排程使用者決定先不建。
+- **挑題時跳過**：Q005、Q029、Q069（使用者保留的 FAIL）。
+
 ## 前次盤點發現（2026-12-21 第 147 輪，重建缺口集中重跑收尾，`snapshots/2026-12-21_0900.json`）
 
 - **第 146 輪的提交**：CI run 50704130528：只有 `test-live-sql` 失敗（runner 連 TWSE／TPEx 45 秒 0 bytes，上游；`verify_questions/` 以外沒有變動）。
