@@ -26,3 +26,8 @@ CROSS JOIN generate_series(
 WHERE EXTRACT(ISODOW FROM d) < 6
   AND b.listing_date IS NOT NULL
   AND b.listing_date <= d::DATE
+  -- I062：這份母體只增不減，之後才下市的公司從終止日起不再產生
+  AND NOT EXISTS (
+      SELECT 1 FROM {{ schema }}.delisted_company_list x
+      WHERE x.stk_code = b.stk_code AND x.delisting_date > b.listing_date AND x.delisting_date <= d::DATE
+  )

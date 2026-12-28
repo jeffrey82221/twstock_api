@@ -18,10 +18,15 @@ SELECT
             make_date(EXTRACT(YEAR FROM listing_date)::INT, EXTRACT(MONTH FROM listing_date)::INT, 5)
                 + CASE WHEN EXTRACT(DAY FROM listing_date) > 5 THEN INTERVAL '1 month' ELSE INTERVAL '0 month' END
         ),
-        CURRENT_DATE,
+        LEAST(CURRENT_DATE, (
+            -- I062：這份母體只增不減，之後才下市的公司停在終止日前一天（LEAST 忽略 NULL：沒下市就是原本的上限）
+            SELECT min(x.delisting_date) - 1
+            FROM {{ schema }}.delisted_company_list x
+            WHERE x.stk_code = b.stk_code AND x.delisting_date > b.listing_date
+        )),
         INTERVAL '1 month'
     )::DATE AS valuation_date
-FROM {{ schema }}.company_basic_info_list
+FROM {{ schema }}.company_basic_info_list b
 WHERE listing_date IS NOT NULL
 
 -- I034 方案 A：已下市公司（delisted_company_list），2017-05 起到終止日前；上市日不明（上游沒有），見該檔註解。
