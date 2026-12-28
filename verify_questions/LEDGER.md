@@ -226,7 +226,7 @@
 | [I062](issues/I062-listed-population-keeps-delisted-company.md) | S4 | 完整性 | L3 | 公司下市後仍留在 `listed_company_list` → 2314 台揚的公司登記是 NULL，月度 seed 之後會多打必定落空的請求 | closed（第 152 輪） | [Q143](questions/Q143-company-registration-point-in-time.md) | — |
 | [I063](issues/I063-openfun-keeps-withdrawn-announcements.md) | S3 | 準確性 | L0 | 歐噴的重大訊息含官方已不列出的重複公告（6901 2024-11-01 多 7 則，都沒有全文） | closed（第 152 輪） | [Q135](questions/Q135-openfun-announcements-vs-official.md) | — |
 | [I064](issues/I064-sec-scale-errors-in-valuation.md) | S2 | 合理性 | L1 | SEC 申報的營收 0、股數或 EPS 差一千倍沒有擋下 → ETN 市銷率、GPC 與 BE 本益比算錯 | closed（第 152 輪） | [Q150](questions/Q150-us-valuation-extreme-multiples.md) | — |
-| [I065](issues/I065-stale-valuation-basis-after-correction.md) | S4 | 合理性 | L1 | 財報更正後，`us_stock_valuation_basis` 留下已不存在的舊基礎 → ETN 2013-09-07 的近四季營收仍是錯的（每日估值不受影響） | diagnosed（方案 A，[PR #122](https://github.com/jeffrey82221/twstock_api/pull/122) 待合併與部署） | [Q150](questions/Q150-us-valuation-extreme-multiples.md) | — |
+| [I065](issues/I065-stale-valuation-basis-after-correction.md) | S4 | 合理性 | L1 | 財報更正後，`us_stock_valuation_basis` 留下已不存在的舊基礎 → ETN 2013-09-07 的近四季營收仍是錯的（每日估值不受影響） | diagnosed（方案 A，[PR #123](https://github.com/jeffrey82221/twstock_api/pull/123) 待合併與部署） | [Q150](questions/Q150-us-valuation-extreme-multiples.md) | — |
 
 ## 維度矩陣（pop 表 × DAMA 維度）
 
@@ -481,7 +481,7 @@
 
 ## 最新盤點發現（2026-12-29 第 152 輪，部署後修復同步＋出題，`snapshots/2026-12-29_0146.json`）
 
-- **待修 issue（依 §7.4）**：[I065](issues/I065-stale-valuation-basis-after-correction.md)（S4，合理性）：ETN 2013-09-07 的舊估值基礎沒有被取代，每日估值不受影響。修正在 PR #122，等使用者同意合併與部署。
+- **待修 issue（依 §7.4）**：[I065](issues/I065-stale-valuation-basis-after-correction.md)（S4，合理性）：ETN 2013-09-07 的舊估值基礎沒有被取代，每日估值不受影響。修正在 PR #123，等使用者同意合併與部署。
 - **部署**：PR #118～#121 於 2026-12-29 上線。估值和本機股價檔逐列比對 769,765 列，0 差異。
 - **盤點（指令 1）**：raw 平均 usable 97.5%，沒有新的全空欄位，實體重複無變化，5xx 0 次。
 - **PIT 稽核（指令 9）**：exit 0；K5 無。

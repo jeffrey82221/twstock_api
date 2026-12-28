@@ -40,4 +40,4 @@ WHERE symbol = 'ETN' AND basis_date BETWEEN '2013-08-01' AND '2013-11-30' ORDER 
 
 ## 重爬與驗證
 
-修復分支見 [PR #122](https://github.com/jeffrey82221/twstock_api/pull/122)。上線後重跑 Q150 C2。
+修復分支見 [PR #123](https://github.com/jeffrey82221/twstock_api/pull/123)。上線後重跑 Q150 C2。
