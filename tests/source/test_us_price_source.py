@@ -27,7 +27,7 @@ def events(tmp_path, monkeypatch):
     """Replace the list of known events."""
     def write(*lines):
         path = tmp_path / "events.csv"
-        path.write_text("symbol,ex_date,kind,share_ratio,price_ratio,note\n" + "\n".join(lines) + "\n", encoding="utf-8")
+        path.write_text("symbol,ex_date,kind,share_ratio,price_ratio,dividend,note\n" + "\n".join(lines) + "\n", encoding="utf-8")
         monkeypatch.setattr(src, "EVENTS_FILE", path)
         src._read_events.cache_clear()
     yield write
@@ -91,7 +91,7 @@ def test_reverse_split_with_cash_on_the_same_day():
 
 def test_spin_off_moves_the_price_and_not_the_share_count(events):
     day = DAYS[60]
-    events(f"{SYMBOL},{day},spin_off,1,,made up")
+    events(f"{SYMBOL},{day},spin_off,1,,,made up")
     bar = rebuilt(yahoo(after(ROWS, day, 1.25), {day: 1.25}, {day: 20.0}))[60]
     assert (bar["event_kind"], bar["split_ratio"], bar["share_ratio"]) == ("spin_off", 1.25, 1)
     assert bar["total_return_factor"] == pytest.approx(1.25)                # the value of the spin-off is not counted twice
@@ -99,7 +99,7 @@ def test_spin_off_moves_the_price_and_not_the_share_count(events):
 
 def test_stock_dividend_takes_the_listed_ratio(events):
     day = DAYS[60]
-    events(f"{SYMBOL},{day},stock_dividend,,,made up")
+    events(f"{SYMBOL},{day},stock_dividend,,,,made up")
     bar = rebuilt(yahoo(after(ROWS, day, 1.05), {day: 1.05}))[60]
     assert (bar["event_kind"], bar["share_ratio"]) == ("stock_dividend", 1.05)
 
@@ -111,7 +111,7 @@ def _return(bars, i, factor):
 def test_spin_off_listed_as_cash_is_not_called_a_dividend(events):
     day, given = DAYS[60], 40.0
     fallen = [r if r[0] < day else (r[0], *(round(x - given, 2) for x in r[1:5]), r[5]) for r in ROWS]
-    events(f"{SYMBOL},{day},spin_off,1,,made up")
+    events(f"{SYMBOL},{day},spin_off,1,,,made up")
     bars = rebuilt(yahoo(fallen, dividends={day: given}))
     assert (bars[60]["event_kind"], bars[60]["dividend"], bars[60]["split_ratio"], bars[60]["return_status"]) == ("spin_off", given, None, "ok")
     assert abs(_return(bars, 60, "total_return_factor")) < 0.08 and _return(bars, 60, "split_factor") < -0.3
@@ -121,7 +121,7 @@ def test_spin_off_as_cash_with_a_reverse_split_on_the_same_day(events):
     """One new share for four old ones, and then a fall by what was given (JCI 2007)."""
     day = DAYS[60]
     moved = [r if r[0] < day else (r[0], *(round(x * 4 - 200, 2) for x in r[1:5]), r[5]) for r in ROWS]
-    events(f"{SYMBOL},{day},spin_off,0.25,,made up")
+    events(f"{SYMBOL},{day},spin_off,0.25,,,made up")
     bars = rebuilt(yahoo(moved, {day: 0.25}, {day: 50.0}))      # 50 for each old share
     assert (bars[60]["split_ratio"], bars[60]["share_ratio"], bars[60]["return_status"]) == (0.25, 0.25, "ok")
     assert abs(_return(bars, 60, "total_return_factor")) < 0.15 and _return(bars, 60, "split_factor") < -0.3
@@ -129,7 +129,7 @@ def test_spin_off_as_cash_with_a_reverse_split_on_the_same_day(events):
 
 def test_spin_off_without_a_value_is_marked_and_not_estimated(events):
     day = DAYS[60]
-    events(f"{SYMBOL},{day},spin_off,1,,made up")
+    events(f"{SYMBOL},{day},spin_off,1,,,made up")
     bars = rebuilt(yahoo(after(ROWS, day, 1.25)))
     assert [b["return_status"] for b in bars].count("value_missing") == 1 and bars[60]["return_status"] == "value_missing"
     assert bars[60]["total_return_factor"] == bars[59]["total_return_factor"] and bars[60]["dividend"] is None
@@ -137,7 +137,7 @@ def test_spin_off_without_a_value_is_marked_and_not_estimated(events):
 
 def test_split_that_yahoo_neither_lists_nor_applies(events):
     day = DAYS[60]
-    events(f"{SYMBOL},{day},share_split,2,unadjusted,made up")
+    events(f"{SYMBOL},{day},share_split,2,unadjusted,,made up")
     traded = after(ROWS, day, 2)
     bars = rebuilt(yahoo(traded))
     assert [b["close"] for b in bars] == [r[4] for r in traded]     # what was paid stays
@@ -146,9 +146,31 @@ def test_split_that_yahoo_neither_lists_nor_applies(events):
 
 def test_doubtful_dividend_is_kept_and_not_reinvested(events):
     day = DAYS[60]
-    events(f"{SYMBOL},{day},doubtful_dividend,1,,made up")
+    events(f"{SYMBOL},{day},doubtful_dividend,1,,,made up")
     bar = rebuilt(yahoo(ROWS, dividends={day: 9.0}))[60]
     assert (bar["dividend"], bar["return_status"], bar["total_return_factor"]) == (9.0, "dividend_doubtful", 1.0)
+
+
+@pytest.mark.parametrize("listed", [{}, {60: 9.0}])
+def test_corrected_dividend_replaces_a_wrong_or_missing_amount(events, listed):
+    """The amount is what was paid on that day: a later split must not change it."""
+    split = DAYS[100]
+    events(f"{SYMBOL},{DAYS[60]},corrected_dividend,1,,0.5,made up")
+    bars = rebuilt(yahoo(ROWS, splits={split: 2.0}, dividends={DAYS[i]: cash for i, cash in listed.items()}))
+    bar = bars[60]
+    assert (bar["dividend"], bar["event_kind"], bar["split_ratio"], bar["return_status"]) == (0.5, "corrected_dividend", None, "ok")
+    assert bar["total_return_factor"] == pytest.approx(1 / (1 - 0.5 / bars[59]["close"]))
+
+
+def test_corrected_dividend_counts_from_the_day_it_was_obtained(upstream, clock, events):
+    events()
+    upstream.frames[SYMBOL] = yahoo(ROWS, dividends={DAYS[60]: 9.0})
+    src.download(SYMBOL)
+    clock("2020-08-01T00:00:00")
+    events(f"{SYMBOL},{DAYS[60]},corrected_dividend,1,,0.5,made up")
+    assert src.download(SYMBOL) == len(ROWS) - 60          # that day and every later total return factor
+    items = src.get_update(SYMBOL, date(2020, 8, 1))["items"]
+    assert (items[0]["dividend"], items[0]["change_type"], items[0]["available_date"]) == (0.5, "revised", "2020-08-01")
 
 
 def _filler(rows, first, last, price):
@@ -189,7 +211,7 @@ def test_review_lists_a_missing_event_and_not_a_market_fall(upstream, events):
     found = [(x["symbol"], x["trade_date"], x["reason"]) for x in src.review(START_REVIEW)]
     assert found == [(SYMBOL, fall.isoformat(), "fall"), (SYMBOL, cash.isoformat(), "distribution")]
     assert [x["reason"] for x in src.review(fall)] == ["distribution"]      # falls only after the day given
-    events(f"{SYMBOL},{fall},spin_off,1,,made up", f"{SYMBOL},{cash},special_dividend,1,,made up")
+    events(f"{SYMBOL},{fall},spin_off,1,,,made up", f"{SYMBOL},{cash},special_dividend,1,,,made up")
     src.download(SYMBOL)
     assert src.review(START_REVIEW) == []
 
@@ -202,7 +224,7 @@ def test_odd_ratio_that_nobody_classified_is_reported():
 
 def test_adjustment_that_yahoo_does_not_list_is_found_from_whole_cents(events):
     day = DAYS[60]
-    events(f"{SYMBOL},{day},stock_dividend,1.1,fit,made up")
+    events(f"{SYMBOL},{day},stock_dividend,1.1,fit,,made up")
     traded = after(ROWS, day, 1.1)
     bars = rebuilt(yahoo(traded, hidden={day: 1.1}))
     assert bars[60]["split_ratio"] == pytest.approx(1.1, abs=1e-4)
@@ -371,11 +393,12 @@ def test_only_the_list_is_downloaded(upstream):
 def test_event_file_is_complete():
     names, seen = set(src.symbols()), set()
     kinds = {"share_split", "stock_dividend", "spin_off", "recapitalization", "different_security", "share_issue",
-             "special_dividend", "doubtful_dividend"}
+             "special_dividend", "doubtful_dividend", "corrected_dividend"}
     for symbol, found in src._read_events(src.EVENTS_FILE, 0).items():
         assert symbol in names, symbol
         for day, event in found.items():
             assert event.kind in kinds and (symbol, day) not in seen
+            assert (event.kind == "corrected_dividend") == (event.dividend is not None) and (event.dividend is None or event.dividend > 0)
             assert event.kind != "spin_off" or event.share_ratio is not None    # 1, or a reverse split on the same day (MSI 2011)
             seen.add((symbol, day))
     assert len(seen) > 100

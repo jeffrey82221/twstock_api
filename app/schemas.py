@@ -2336,8 +2336,8 @@ class UsStockBar(BaseModel):
     dividend: float | None = Field(None, description="除息日當天的每股分派（當天的股數基準，美元）。`event_kind = spin_off` 而且有值時，是分給股東的股票價值，不是現金。分拆以前的金額有最多約 0.5% 的進位誤差。")
     split_ratio: float | None = Field(None, description="除權日的價格調整比率：分割、股票股利、分拆。10 代表一拆十。")
     event_kind: Literal["share_split", "stock_dividend", "spin_off", "recapitalization", "different_security", "unclassified",
-                        "special_dividend", "doubtful_dividend"] | None = Field(
-        None, description="事件種類。`spin_off` 是分拆或分派股票，只調整價格，股數不變；`doubtful_dividend` 是上游的股利看來有誤。")
+                        "special_dividend", "doubtful_dividend", "corrected_dividend"] | None = Field(
+        None, description="事件種類。`spin_off` 是分拆或分派股票，只調整價格，股數不變；`doubtful_dividend` 是上游的股利看來有誤，正確金額不明；`corrected_dividend` 是上游的金額有誤或漏列，`dividend` 已改成公司申報或公布的金額。")
     share_ratio: float | None = Field(None, description="一股變成幾股；分拆是 1。空白代表不是單純的比率或還沒分類。")
     split_factor: float = Field(..., description="從第一個交易日累乘到當天的 `split_ratio`。`close × split_factor` 可跨日比較。只含當天以前的事件。")
     total_return_factor: float = Field(..., description="同上，再加上股利再投入。兩天的 `close × total_return_factor` 相除就是含息報酬。")
