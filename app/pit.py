@@ -133,6 +133,12 @@ def h15_available_date(observed: date, next_observed: date | None) -> date | Non
     return daily
 
 
+def h10_available_date(observed: date) -> date:
+    """Taipei date on which the Federal Reserve H.10 rate for `observed` was public: H.10 comes out on Monday afternoon
+    (US) for the week before, on Tuesday after a holiday, so on Wednesday in Taipei at the latest."""
+    return observed - timedelta(days=observed.weekday()) + timedelta(days=9)
+
+
 def eia_spot_available_date(observed: date) -> date:
     """Taipei date on which EIA's daily spot price for `observed` was public, by the weekly page.
 

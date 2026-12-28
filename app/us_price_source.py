@@ -313,7 +313,7 @@ CREATE TABLE IF NOT EXISTS basis (
     symbol TEXT, basis_date TEXT, obtained_date TEXT, change_type TEXT, content TEXT,
     PRIMARY KEY (symbol, basis_date, obtained_date)) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS valuation (
-    symbol TEXT, trade_date TEXT, obtained_date TEXT, change_type TEXT, basis_date TEXT, shares REAL, shares_source TEXT, market_cap REAL,
+    symbol TEXT, trade_date TEXT, obtained_date TEXT, change_type TEXT, basis_date TEXT, report_frequency TEXT, fx_date TEXT, fx_rate REAL, shares REAL, shares_source TEXT, market_cap REAL,
     pe_ttm REAL, pb REAL, ps_ttm REAL, market_cap_status TEXT, pe_status TEXT, pb_status TEXT, ps_status TEXT,
     PRIMARY KEY (symbol, trade_date, obtained_date)) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS valuation_update ON valuation (symbol, obtained_date);

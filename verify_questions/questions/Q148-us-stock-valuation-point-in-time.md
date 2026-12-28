@@ -50,7 +50,7 @@ WHERE b.basis_date > v.trade_date OR f.available_date > v.trade_date OR v.availa
 ```
 
 ### C3 accuracy — 市值與倍數，用股價、股數和財報數字重算一次；分割以外股數不變
-市值股數 = `outstanding_shares`（流通股數，或 `basic_average`；`shares_source = diluted_average` 時是稀釋平均股數）× 該申報日之後到交易日的 `share_ratio`；本益比一律用稀釋平均股數。
+市值股數 = `outstanding_shares`（流通股數，或 `basic_average`；`shares_source = diluted_average` 時是稀釋平均股數）× 該申報日之後到交易日的 `share_ratio`；本益比一律用稀釋平均股數。財報不是美元時，市值先乘 `fx_rate`。
 ```sql
 WITH p AS (SELECT DISTINCT ON (symbol, trade_date) symbol, trade_date, close FROM pop.us_stock_daily ORDER BY symbol, trade_date, obtained_date DESC),
 e AS (SELECT DISTINCT symbol, trade_date, share_ratio FROM pop.us_stock_daily WHERE share_ratio IS NOT NULL AND share_ratio <> 1),
@@ -64,12 +64,12 @@ f AS (SELECT v.symbol, v.trade_date,
 SELECT v.symbol, v.trade_date FROM v JOIN b USING (symbol, basis_date) JOIN p ON p.symbol = v.symbol AND p.trade_date = v.trade_date
 LEFT JOIN f ON f.symbol = v.symbol AND f.trade_date = v.trade_date
 WHERE v.shares_source <> coalesce(b.outstanding_source, 'diluted_average')
-  OR abs(v.pe_ttm - p.close * b.diluted_shares * coalesce(f.diluted, 1) / nullif(b.net_income_ttm, 0)) > 0.0001 + 1e-5 * abs(v.pe_ttm)
+  OR abs(v.pe_ttm - p.close * b.diluted_shares * coalesce(f.diluted, 1) * coalesce(v.fx_rate, 1) / nullif(b.net_income_ttm, 0)) > 0.0001 + 1e-5 * abs(v.pe_ttm)
   OR v.market_cap IS NOT NULL AND (abs(v.shares / CASE WHEN v.shares_source = 'diluted_average' THEN b.diluted_shares * coalesce(f.diluted, 1)
                                           ELSE b.outstanding_shares * coalesce(f.outstanding, 1) END - 1) > 1e-5
   OR abs(v.market_cap / (p.close * v.shares) - 1) > 1e-6
-  OR abs(v.pb - v.market_cap / nullif(b.equity, 0)) > 0.0001 + 1e-6 * abs(v.pb)
-  OR abs(v.ps_ttm - v.market_cap / nullif(b.revenue_ttm, 0)) > 0.0001 + 1e-6 * abs(v.ps_ttm))
+  OR abs(v.pb - v.market_cap * coalesce(v.fx_rate, 1) / nullif(b.equity, 0)) > 0.0001 + 1e-6 * abs(v.pb)
+  OR abs(v.ps_ttm - v.market_cap * coalesce(v.fx_rate, 1) / nullif(b.revenue_ttm, 0)) > 0.0001 + 1e-6 * abs(v.ps_ttm))
 ```
 
 ### C4 accuracy — 年報數字等於當時已公開的最新版本，不是之後重編的版本
@@ -77,7 +77,7 @@ WHERE v.shares_source <> coalesce(b.outstanding_source, 'diluted_average')
 SELECT * FROM (
   SELECT DISTINCT ON (b.symbol, b.basis_date) b.symbol, b.basis_date, b.period_end, b.net_income_ttm, x.value
   FROM pop.us_stock_valuation_basis b JOIN pop.sec_filing f ON f.accession_number = b.newest_accession
-  JOIN pop.sec_financial x ON x.cik = f.cik AND x.metric = 'net_income' AND x.unit = 'USD' AND x.period_type = 'annual'
+  JOIN pop.sec_financial x ON x.cik = f.cik AND x.metric = 'net_income' AND x.unit = b.currency AND x.period_type = 'annual'
     AND x.period_end = b.period_end AND x.available_date <= b.basis_date AND NOT x.scale_suspect
   WHERE b.net_income_method = 'annual' AND b.net_income_basis = 'net_income' AND b.change_type = 'first'
   ORDER BY b.symbol, b.basis_date, x.available_at DESC
@@ -118,4 +118,14 @@ WITH recent AS (SELECT DISTINCT trade_date FROM pop.us_stock_valuation_daily ORD
 SELECT trade_date, count(*) FILTER (WHERE market_cap IS NOT NULL) AS filled, count(*) AS companies
 FROM pop.us_stock_valuation_daily JOIN recent USING (trade_date) WHERE market_cap_status <> 'foreign_filer'
 GROUP BY trade_date HAVING count(*) FILTER (WHERE market_cap IS NOT NULL) < 0.9 * count(*)
+```
+
+### C9 point-in-time — 只有年報的外國公司：匯率當天已經公布、不超過 21 天，財報不超過 500 天
+```sql
+SELECT v.symbol, v.trade_date, v.fx_date, b.currency, b.period_end FROM pop.us_stock_valuation_daily v
+JOIN pop.us_stock_valuation_basis b ON b.symbol = v.symbol AND b.basis_date = v.basis_date AND b.obtained_date = v.obtained_date
+WHERE v.report_frequency <> b.report_frequency OR (b.currency = 'USD' AND v.fx_rate IS NOT NULL)
+   OR v.fx_rate IS NULL AND b.currency <> 'USD' AND (v.pe_ttm IS NOT NULL OR v.pb IS NOT NULL OR v.ps_ttm IS NOT NULL)
+   OR v.fx_date > v.trade_date - 5 OR v.fx_date < v.trade_date - 21
+   OR v.report_frequency = 'annual' AND v.market_cap IS NOT NULL AND b.period_end < v.trade_date - 500
 ```

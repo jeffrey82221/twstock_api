@@ -99,7 +99,8 @@ TOTAL_EQUITY = "us-gaap:StockholdersEquityIncludingPortionAttributableToNoncontr
 NCI_EQUITY = ("us-gaap:MinorityInterest", "us-gaap:MinorityInterestInJointVentures")
 # Outside the equity on the balance sheet, so the total does not have it.
 REDEEMABLE_NCI = ("us-gaap:RedeemableNoncontrollingInterestEquityCarryingAmount", "us-gaap:RedeemableNoncontrollingInterestEquityCommonCarryingAmount")
-BASIC_SHARES = ("us-gaap:WeightedAverageNumberOfSharesOutstandingBasic", "us-gaap:WeightedAverageNumberOfShareOutstandingBasicAndDiluted")
+BASIC_SHARES = ("us-gaap:WeightedAverageNumberOfSharesOutstandingBasic", "us-gaap:WeightedAverageNumberOfShareOutstandingBasicAndDiluted",
+                "ifrs-full:WeightedAverageShares")
 FOR_VALUATION = frozenset({COVER_SHARES, BALANCE_SHARES, TOTAL_EQUITY, *NCI_EQUITY, *REDEEMABLE_NCI, *BASIC_SHARES})
 CONCEPTS = frozenset(c for concepts in METRICS.values() for c in concepts) | NCI_INCOME | FOR_VALUATION
 CONCEPTS_KEY = ",".join(sorted(CONCEPTS))
@@ -612,8 +613,9 @@ def valuation_facts(cik: int) -> list[dict]:
                      thousands or millions by mistake, it is put right when net income / EPS of the same filing shows it
     equity_from_total   the parent's part of the equity where a filing only tags the total: the total less the noncontrolling
                      interests of the same day, or the total when the filing has no noncontrolling interests at all, or only
-                     redeemable ones, which are not part of the equity"""
-    from . import sec_cover_pages
+                     redeemable ones, which are not part of the equity
+    For an annual report without numbers upstream also the metrics that sec_statement_pages.py read from its pages."""
+    from . import sec_cover_pages, sec_statement_pages
 
     facts, filings = _load(cik, "facts.json.gz"), {f["accession_number"]: f for f in stored_filings(cik)}
     with_nci = {row[3] for c in (*NCI_INCOME, *NCI_EQUITY) for rows in facts.get(c, {}).values() for row in rows}
@@ -642,11 +644,16 @@ def valuation_facts(cik: int) -> list[dict]:
             values["cover_shares"] = {k: v for k, v in values["cover_shares"].items() if k[0] != accession}
             values["cover_shares"][accession, None, page["date"]] = sum(page["counts"])
             classes[accession] = len(page["counts"])
-    return [{"metric": name, "unit": "USD" if name == "equity_from_total" else "shares", "period_start": start, "period_end": end,
+    rows = [(name, "USD" if name == "equity_from_total" else "shares", start, end, value, accession)
+            for name, found in values.items() for (accession, start, end), value in found.items()]
+    rows += [(r["metric"], r["unit"], r["start"], r["end"], r["value"], accession)
+             for accession, found in sec_statement_pages.stored(cik).items() for r in found]
+    return [{"metric": name, "unit": unit, "period_start": start, "period_end": end,
              "period_type": period_type(start and date.fromisoformat(start), date.fromisoformat(end)), "value": value,
-             "accession_number": accession, "scale_suspect": False, "classes": classes.get(accession) if name == "cover_shares" else None,
+             "accession_number": accession, "scale_suspect": False, "previous_value": None, "is_derived": False,
+             "classes": classes.get(accession) if name == "cover_shares" else None,
              **{k: filings[accession][k] for k in ("form", "filing_date", "available_at", "available_date")}}
-            for name, found in values.items() for (accession, start, end), value in found.items() if accession in filings]
+            for name, unit, start, end, value, accession in rows if accession in filings]
 
 
 # ---------- queries ----------

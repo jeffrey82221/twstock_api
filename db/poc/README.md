@@ -2717,7 +2717,7 @@ ESTIMATE_OBSERVE_MINUTES=60 .venv/bin/python db/poc/scripts/estimate_seed_fill_a
 - **範圍**：[`app/sec_companies.csv`](../../app/sec_companies.csv) 的 217 家，加 14 檔 ETF（`us_price_source.ETFS`：SPY、QQQ、11 檔產業 SPDR、SMH）。
 - **不排程**（`pipeline.MANUAL_SEEDS`）。更新順序：
   1. `python tools/sec_update.py download`。估值只算到 SEC 下載日的前一天，因為之後可能還有沒抓到的財報。v0.0.27 以前下載的沒有流通股數，一定要重新下載。接著 `python tools/sec_update.py covers` 讀分股別列出股數的封面：第一次 895 頁、約 3 分鐘，之後只讀新申報；漏做的話這些公司的市值會退回平均股數。
-  2. `python tools/us_price_update.py download`：一次一個代號、間隔 1 秒，約 7 分鐘，接著自動算估值。被拒絕就全部停止，由人確認後才執行 `clear-block`。
+  2. `python tools/us_price_update.py download`：一次一個代號、間隔 1 秒，約 7 分鐘，接著下載聯準會 H.10 匯率（1 次請求）並自動算估值。被拒絕就全部停止，由人確認後才執行 `clear-block`。
   3. 看輸出：未分類的事件、股數變動超過 30% 的公司。要補的寫進 [`app/us_price_events.csv`](../../app/us_price_events.csv)，再執行 `valuation`。
   4. 當天全部完成後才補這張 seed，每次 5 列（`filters: {}`）。已入庫的（代號、取得日）不會重讀，太早補會少資料；清單有 1 小時 http 快取，下載前查過就先用 `http_cache_evict` 清掉。
 - **成本**（2026-12-28 實測，231 個代號、全部歷史）：231 次請求；股價 1,650,854 列、估值 768,004 列；本機 SQLite 約 350 MB。補 seed 約 2.5 分鐘（每次 5 列，最慢 9 秒），資料庫增加約 390 MB，另加 http 快取約 100 MB。Docker 偶爾連不上主機而逾時，該批會整批回復，重跑即可。
@@ -2846,9 +2846,10 @@ ESTIMATE_OBSERVE_MINUTES=60 .venv/bin/python db/poc/scripts/estimate_seed_fill_a
   | `loss` | 近四季淨利為零或負，不計本益比 |
   | `negative_equity` | 淨值為零或負，不計股價淨值比 |
   | `no_revenue` | 近四季營收為零或負 |
-  | `foreign_filer` | 申報 20-F、40-F、6-K：幣別、ADR 換股比率或季報不足，無法可靠換算 |
+  | `foreign_filer` | 申報 20-F、40-F、6-K，但換股比率還沒有查證（不在 `app/us_depositary_ratios.csv`） |
+  | `missing_exchange_rate` | 財報幣別沒有匯率，或最近的匯率超過 21 天；只影響倍數，不影響市值 |
   | `not_usd` | 財報不是美元 |
-  | `stale` | 最新財報的期末已超過 200 天 |
+  | `stale` | 最新財報的期末已超過 200 天；只有年報的外國公司是 500 天 |
   | `missing_net_income` | 湊不出連續四季的歸屬母公司淨利 |
   | `missing_revenue` | 湊不出連續四季的營收 |
   | `missing_equity` | 沒有同一期末的歸屬母公司權益 |
@@ -2859,13 +2860,23 @@ ESTIMATE_OBSERVE_MINUTES=60 .venv/bin/python db/poc/scripts/estimate_seed_fill_a
   | `different_security` | 這一天之前的股價屬於另一種證券 |
   | `price_unverified` | 無法確認當天實際成交價 |
 - **PIT**：財報只用 `available_date <= trade_date` 的版本，之後的重編不會回頭改寫。美國盤後公布的財報從下一個交易日起使用。取用規則同 [us_stock_daily](#us_stock_daily)。
-- **限制**：20-F、40-F 公司（TSM、ASML 等 19 家）全部留空；ARM 每季以美元申報、一單位 ADS 等於一股，照一般公司計算。只申報權益總額的公司，扣掉同日少數股權後使用；只有可贖回少數股權時不扣，因為它本來就不在權益內。少數股權存在但金額沒有申報時，P/B 留空。
+- **外國公司**（最新申報是 20-F、40-F、6-K 的 19 家，例：TSM、ASML；CLS、NXPI 後來改交 10-K）沒有完整的季報，`report_frequency = 'annual'`：
+  - **全部用最近一份年報**，財報最舊可能超過一年，和近四季的倍數不能直接比較。季報不使用。ARM 每季以美元申報，照一般公司計算。
+  - **股數是上市單位數**：普通股數除以申報當天的換股比率（TSM、UMC 5；ASX 5，2018-04-18 起 2；DQ 5→25→5；JKS、SIMO 4；HIMX 2；其餘 1）。比率與出處在 [`app/us_depositary_ratios.csv`](../../app/us_depositary_ratios.csv)，都查過公司的 20-F；之後變更比率要在這裡加一列。
+  - **幣別**：淨利、營收、權益保留財報原幣（`us_stock_valuation_basis.currency`）。市值乘 `fx_rate`（聯準會 H.10，一美元的當地幣別）再除。H.10 每週一公布上週的匯率，只用當天已公布的，所以匯率是 5～21 天前的。財報自己附的美元換算用年底匯率，不使用。市值本身不需要匯率。
+  - **年報的平均股數有兩種錯**，已更正：和封面相比少或多填 1,000 倍的（CAMT、NVMI、GFS、SSYS，含期末股數）；沒有稀釋平均股數的年度，用同一份年報的淨利 ÷ 稀釋 EPS，虧損年度用基本平均。
+  - **分割後幾天才申報、股數仍是分割前的年報**有 2 份（TSEM 2012-08-10、MGA 2015-03-27）：`outstanding_filing_date`、`diluted_filing_date` 改記期末日，讓分割照常換算。
+  - **上游沒有數字的年報**（TSM、UMC 2026 年申報的 20-F）改讀 SEC 網站的報表頁（`tools/sec_update.py covers`，`app/sec_statement_pages.py`）。只供估值使用，`sec_financial` 仍然沒有。
+  - **仍留空**：NBIS 2025-04-30 以前沒有重整後的股數；JKS 部分年度的 EPS 扣掉可轉債影響，和淨利對不起來，沒有本益比；MGA 2018-03～2019-03 沒有股價營收比；SSYS 2022-02～05 沒有股價淨值比。
+- **限制**：只申報權益總額的公司，扣掉同日少數股權後使用；只有可贖回少數股權時不扣，因為它本來就不在權益內。少數股權存在但金額沒有申報時，P/B 留空。
 
 | 欄位 | 型別 | 中文描述 | 來源 JSON 路徑 |
 | --- | --- | --- | --- |
 | `symbol` / `trade_date` | TEXT / DATE | 代號、交易日（美東） | `items[].symbol/trade_date` |
 | `basis_date` | DATE | 使用的財報依據，對應 `us_stock_valuation_basis` | `items[].basis_date` |
-| `shares` / `market_cap` | NUMERIC | 換算到當天分割基準的股數、市值（美元） | `items[].shares/market_cap` |
+| `report_frequency` | TEXT | `quarterly` 近四季；`annual` 最近一份年報（外國公司） | `items[].report_frequency` |
+| `fx_date` / `fx_rate` | DATE / NUMERIC | 匯率日期、一美元等於多少財報幣別；財報是美元時 NULL | `items[].fx_date/fx_rate` |
+| `shares` / `market_cap` | NUMERIC | 換算到當天分割基準的股數（ADR 是單位數）、市值（美元） | `items[].shares/market_cap` |
 | `shares_source` | TEXT | 股數來源：`cover`、`balance_sheet`、`basic_average`、`diluted_average` | `items[].shares_source` |
 | `pe_ttm` / `pb` / `ps_ttm` | NUMERIC | 本益比、股價淨值比、股價營收比 | `items[].pe_ttm/pb/ps_ttm` |
 | `market_cap_status` / `pe_status` / `pb_status` / `ps_status` | TEXT | `ok` 或留空的原因 | `items[].*_status` |
@@ -2885,6 +2896,8 @@ ESTIMATE_OBSERVE_MINUTES=60 .venv/bin/python db/poc/scripts/estimate_seed_fill_a
 | 欄位 | 型別 | 中文描述 | 來源 JSON 路徑 |
 | --- | --- | --- | --- |
 | `symbol` / `basis_date` | TEXT / DATE | 代號、開始使用的日子（申報的台北可得日） | `bases[].symbol/basis_date` |
+| `report_frequency` / `currency` | TEXT | `annual` 時以下都是最近一份年報的數字；淨利、營收、權益的幣別 | `bases[].report_frequency/currency` |
+| `shares_per_unit` | NUMERIC | 一個上市單位等於幾股普通股；兩種股數已經除過 | `bases[].shares_per_unit` |
 | `period_end` | DATE | 近四季的期末日 | `bases[].period_end` |
 | `net_income_ttm` / `net_income_method` / `net_income_basis` | NUMERIC / TEXT / TEXT | 近四季歸屬母公司淨利、算法；`eps_x_shares` 是用同一份申報的稀釋 EPS × 稀釋股數 | `bases[].net_income_*` |
 | `revenue_ttm` / `revenue_method` | NUMERIC / TEXT | 近四季營收、算法 | `bases[].revenue_*` |
