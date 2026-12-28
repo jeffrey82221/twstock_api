@@ -19,14 +19,19 @@
 SELECT
     stk_code,
     GREATEST(monthly_dates.d::DATE, DATE '2004-02-11') AS month_start_date
-FROM {{ schema }}.company_basic_info_list
+FROM {{ schema }}.company_basic_info_list b
 CROSS JOIN LATERAL generate_series(
         GREATEST(
             CASE WHEN market = '上櫃' THEN DATE '2007-05-05' ELSE DATE '2004-02-05' END,
             make_date(EXTRACT(YEAR FROM listing_date)::INT, EXTRACT(MONTH FROM listing_date)::INT, 5)
                 + CASE WHEN EXTRACT(DAY FROM listing_date) > 5 THEN INTERVAL '1 month' ELSE INTERVAL '0 month' END
         ),
-        CURRENT_DATE,
+        LEAST(CURRENT_DATE, (
+            -- I062：這份母體只增不減，之後才下市的公司停在終止日前一天（LEAST 忽略 NULL：沒下市就是原本的上限）
+            SELECT min(x.delisting_date) - 1
+            FROM {{ schema }}.delisted_company_list x
+            WHERE x.stk_code = b.stk_code AND x.delisting_date > b.listing_date
+        )),
         INTERVAL '1 month'
     ) AS monthly_dates(d)
 WHERE listing_date IS NOT NULL

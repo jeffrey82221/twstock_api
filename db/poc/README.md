@@ -480,7 +480,7 @@ ESTIMATE_OBSERVE_MINUTES=60 .venv/bin/python db/poc/scripts/estimate_seed_fill_a
 ## foreign_ownership_monthly_list
 
 - **上游 SQL**：[company_basic_info_list](#company_basic_info_list)
-- **已下市公司（I034 方案 A，2026-12-03）**：另以 `UNION ALL` 讀 [delisted_company_list](#delisted_company_list)，取樣日從 2017-05-05 起、到終止日前（`LEAST(上限, delisting_date - 1)`）。上游沒有上市日，所以一律從 2017-05-05 起；上市日晚於起點的公司，上市前的列會回 found=false。backend 在現行清單查不到時改查已下市名單（`app/delisted_source.py`）。
+- **已下市公司（I034 方案 A，2026-12-03）**：另以 `UNION ALL` 讀 [delisted_company_list](#delisted_company_list)，取樣日從 2017-05-05 起、到終止日前（`LEAST(上限, delisting_date - 1)`）。上游沒有上市日，所以一律從 2017-05-05 起；上市日晚於起點的公司，上市前的列會回 found=false。backend 在現行清單查不到時改查已下市名單（`app/delisted_source.py`）。 **下市後仍留在 `company_basic_info_list` 的公司**（該表只增不減）：現行分支同樣停在終止日前一天，掛牌日到終止日的列不變（I062）。
 - **HTTP API endpoint**：無（純 SQL `generate_series`）
 - 對應 [`/api/company/{stock_id}/foreign-ownership`](../../app/main.py) 上市 TWSE MI_QFIIS／上櫃 TPEx qfii（I006）。
 - 設計理念（rule 11, 15 退化特例）：交易日頻連續資料 + 有回溯 fallback，每月一次取樣即可。
@@ -530,7 +530,7 @@ ESTIMATE_OBSERVE_MINUTES=60 .venv/bin/python db/poc/scripts/estimate_seed_fill_a
 ## sbl_history_monthly_list
 
 - **上游 SQL**：[company_basic_info_list](#company_basic_info_list)
-- **已下市公司（I034 方案 A，2026-12-03）**：另以 `UNION ALL` 讀 [delisted_company_list](#delisted_company_list)，取樣日從 2017-05-05 起、到終止日前（`LEAST(上限, delisting_date - 1)`）。上游沒有上市日，所以一律從 2017-05-05 起；上市日晚於起點的公司，上市前的列會回 found=false。backend 在現行清單查不到時改查已下市名單（`app/delisted_source.py`）。
+- **已下市公司（I034 方案 A，2026-12-03）**：另以 `UNION ALL` 讀 [delisted_company_list](#delisted_company_list)，取樣日從 2017-05-05 起、到終止日前（`LEAST(上限, delisting_date - 1)`）。上游沒有上市日，所以一律從 2017-05-05 起；上市日晚於起點的公司，上市前的列會回 found=false。backend 在現行清單查不到時改查已下市名單（`app/delisted_source.py`）。 **下市後仍留在 `company_basic_info_list` 的公司**（該表只增不減）：現行分支同樣停在終止日前一天，掛牌日到終止日的列不變（I062）。
 - **HTTP API endpoint**：無（純 SQL `generate_series`）
 - 對應 [`/api/company/{stock_id}/sbl-history`](../../app/main.py) TWSE SBL t13sa870。
 - 設計理念（rule 11, 15 退化特例）：backend 以 31 日視窗（`[as_of − 30, as_of]`）回溯，每月取樣一次，不打過密日期。相鄰取樣只差 28–31 天，視窗會重疊 1–3 天；重疊日的紀錄由下游 [sbl_history](#sbl_history) 濾掉（verify_questions I017）。
@@ -584,7 +584,7 @@ ESTIMATE_OBSERVE_MINUTES=60 .venv/bin/python db/poc/scripts/estimate_seed_fill_a
 ## institutional_monthly_list
 
 - **上游 SQL**：[company_basic_info_list](#company_basic_info_list)
-- **已下市公司（I034 方案 A，2026-12-03）**：另以 `UNION ALL` 讀 [delisted_company_list](#delisted_company_list)，取樣日從 2017-05-05 起、到終止日前（`LEAST(上限, delisting_date - 1)`）。上游沒有上市日，所以一律從 2017-05-05 起；上市日晚於起點的公司，上市前的列會回 found=false。backend 在現行清單查不到時改查已下市名單（`app/delisted_source.py`）。
+- **已下市公司（I034 方案 A，2026-12-03）**：另以 `UNION ALL` 讀 [delisted_company_list](#delisted_company_list)，取樣日從 2017-05-05 起、到終止日前（`LEAST(上限, delisting_date - 1)`）。上游沒有上市日，所以一律從 2017-05-05 起；上市日晚於起點的公司，上市前的列會回 found=false。backend 在現行清單查不到時改查已下市名單（`app/delisted_source.py`）。 **下市後仍留在 `company_basic_info_list` 的公司**（該表只增不減）：現行分支同樣停在終止日前一天，掛牌日到終止日的列不變（I062）。
 - **HTTP API endpoint**：無（純 SQL `generate_series`）
 - 對應 [`/api/institutional-net-buy-sell`](../../app/main.py) TWSE T86 / TPEx dailyTrade。
 - 設計理念（rule 11）：交易日頻連續資料、無回溯 fallback，PoC 每月一次代表性取樣。
@@ -695,7 +695,7 @@ ESTIMATE_OBSERVE_MINUTES=60 .venv/bin/python db/poc/scripts/estimate_seed_fill_a
 ## company_valuation_monthly_list
 
 - **上游 SQL**：[company_basic_info_list](#company_basic_info_list)
-- **已下市公司（I034 方案 A，2026-12-03）**：另以 `UNION ALL` 讀 [delisted_company_list](#delisted_company_list)，取樣日從 2017-05-05 起、到終止日前（`LEAST(上限, delisting_date - 1)`）。上游沒有上市日，所以一律從 2017-05-05 起；上市日晚於起點的公司，上市前的列會回 found=false。backend 在現行清單查不到時改查已下市名單（`app/delisted_source.py`）。
+- **已下市公司（I034 方案 A，2026-12-03）**：另以 `UNION ALL` 讀 [delisted_company_list](#delisted_company_list)，取樣日從 2017-05-05 起、到終止日前（`LEAST(上限, delisting_date - 1)`）。上游沒有上市日，所以一律從 2017-05-05 起；上市日晚於起點的公司，上市前的列會回 found=false。backend 在現行清單查不到時改查已下市名單（`app/delisted_source.py`）。 **下市後仍留在 `company_basic_info_list` 的公司**（該表只增不減）：現行分支同樣停在終止日前一天，掛牌日到終止日的列不變（I062）。
 - **HTTP API endpoint**：無（純 SQL `generate_series`）
 - 對應 [`/api/company-valuation`](../../app/main.py) 上市 TWSE BWIBBU_d／上櫃 TPEx peQryDate + dailyQuotes（單股展開；上櫃 2026-11-25 起支援，I005）。
 - **爬取效率**：取樣日格點與 [market_valuation_date_list](#market_valuation_date_list) **完全相同**（起點 2017-05-05、每月 5 日），
@@ -1447,7 +1447,7 @@ ESTIMATE_OBSERVE_MINUTES=60 .venv/bin/python db/poc/scripts/estimate_seed_fill_a
 ## ohlcv_monthly_list
 
 - **上游 SQL**：[company_basic_info_list](#company_basic_info_list)
-- **已下市公司（I034 方案 A，2026-12-03）**：另以 `UNION ALL` 讀 [delisted_company_list](#delisted_company_list)，取樣日從 2017-05-01（月初；上限仍是上個月） 起、到終止日前（`LEAST(上限, delisting_date - 1)`）。上游沒有上市日，所以一律從 2017-05-01（月初；上限仍是上個月） 起；上市日晚於起點的公司，上市前的列會回 found=false。backend 在現行清單查不到時改查已下市名單（`app/delisted_source.py`）。已下市公司的 `listing_date` 填補爬起點 2017-05-01（不是真的上市日；`crawl_insert_filtered` 要求 seed 每欄非 NULL，下游沒有用它做邏輯）。
+- **已下市公司（I034 方案 A，2026-12-03）**：另以 `UNION ALL` 讀 [delisted_company_list](#delisted_company_list)，取樣日從 2017-05-01（月初；上限仍是上個月） 起、到終止日前（`LEAST(上限, delisting_date - 1)`）。上游沒有上市日，所以一律從 2017-05-01（月初；上限仍是上個月） 起；上市日晚於起點的公司，上市前的列會回 found=false。backend 在現行清單查不到時改查已下市名單（`app/delisted_source.py`）。已下市公司的 `listing_date` 填補爬起點 2017-05-01（不是真的上市日；`crawl_insert_filtered` 要求 seed 每欄非 NULL，下游沒有用它做邏輯）。 **下市後仍留在 `company_basic_info_list` 的公司**（該表只增不減）：現行分支同樣停在終止日前一天，掛牌日到終止日的列不變（I062）。
 - **HTTP API endpoint**：無（純 SQL `generate_series`）
 - **角色**：seed（`_list`）— 每 `(stk_code, month_start_date)` 一列，作為 `/api/ohlcv` 事件母體。上市 + 上櫃 **統一在同一張 seed**，不再分流（v3 曾經拆為 `ohlcv_daily_twse_list` / `ohlcv_daily_tpex_list` 兩張，v4 已合併）。
 - **設計理念（rule 15 · 母體大小）**：從 `GREATEST(listing_date 所屬月, 2010-02-01)` 起，月粒度 `generate_series` 到**上個月**（`CURRENT_DATE − 1 month`；verify_questions I021，2026-12-01）。~1900 檔（上市 + 上櫃）× 平均 12 年 × 12 月 ≈ 270k 列 seed 上限。
@@ -1460,7 +1460,7 @@ ESTIMATE_OBSERVE_MINUTES=60 .venv/bin/python db/poc/scripts/estimate_seed_fill_a
 
 ## ohlcv_current_day_list
 
-- **上游 SQL**：[company_basic_info_list](#company_basic_info_list)
+- **上游 SQL**：[company_basic_info_list](#company_basic_info_list)、[delisted_company_list](#delisted_company_list)（已下市公司從終止日起不產生列，I062）
 - **角色**：seed — 起點取「當月 1 號」與「7 天前」較早者，到昨天，週一到週五、掛牌日之後，每 `(stk_code, trade_date)` 一列（verify_questions I021）。每一列都是已收盤的日子，insert 後凍結不會缺資料。7 天回看讓月初也有列（只看當月時每月 1 號會是空的，live view 測試失敗）。與 `ohlcv_monthly_list` 重疊的日子：上市值相同；上櫃價格相同，但成交量／成交金額／筆數口徑不同（下方「查詢」，I044）。
 - **下游**：`raw_ohlcv_current_day` 打 `/api/ohlcv?from=D&to=D`（單日 → backend `per_day_market`，同一天的全市場 TWSE MI_INDEX／TPEx dailyQuotes 磁碟快取、所有股票共用：每個交易日每個市場約 1 次上游呼叫）→ `ohlcv_daily_current`（欄位同 `ohlcv_daily`）。
 - **查詢**：要「歷史＋當月」時以歷史表為準，當月表只補歷史表沒有的日子（anti-join），**不要用 `UNION` 去重**：
@@ -2234,7 +2234,7 @@ ESTIMATE_OBSERVE_MINUTES=60 .venv/bin/python db/poc/scripts/estimate_seed_fill_a
 
 ## openfun_company_list
 
-- **上游 SQL**：[listed_company_list](#listed_company_list)
+- **上游 SQL**：[listed_company_list](#listed_company_list)，扣掉 [delisted_company_list](#delisted_company_list)（endpoint 不接受已下市公司，I062；下市前已載入的列保留）
 - 對應 [`/api/company/{stock_id}/registration/versions`](../../app/main.py)：歐噴 OpenFun「台灣公司資料」（CC-BY-4.0），原始來源經濟部公司登記。需要 `OPENFUN_TOKEN`。
 - **設計理念（rule 11）**：上游一次回傳一家公司的全部版本，所以母體是「公司」。版本帶有歐噴偵測到的時間，晚抓不會改變舊版本。
 - **不排程**（`pipeline.MANUAL_SEEDS`）。補資料的順序：

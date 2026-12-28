@@ -18,10 +18,15 @@ SELECT
             EXTRACT(MONTH FROM GREATEST(listing_date, DATE '2012-05-02'))::INT,
             5
         ),
-        CURRENT_DATE,
+        LEAST(CURRENT_DATE, (
+            -- I062：這份母體只增不減，之後才下市的公司停在終止日前一天（LEAST 忽略 NULL：沒下市就是原本的上限）
+            SELECT min(x.delisting_date) - 1
+            FROM {{ schema }}.delisted_company_list x
+            WHERE x.stk_code = b.stk_code AND x.delisting_date > b.listing_date
+        )),
         INTERVAL '1 month'
     )::DATE AS month_start_date
-FROM {{ schema }}.company_basic_info_list
+FROM {{ schema }}.company_basic_info_list b
 WHERE listing_date IS NOT NULL
 
 -- I034 方案 A：已下市公司（delisted_company_list），2017-05 起到終止日前；上市日不明（上游沒有），見該檔註解。
