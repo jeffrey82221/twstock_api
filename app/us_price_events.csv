@@ -5,6 +5,7 @@ ADTN,2022-07-15,share_issue,,,paid with new shares: Adva
 ALV,2018-07-02,spin_off,1,,Veoneer
 AMD,2022-02-14,share_issue,,,paid with new shares: Xilinx
 AME,1997-08-01,spin_off,1,,"water filtration business merged into Culligan, paid with Culligan shares; value unknown"
+AME,2001-09-10,doubtful_dividend,1,,"the dividend of 2001-09-17 again, multiplied by the later splits: the 10-K has $0.06 a quarter"
 APTV,2017-12-05,spin_off,1,,Delphi Technologies
 APTV,2026-04-01,spin_off,1,,Versigent (one share for three); value unknown
 ASML,2007-10-01,share_split,0.8888888889,,capital repayment with a 9-to-8 share consolidation
@@ -22,13 +23,16 @@ ASX,2013-07-30,doubtful_dividend,1,,the dividend of 2013-07-26 again: the 20-F h
 ASX,2018-04-18,doubtful_dividend,1.25,unadjusted,"share exchange into ASE Technology Holding (20-F filed 2018-03-28): 1.25 new depositary shares for each old one, not in Yahoo's list; Yahoo has cash on this day that no filing mentions"
 AVGO,2016-02-01,share_issue,,,paid with new shares: Broadcom Corporation
 AVT,1981-06-01,stock_dividend,,,
+AVT,2001-09-10,doubtful_dividend,1,,"the dividend of 2001-09-17 again: the 10-K has one payment in that quarter, two in the fiscal year"
 BWA,2023-07-05,spin_off,1,,PHINIA
 CHTR,2016-05-18,share_issue,,,paid with new shares: Time Warner Cable
+CMCSA,1993-12-20,doubtful_dividend,1,,"a fifth dividend: the 10-K has four in 1993"
 CMCSA,2026-01-05,spin_off,1,,Versant
 COHR,2019-09-24,share_issue,,,paid with new shares: Finisar
 COHU,2018-10-01,share_issue,,,paid with new shares: Xcerra
 DELL,2018-12-28,different_security,,,before this day the price is the VMware tracking stock (DVMT)
 DELL,2021-11-02,spin_off,1,,VMware
+EMR,1990-10-22,spin_off,1,,ESCO Electronics; Yahoo lists the value as a dividend
 ETN,2001-01-02,spin_off,1,,Axcelis
 ETN,2012-11-30,share_issue,,,paid with new shares: Cooper Industries
 F,1998-04-08,spin_off,1,,Associates First Capital
@@ -40,8 +44,10 @@ GLW,1997-01-14,spin_off,1,,Quest Diagnostics and Covance; Yahoo lists the value 
 GME,2025-10-03,spin_off,1,,distribution of warrants (one for ten shares); value unknown
 GNRC,2012-07-02,special_dividend,1,,
 GNRC,2013-06-10,special_dividend,1,,
+GNTX,2005-09-30,doubtful_dividend,1,,"the dividend of 2005-10-05 again: the 10-Q has one, paid 2005-10-21"
 GOOGL,2014-04-03,share_split,2,,one class C share for every class A and B share
 GRMN,2008-11-26,special_dividend,1,,the yearly dividend
+HD,2001-11-28,doubtful_dividend,1,,"the dividend of 2001-11-27 again: the 10-K has $0.17 for the fiscal year"
 HIMX,2009-06-18,special_dividend,1,,the yearly dividend
 HIMX,2010-08-04,special_dividend,1,,the yearly dividend
 HIMX,2011-07-06,special_dividend,1,,the yearly dividend
@@ -53,6 +59,7 @@ HPQ,2000-06-05,spin_off,1,,Agilent Technologies; Yahoo lists the value as a divi
 HPQ,2015-11-02,spin_off,1,,Hewlett Packard Enterprise
 HUBB,1995-01-09,stock_dividend,,,
 IBM,2021-11-04,spin_off,1,,Kyndryl
+JCI,2000-09-11,doubtful_dividend,1,,"a fifth dividend: the 10-K (Tyco) has $0.0125 a quarter"
 JCI,2007-07-02,spin_off,0.25,,Covidien and Tyco Electronics and a 1-for-4 reverse split on the same day; Yahoo lists the value as a dividend
 JCI,2012-10-01,spin_off,1,,"ADT and the flow control business (Tyco International, whose price this is until 2016-09-02)"
 JCI,2016-09-06,recapitalization,,,"Tyco consolidated its shares 0.955 to 1 and merged with Johnson Controls, Inc."
@@ -70,11 +77,16 @@ MKSI,2022-08-17,share_issue,,,paid with new shares: Atotech
 MOD,2005-07-25,spin_off,1,,aftermarket business merged into Proliance; Yahoo lists the value as a dividend
 MOD,2026-10-02,spin_off,1,,
 MSFT,2004-11-15,special_dividend,1,,
+MSI,2001-09-10,doubtful_dividend,1,,"the dividend of 2001-09-17 again, divided by the later reverse split: the 10-Q has $0.04"
 MSI,2004-12-03,spin_off,1,,Freescale Semiconductor
 MSI,2011-01-04,spin_off,0.1428571429,,Motorola Mobility and a 1-for-7 reverse split on the same day
 NTGR,2019-01-02,spin_off,1,,Arlo
 PCAR,1982-01-11,stock_dividend,,,
+PVH,1996-11-18,doubtful_dividend,1,,"a fifth dividend: the 10-K has four in the fiscal year; which of 1996-11-07 and this day is the right one is not known"
+PVH,2003-02-18,doubtful_dividend,1,,"a fifth dividend: the 10-K has four in the fiscal year"
 QCOM,1998-09-24,spin_off,1,,Leap Wireless; Yahoo lists the value as a dividend
+QQQ,2010-06-25,doubtful_dividend,1,,"the distribution of 2010-06-18 again: the annual report has $0.33 for the fiscal year"
+RL,2013-06-27,doubtful_dividend,1,,"the dividend of 2013-06-26 again: the 10-Q has one, and gives both 2013-06-28 and 2013-07-01 as its record date"
 ROK,1996-12-09,spin_off,1,,aerospace and defense merged into Boeing (0.042 Boeing share for each share); value unknown
 ROK,1997-10-01,spin_off,1,,Meritor Automotive; Yahoo lists the value as a dividend
 ROK,1999-01-04,spin_off,1,,Conexant Systems; Yahoo lists the value as a dividend
@@ -84,6 +96,7 @@ SNX,2018-10-05,share_issue,,,paid with new shares: Convergys
 SNX,2020-12-01,spin_off,1,,"Concentrix; the price ratio happens to be 2, the shares were not split"
 SNX,2021-09-01,share_issue,,,paid with new shares: Tech Data
 SWK,1988-08-05,doubtful_dividend,1,,far from the usual dividend and the price did not fall
+SWK,1996-10-25,doubtful_dividend,1,,"a fifth dividend: the 10-K has four payments in 1996, $0.73"
 SWK,2010-03-12,share_issue,,,paid with new shares: Black & Decker
 SWKS,2026-10-05,share_issue,,,paid with new shares: Qorvo
 T,2022-04-11,spin_off,1,,WarnerMedia
@@ -128,6 +141,7 @@ VSH,1996-05-24,stock_dividend,,,
 VSH,1997-05-28,stock_dividend,,,
 VSH,1998-05-28,stock_dividend,,,
 VSH,2010-07-07,spin_off,1,fit,Vishay Precision Group; not in Yahoo's list of events
+VZ,2000-07-06,doubtful_dividend,1,,"part of a dividend split for the merger with GTE; the 10-Q has $0.385 for both parts, which 2000-07-03 has in full"
 VZ,2006-11-20,spin_off,1,,Idearc
 VZ,2008-04-01,spin_off,1,,access lines merged into FairPoint
 VZ,2010-07-02,spin_off,1,,access lines merged into Frontier
