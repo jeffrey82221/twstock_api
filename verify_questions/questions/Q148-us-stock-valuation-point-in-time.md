@@ -50,7 +50,7 @@ WHERE b.basis_date > v.trade_date OR f.available_date > v.trade_date OR v.availa
 ```
 
 ### C3 accuracy — 市值與倍數，用股價、股數和財報數字重算一次；分割以外股數不變
-市值股數 = 申報的流通股數（`shares_source = diluted_average` 時是稀釋平均股數）× 該申報日之後到交易日的 `share_ratio`；本益比一律用稀釋平均股數。
+市值股數 = `outstanding_shares`（流通股數，或 `basic_average`；`shares_source = diluted_average` 時是稀釋平均股數）× 該申報日之後到交易日的 `share_ratio`；本益比一律用稀釋平均股數。
 ```sql
 WITH p AS (SELECT DISTINCT ON (symbol, trade_date) symbol, trade_date, close FROM pop.us_stock_daily ORDER BY symbol, trade_date, obtained_date DESC),
 e AS (SELECT DISTINCT symbol, trade_date, share_ratio FROM pop.us_stock_daily WHERE share_ratio IS NOT NULL AND share_ratio <> 1),

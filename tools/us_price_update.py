@@ -11,7 +11,7 @@ Yahoo's robots.txt disallows automated access. The owner decided (2026-12-27) to
 machine, never in the repository, a pull request or a log. One symbol at a time, a pause after each; when Yahoo limits
 or refuses, everything stops. Do not work around it.
 
-Order: `tools/sec_update.py download` first. The valuation ends on the day before the last SEC download, since a report
+Order: `tools/sec_update.py download`, then `covers`, first. The valuation ends on the day before the last SEC download, since a report
 could be missing after it. Fill the database after the last step of the day: crawl_insert_filtered on
 `us_stock_update_list` (db/poc/README.md). An update that is already in the database is not read again.
 """

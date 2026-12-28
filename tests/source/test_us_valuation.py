@@ -123,20 +123,54 @@ def test_cover_page_first_then_balance_sheet_then_diluted_average():
     assert [one(v, "2020-03-02")["shares_source"] for v in (exact, year())] == ["balance_sheet", "diluted_average"]
 
 
-@pytest.mark.parametrize("basic, diluted, count", [
-    (0.98e6, 1e6, 0.7e6),               # one of two classes
-    (0.98e6, 1e6, 0.96e9),              # thousands
-    (0.3e6, 1e6, 0.31e6),               # the basic average has one class only, the diluted one has both
+@pytest.mark.parametrize("basic, diluted, count, used", [
+    (0.98e6, 1e6, 0.7e6, (0.98e6, "basic_average")),        # one of two classes
+    (0.98e6, 1e6, 0.96e9, (0.98e6, "basic_average")),       # thousands
+    (0.3e6, 1e6, 0.31e6, (1e6, "diluted_average")),         # the basic average has one class only, the diluted one has both
 ])
-def test_count_that_is_not_the_whole_company_is_not_used(basic, diluted, count):
+def test_count_that_is_not_the_whole_company_is_not_used(basic, diluted, count, used):
     got = one(year(diluted_shares=diluted) + counts(basic_shares=basic) + cover("2020-02-03", count), "2020-03-02")
-    assert (got["shares"], got["shares_source"]) == (1e6, "diluted_average")
+    assert (got["shares"], got["shares_source"]) == used
+
+
+@pytest.mark.parametrize("events", [{"issues": [date(2019, 11, 20)]}, {"bars": [bar("2019-11-20", event_kind="recapitalization")]}])
+def test_basic_average_from_before_a_merger_is_not_used(events):
+    got = one(year() + counts(basic_shares=0.98e6), "2020-03-02", **events)
+    assert (got["market_cap_status"], got["shares"]) == ("share_count_changed", None)
+
+
+def test_split_after_the_filing_moves_the_basic_average():
+    got = one(year() + counts(basic_shares=0.98e6), "2020-03-02", bars=[bar("2020-02-20", event_kind="share_split", share_ratio=4.0)])
+    assert (got["shares"], got["shares_source"]) == (3.92e6, "basic_average")
+
+
+@pytest.mark.parametrize("count, classes, status", [(1.1e6, 2, "ok"), (1.1e6, None, "missing_shares"), (1.1e9, 2, "missing_shares")])
+def test_cover_page_with_every_class_is_enough_without_an_average(count, classes, status):
+    """The company never gives one average for all classes. A count far from the earlier ones is a slip."""
+    def by_class(row):
+        return [{**row[0], "classes": classes}]
+    versions = [v for v in year() if v["metric"] != "diluted_shares"]
+    versions += [r for n, (day, filed) in enumerate([("2019-04-20", "2019-05-01"), ("2019-07-20", "2019-08-01"), ("2019-10-20", "2019-11-01")], 1)
+                 for r in by_class(cover(day, 1e6, filed, n))] + by_class(cover("2020-02-03", count))
+    assert one(versions, "2020-03-02")["market_cap_status"] == status
+
+
+def test_sum_of_classes_with_units_of_a_subsidiary_is_not_used():
+    versions = year() + counts(basic_shares=0.98e6, balance_shares=0.99e6)
+    both = [{**v, "classes": 3} for v in cover("2020-02-03", 2e6)]
+    assert one(versions + both, "2020-03-02")["shares_source"] == "balance_sheet"
+    assert one(versions + cover("2020-02-03", 2e6), "2020-03-02")["shares_source"] == "cover"
+
+
+def test_foreign_company_that_reports_like_a_domestic_one():
+    versions = [{**v, "form": "6-K"} for v in year()]
+    assert one(versions, "2020-03-02", like_domestic=True)["pe_ttm"] == 1.25
 
 
 def test_large_buyback_needs_both_counts():
     versions = year() + counts(basic_shares=1e6, balance_shares=0.76e6) + cover("2020-02-03", 0.75e6)
     assert one(versions, "2020-03-02")["shares"] == 750_000
-    assert one(versions, "2020-03-02", one_class=True)["shares_source"] == "diluted_average"       # ONE_CLASS
+    assert one(versions, "2020-03-02", one_class=True)["shares_source"] == "basic_average"         # ONE_CLASS
 
 
 def test_diluted_average_is_the_yardstick_when_there_is_no_basic_one():
@@ -160,7 +194,7 @@ def test_rounded_cover_count_gives_way_to_the_balance_sheet():
 def test_cover_count_older_than_the_report_is_not_used():
     versions = year() + counts(basic_shares=1e6) + cover("2019-11-01", 0.95e6, filed="2019-11-01", number=3)
     assert one(versions, "2020-01-02")["shares_source"] == "cover"
-    assert one(versions, "2020-03-02")["shares_source"] == "diluted_average"
+    assert one(versions, "2020-03-02")["shares_source"] == "basic_average"
 
 
 @pytest.mark.parametrize("ex_date, shares", [("2020-02-20", 3.84e6), ("2020-02-05", 0.96e6)])
@@ -172,7 +206,7 @@ def test_split_moves_the_exact_count_only_after_the_filing(ex_date, shares):
 def test_exact_count_after_a_merger_or_the_listing_fills_the_market_value_but_not_pe():
     """The average began before, the count is from after: up to 50 times the average is believed."""
     versions = year() + counts(basic_shares=0.98e6) + cover("2020-02-03", 9e6)
-    assert one(versions, "2020-03-02")["shares_source"] == "diluted_average"                       # no known reason: a slip
+    assert one(versions, "2020-03-02")["shares_source"] == "basic_average"                         # no known reason: a slip
     got = one(versions, "2020-03-02", issues=[date(2020, 1, 20)])
     assert (got["shares"], got["pe_status"]) == (9e6, "share_count_changed")
     assert one(versions, "2020-03-02", issues=[date(2020, 2, 20)])["market_cap_status"] == "share_count_changed"

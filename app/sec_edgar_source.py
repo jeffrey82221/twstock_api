@@ -96,9 +96,11 @@ NCI_INCOME = frozenset({"us-gaap:NetIncomeLossAttributableToNoncontrollingIntere
 COVER_SHARES = "dei:EntityCommonStockSharesOutstanding"
 BALANCE_SHARES = "us-gaap:CommonStockSharesOutstanding"
 TOTAL_EQUITY = "us-gaap:StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest"
-NCI_EQUITY = "us-gaap:MinorityInterest"
+NCI_EQUITY = ("us-gaap:MinorityInterest", "us-gaap:MinorityInterestInJointVentures")
+# Outside the equity on the balance sheet, so the total does not have it.
+REDEEMABLE_NCI = ("us-gaap:RedeemableNoncontrollingInterestEquityCarryingAmount", "us-gaap:RedeemableNoncontrollingInterestEquityCommonCarryingAmount")
 BASIC_SHARES = ("us-gaap:WeightedAverageNumberOfSharesOutstandingBasic", "us-gaap:WeightedAverageNumberOfShareOutstandingBasicAndDiluted")
-FOR_VALUATION = frozenset({COVER_SHARES, BALANCE_SHARES, TOTAL_EQUITY, NCI_EQUITY, *BASIC_SHARES})
+FOR_VALUATION = frozenset({COVER_SHARES, BALANCE_SHARES, TOTAL_EQUITY, *NCI_EQUITY, *REDEEMABLE_NCI, *BASIC_SHARES})
 CONCEPTS = frozenset(c for concepts in METRICS.values() for c in concepts) | NCI_INCOME | FOR_VALUATION
 CONCEPTS_KEY = ",".join(sorted(CONCEPTS))
 
@@ -603,17 +605,21 @@ def _versions(folder: Path, cik: int, _stamp: tuple) -> tuple[dict, ...]:
 def valuation_facts(cik: int) -> list[dict]:
     """What us_valuation.py needs and `versions` does not have, one row per filing, metric and date:
     cover_shares     the exact number of shares on the cover page (`period_end`: the day of the count). Upstream has no value when
-                     the cover gives each class on its own, and for a few companies gives only the listed class.
+                     the cover gives each class on its own: then the sum of the classes from sec_cover_pages.py, if it was read.
+                     `classes` is how many there are, None for a number of upstream.
     balance_shares   the number of shares outstanding on the balance sheet
     basic_shares     the average without options and convertible bonds, all classes: the yardstick for the two counts. Filed in
                      thousands or millions by mistake, it is put right when net income / EPS of the same filing shows it
     equity_from_total   the parent's part of the equity where a filing only tags the total: the total less the noncontrolling
-                     interests of the same day, or the total when the filing has no noncontrolling interests at all"""
+                     interests of the same day, or the total when the filing has no noncontrolling interests at all, or only
+                     redeemable ones, which are not part of the equity"""
+    from . import sec_cover_pages
+
     facts, filings = _load(cik, "facts.json.gz"), {f["accession_number"]: f for f in stored_filings(cik)}
-    with_nci = {row[3] for c in (*NCI_INCOME, NCI_EQUITY) for rows in facts.get(c, {}).values() for row in rows}
+    with_nci = {row[3] for c in (*NCI_INCOME, *NCI_EQUITY) for rows in facts.get(c, {}).values() for row in rows}
     values: dict[str, dict[tuple, float]] = {}
     for name, unit, concepts in (("cover_shares", "shares", (COVER_SHARES,)), ("balance_shares", "shares", (BALANCE_SHARES,)),
-                                 ("basic_shares", "shares", BASIC_SHARES), ("total", "USD", (TOTAL_EQUITY,)), ("nci", "USD", (NCI_EQUITY,)),
+                                 ("basic_shares", "shares", BASIC_SHARES), ("total", "USD", (TOTAL_EQUITY,)), ("nci", "USD", NCI_EQUITY), ("redeemable", "USD", REDEEMABLE_NCI),
                                  ("parent", "USD", ("us-gaap:StockholdersEquity",))):
         found = values.setdefault(name, {})
         for concept in concepts:
@@ -627,12 +633,18 @@ def valuation_facts(cik: int) -> list[dict]:
             values["basic_shares"][key] = value * next((k for k in (1e3, 1e6) if abs(times / k - 1) < 0.25), 1)
     values["equity_from_total"] = {}
     for key, total in values.pop("total").items():
-        if key not in values["parent"] and (key in values["nci"] or key[0] not in with_nci):
+        if key not in values["parent"] and (key in values["nci"] or key in values["redeemable"] or key[0] not in with_nci):
             values["equity_from_total"][key] = total - values["nci"].get(key, 0)
-    del values["parent"], values["nci"]
+    del values["parent"], values["nci"], values["redeemable"]
+    classes = {}
+    for accession, page in sec_cover_pages.stored(cik).items():
+        if page["counts"]:
+            values["cover_shares"] = {k: v for k, v in values["cover_shares"].items() if k[0] != accession}
+            values["cover_shares"][accession, None, page["date"]] = sum(page["counts"])
+            classes[accession] = len(page["counts"])
     return [{"metric": name, "unit": "USD" if name == "equity_from_total" else "shares", "period_start": start, "period_end": end,
              "period_type": period_type(start and date.fromisoformat(start), date.fromisoformat(end)), "value": value,
-             "accession_number": accession, "scale_suspect": False,
+             "accession_number": accession, "scale_suspect": False, "classes": classes.get(accession) if name == "cover_shares" else None,
              **{k: filings[accession][k] for k in ("form", "filing_date", "available_at", "available_date")}}
             for name, found in values.items() for (accession, start, end), value in found.items() if accession in filings]
 

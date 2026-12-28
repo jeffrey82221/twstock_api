@@ -8,8 +8,9 @@ For a trading day T:
 * **Market value** = the close that was paid x the shares outstanding, the best number of the newest report (`shares_source`):
   `cover`, the count on the cover page a few days before the filing; `balance_sheet`, the count at the end of the period, also
   used when the cover only has a rounded number;
-  `diluted_average`, which also has options and convertible bonds. A count that does not fit the averages of the same
-  report (`_fits`) has only one of several share classes, or is a slip, and is not used. All classes are valued at the
+  `basic_average`, the average over the newest period; `diluted_average`, which also has options and convertible bonds. A
+  count that does not fit the averages of the same report (`_fits`) has only one of several share classes, or is a slip,
+  and is not used. All classes are valued at the
   price of the listed one.
 * **Splits.** The count is moved to T by the splits after its filing date: a report states its shares for the splits before
   it was filed (SEC staff, SAB topic 4.C). A cover page that still had the count before
@@ -45,8 +46,11 @@ COUNT_AGREED = 0.7              # enough when the cover page and the balance she
 COUNT_TO_DILUTED = 0.55         # below, the basic average has one class only too (Nextracker after its listing)
 ROUNDED_DIGITS = 3              # a cover page with "2.5 billion" is up to 2% off: the balance sheet is better
 COUNT_MAX_LAG_DAYS = 100        # between the day of the count on the cover page and the filing
-# The exact counts of these leave out shares with the same rights: exchangeable shares (LULU), class B (MBLY, VSH).
-ONE_CLASS = frozenset({"LULU", "MBLY", "VSH"})
+USUAL_RANGE = (0.7, 1.4)        # a sum of classes / the median of the last three, without any average; / the average at most
+# The exact counts of these leave out shares with the same rights, also on the cover page: exchangeable shares (LULU), class B (MBLY).
+ONE_CLASS = frozenset({"LULU", "MBLY"})
+# Foreign companies whose reports have every quarter in dollars and whose listed share is one ordinary share.
+LIKE_DOMESTIC = frozenset({"ARM"})
 SHARE_SCALE = 50                # some reports give thousands of shares as shares; no split or merger is that large
 EXTRA_METRICS = frozenset({"cover_shares", "balance_shares", "basic_shares", "equity_from_total"})      # sec_edgar_source.valuation_facts
 METRICS = EXTRA_METRICS | frozenset({"net_income", "revenue", "equity", "diluted_shares", "eps_diluted"})
@@ -57,7 +61,7 @@ STATUSES = {
     "loss": "近四季淨利為零或負，不計本益比",
     "negative_equity": "淨值為零或負，不計股價淨值比",
     "no_revenue": "近四季營收為零或負",
-    "foreign_filer": "申報 20-F、40-F、6-K：幣別、ADR 換股比率或季報不足，無法可靠換算",
+    "foreign_filer": "申報 20-F、40-F、6-K：幣別、ADR 換股比率或季報不足，無法可靠換算（ARM 每季用美元申報，照一般公司計算）",
     "not_usd": "財報不是美元",
     "stale": f"最新財報的期末已超過 {MAX_AGE_DAYS} 天",
     "missing_net_income": "湊不出連續四季的歸屬母公司淨利",
@@ -175,14 +179,16 @@ def _conflict(rows: dict[tuple, dict], shares: dict) -> bool:
     return abs(income["value"] / eps["value"] / shares["value"] - 1) > SHARE_CONFLICT
 
 
-def _fits(count: float, basic: Optional[dict], diluted: Optional[dict], other: Optional[float], is_reset: bool) -> bool:
+def _fits(count: float, basic: Optional[dict], diluted: Optional[dict], other: Optional[float], is_reset: bool, usual: Optional[float] = None) -> bool:
     """Whether an exact count can be the whole company's. `is_reset`: the average began before a merger or the listing, so
-    the count may be far larger. `other`: the other exact count of the report, which must agree when there is no average."""
+    the count may be far larger. `other`: the other exact count of the report, which must agree when there is no average.
+    `usual`: for a count added up from the classes, the median of the last three. It is the yardstick for a report
+    with neither, and such a sum must be near the average: a cover page may also list the units of a subsidiary (Broadcom 2016)."""
     agreed = bool(other) and abs(count / other - 1) <= 0.05
     if basic is None:
-        return agreed
+        return agreed or bool(usual) and not other and USUAL_RANGE[0] <= count / usual <= USUAL_RANGE[1]
     ratio = count / basic["value"]
-    low, high = COUNT_AGREED if agreed else COUNT_RANGE[0], SHARE_SCALE if is_reset else COUNT_RANGE[1]
+    low, high = COUNT_AGREED if agreed else COUNT_RANGE[0], SHARE_SCALE if is_reset else USUAL_RANGE[1] if usual else COUNT_RANGE[1]
     return low <= ratio <= high and not (diluted and count < COUNT_TO_DILUTED * diluted["value"])
 
 
@@ -205,17 +211,32 @@ def _outstanding(rows: dict[tuple, dict], end: date, resets: Iterable[str]) -> O
     cover = last(r for (name, _, _, _), r in rows.items() if name == "cover_shares" and _day(r["period_end"]) >= end - timedelta(days=MAX_GAP_DAYS)
                  and 0 <= (_day(r["filing_date"]) - _day(r["period_end"])).days <= COUNT_MAX_LAG_DAYS)
     balance = last(r for (name, _, _, e), r in rows.items() if name == "balance_shares" and abs((_day(e) - end).days) <= MAX_GAP_DAYS)
+    by_class = sorted((r["period_end"], r["value"]) for (name, _, _, _), r in rows.items() if name == "cover_shares" and (r.get("classes") or 0) > 1)
+    is_sum = bool(cover) and (cover.get("classes") or 0) > 1
     order = [("cover", cover, balance), ("balance_sheet", balance, cover)]
     if cover and balance and _digits(cover["value"]) <= ROUNDED_DIGITS < _digits(balance["value"]):
         order.reverse()
+    if is_sum and balance and cover["value"] > USUAL_RANGE[1] * balance["value"] and not any(balance["period_end"] < d <= cover["period_end"] for d in resets):
+        order.reverse()                       # also after a merger, when the average says nothing
     for source, row, other in order:
-        if row and _fits(row["value"], basic, diluted, other and other["value"], any(basic and basic["period_start"] < d <= row["period_end"] for d in resets)):
+        usual = median(value for _, value in by_class[-3:]) if row is cover and is_sum else None
+        if row and _fits(row["value"], basic, diluted, other and other["value"],
+                         any(basic and basic["period_start"] < d <= row["period_end"] for d in resets), usual):
             return {"value": row["value"], "date": row["period_end"], "source": source, "filing_date": row["filing_date"],
                     "to_basic": basic and row["value"] / basic["value"]}
     return None
 
 
-def snapshot(rows: dict[tuple, dict], resets: Iterable[str] = (), one_class: bool = False) -> dict[str, Any]:
+def _basic(rows: dict[tuple, dict], diluted: dict) -> Optional[dict]:
+    """The basic average of the period of `diluted` as an `_outstanding`, dated on the first day of the period: whatever
+    changed the share count since then is not fully in it."""
+    row = rows.get(("basic_shares", "shares", diluted["period_start"], diluted["period_end"]))
+    if not row or not COUNT_TO_DILUTED <= row["value"] / diluted["value"] <= 1.02:
+        return None
+    return {"value": row["value"], "date": row["period_start"], "source": "basic_average", "filing_date": row["filing_date"], "to_basic": 1.0}
+
+
+def snapshot(rows: dict[tuple, dict], resets: Iterable[str] = (), one_class: bool = False, like_domestic: bool = False) -> dict[str, Any]:
     """The inputs of the multiples from the versions known on one day. `status` has the reason of every missing one."""
     newest = max((r for r in rows.values() if r["metric"] not in EXTRA_METRICS), key=lambda r: r["available_at"])
     out: dict[str, Any] = {k: None for k in (
@@ -225,7 +246,7 @@ def snapshot(rows: dict[tuple, dict], resets: Iterable[str] = (), one_class: boo
     out["newest_accession"], out["newest_form"] = newest["accession_number"], newest["form"]
     status = dict.fromkeys(("diluted_shares", "net_income", "revenue", "equity"), "ok")
     out["status"] = status
-    if newest["form"].startswith(FOREIGN_FORMS):
+    if newest["form"].startswith(FOREIGN_FORMS) and not like_domestic:
         out["status"] = dict.fromkeys(status, "foreign_filer")
         return out
     flows = [r for (name, unit, _, _), r in rows.items() if name in ("net_income", "revenue", "eps_diluted")
@@ -279,12 +300,14 @@ def snapshot(rows: dict[tuple, dict], resets: Iterable[str] = (), one_class: boo
         if _conflict(rows, shares) or not 1 / SHARE_SCALE < shares["value"] / usual < SHARE_SCALE:
             status["diluted_shares"] = "share_count_conflict"
     count = None if one_class else _outstanding(rows, _day(end), resets)
+    if count is None and status["diluted_shares"] == "ok":
+        count = _basic(rows, shares)
     if count:
         out.update({f"outstanding_{k}": count[k] for k in ("date", "source", "filing_date", "to_basic")}, outstanding_shares=count["value"])
     return out
 
 
-def bases(versions: Iterable[dict], resets: Iterable[str] = (), one_class: bool = False) -> list[dict[str, Any]]:
+def bases(versions: Iterable[dict], resets: Iterable[str] = (), one_class: bool = False, like_domestic: bool = False) -> list[dict[str, Any]]:
     """One snapshot for every day on which new numbers changed something, oldest first (`basis_date`: Taipei date)."""
     rows: dict[tuple, dict] = {}
     out: list[dict[str, Any]] = []
@@ -294,7 +317,7 @@ def bases(versions: Iterable[dict], resets: Iterable[str] = (), one_class: bool 
         for r in batch:
             rows[r["metric"], r["unit"], r["period_start"], r["period_end"]] = r
         if any(r["metric"] not in EXTRA_METRICS for r in rows.values()):
-            found = snapshot(rows, resets, one_class)
+            found = snapshot(rows, resets, one_class, like_domestic)
             if not out or {k: v for k, v in out[-1].items() if k != "basis_date"} != found:
                 out.append({"basis_date": day, **found})
 
@@ -433,7 +456,7 @@ def compute(symbol: str) -> dict[str, Any]:
         run = prices.newest_run(db, symbol)
         bars = list(prices.latest_rows(db, "bar", "trade_date", symbol).values())
         issues = [d for d, e in prices.known_events(symbol).items() if e.kind == "share_issue"]
-        found = bases(versions, [bars[0]["trade_date"], *(d.isoformat() for d in issues)], symbol in ONE_CLASS)
+        found = bases(versions, [bars[0]["trade_date"], *(d.isoformat() for d in issues)], symbol in ONE_CLASS, symbol in LIKE_DOMESTIC)
         days = valuations(bars, found, until, issues)
 
         def kind(old: Optional[dict]) -> str:

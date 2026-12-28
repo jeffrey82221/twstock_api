@@ -243,7 +243,10 @@ def test_numbers_for_the_valuation_are_not_metrics(upstream):
 @pytest.mark.parametrize("facts, equity", [
     ({"StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest": 500}, 500),                                    # no NCI at all
     ({"StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest": 500, "MinorityInterest": 40}, 460),
+    ({"StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest": 500, "MinorityInterestInJointVentures": 40}, 460),
     ({"StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest": 500, "NetIncomeLossAttributableToNoncontrollingInterest": 3}, None),
+    ({"StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest": 500, "NetIncomeLossAttributableToNoncontrollingInterest": 3,
+      "RedeemableNoncontrollingInterestEquityCarryingAmount": 60}, 500),                                                       # outside the equity
     ({"StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest": 500, "StockholdersEquity": 470}, None),        # the metric has it
 ])
 def test_equity_of_the_parent_from_the_total(upstream, facts, equity):

@@ -2,13 +2,14 @@
 
     python tools/sec_update.py                      # how many companies are missing or old, and what it would cost
     python tools/sec_update.py download [TICKER ...]  # download them; --max-age-hours 24 skips what is newer
+    python tools/sec_update.py covers               # the share count by class where `download` has none, for the market value
     python tools/sec_update.py aliases              # English names of the Taiwan-listed companies (one 100 MB file)
     python tools/sec_update.py mentions             # search the filings for them, and read the documents found
     python tools/sec_update.py agreements           # the Item 1.01 section of every 8-K that has one
     python tools/sec_update.py annual               # Item 1 and Exhibit 21 of every 10-K; the documents stay in the cache
     python tools/sec_update.py clear-block          # after a person has looked at why the SEC refused
 
-`mentions`, `agreements` and `annual` need `download` first, `mentions` also `aliases`. Stopped halfway, they go on where they were.
+`covers`, `mentions`, `agreements` and `annual` need `download` first, `mentions` also `aliases`. Stopped halfway, they go on where they were.
 Then fill the database: crawl_insert_filtered on `sec_update_list`, `sec_text_update_list` and `sec_annual_update_list` (db/poc/README.md).
 """
 from __future__ import annotations
@@ -21,7 +22,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from app import sec_aliases, sec_annual_filings as annual, sec_client, sec_edgar_source as src, sec_filing_text as text  # noqa: E402
+from app import sec_aliases, sec_annual_filings as annual, sec_client, sec_cover_pages as covers, sec_edgar_source as src, sec_filing_text as text  # noqa: E402
 from app.errors import UpstreamFetchError  # noqa: E402
 
 WORKERS = 4
@@ -81,6 +82,28 @@ async def _in_batches(todo: list, read, save) -> None:
         finally:
             save(done)
         print(f"{min(at + SAVE_EVERY, len(todo))}/{len(todo)} in {time.time() - started:.0f} s", flush=True)
+
+
+async def _covers() -> int:
+    todo = [(cik, accession) for cik in src.scope() if src.last_checked(cik) for accession in covers.plan(cik)]
+    empty = 0
+    print(f"{len(todo)} cover pages to read", flush=True)
+
+    async def read(row):
+        return row, await covers.read(*row)
+
+    def save(done):
+        nonlocal empty
+        by_cik = {}
+        for (cik, accession), entry in done:
+            by_cik.setdefault(cik, {})[accession] = entry
+            empty += not entry["counts"]
+        for cik, entries in by_cik.items():
+            covers.store(cik, entries)
+
+    await _in_batches(todo, read, save)
+    print(f"{len(todo) - empty} with a share count, {empty} without")
+    return 0
 
 
 async def _aliases() -> int:
@@ -159,7 +182,7 @@ async def _annual() -> int:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("command", nargs="?", choices=["plan", "download", "aliases", "mentions", "agreements", "annual", "clear-block"], default="plan")
+    parser.add_argument("command", nargs="?", choices=["plan", "download", "covers", "aliases", "mentions", "agreements", "annual", "clear-block"], default="plan")
     parser.add_argument("tickers", nargs="*")
     parser.add_argument("--max-age-hours", type=float, default=24)
     args = parser.parse_args()
@@ -167,9 +190,9 @@ def main() -> int:
         print(f"was: {sec_client.block_status()}")
         sec_client.clear_block()
         return 0
-    if args.command in ("aliases", "mentions", "agreements", "annual"):
+    if args.command in ("covers", "aliases", "mentions", "agreements", "annual"):
         try:
-            return asyncio.run({"aliases": _aliases, "mentions": _mentions, "agreements": _agreements, "annual": _annual}[args.command]())
+            return asyncio.run({"covers": _covers, "aliases": _aliases, "mentions": _mentions, "agreements": _agreements, "annual": _annual}[args.command]())
         except (UpstreamFetchError, src.NoData) as exc:
             print(exc, file=sys.stderr)
             return 2

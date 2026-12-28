@@ -2403,8 +2403,9 @@ class UsValuationDay(BaseModel):
     trade_date: date = Field(..., description="交易日（美東）。")
     basis_date: date = Field(..., description="使用的財報依據（`bases[].basis_date`）。")
     shares: int | None = Field(None, description="換算到當天分割基準的流通股數（全部股別）。")
-    shares_source: Literal["cover", "balance_sheet", "diluted_average"] | None = Field(
-        None, description="`cover` 申報封面的流通股數；`balance_sheet` 資產負債表的流通股數；`diluted_average` 前兩者沒有或不可信，改用稀釋平均股數（略高）。")
+    shares_source: Literal["cover", "balance_sheet", "basic_average", "diluted_average"] | None = Field(
+        None, description="`cover` 申報封面的流通股數（分股別列出時是加總）；`balance_sheet` 資產負債表的流通股數；"
+                          "`basic_average` 前兩者沒有或不可信，改用基本平均股數；`diluted_average` 連基本平均也沒有，用稀釋平均股數（略高）。")
     market_cap: int | None = Field(None, description="市值（美元）：當天實際收盤價 × `shares`。")
     pe_ttm: float | None = Field(None, description="本益比：股價 ÷ 近四季稀釋 EPS，以股價 × 稀釋平均股數 ÷ 歸屬母公司淨利計算，和市值的股數不同。虧損時空白。")
     pb: float | None = Field(None, description="股價淨值比：市值 ÷ 歸屬母公司權益。")
@@ -2436,9 +2437,9 @@ class UsValuationBasis(BaseModel):
     equity_date: date | None = Field(None, description="權益的日期。")
     equity_basis: Literal["parent", "from_total"] | None = Field(
         None, description="`from_total`：公司只申報權益總額，扣掉同日少數股權；整份申報沒有少數股權時就是總額。")
-    outstanding_shares: float | None = Field(None, description="申報的流通股數，還沒換算分割；沒有可信的數字時空白。")
-    outstanding_date: date | None = Field(None, description="流通股數的計算日。")
-    outstanding_source: Literal["cover", "balance_sheet"] | None = Field(None, description="同 `shares_source`。")
+    outstanding_shares: float | None = Field(None, description="市值用的股數，還沒換算分割；連基本平均股數都沒有時空白。")
+    outstanding_date: date | None = Field(None, description="股數的計算日；`basic_average` 是平均期間的第一天。")
+    outstanding_source: Literal["cover", "balance_sheet", "basic_average"] | None = Field(None, description="同 `shares_source`。")
     outstanding_filing_date: date | None = Field(None, description="該股數的申報日；之後生效的分割才需要換算。")
     outstanding_to_basic: float | None = Field(None, description="流通股數 ÷ 同期基本平均股數（沒有就用稀釋的），用來檢查是否只含一種股別或填錯單位；兩者都沒有申報時空白。")
     diluted_shares: float | None = Field(None, description="申報的稀釋加權平均股數，還沒換算分割。")
