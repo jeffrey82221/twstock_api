@@ -415,15 +415,40 @@ def _is_scale_error(ratio: float) -> bool:
     return any(abs(abs(ratio) / k - 1) < 0.02 for k in (1e3, 1e6, 1e-3, 1e-6))
 
 
-def _scale_suspect(key: tuple, value: float, before: Optional[dict], values: dict[tuple, dict[str, float]]) -> bool:
-    """About 1,000 or 1,000,000 times the version before it, or share counts that far from net income / EPS. Numbers stay
-    as filed: which of two versions is wrong is not always knowable."""
+def _eps_suspect(key: tuple, value: float, values: dict[tuple, dict[str, float]], latest: dict[tuple, dict]) -> bool:
+    """EPS about 1,000 times what net income / shares of the same report gives (Bloom Energy's 10-Q of 2025-10 has $100 for
+    $0.10). Only when the share count is in line with the one known before and the EPS is not, else one of the others is wrong."""
     metric, _, start, end = key
+    names = ("diluted_shares", "basic_shares") if metric == "eps_diluted" else ("basic_shares", "diluted_shares")
+    one = lambda name: next((set(f.values()) for k, f in values.items() if k[0] == name and k[2:] == (start, end)), set())  # noqa: E731
+    income = one("net_income") or one("net_income_including_nci")
+    name = next((n for n in names if one(n)), None)
+    if not name or len(income) != 1 or len(one(name)) != 1:
+        return False
+    (income,), (shares,) = income, one(name)
+    if not income or shares <= 0 or 1 / 100 < abs(income / shares / value) < 100:
+        return False
+
+    def known(of: str) -> Optional[float]:
+        rows = [r for k, r in latest.items() if k[0] == of and k[3] < end and r["value"] and not r["scale_suspect"]]
+        return max(rows, key=lambda r: (r["period_end"], r["available_at"]))["value"] if rows else None
+
+    count, eps = known(name), known(metric)
+    return bool(count and eps) and 1 / 10 < shares / count < 10 and abs(value / eps) > 30
+
+
+def _scale_suspect(key: tuple, value: float, before: Optional[dict], values: dict[tuple, dict[str, float]], latest: dict[tuple, dict]) -> bool:
+    """About 1,000 or 1,000,000 times the version before it, or share counts or EPS that far from the net income of the
+    report. Numbers stay as filed: which of two versions is wrong is not always knowable."""
+    metric, _, start, end = key
+    if metric in ("eps_basic", "eps_diluted") and abs(value) >= 1 and _eps_suspect(key, value, values, latest):
+        return True
     if metric == "diluted_shares" and value:
-        income = [v for k, f in values.items() if k[0] == "net_income" and k[2:] == (start, end) for v in f.values()]
+        income = next((found for name in ("net_income", "net_income_including_nci")      # some only tag the group's
+                       if (found := [v for k, f in values.items() if k[0] == name and k[2:] == (start, end) for v in f.values()])), [])
         eps = [v for k, f in values.items() if k[0] == "eps_diluted" and k[2:] == (start, end) for v in f.values()]
         if len(set(income)) == len(set(eps)) == 1 and abs(eps[0]) >= 0.02 and income[0]:
-            return not 1 / 100 < abs(income[0] / eps[0] / value) < 100
+            return not 1 / 100 < abs(income[0] / eps[0] / value) < 100 and not _eps_suspect(("eps_diluted", key[1], start, end), eps[0], values, latest)
     return bool(before and before["value"] and value and not before["scale_suspect"]
                 and _is_scale_error(value / before["value"]))
 
@@ -442,7 +467,8 @@ def _choose(values: dict[tuple, dict[str, float]]) -> dict[tuple, tuple[str, boo
     newest: dict[tuple, tuple[str, str]] = {}
     for key, found in values.items():
         metric, unit, start, end = key
-        best = next(c for c in METRICS[metric] if c in found)
+        # A zero gives way to a number: Eaton's 10-Ks for 2013-2016 tag its parent company's `Revenues` of 0 next to the sales
+        best = next((c for c in METRICS[metric] if found.get(c)), None) or next(c for c in METRICS[metric] if c in found)
         gross = min(values.get(("gross_profit", unit, start, end), {}).values(), default=None)
         if gross is not None and metric in ("revenue", "cost_of_revenue"):
             revenues = values.get(("revenue", unit, start, end), {}).values()
@@ -539,7 +565,7 @@ def build_versions(facts: dict, filings: list[dict]) -> list[dict]:
                 continue                    # a mistyped year
             if before and not before["is_derived"] and before["concept"] != concept and not is_main:
                 continue                    # a side number of this filing does not replace the known one
-            suspect = _scale_suspect(key, value, before, values)
+            suspect = _scale_suspect(key, value, before, values, latest)
             if add(key, filing, accession, value, concept, alternatives=others, scale_suspect=suspect):
                 if not before or before["is_derived"]:
                     changed.append((key, True))
