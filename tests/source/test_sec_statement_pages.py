@@ -9,13 +9,14 @@ from app.sec_client import SecNotFound
 
 def row(concept, *cells):
     label = f"""<td class="pl"><a onclick="Show.showAR( this, 'defref_{concept}', window );">x</a></td>"""
-    return f"<tr>{label}{''.join(f'<td class=\"nump\">{c}<span></span></td>' for c in cells)}</tr>"
+    return "<tr>" + label + "".join(f'<td class="nump">{c}<span></span></td>' for c in cells) + "</tr>"
 
 
 def page(title, columns, *rows, months="12 Months Ended"):
-    head = f'<tr><th class="tl" colspan="1"><div><strong>{title}</strong></div></th><th class="th" colspan="2">{months}</th></tr>' if months else \
-        f'<tr><th class="tl"><div>{title}</div></th></tr>'
-    return f'<table class="report">{head}<tr>{"".join(f"<th class=\"th\"><div>{c}</div></th>" for c in columns)}</tr>{"".join(rows)}</table>'
+    head = f'<tr><th class="tl" colspan="1"><div><strong>{title}</strong></div></th>'
+    head += f'<th class="th" colspan="2">{months}</th></tr>' if months else "</tr>"
+    days = "".join(f'<th class="th"><div>{c}</div></th>' for c in columns)
+    return f'<table class="report">{head}<tr>{days}</tr>{"".join(rows)}</table>'
 
 
 COLUMNS = ("Dec. 31, 2019<br> TWD ($)<br> $ / shares", "Dec. 31, 2019<br> USD ($)<br> $ / shares", "Dec. 31, 2018<br> TWD ($)<br> $ / shares")
