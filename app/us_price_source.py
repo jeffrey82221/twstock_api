@@ -9,7 +9,7 @@ and the benchmark ETFs.
 What the upstream does, measured 2026-12-27 over 231 symbols:
 * `Close` with `auto_adjust=False` is not what was paid: it is divided by every later split. So are the dividends and the
   volume. Yahoo also lists spin-offs as "splits" (IBM 2021), though nobody's share count changed.
-* A few adjustments are not in its list of events (ASML 2012, VSH 2010, ASX 2010-2012), and one listed event was not
+* A few adjustments are not in its list of events (ASML 2012, VSH 2010, ASX 2010-2012 and 2018), and one listed event was not
   applied to the prices (MOD 2026). US prices are whole cents since April 2001, which shows whether an undone price is
   right: `rebuild` uses that to choose, and `price_check` says when it could not.
 * Some spin-offs are listed as a cash dividend (Rockwell 2001) and some not at all (Aptiv 2026); a few old splits are

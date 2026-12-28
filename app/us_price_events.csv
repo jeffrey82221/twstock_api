@@ -18,6 +18,8 @@ ASX,2008-08-13,stock_dividend,,,
 ASX,2010-07-27,stock_dividend,,fit,not in Yahoo's list of events
 ASX,2011-08-12,stock_dividend,,fit,not in Yahoo's list of events
 ASX,2012-08-20,stock_dividend,,fit,not in Yahoo's list of events
+ASX,2013-07-30,doubtful_dividend,1,,the dividend of 2013-07-26 again: the 20-F has one cash dividend that year
+ASX,2018-04-18,doubtful_dividend,1.25,unadjusted,"share exchange into ASE Technology Holding (20-F filed 2018-03-28): 1.25 new depositary shares for each old one, not in Yahoo's list; Yahoo has cash on this day that no filing mentions"
 AVGO,2016-02-01,share_issue,,,paid with new shares: Broadcom Corporation
 AVT,1981-06-01,stock_dividend,,,
 BWA,2023-07-05,spin_off,1,,PHINIA
