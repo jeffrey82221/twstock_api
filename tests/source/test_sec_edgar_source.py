@@ -224,6 +224,33 @@ def test_share_counts_in_thousands_are_marked(upstream):
     assert {i["metric"]: i["scale_suspect"] for i in get()} == {"net_income": False, "eps_diluted": False, "diluted_shares": True}
 
 
+def test_share_counts_in_thousands_are_marked_when_only_the_group_income_is_tagged(upstream):
+    upstream.facts = d.company_facts(ProfitLoss=quarter(5_000_000), EarningsPerShareDiluted__USD_shares=quarter(0.5),
+                                     WeightedAverageNumberOfDilutedSharesOutstanding__shares=quarter(10_000))
+    assert {i["metric"] for i in get() if i["scale_suspect"]} == {"diluted_shares"}
+
+
+def test_eps_a_thousand_times_too_large_is_marked_and_the_correction_is_not(upstream):
+    def both(first, second, second_accn=d.Q2, filed="2025-08-27"):
+        return [*quarter(first), d.fact("2025-04-28", "2025-07-27", second, second_accn, filed)]
+    upstream.facts = d.company_facts(
+        ProfitLoss=both(5_000_000, 6_000_000),
+        EarningsPerShareDiluted__USD_shares=[*both(0.5, 600), d.fact("2025-04-28", "2025-07-27", 0.6, d.NEXT, "2026-05-20")],
+        WeightedAverageNumberOfDilutedSharesOutstanding__shares=both(10_000_000, 10_000_000))
+    before = {(i["metric"], i["value"]) for i in get("2025-09-30") if i["scale_suspect"]}
+    assert before == {("eps_diluted", 600)}                     # not the shares, which are right
+    assert not any(i["scale_suspect"] for i in get())
+
+
+def test_a_revenue_of_zero_gives_way_to_the_sales_under_another_concept(upstream):
+    upstream.facts = d.company_facts(Revenues=quarter(0), SalesRevenueNet=quarter(100))
+    item, = get()
+    assert (item["value"], item["concept"]) == (100, "us-gaap:SalesRevenueNet")
+    upstream.facts = d.company_facts(Revenues=quarter(0))
+    upstream.now += timedelta(days=1)
+    assert get("2026-12-27")[0]["value"] == 0                   # a company without revenue
+
+
 def valuation_facts(upstream, **facts):
     upstream.facts = d.company_facts(Revenues=quarter(100), **facts)
     get()
