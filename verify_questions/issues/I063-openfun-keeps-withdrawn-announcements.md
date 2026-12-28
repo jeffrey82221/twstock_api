@@ -4,7 +4,7 @@ title: 歐噴的重大訊息含官方已不列出的重複公告 → 2024-11-01 
 severity: S3                 # 有全文的公告全部正確；只有沒有全文的列會多算
 dimension: 準確性
 layer: L0（歐噴保留了官方查詢頁沒有的公告）
-status: diagnosed
+status: closed
 pop_tables: [openfun_material_info, raw_openfun_material_info]
 seeds: [openfun_material_info_day_list]
 found_by: [Q135（第 150 輪，第一次正式執行）]
@@ -47,7 +47,7 @@ L0：歐噴的清單含官方查詢頁沒有的公告。adapter 照上游原樣�
 
 ## 修復紀錄
 
-（文件修改在修復分支，見 `fixes/I063.md`）
+- PR #120（`50cf782`）合併，只有文件。第 152 輪修復同步：Q135 **8／8** → **closed**。
 
 ## 重爬與驗證
 

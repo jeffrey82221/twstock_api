@@ -4,7 +4,7 @@ title: SEC 申報把營收標成 0、股數或 EPS 差一千倍 → ETN 的市�
 severity: S2                 # 錯值會排到「最便宜」的最前面；BE 是目前的錯值
 dimension: 合理性
 layer: L1（`app/sec_edgar_source.py` 選科目與單位核對有漏洞）
-status: diagnosed
+status: closed
 pop_tables: [us_stock_valuation_basis, us_stock_valuation_daily, sec_financial]
 seeds: [us_stock_update_list, sec_update_list]
 found_by: [Q150（第 151 輪，第一次執行）]
@@ -46,6 +46,10 @@ WHERE (symbol, basis_date) IN (('ETN', '2015-04-30'), ('GPC', '2013-02-27'), ('B
 
 - **A（採用）**：候選有非 0 的數字時不取 0；股數改用合併淨利核對；新增 EPS 核對。錯的數字標 `scale_suspect`，估值不採用。
 - **B（不採用）**：自動乘或除一千。無法每次都確定哪一個數字錯。
+
+## 修復紀錄
+
+- PR #121（`a252476`）2026-12-29 部署：重啟 5002，重算 BE、ETN、GPC、MPWR，刪除並重載 5 家的 `sec_update_list`（7 列）。第 152 輪修復同步：Q150 C1、C3、C4 PASS，Q136 4／4、Q138 12／12、Q148 9／9；C2 剩下的 2 列是另一個根因，改由 I065 追蹤 → **closed**。
 
 ## 重爬與驗證
 

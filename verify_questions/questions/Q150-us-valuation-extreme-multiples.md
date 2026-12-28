@@ -7,7 +7,7 @@ stocks: [ETN, GPC, BE]
 window: {since: 2009-07-23}
 pop_tables: [us_stock_valuation_basis, us_stock_valuation_daily, us_stock_daily, sec_financial, sec_company]
 crawl: []                    # 唯讀：只檢查已載入的列
-issues: [I064]
+issues: [I064, I065]
 last_run: 2026-12-29
 ---
 
@@ -82,3 +82,4 @@ GROUP BY 1 HAVING max(p.last_date) - max(v.trade_date) > 10
 | 日期 | 結果 | run | 備註 |
 | --- | --- | --- | --- |
 | 2026-12-29 | 2／6 PASS，C1、C2、C3、C4 FAIL | [run](../runs/2026-12-29_Q150_r151.md) | 第 151 輪出題並第一次執行 |
+| 2026-12-29 | 5／6 PASS，C2 FAIL | [run](../runs/2026-12-29_Q150_r152.md) | 第 152 輪：PR #121 部署後回歸：[I064](../issues/I064-sec-scale-errors-in-valuation.md) 的 C1、C3、C4 已通過。C2 剩 2 列是同一個舊基礎造成 → 開 [I065](../issues/I065-stale-valuation-basis-after-correction.md)。 |

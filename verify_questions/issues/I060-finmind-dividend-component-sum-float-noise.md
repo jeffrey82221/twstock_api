@@ -12,7 +12,7 @@ found_by: [Q068（第 147 輪，批次收尾的全 passing 唯讀掃描）]
 
 ## 症狀（附可重現的 SQL）
 
-[Q068](../questions/Q068-dividend-yield-freshness-precision.md) C3（股利金額位數：FinMind ≤ 8 位小數，全表）第 147 輪 **FAIL 1**：
+[Q068](../questions/Q068-dividend-yield-event-freshness.md) C3（股利金額位數：FinMind ≤ 8 位小數，全表）第 147 輪 **FAIL 1**：
 
 ```sql
 SELECT stk_code, reference_date, cash_dividend, stock_dividend FROM pop.dividend

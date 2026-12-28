@@ -147,3 +147,4 @@ WHERE p.value IS DISTINCT FROM e.own OR g.value IS DISTINCT FROM e.grp
 | --- | --- | --- | --- |
 | 2026-12-26 | 試跑 C1–C12 全部 0 違規 | — | 拋棄式 Postgres（pg_ivm）加分支 API，220 個 CIK 共 338,823 列；共用資料庫部署後再正式跑 |
 | 2026-12-29 | 12／12 PASS | [run](../runs/2026-12-29_Q138_r150.md) | 第 150 輪第一次正式執行 |
+| 2026-12-29 | 12／12 PASS | [run](../runs/2026-12-29_Q138_r152.md) | 第 152 輪：PR #121 部署、5 家公司重載後回歸。 |
