@@ -570,6 +570,13 @@ def compute(symbol: str) -> dict[str, Any]:
             return "first" if old is None or (old["obtained_date"] == today and old["change_type"] == "first") else "revised"
 
         known = prices.latest_rows(db, "basis", "basis_date", symbol)
+        # A corrected number can leave a day without a change. Its stored row must not stay the newest version: from now
+        # on it says what the basis before it says.
+        for day in sorted(set(known) - {row["basis_date"] for row in found}):
+            before = [row for row in found if row["basis_date"] < day]
+            if before:
+                found.append({**before[-1], "basis_date": day})
+        found.sort(key=lambda row: row["basis_date"])
         for row in found:
             old, content = known.get(row["basis_date"]), json.dumps(row, sort_keys=True)
             if not old or old["content"] != content:
