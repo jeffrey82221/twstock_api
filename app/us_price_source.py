@@ -13,7 +13,7 @@ What the upstream does, measured 2026-12-27 over 231 symbols:
   applied to the prices (MOD 2026). US prices are whole cents since April 2001, which shows whether an undone price is
   right: `rebuild` uses that to choose, and `price_check` says when it could not.
 * Some spin-offs are listed as a cash dividend (Rockwell 2001) and some not at all (Aptiv 2026); a few old splits are
-  missing (Lowe's 1983). EVENTS_FILE corrects them. When what was given to the holders has no known value, the return of
+  missing (Lowe's 1983). A few dividends have a wrong amount (Eaton 2020) or are missing (Verizon 1997). EVENTS_FILE corrects them. When what was given to the holders has no known value, the return of
   that day is not usable and `return_status` says so: nothing is estimated. `review` lists days that look like more of these.
 * Long stretches without a single trade are filler (HUBB before 1994-10-31): dropped, and named in `excluded_ranges`.
 * Delisted companies disappear. A company that is delisted later keeps the history stored here.
@@ -97,9 +97,11 @@ def symbols() -> list[str]:
 class Event:
     ex_date: date
     kind: str                       # share_split, stock_dividend, spin_off, recapitalization, different_security, unclassified,
-                                    # special_dividend, doubtful_dividend (upstream's cash did not move the price), share_issue
+                                    # special_dividend, doubtful_dividend (upstream's cash is wrong and the right amount is not known),
+                                    # corrected_dividend (upstream's cash is wrong or missing: `dividend` replaces it), share_issue
     share_ratio: Optional[float]    # new shares for one old share; None: not known, or not a plain exchange
     price_ratio: Optional[str] = None   # only for events Yahoo does not list: a number, "fit", or "unadjusted" (nor applied: share_ratio)
+    dividend: Optional[float] = None    # corrected_dividend: dollars per share as paid on that day, from a filing or the company
 
 
 @lru_cache(maxsize=2)
@@ -109,7 +111,8 @@ def _read_events(path: Path, _mtime: float) -> dict[str, dict[date, Event]]:
         for row in csv.DictReader(handle):
             day = date.fromisoformat(row["ex_date"])
             out.setdefault(row["symbol"], {})[day] = Event(
-                day, row["kind"], float(row["share_ratio"]) if row["share_ratio"] else None, row["price_ratio"] or None)
+                day, row["kind"], float(row["share_ratio"]) if row["share_ratio"] else None, row["price_ratio"] or None,
+                float(row["dividend"]) if row["dividend"] else None)
     return out
 
 
@@ -261,14 +264,14 @@ def rebuild(symbol: str, rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
             undo[i], checks[i] = total, check if check == "failed" or rows[i]["day"] >= CENTS_SINCE else "not_testable"
 
     # events without a price ratio: what was given stands in the dividends, or its value is not known
-    events |= {day: e for day, e in known.items() if day not in events and e.kind in ("spin_off", "special_dividend", "doubtful_dividend")}
+    events |= {day: e for day, e in known.items() if day not in events and e.kind in ("spin_off", "special_dividend", "doubtful_dividend", "corrected_dividend")}
     out, split_factor, return_factor, before = [], 1.0, 1.0, None
     for i, r in enumerate(rows):
         f, day = undo[i], r["day"]
         event, ratio = events.get(day), ratios.get(day, 1.0)
         if day in listed and day == first:
             ratio = 1.0                                 # before the history starts
-        dividend = r["dividend"] * f
+        dividend = event.dividend if event and event.dividend is not None else r["dividend"] * f
         split_factor *= ratio
         status = "ok"
         if before and event:

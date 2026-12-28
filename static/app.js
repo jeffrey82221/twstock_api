@@ -1518,7 +1518,7 @@ resultEl.addEventListener('click', (e) => {
   if (!form || !symbol || !day || !result) return;
 
   const message = (text) => `<div class="inst-card"><div class="inst-empty">${escapeHtml(text)}</div></div>`;
-  const kinds = { share_split: "分割", stock_dividend: "股票股利", spin_off: "分拆", recapitalization: "資本重整", different_security: "換成另一種證券", unclassified: "未分類事件", special_dividend: "特別股利", doubtful_dividend: "股利可疑" };
+  const kinds = { share_split: "分割", stock_dividend: "股票股利", spin_off: "分拆", recapitalization: "資本重整", different_security: "換成另一種證券", unclassified: "未分類事件", special_dividend: "特別股利", doubtful_dividend: "股利可疑", corrected_dividend: "更正的股利" };
   const returnNotes = { value_missing: "分拆價值不明，當天報酬不可用", dividend_doubtful: "上游股利可疑，當天報酬不可用", unclassified: "當天報酬不可用" };
   const read = async (part, query) => {
     const response = await fetch(api(`/api/us-stock/companies/${encodeURIComponent(symbol.value.trim())}/${part}?${query}`));
