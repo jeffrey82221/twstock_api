@@ -390,6 +390,22 @@ def test_factory_registry_zip_contract():
 
 # ---- 美國公債殖利率與 WTI（app/us_macro_source.py）-------------------------------------------------
 
+def test_us_macro_h10_exchange_rates():
+    """The three currencies parse and are not stale."""
+    from datetime import date, timedelta
+
+    from app import us_fx_source
+
+    response = httpx.get(us_fx_source.H10_URL, timeout=45.0)
+    response.raise_for_status()
+    found = us_fx_source.parse(response.content)
+    for currency, days in found.items():
+        assert len(days) > 6000, currency
+        assert date.fromisoformat(max(days)) >= date.today() - timedelta(days=us_fx_source.MAX_AGE_DAYS), currency
+    newest = {currency: days[max(days)] for currency, days in found.items()}
+    assert 20 < newest["TWD"] < 45 and 5 < newest["CNY"] < 9 and 0.6 < newest["EUR"] < 1.2      # units for one dollar
+
+
 @pytest.mark.parametrize("key", ["h15", "eia"])
 def test_us_macro_file_contract(key):
     """The whole-history file parses, passes the adapter's checks and is not stale. Default headers, one request."""

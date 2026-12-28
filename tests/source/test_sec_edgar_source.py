@@ -224,6 +224,43 @@ def test_share_counts_in_thousands_are_marked(upstream):
     assert {i["metric"]: i["scale_suspect"] for i in get()} == {"net_income": False, "eps_diluted": False, "diluted_shares": True}
 
 
+def valuation_facts(upstream, **facts):
+    upstream.facts = d.company_facts(Revenues=quarter(100), **facts)
+    get()
+    return {(r["metric"], r["period_start"], r["period_end"]): r["value"] for r in src.valuation_facts(1)}
+
+
+def test_numbers_for_the_valuation_are_not_metrics(upstream):
+    end, instant = "2025-04-27", lambda v: [d.fact(None, "2025-04-27", v, d.Q1, "2025-05-28")]
+    upstream.facts = d.company_facts(Revenues=quarter(100), CommonStockSharesOutstanding__shares=instant(900))
+    upstream.facts["facts"]["dei"] = {"EntityCommonStockSharesOutstanding": {"units": {"shares": [d.fact(None, "2025-05-20", 950, d.Q1, "2025-05-28")]}}}
+    assert {i["metric"] for i in get()} == {"revenue"}                 # `sec_financial` does not have them
+    found = src.valuation_facts(1)
+    assert rows(found, "metric", "period_end", "value") == [("cover_shares", "2025-05-20", 950), ("balance_shares", end, 900)]
+    assert {r["available_date"] for r in found} == {"2025-05-29"}
+
+
+@pytest.mark.parametrize("facts, equity", [
+    ({"StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest": 500}, 500),                                    # no NCI at all
+    ({"StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest": 500, "MinorityInterest": 40}, 460),
+    ({"StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest": 500, "MinorityInterestInJointVentures": 40}, 460),
+    ({"StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest": 500, "NetIncomeLossAttributableToNoncontrollingInterest": 3}, None),
+    ({"StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest": 500, "NetIncomeLossAttributableToNoncontrollingInterest": 3,
+      "RedeemableNoncontrollingInterestEquityCarryingAmount": 60}, 500),                                                       # outside the equity
+    ({"StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest": 500, "StockholdersEquity": 470}, None),        # the metric has it
+])
+def test_equity_of_the_parent_from_the_total(upstream, facts, equity):
+    """An amount of noncontrolling interests that is not given is never taken as zero."""
+    found = valuation_facts(upstream, **{k: [d.fact(None, "2025-04-27", v, d.Q1, "2025-05-28")] for k, v in facts.items()})
+    assert found.get(("equity_from_total", None, "2025-04-27")) == equity
+
+
+def test_basic_shares_in_thousands_are_put_right(upstream):
+    found = valuation_facts(upstream, NetIncomeLoss=quarter(5_000_000), EarningsPerShareBasic__USD_shares=quarter(0.5),
+                            WeightedAverageNumberOfSharesOutstandingBasic__shares=quarter(10_000))
+    assert found["basic_shares", d.S, "2025-04-27"] == 10_000_000
+
+
 def test_the_two_net_incomes_never_fill_in_for_each_other(upstream):
     upstream.facts = d.company_facts(NetIncomeLoss=quarter(90), ProfitLoss=[
         *quarter(100), d.fact("2026-01-26", "2026-04-26", 120, d.NEXT, "2026-05-20")])

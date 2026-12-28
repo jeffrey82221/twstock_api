@@ -23,7 +23,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pathlib import Path
 
-from . import comtrade_source, factory_registry_source, finmind_news_source, finnhub_news_source, foreign_ownership_source, icchain, institutional_source, mops_financial_analysis, mops_material_info_source, mops_quarterly_financials, ohlcv_source, openfun_announcements_source, openfun_company_source, sec_annual_filings, sec_edgar_source, sec_filing_text, sec_text_search, taifex_source, taiwan_vix_estimate, twse_sbl_source, us_macro_source, us_trade_source, valuation_source
+from . import comtrade_source, factory_registry_source, finmind_news_source, finnhub_news_source, foreign_ownership_source, icchain, institutional_source, mops_financial_analysis, mops_material_info_source, mops_quarterly_financials, ohlcv_source, openfun_announcements_source, openfun_company_source, sec_annual_filings, sec_edgar_source, sec_filing_text, sec_text_search, taifex_source, taiwan_vix_estimate, twse_sbl_source, us_macro_source, us_price_source, us_trade_source, us_valuation, valuation_source
 from .request_deadline import run_with_deadline, shared
 from .errors import UpstreamQuotaError
 from .sources import UpstreamFetchError
@@ -59,6 +59,11 @@ from .schemas import (
     UsTradeChangeListResponse,
     UsTradeChangesResponse,
     UsTradeSeriesResponse,
+    UsStockPricesResponse,
+    UsStockUpdateListResponse,
+    UsStockUpdatePricesResponse,
+    UsStockUpdateValuationResponse,
+    UsValuationResponse,
     FinnhubNewsResponse,
     FinnhubUpdateListResponse,
     FinnhubUpdateResponse,
@@ -1305,6 +1310,108 @@ def api_finnhub_update(
         raise HTTPException(status_code=404, detail=str(exc))
     except finnhub_news_source.NotDownloaded as exc:
         raise HTTPException(status_code=503, detail=str(exc))
+
+
+_US_STOCK_NOTES = (
+    "**上游**：Yahoo Finance（經 `yfinance`）。**只讀本機已下載的資料，不打上游**；下載用 `python tools/us_price_update.py download`。\n\n"
+    "**使用限制**：Yahoo 的 robots.txt 禁止自動擷取。只供本機自己的研究，不得對外提供資料或公開這個服務。\n\n"
+    "**三種價格不可混用**：\n"
+    "1. `open`…`close`：當天**實際成交價**，也是當天唯一看得到的價格。\n"
+    "2. 分割調整價：`close × split_factor`。\n"
+    "3. 含息還原價：`close × total_return_factor`。\n"
+    "`return_status` 不是 `ok` 的日子（分拆價值不明、上游股利可疑），期間含有它的報酬不可用，沒有估計。分拆的跌幅只有第 3 種會還原。\n"
+    "兩個因子從第一個交易日的 1 開始累乘，只含當天以前的事件，所以歷史列不會因為之後的分割或配息改變。\n\n"
+    "**PIT**：美股收盤是台灣隔天凌晨，`available_date` 是交易日的隔天。\n\n"
+)
+_UsSymbol = ApiPath(..., description="美股代號，例：`NVDA`、`SPY`。清單是 `app/sec_companies.csv` 的公司加 14 檔 ETF。")
+
+
+def _us_stock(symbol: str, read, as_of: date | None = None):
+    symbol = symbol.strip().upper().replace(".", "-")
+    if as_of is not None and not us_price_source.EARLIEST < as_of <= us_price_source.taipei_today():
+        raise HTTPException(status_code=400, detail=f"as_of must be after {us_price_source.EARLIEST} and not after today (Asia/Taipei)")
+    if symbol not in us_price_source.symbols():
+        raise HTTPException(status_code=404, detail=f"{symbol!r} is not in the list")
+    try:
+        return read(symbol)
+    except us_price_source.NoData as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    except us_price_source.NotDownloaded as exc:
+        raise HTTPException(status_code=503, detail=str(exc))
+
+
+@app.get(
+    "/api/us-stock/companies/{symbol}/prices",
+    response_model=UsStockPricesResponse,
+    tags=["US Stocks"],
+    summary="美股日線：實際成交價、分割、股利與還原價",
+    description=(
+        "`as_of` 當天（台北時間）可得的最近 `days` 個交易日，由新到舊；假日回到前一個交易日，實際日期在 `data_date`。\n\n"
+        "`split_adjusted_close`、`total_return_close` 以 `data_date` 為基準，只用到 `as_of` 已知的事件：換一個 `as_of`，同一天的還原價可以不同。\n\n"
+        + _US_STOCK_NOTES +
+        "**最早**：1962-01-02，各代號不同，見 `coverage`。**狀態碼**：不在清單、或 `as_of` 早於第一個交易日 → 404；"
+        "日期超出範圍 → 400；還沒下載 → 503。"
+    ),
+)
+def api_us_stock_prices(
+    symbol: str = _UsSymbol,
+    as_of: date | None = Query(None, description="查詢日（`YYYY-MM-DD`，台北時間），預設今天。"),
+    days: int = Query(30, ge=1, le=20000, description="最多回傳幾個交易日。"),
+):
+    day = as_of or us_price_source.taipei_today()
+    return _us_stock(symbol, lambda s: us_price_source.get_prices(s, day, days), day)
+
+
+@app.get(
+    "/api/us-stock/companies/{symbol}/valuation",
+    response_model=UsValuationResponse,
+    tags=["US Stocks"],
+    summary="美股每日估值：市值、本益比、股價淨值比、股價營收比",
+    description=(
+        "`as_of` 當天可得的最後一個交易日。由當天實際收盤價和當時已公開的 SEC 財報計算，不用之後重編的數字。\n\n"
+        "**財報**：只用 `available_date` 不晚於交易日的版本；美國盤後公布的財報從下一個交易日起使用。\n\n"
+        "**市值**：實際收盤價 × 流通股數，並依申報日之後的分割換算；分拆不改變股數。股數取最近一期申報封面的數字（分股別列出的，例：META、NKE，"
+        "加總各股別），沒有就用資產負債表的，再沒有才用基本平均股數，來源寫在 `shares_source`。每種股別都用這個代號的股價。\n\n"
+        "**本益比**：股價 ÷ 近四季稀釋 EPS，以股價 × 稀釋平均股數 ÷ 歸屬母公司淨利計算，所以不等於市值 ÷ 淨利，但不必把不同股數基準的單季 EPS 相加。\n\n"
+        "**外國公司**（TSM、ASML 等交 20-F、40-F 的）：沒有完整的季報，一律用最近一份年報（`report_frequency=annual`），財報最舊可能超過一年。"
+        "股數依 ADR 換股比率換成上市單位；財報不是美元時，用當天已公布的聯準會 H.10 匯率換算（`fx_rate`）。\n\n"
+        "**留空**：算不出來就是 `null`，原因在 `*_status`：\n"
+        + "\n".join(f"- `{k}`：{v}" for k, v in us_valuation.STATUSES.items()) + "\n\n" + _US_STOCK_NOTES +
+        "**最早**：公司第一份 XBRL 財報（2009 年起）。**狀態碼**：ETF、不在清單、或 `as_of` 早於第一份財報 → 404；日期超出範圍 → 400；還沒下載 → 503。"
+    ),
+)
+def api_us_stock_valuation(
+    symbol: str = _UsSymbol,
+    as_of: date | None = Query(None, description="查詢日（`YYYY-MM-DD`，台北時間），預設今天。"),
+):
+    day = as_of or us_price_source.taipei_today()
+    return _us_stock(symbol, lambda s: us_valuation.get_valuation(s, day), day)
+
+
+@app.get(
+    "/api/us-stock/updates",
+    response_model=UsStockUpdateListResponse,
+    tags=["US Stocks"],
+    summary="美股：本機已下載的更新",
+    description="哪個代號在哪一天取得了新內容；`db/poc/us_stock_update_list.sql` 讀它。\n\n" + _US_STOCK_NOTES,
+)
+def api_us_stock_updates():
+    return us_price_source.list_updates()
+
+
+_US_STOCK_UPDATE_NOTE = "值取自 `/api/us-stock/updates`；該日沒有更新回 404。\n\n" + _US_STOCK_NOTES
+
+
+@app.get("/api/us-stock/updates/{symbol}/prices", response_model=UsStockUpdatePricesResponse, tags=["US Stocks"],
+         summary="美股：一次更新的股價", description=_US_STOCK_UPDATE_NOTE)
+def api_us_stock_update_prices(symbol: str = _UsSymbol, obtained_date: date = Query(..., description="取得日。")):
+    return _us_stock(symbol, lambda s: us_price_source.get_update(s, obtained_date))
+
+
+@app.get("/api/us-stock/updates/{symbol}/valuation", response_model=UsStockUpdateValuationResponse, tags=["US Stocks"],
+         summary="美股：一次更新的估值與財報依據", description="ETF 沒有估值，兩個清單都是空的。" + _US_STOCK_UPDATE_NOTE)
+def api_us_stock_update_valuation(symbol: str = _UsSymbol, obtained_date: date = Query(..., description="取得日。")):
+    return _us_stock(symbol, lambda s: us_valuation.get_update(s, obtained_date))
 
 
 _MATERIAL_INFO_NOTES = (

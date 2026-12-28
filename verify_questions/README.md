@@ -605,6 +605,7 @@ comtrade_change_list（各國層級，無個股上游；先手動執行 tools/co
 sec_update_list（美國公司層級，無台股上游；先手動執行 tools/sec_update.py download）
 sec_text_update_list、sec_tw_alias_list（美國公司層級，無 seed 上游；先手動執行 tools/sec_update.py aliases、mentions、agreements）
 finnhub_news_update_list（美國公司層級，無台股上游；先手動執行 tools/finnhub_update.py download）
+us_stock_update_list（美國公司與 ETF 層級，無台股上游；先手動執行 tools/sec_update.py download、tools/us_price_update.py download）
 factory_registry_snapshot_list（市場層級，無個股上游；每月手動一次）
 listed_company_list ─► openfun_company_list（每家公司一列；不排程）
 taifex_derivatives_day_list → taiwan_vix_estimate_day_list（市場層級，無個股上游；不排程）
@@ -649,6 +650,7 @@ seed 的 INSERT 要求**所有欄位 NOT NULL**（[`pipeline.py` `_build_seed_in
 | `sec_text_update_list` | `cik` | `obtained_date` | `raw_sec_tw_mention`、`raw_sec_agreement`、`raw_sec_filing_scan`、`sec_tw_mention`、`sec_agreement`、`sec_filing_scan` | 同上（`sec_event` 由 `sec_update_list` 帶出） |
 | `sec_tw_alias_list` | `stock_id` | `obtained_date` | —（seed 本身就是資料） | 經濟部出進口廠商登記資料、MOPS（只讀本機） |
 | `finnhub_news_update_list` | `symbol` | `obtained_date`、`news_month` | `raw_finnhub_news`、`finnhub_news`、`finnhub_news_day` | Finnhub（只讀本機已下載的資料；補爬不打 Finnhub）。**紀錄只寫通過／失敗與違規列數，不寫新聞內容、公司則數或衍生結果**（條款） |
+| `us_stock_update_list` | `symbol` | `obtained_date` | `raw_us_stock_price`、`raw_us_stock_valuation`、`us_stock_daily`、`us_stock_coverage`、`us_stock_valuation_daily`、`us_stock_valuation_basis` | Yahoo Finance（只讀本機已下載的資料；補爬不打 Yahoo）。**紀錄只寫通過／失敗與違規列數，不寫股價與估值** |
 
 ### 8.3 預算與護欄
 

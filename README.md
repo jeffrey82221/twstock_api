@@ -169,7 +169,7 @@ RUN_POC_VIEW_SELECT_TESTS=1 pytest -m poc_view_select tests/live_sql/ -v
 
 # TWStock Query · 台灣上市櫃公司查詢平台
 
-> **Version: v0.0.26**
+> **Version: v0.0.27**
 
 整合免費公開資料源（TWSE OpenAPI、TPEx OpenAPI、FinMind v4、經濟部商工 API），
 提供任一上市/上櫃公司的基本資料、主要營業項目、EPS、營收、淨利、股利、營業利潤率、營收成長率、總經理等資訊。
@@ -260,6 +260,9 @@ uvicorn app.main:app --host 0.0.0.0 --port 5000
 - `GET /api/sec/annual-updates` 本機已讀出的年報清單；`GET /api/sec/annual-updates/{cik}/business|subsidiaries?obtained_date=YYYY-MM-DD` 一家公司在某一天讀出的內容。都不會呼叫 SEC
 - `GET /api/us-news/finnhub/companies/{symbol}?as_of=YYYY-MM-DD&mention=` 美股個股新聞（Finnhub）：`as_of` 當天（台灣時間）可得的新聞，附修正時區後的發布時間、公司名稱是否出現在標題或摘要、當天是否被上游截斷。`mention` 可填 `headline` 或 `any`。只讀本機已下載的資料；還沒下載回 503，沒有新聞或不在公司清單回 404。**限個人使用，不得散布資料或衍生結果**
 - `GET /api/us-news/finnhub/updates` 本機已下載的更新清單；`GET /api/us-news/finnhub/updates/{symbol}?news_month=YYYY-MM-01&obtained_date=YYYY-MM-DD` 一家公司一個月在某一天取得的新聞。都不會呼叫 Finnhub
+- `GET /api/us-stock/companies/{symbol}/prices?as_of=YYYY-MM-DD&days=` 美股日線：開高低收、成交量、股利、分割，附當天**實際成交價**、以 `as_of` 為基準的分割調整價與含息還原價。217 家公司與 14 檔 ETF，最早 1962-01-02。只讀本機已下載的資料；還沒下載回 503。**限自己的研究，不得散布**
+- `GET /api/us-stock/companies/{symbol}/valuation?as_of=YYYY-MM-DD` 美股每日市值、本益比（近四季）、股價淨值比、股價營收比，只用當時已公開的 SEC 財報；算不出來是 `null` 並附原因。ETF 沒有估值（404）
+- `GET /api/us-stock/updates` 本機已下載的更新清單；`GET /api/us-stock/updates/{symbol}/prices|valuation?obtained_date=YYYY-MM-DD` 一個代號在某一天取得的內容。都不會呼叫 Yahoo
 - `GET /api/market-derivatives-summary?date=YYYY-MM-DD` 臺股期貨（TX）近月行情與全市場未平倉、臺指選擇權（TXO）買賣權成交量／未平倉與 Put/Call 比（TAIFEX 公布值＋本服務由逐履約價行情計算的 `pcr_volume`／`pcr_oi`）、三大法人期貨／選擇權未平倉（TAIFEX）；最早 `date=1998-07-21`，非交易日回溯最多 14 天並以 `data_date` 標示
 - `GET /api/taiwan-vix-estimate?date=YYYY-MM-DD` 臺指 VIX **試算值，非期交所官方 TAIWAN VIX**：Cboe VIX 公式、TXO 近月與次近月每日結算價，附兩個月份、剩餘天數、履約價數、遠期價格來源；算不出來時 `vix_estimate=null` 並附原因；最早 `date=2001-12-24`；`available_date` 是交易日的次一日曆日，查今天只回前一交易日
 - `GET /api/ohlcv?stk_code=XXXX&from=YYYY-MM-DD&to=YYYY-MM-DD` 日 K OHLCV 行情（上市 + 上櫃整合，智能切換）：≤ 7 天範圍逐日拉全市場 payload（MI_INDEX / dailyQuotes）+ 磁碟 cache；> 7 天逐月拉單股整月 payload（STOCK_DAY / tradingStock）。TPEx 上游「張 / 仟元」已對齊到「股 / 元」。
@@ -376,6 +379,16 @@ Swagger UI: http://localhost:5000/docs
   - **截斷**：一次最多 250 則，只留最新的，沒有提示。程式把期間縮到單日；NVDA 這類公司單日也會超過，會標示出來。
   - **發布時間有錯**：CNBC、Benzinga 比原文早 4–5 小時，SeekingAlpha 推估也是，已修正；證據與殘餘誤差見 [`db/poc/README.md`](db/poc/README.md#finnhub_news)。
   - **範圍**：[`app/finnhub_companies.csv`](app/finnhub_companies.csv) 列出 48 家建議公司，只下載指令點名的。ADR 可用，但新聞很少的公司（CHT、HIMX）一週常常只有幾則。沒有情緒分數。
+- **美股日線股價**（2026-12-27 查閱與實測）：Yahoo Finance，經 [`yfinance`](https://github.com/ranaroussi/yfinance)。免費、免金鑰。
+  - **使用限制**：Yahoo 的 robots.txt 是 `Disallow: /`，yfinance 說明只供個人研究。repo 擁有者已知悉並決定（2026-12-27）只為自己的研究抓到本機：不排程、CI 不抓、不得散布，這個服務不可以公開；repo、PR、CI log 都沒有實際股價。
+  - **手動更新**：`python tools/us_price_update.py download`，一次一個代號、間隔 1 秒，231 個約 7 分鐘。遇到限流、封鎖或連續 3 次失敗就全部停止，由人確認後才執行 `clear-block`。
+  - **沒有上游 contract 測試**：和 mopsov 一樣，CI 不連線。解析用虛構資料測試，`test-live-sql (us-stock)` 也用虛構資料走完 API 與 SQL。「不會新增沒測試的資料源」的檢查只看程式裡的網址，而這裡經由套件連線，所以不會擋；這是刻意留下的缺口。
+  - **三種價格**：實際成交價、分割調整價、含息還原價。還原價會隨未來的分割與配息改變，不可當成當時看得到的價格；算法見 [`db/poc/README.md`](db/poc/README.md#us_stock_daily)。
+  - **已下市的公司**：上游會移除歷史，只保留本機先前下載的。
+  - **估值**：由股價和 SEC 財報計算（`app/us_valuation.py`），不是上游提供。市值用申報封面的流通股數，本益比用稀釋股數。封面流通股數等科目只供估值使用（`sec_edgar_source.valuation_facts`），不在財報端點與 `sec_financial`。算法與留空的原因見 [`db/poc/README.md`](db/poc/README.md#us_stock_valuation_daily)。
+  - **外國公司的估值**（交 20-F、40-F 的 19 家）：用最近一份年報、ADR 換股比率（`app/us_depositary_ratios.csv`，已查 20-F）和匯率計算，標 `report_frequency=annual`。
+  - **匯率**：聯準會 [H.10](https://www.federalreserve.gov/releases/h10/)（公有領域，免金鑰），台幣、人民幣、歐元。一個 2 MB 的檔案含全部歷史；每週公布一次，所以估值用的是 5～21 天前的匯率。`tools/us_price_update.py rates` 手動更新，不排程。
+  - **保存位置**：`~/.local/share/twstock_api/us_price`（可用 `US_PRICE_DIR` 改），約 350 MB。
 - **MOPS 重大訊息（t05st02）**（2026-12-24 實測）：`POST https://mopsov.twse.com.tw/mops/web/ajax_t05st02`，`TYPEK=all` 一次回傳全市場一天的全文（UTF-8 HTML，忙碌日約 2.6 MB、約 1 秒），免費、免 API key。
   - **日界**：頁面寫明「本日重大訊息包含前一日17:30以後之訊息」，服務只取發言日期等於查詢日的公告。
   - **最早**：`1992-12-29`；往前連續 60 個非週日都明確回「查無」。1990 年代初部分發言時間是整點，可能是事後補登；少數時間是 `0`（沒有記錄），回傳 `null`；事實發生日也多半空白。
@@ -418,6 +431,19 @@ twstock_api/
 ```
 
 ## 版本紀錄
+
+### v0.0.27 — 2026-12-28
+
+**新增美股日線股價與每日估值**
+
+- 新增 `GET /api/us-stock/companies/{symbol}/prices`、`GET /api/us-stock/companies/{symbol}/valuation`、`GET /api/us-stock/updates`、`GET /api/us-stock/updates/{symbol}/prices|valuation`，只讀本機已下載的資料；`tools/us_price_update.py` 手動更新。
+- 程式：`app/us_price_source.py`（還原實際成交價、下載、保存）、`app/us_valuation.py`（估值）、`app/us_price_events.csv`（分拆、合併等事件的分類）。
+- 上游漏列或誤記的分拆、分割逐筆查證後修正；價值不明的分拆標 `return_status`，不估計；沒有成交的填充值不收錄。`tools/us_price_update.py review` 列出可能漏列的日子。
+- 交 20-F、40-F 的外國公司用最近一份年報計算（`app/us_fx_source.py`、`app/sec_statement_pages.py`、`app/us_depositary_ratios.csv`），`report_frequency`、`currency`、`fx_rate`、`shares_per_unit` 說明依據；不提供季度倍數。
+- 市值用 SEC 申報的流通股數（封面，其次資產負債表，再其次基本平均），來源寫在 `shares_source`；封面分股別列出的由 `app/sec_cover_pages.py` 讀封面頁加總。只申報權益總額的公司扣掉少數股權後計算 P/B。`app/sec_edgar_source.py` 因此多收 9 個 XBRL 科目，**舊的下載要重新執行 `tools/sec_update.py download`，再執行 `tools/sec_update.py covers`**；`sec_financial` 的內容不變。
+- 可得日是交易日的隔天（`app/pit.py` 的 `us_close_available_date`）；上游更正與事後補到的財報另存一版，從取得日起算。
+- db/poc：`us_stock_update_list` → `raw_us_stock_price`、`raw_us_stock_valuation` → `us_stock_daily`、`us_stock_coverage`、`us_stock_valuation_daily`、`us_stock_valuation_basis`；不排程。
+- 測試：`tests/source/test_us_price_source.py`、`tests/source/test_us_valuation.py`、`tests/source/test_sec_cover_pages.py`、`tests/endpoint/test_us_stock_endpoint.py`、`tests/sql/test_us_stock_sql.py`，以及 CI 的 `us-stock` 組，全部是虛構資料。題目草稿 Q147、Q148。
 
 ### v0.0.26 — 2026-12-27
 

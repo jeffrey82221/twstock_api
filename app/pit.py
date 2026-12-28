@@ -27,6 +27,7 @@ turn the publishers' release schedules into the Taipei date a value could first 
 UN Comtrade (app/comtrade_source.py) publishes the release time of every dataset; see `comtrade_available_date`.
 SEC filings (app/sec_edgar_source.py) carry their own acceptance time; `sec_available_at` turns it into Taipei time.
 Finnhub news (app/finnhub_news_source.py) carries a wrong clock for some media; see `finnhub_published_at`.
+US share prices (app/us_price_source.py) are known after the US close, the next day in Taipei; see `us_close_available_date`.
 """
 from __future__ import annotations
 
@@ -132,6 +133,12 @@ def h15_available_date(observed: date, next_observed: date | None) -> date | Non
     return daily
 
 
+def h10_available_date(observed: date) -> date:
+    """Taipei date on which the Federal Reserve H.10 rate for `observed` was public: H.10 comes out on Monday afternoon
+    (US) for the week before, on Tuesday after a holiday, so on Wednesday in Taipei at the latest."""
+    return observed - timedelta(days=observed.weekday()) + timedelta(days=9)
+
+
 def eia_spot_available_date(observed: date) -> date:
     """Taipei date on which EIA's daily spot price for `observed` was public, by the weekly page.
 
@@ -196,3 +203,12 @@ def finnhub_published_at(medium: str, stamp: int) -> tuple[datetime, str]:
         moment = as_utc.replace(tzinfo=_US_EASTERN, fold=1)     # the hour that occurs twice: the later one
         return moment.astimezone(timezone.utc), basis
     return as_utc + timedelta(hours={"utc": 0, "utc_minus_4": 4}.get(basis, 5)), basis
+
+
+# ---- US share prices ----
+def us_close_available_date(trade_date: date) -> date:
+    """Taipei date from which the prices of a US trading day may be used.
+
+    The close, 16:00 in New York, is 04:00 (summer) or 05:00 (winter) of the next day in Taipei.
+    """
+    return trade_date + timedelta(days=1)

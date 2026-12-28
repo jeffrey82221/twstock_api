@@ -162,6 +162,17 @@
   </section>
 
   <section class="panel">
+    <h2>美股日線與估值</h2>
+    <p class="sub">查詢日當天（台灣時間）可得的最近 10 個交易日。<b>實際收盤價</b>是當天成交的價格；還原價以最近一天為基準，會隨之後的分割與配息改變。估值只用當時已公開的 SEC 財報。只讀本機資料，限自己的研究，不得散布。</p>
+    <form id="usStockForm" class="search">
+      <input id="usStockSymbol" type="text" placeholder="美股代號 例如 NVDA" autocomplete="off" value="NVDA" required />
+      <input id="usStockDate" type="date" min="1962-01-03" value="2024-06-13" required />
+      <button type="submit">查詢</button>
+    </form>
+    <div id="usStockResult" class="inst-result"></div>
+  </section>
+
+  <section class="panel">
     <h2>美股個股新聞（Finnhub）</h2>
     <p class="sub">查詢日當天（台灣時間）可得的新聞，只讀本機已下載的公司與日期。時間已修正上游的時區錯誤。限個人使用，不得對外提供資料或衍生結果。</p>
     <form id="finnhubForm" class="search">

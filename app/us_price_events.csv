@@ -1,0 +1,138 @@
+symbol,ex_date,kind,share_ratio,price_ratio,note
+ADI,1985-04-16,share_split,1.25,unadjusted,"5-for-4, not in Yahoo's list and not applied; ratio from public split histories, no filing found"
+ADI,2021-08-26,share_issue,,,paid with new shares: Maxim Integrated
+ADTN,2022-07-15,share_issue,,,paid with new shares: Adva
+ALV,2018-07-02,spin_off,1,,Veoneer
+AMD,2022-02-14,share_issue,,,paid with new shares: Xilinx
+AME,1997-08-01,spin_off,1,,"water filtration business merged into Culligan, paid with Culligan shares; value unknown"
+APTV,2017-12-05,spin_off,1,,Delphi Technologies
+APTV,2026-04-01,spin_off,1,,Versigent (one share for three); value unknown
+ASML,2007-10-01,share_split,0.8888888889,,capital repayment with a 9-to-8 share consolidation
+ASML,2012-11-29,share_split,0.77,0.77,"synthetic share buyback, 77 new for 100 old; not in Yahoo's list of events"
+ASX,2001-07-17,stock_dividend,,,
+ASX,2003-08-22,stock_dividend,,,
+ASX,2004-08-25,stock_dividend,,,
+ASX,2005-09-07,stock_dividend,,,
+ASX,2007-08-20,stock_dividend,,,
+ASX,2008-08-13,stock_dividend,,,
+ASX,2010-07-27,stock_dividend,,fit,not in Yahoo's list of events
+ASX,2011-08-12,stock_dividend,,fit,not in Yahoo's list of events
+ASX,2012-08-20,stock_dividend,,fit,not in Yahoo's list of events
+ASX,2013-07-30,doubtful_dividend,1,,the dividend of 2013-07-26 again: the 20-F has one cash dividend that year
+ASX,2018-04-18,doubtful_dividend,1.25,unadjusted,"share exchange into ASE Technology Holding (20-F filed 2018-03-28): 1.25 new depositary shares for each old one, not in Yahoo's list; Yahoo has cash on this day that no filing mentions"
+AVGO,2016-02-01,share_issue,,,paid with new shares: Broadcom Corporation
+AVT,1981-06-01,stock_dividend,,,
+BWA,2023-07-05,spin_off,1,,PHINIA
+CHTR,2016-05-18,share_issue,,,paid with new shares: Time Warner Cable
+CMCSA,2026-01-05,spin_off,1,,Versant
+COHR,2019-09-24,share_issue,,,paid with new shares: Finisar
+COHU,2018-10-01,share_issue,,,paid with new shares: Xcerra
+DELL,2018-12-28,different_security,,,before this day the price is the VMware tracking stock (DVMT)
+DELL,2021-11-02,spin_off,1,,VMware
+ETN,2001-01-02,spin_off,1,,Axcelis
+ETN,2012-11-30,share_issue,,,paid with new shares: Cooper Industries
+F,1998-04-08,spin_off,1,,Associates First Capital
+F,2000-06-29,spin_off,1,,Visteon
+F,2000-08-03,recapitalization,,,Value Enhancement Plan: new shares and cash for old shares
+FLEX,2024-01-03,spin_off,1,,Nextracker
+FORM,2016-06-24,share_issue,,,paid with new shares: Cascade Microtech
+GLW,1997-01-14,spin_off,1,,Quest Diagnostics and Covance; Yahoo lists the value as a dividend
+GME,2025-10-03,spin_off,1,,distribution of warrants (one for ten shares); value unknown
+GNRC,2012-07-02,special_dividend,1,,
+GNRC,2013-06-10,special_dividend,1,,
+GOOGL,2014-04-03,share_split,2,,one class C share for every class A and B share
+GRMN,2008-11-26,special_dividend,1,,the yearly dividend
+HIMX,2009-06-18,special_dividend,1,,the yearly dividend
+HIMX,2010-08-04,special_dividend,1,,the yearly dividend
+HIMX,2011-07-06,special_dividend,1,,the yearly dividend
+HIMX,2022-06-29,special_dividend,1,,the yearly dividend
+HPE,2017-04-03,spin_off,1,,merger of Enterprise Services into DXC
+HPE,2017-09-01,spin_off,1,,merger of the software business into Micro Focus
+HPQ,1972-10-04,doubtful_dividend,1,,far from the usual dividend and the price did not fall
+HPQ,2000-06-05,spin_off,1,,Agilent Technologies; Yahoo lists the value as a dividend
+HPQ,2015-11-02,spin_off,1,,Hewlett Packard Enterprise
+HUBB,1995-01-09,stock_dividend,,,
+IBM,2021-11-04,spin_off,1,,Kyndryl
+JCI,2007-07-02,spin_off,0.25,,Covidien and Tyco Electronics and a 1-for-4 reverse split on the same day; Yahoo lists the value as a dividend
+JCI,2012-10-01,spin_off,1,,"ADT and the flow control business (Tyco International, whose price this is until 2016-09-02)"
+JCI,2016-09-06,recapitalization,,,"Tyco consolidated its shares 0.955 to 1 and merged with Johnson Controls, Inc."
+JCI,2016-10-31,spin_off,1,,Adient; Yahoo lists the value as a dividend
+JKS,2023-11-22,special_dividend,1,,
+KLAC,2014-11-26,special_dividend,1,,
+LCID,2021-07-23,share_issue,,,merger of the listed shell with Lucid
+LECO,1995-06-13,share_split,2,unadjusted,"one class A share for every share, not in Yahoo's list and not applied"
+LOGI,2012-09-13,special_dividend,1,,
+LOW,1983-04-29,share_split,1.6666666667,unadjusted,"5-for-3, not in Yahoo's list and not applied; ratio from public split histories, no filing found"
+LRCX,2012-06-04,share_issue,,,paid with new shares: Novellus
+MEI,2001-04-30,spin_off,1,,Stratos Lightwave
+MGA,2003-09-02,spin_off,1,,MI Developments; Yahoo lists the value as a dividend
+MKSI,2022-08-17,share_issue,,,paid with new shares: Atotech
+MOD,2005-07-25,spin_off,1,,aftermarket business merged into Proliance; Yahoo lists the value as a dividend
+MOD,2026-10-02,spin_off,1,,
+MSFT,2004-11-15,special_dividend,1,,
+MSI,2004-12-03,spin_off,1,,Freescale Semiconductor
+MSI,2011-01-04,spin_off,0.1428571429,,Motorola Mobility and a 1-for-7 reverse split on the same day
+NTGR,2019-01-02,spin_off,1,,Arlo
+PCAR,1982-01-11,stock_dividend,,,
+QCOM,1998-09-24,spin_off,1,,Leap Wireless; Yahoo lists the value as a dividend
+ROK,1996-12-09,spin_off,1,,aerospace and defense merged into Boeing (0.042 Boeing share for each share); value unknown
+ROK,1997-10-01,spin_off,1,,Meritor Automotive; Yahoo lists the value as a dividend
+ROK,1999-01-04,spin_off,1,,Conexant Systems; Yahoo lists the value as a dividend
+ROK,2001-07-02,spin_off,1,,Rockwell Collins; Yahoo lists the value as a dividend
+SNPS,2025-07-17,share_issue,,,paid with new shares: Ansys
+SNX,2018-10-05,share_issue,,,paid with new shares: Convergys
+SNX,2020-12-01,spin_off,1,,"Concentrix; the price ratio happens to be 2, the shares were not split"
+SNX,2021-09-01,share_issue,,,paid with new shares: Tech Data
+SWK,1988-08-05,doubtful_dividend,1,,far from the usual dividend and the price did not fall
+SWK,2010-03-12,share_issue,,,paid with new shares: Black & Decker
+SWKS,2026-10-05,share_issue,,,paid with new shares: Qorvo
+T,2022-04-11,spin_off,1,,WarnerMedia
+TDY,2021-05-14,share_issue,,,paid with new shares: FLIR
+TMUS,2013-05-01,recapitalization,,,"MetroPCS: 1-for-2 reverse split, cash, and new shares for the merger with T-Mobile USA"
+TMUS,2020-04-01,share_issue,,,paid with new shares: Sprint
+TSM,1998-08-26,stock_dividend,,,
+TSM,1999-08-16,stock_dividend,,,
+TSM,2000-05-15,stock_dividend,,,
+TSM,2001-06-26,stock_dividend,,,
+TSM,2002-06-19,stock_dividend,,,
+TSM,2003-07-07,stock_dividend,,,
+TSM,2004-06-14,stock_dividend,,,
+TSM,2005-06-13,stock_dividend,,,
+TSM,2006-06-20,stock_dividend,,,
+TSM,2009-07-15,stock_dividend,,,
+UMC,2001-07-13,stock_dividend,,,
+UMC,2003-07-15,stock_dividend,,,
+UMC,2004-07-13,stock_dividend,,,
+UMC,2007-10-09,recapitalization,,,capital reduction
+UMC,2008-08-08,stock_dividend,,,
+VC,2016-01-25,special_dividend,1,,
+VFC,2019-05-23,spin_off,1,,Kontoor Brands
+VIAV,2015-08-04,spin_off,1,,Lumentum
+VISN,2026-04-28,special_dividend,1,,
+VISN,2026-08-28,special_dividend,1,,
+VISN,2026-11-09,special_dividend,1,,
+VRT,2020-02-07,share_issue,,,merger of the listed shell with Vertiv
+VSAT,2009-12-15,share_issue,,,paid with new shares: WildBlue
+VSAT,2023-05-30,share_issue,,,paid with new shares: Inmarsat
+VSH,1984-03-20,stock_dividend,,,
+VSH,1987-02-02,stock_dividend,,,
+VSH,1987-03-20,stock_dividend,,,
+VSH,1987-12-15,stock_dividend,,,
+VSH,1990-05-22,stock_dividend,,,
+VSH,1991-05-20,stock_dividend,,,
+VSH,1992-06-01,stock_dividend,,,
+VSH,1993-05-26,stock_dividend,,,
+VSH,1994-05-27,stock_dividend,,,
+VSH,1995-03-13,stock_dividend,,,
+VSH,1996-05-24,stock_dividend,,,
+VSH,1997-05-28,stock_dividend,,,
+VSH,1998-05-28,stock_dividend,,,
+VSH,2010-07-07,spin_off,1,fit,Vishay Precision Group; not in Yahoo's list of events
+VZ,2006-11-20,spin_off,1,,Idearc
+VZ,2008-04-01,spin_off,1,,access lines merged into FairPoint
+VZ,2010-07-02,spin_off,1,,access lines merged into Frontier
+VZ,2014-02-21,share_issue,,,shares given for Vodafone's part of Verizon Wireless
+WDC,2016-05-12,share_issue,,,paid with new shares: SanDisk
+WDC,2025-02-24,spin_off,1,,Sandisk
+XLF,2016-09-19,spin_off,1,,distribution of XLRE shares
+XRX,2017-01-03,spin_off,1,,Conduent
