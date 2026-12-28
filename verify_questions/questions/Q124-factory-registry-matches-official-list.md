@@ -2,7 +2,7 @@
 id: Q124
 title: 2330、1101、2317、3324、6488、2412 在台灣各有幾間登記工廠、做哪些產品？名錄有沒有漏抓公司、漏抓工廠，或把別家的工廠算進來？
 strategy: cross_section      # §5.1 橫斷面
-status: draft
+status: passing
 stocks: ["2330", "1101", "2317", "3324", "6488", "2412"]
 window: {since: 2026-12-25}
 pop_tables: [raw_factory_registry, listed_company_factory]
@@ -13,7 +13,7 @@ crawl:
     since: 2026-12-25
     budget: 1                # 每列 = 一份快照（全市場）；上游每天最多下載一次
 issues: []
-last_run: null
+last_run: 2026-12-29
 ---
 
 ## 決策情境
@@ -105,3 +105,4 @@ HAVING count(*) FILTER (WHERE (c->>'factory_count')::INT > 0) NOT BETWEEN count(
 | 日期 | 結果 | run | 備註 |
 | --- | --- | --- | --- |
 | 2026-12-25 | 試跑 | — | 出題（未部署共享 DB）：獨立拋棄式 Postgres（pg_ivm，port 55432）＋分支 API（port 5003）；C1–C5 全部 0 違規，C2 可比對 6；另以官方 CSV 逐欄核對 12 家與全市場 2,873 間，0 差異 |
+| 2026-12-29 | 5／5 PASS | [run](../runs/2026-12-29_Q124_r150.md) | 第 150 輪第一次正式執行 |

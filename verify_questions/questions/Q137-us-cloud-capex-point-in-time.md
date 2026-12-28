@@ -2,7 +2,7 @@
 id: Q137
 title: 在決策日 T，四大雲端公司最近幾季的資本支出是加速還是減速？NVIDIA 的營收是否跟上？
 strategy: macro              # §5.1 總經
-status: draft
+status: passing
 stocks: []
 window: {since: 2012-01-01}
 pop_tables: [raw_sec_financial, sec_financial]
@@ -13,7 +13,7 @@ crawl:
     since: 2026-12-26
     budget: 5
 issues: []
-last_run: null
+last_run: 2026-12-29
 ---
 
 ## 決策情境
@@ -90,3 +90,4 @@ GROUP BY 1, 2, 3 HAVING count(DISTINCT period_end) > 1
 | 日期 | 結果 | run | 備註 |
 | --- | --- | --- | --- |
 | 2026-12-26 | 試跑 C1–C4 全部 0 違規 | — | 拋棄式 Postgres（pg_ivm）加分支 API，220 個 CIK 共 327,933 列；共用資料庫部署後再正式跑 |
+| 2026-12-29 | 4／4 PASS | [run](../runs/2026-12-29_Q137_r150.md) | 第 150 輪第一次正式執行 |

@@ -2,7 +2,7 @@
 id: Q135
 title: 要用歐噴公告歷史庫（2013 年起）做事件研究，它和 MOPS 官方逐日頁差多少？哪些日子不能把「查不到」當成「沒有公告」？
 strategy: event              # §5.1 事件
-status: draft
+status: passing
 stocks: ["全部上市櫃"]
 window: {since: 2013-01-01, until: 2026-12-23}
 pop_tables: [openfun_material_info, openfun_material_info_day, material_info, raw_market_material_info, delisted_company_list]
@@ -23,8 +23,8 @@ crawl:
     filters: {}
     order_by: ["delisting_date"]
     budget: 1
-issues: []
-last_run: null
+issues: [I063]
+last_run: 2026-12-29
 ---
 
 ## 決策情境
@@ -97,15 +97,23 @@ SELECT count(*) FROM pop.material_info m JOIN pop.openfun_material_info o
   ON (o.stk_code, o.as_of, o.spoke_time, o.seq_no) = (m.stk_code, m.as_of, m.spoke_time, m.seq_no)
 ```
 
-### C5 accuracy — 歐噴的每則公告官方都有，而且主旨、事實發生日、條款相同（主旨忽略空白與換行；只比兩邊都有載入的日子）
+### C5 accuracy — 歐噴有全文的公告官方全都有，而且主旨、事實發生日、條款相同；沒有全文的公告不在官方的比例 ≤ 2%（主旨忽略空白與換行；只比兩邊都有載入的日子）
+沒有全文的公告可能是公司重複發布、官方已不列出的（I063），所以另外算比例，不逐則要求。
 ```sql
-SELECT o.stk_code, o.announced_at, o.seq_no, m.stk_code IS NULL AS not_in_official FROM pop.openfun_material_info o
-JOIN pop.raw_market_material_info r ON r.spoke_date = o.as_of AND r.material_info IS NOT NULL
-LEFT JOIN pop.material_info m
-  ON (o.stk_code, o.as_of, o.spoke_time, o.seq_no) = (m.stk_code, m.as_of, m.spoke_time, m.seq_no)
-WHERE m.stk_code IS NULL
-   OR regexp_replace(o.subject, '\s', '', 'g') <> regexp_replace(m.subject, '\s', '', 'g')
-   OR (o.has_detail AND (o.event_date IS DISTINCT FROM m.event_date OR o.clause IS DISTINCT FROM m.clause))
+WITH x AS (
+  SELECT o.stk_code, o.announced_at, o.seq_no, o.has_detail, m.stk_code IS NULL AS not_in_official,
+         regexp_replace(o.subject, '\s', '', 'g') <> regexp_replace(m.subject, '\s', '', 'g') AS subject_differs,
+         o.has_detail AND (o.event_date IS DISTINCT FROM m.event_date OR o.clause IS DISTINCT FROM m.clause) AS fields_differ
+  FROM pop.openfun_material_info o
+  JOIN pop.raw_market_material_info r ON r.spoke_date = o.as_of AND r.material_info IS NOT NULL
+  LEFT JOIN pop.material_info m
+    ON (o.stk_code, o.as_of, o.spoke_time, o.seq_no) = (m.stk_code, m.as_of, m.spoke_time, m.seq_no)
+), share AS (
+  SELECT avg(not_in_official::int) AS missing FROM x WHERE NOT has_detail
+)
+SELECT x.stk_code, x.announced_at, x.seq_no, x.has_detail, x.not_in_official FROM x, share
+WHERE (x.not_in_official AND (x.has_detail OR share.missing > 0.02))
+   OR (NOT x.not_in_official AND (x.subject_differs OR x.fields_differ))
 ```
 
 ### C6 accuracy — 全文與官方相同的比例 ≥ 99.5%（忽略空白）
@@ -151,7 +159,10 @@ WHERE o.as_of >= DATE '2026-07-27' AND m.market NOT IN ('sii', 'otc')
 - 23:50 之後的公告自 2022-07 起幾乎都沒有（`late_night_incomplete`），每年約 20 則重大訊息，不足以讓 C4 失敗。
 - 沒有抽查到的日子只有 `find_gaps` 的自動偵測；它找的是連續空白，零星漏抓找不到。
 
+- 沒有全文的公告（`has_detail = false`）可能不在官方紀錄裡：2024-11-01 鑽石投資（6901）有 7 則重複發布，MOPS 兩個查詢介面都只剩第 1 則（[I063](../issues/I063-openfun-keeps-withdrawn-announcements.md)）。計算公告數時要排除或另外核對。
+
 ## 歷次結果
 | 日期 | 結果 | run | 備註 |
 | --- | --- | --- | --- |
 | 2026-12-26 | 試跑 | — | 出題（未部署共享 DB）：獨立拋棄式 Postgres（port 5435）以分支 SQL 建 89 個 pop 物件，經分支 API（port 5005）爬 85 天；C1–C8 全部 0 違規，C4 可比對 33,513。負對照：2026-11-12 的標記改短成 15:10 時，C7 會 FAIL（204 則缺漏只涵蓋 157 則） |
+| 2026-12-29 | 8／8 PASS | [run](../runs/2026-12-29_Q135_r150.md) | 第 150 輪第一次正式執行 |

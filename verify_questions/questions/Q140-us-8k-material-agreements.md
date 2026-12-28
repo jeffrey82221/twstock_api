@@ -2,7 +2,7 @@
 id: Q140
 title: 在決策日 T，供應鏈相關的美國公司簽了哪些重大合約？8-K 事件是否由 Item 代碼判斷、沒有漏件？
 strategy: event              # §5.1 事件
-status: draft
+status: passing
 stocks: []
 window: {since: 2004-08-23}
 pop_tables: [raw_sec_filing, raw_sec_agreement, sec_filing, sec_event, sec_agreement]
@@ -18,7 +18,7 @@ crawl:
     since: 2026-12-26
     budget: 220
 issues: []
-last_run: null
+last_run: 2026-12-29
 ---
 
 ## 決策情境
@@ -104,3 +104,4 @@ WHERE NOT EXISTS (SELECT 1 FROM pop.sec_agreement a
 | 日期 | 結果 | run | 備註 |
 | --- | --- | --- | --- |
 | 2026-12-27 | C1–C8 皆 0 列（PASS） | — | 拋棄式 Postgres（pg_ivm）加分支 API；共用資料庫部署後再正式跑 |
+| 2026-12-29 | 8／8 PASS | [run](../runs/2026-12-29_Q140_r150.md) | 第 150 輪第一次正式執行 |

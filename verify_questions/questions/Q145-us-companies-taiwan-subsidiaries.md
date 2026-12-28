@@ -2,7 +2,7 @@
 id: Q145
 title: 在決策日 T，哪些美國供應鏈公司在台灣設有子公司或分公司？查不到時，是「名單裡沒有」還是「沒有附名單」？
 strategy: event              # §5.1 事件
-status: draft
+status: passing
 stocks: []
 window: {since: 1994-01-01}
 pop_tables: [raw_sec_filing, raw_sec_subsidiary, sec_company, sec_filing, sec_subsidiary_exhibit, sec_subsidiary]
@@ -18,7 +18,7 @@ crawl:
     since: 2026-12-27
     budget: 220
 issues: []
-last_run: null
+last_run: 2026-12-29
 ---
 
 ## 決策情境
@@ -116,3 +116,4 @@ GROUP BY 1, 2, 3, 4 HAVING count(s.subsidiary_number) <> r.companies OR count(*)
 | 日期 | 結果 | run | 備註 |
 | --- | --- | --- | --- |
 | 2026-12-27 | 試跑 | — | 出題（未部署共享 DB）：拋棄式 Postgres 以分支 SQL 建 127 個 pop 物件，載入 202 列 seed（297,860 列子公司）。決策 SQL 123 列；C1–C8 全部 0 違規。C4 原本不許可得日等於 `report_date`，有 4 份期間結束日填成申報日，改為「不得早於」 |
+| 2026-12-29 | 8／8 PASS | [run](../runs/2026-12-29_Q145_r150.md) | 第 150 輪第一次正式執行 |

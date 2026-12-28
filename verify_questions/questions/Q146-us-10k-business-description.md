@@ -2,7 +2,7 @@
 id: Q146
 title: 在決策日 T，能讀到的最新 10-K 業務說明（Item 1）是哪一份？沒切出來的有沒有標明原因？
 strategy: value              # §5.2 基本面
-status: draft
+status: passing
 stocks: []
 window: {since: 1994-01-01}
 pop_tables: [raw_sec_filing, raw_sec_business, sec_company, sec_filing, sec_business]
@@ -18,7 +18,7 @@ crawl:
     since: 2026-12-27
     budget: 220
 issues: []
-last_run: null
+last_run: 2026-12-29
 ---
 
 ## 決策情境
@@ -91,3 +91,4 @@ WHERE a.form LIKE '10-K%/A' AND NOT EXISTS (SELECT 1 FROM pop.sec_business b WHE
 | 日期 | 結果 | run | 備註 |
 | --- | --- | --- | --- |
 | 2026-12-27 | 試跑 | — | 出題（未部署共享 DB）：同 Q145 的測試資料庫，5,236 列。決策 SQL 202 列；C1–C7 全部 0 違規。C4 的條件同 Q145 一起調整 |
+| 2026-12-29 | 7／7 PASS | [run](../runs/2026-12-29_Q146_r150.md) | 第 150 輪第一次正式執行 |

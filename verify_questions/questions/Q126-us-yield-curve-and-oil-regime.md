@@ -2,7 +2,7 @@
 id: Q126
 title: 美國 2／10／30 年期公債殖利率與 WTI 原油的每日歷史完整嗎？數值、單位、負油價與推估值都正確，能不能用來判斷利率與油價環境？
 strategy: macro              # §5.1 總經
-status: draft
+status: passing
 stocks: []
 window: {since: 1962-01-02}
 pop_tables: [raw_us_macro, us_macro_daily]
@@ -13,7 +13,7 @@ crawl:
     since: 2026-12-26
     budget: 4
 issues: []
-last_run: null
+last_run: 2026-12-29
 ---
 
 ## 決策情境
@@ -114,3 +114,4 @@ GROUP BY series_id, observation_date, available_date HAVING count(*) > 1
 | 日期 | 結果 | run | 備註 |
 | --- | --- | --- | --- |
 | 2026-12-26 | 試跑 C1–C8 全部 0 違規 | — | 拋棄式 Postgres（pg_ivm）加分支 API，四個序列共 53,414 列；共用資料庫部署後再正式跑 |
+| 2026-12-29 | 8／8 PASS | [run](../runs/2026-12-29_Q126_r150.md) | 第 150 輪第一次正式執行 |

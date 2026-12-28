@@ -2,7 +2,7 @@
 id: Q142
 title: 用美股新聞判斷隔天台股時，會不會用到開盤前其實還沒發布的新聞？
 strategy: event              # §5.1 事件
-status: draft
+status: passing
 stocks: []
 window: {since: 2026-01-01}
 pop_tables: [finnhub_news, finnhub_news_day]
@@ -13,7 +13,7 @@ crawl:
     since: 2026-12-26
     budget: 700
 issues: []
-last_run: null
+last_run: 2026-12-29
 ---
 
 ## 決策情境
@@ -79,3 +79,4 @@ WHERE change_type = 'first' AND ((published_at < obtained_date - 3 AND NOT is_ba
 | 日期 | 結果 | run | 備註 |
 | --- | --- | --- | --- |
 | 2026-12-27 | 試跑 C1–C5 全部 0 違規 | — | 拋棄式 Postgres（pg_ivm）加分支 API，部分公司、約 1 年；共用資料庫部署後再正式跑 |
+| 2026-12-29 | 5／5 PASS | [run](../runs/2026-12-29_Q142_r150.md) | 第 150 輪第一次正式執行 |

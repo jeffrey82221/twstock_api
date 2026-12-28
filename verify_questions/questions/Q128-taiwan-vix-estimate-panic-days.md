@@ -2,7 +2,7 @@
 id: Q128
 title: 2020 年 3 月和 2026 年 11 月，臺指 VIX 試算值哪幾天超過 40（市場恐慌）？試算值和市場引用的公布值差多少、換月日有沒有不合理的跳動、每一天是不是到隔天才看得到？
 strategy: market             # §5.1 市場
-status: draft
+status: passing
 stocks: []
 window: {since: 2020-03-02, until: 2026-11-30}
 pop_tables: [raw_taiwan_vix_estimate, taiwan_vix_estimate, taifex_derivatives_daily]
@@ -20,7 +20,7 @@ crawl:
     until: 2026-11-30
     budget: 21
 issues: []
-last_run: null
+last_run: 2026-12-29
 ---
 
 ## 決策情境
@@ -114,3 +114,4 @@ FROM (
 ## 歷次結果
 | 日期 | 結果 | run | 備註 |
 | --- | --- | --- | --- |
+| 2026-12-29 | 6／6 PASS | [run](../runs/2026-12-29_Q128_r150.md) | 第 150 輪第一次正式執行 |

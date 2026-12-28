@@ -2,7 +2,7 @@
 id: Q122
 title: 2024-11-11 ～ 11-17 這週，2330、3533、8069 哪些重大訊息在收盤後才發布、最早只能在下一個交易日反應？這 7 天（含週末）是不是每天都有抓到、發言時間對得上 MOPS、更正公告沒有蓋掉原公告？
 strategy: event              # §5.1 事件
-status: draft
+status: passing
 stocks: ["2330", "3533", "8069"]
 window: {since: 2024-11-11, until: 2024-11-17}
 pop_tables: [raw_market_material_info, material_info]
@@ -14,7 +14,7 @@ crawl:
     until: 2024-11-17
     budget: 7                # 每列 = 全市場一天，打 MOPS 一次（最多 2.6 MB）
 issues: []
-last_run: null
+last_run: 2026-12-29
 ---
 
 ## 決策情境
@@ -138,3 +138,4 @@ WHERE coalesce(stk_code, '') = '' OR coalesce(subject, '') = '' OR coalesce(desc
 | 日期 | 結果 | run | 備註 |
 | --- | --- | --- | --- |
 | 2026-12-24 | 試跑 | — | 出題（未部署共享 DB）：獨立拋棄式 Postgres（pg_ivm，port 55432）以分支 SQL 建 76 個 pop 物件，經分支 API（port 5003）實際爬取；C1–C6 全部 0 違規，C2 可比對 13 |
+| 2026-12-29 | C1–C6 皆 0 列（PASS） | [run](../runs/2026-12-29_Q122_r149.md) | 第 149 輪第一次正式執行；補 7 列，C2 可比對 13 |

@@ -2,7 +2,7 @@
 id: Q141
 title: 在決策日 T，哪些台灣供應鏈相關美股最近 5 天的公司新聞量明顯高於平常？
 strategy: event              # §5.1 事件
-status: draft
+status: passing
 stocks: []
 window: {since: 2026-01-01}
 pop_tables: [raw_finnhub_news, finnhub_news, finnhub_news_day]
@@ -13,7 +13,7 @@ crawl:
     since: 2026-12-26
     budget: 700
 issues: []
-last_run: null
+last_run: 2026-12-29
 ---
 
 ## 決策情境
@@ -81,3 +81,4 @@ UNION ALL SELECT 'raw failed', symbol, news_month::text FROM pop.raw_finnhub_new
 | 日期 | 結果 | run | 備註 |
 | --- | --- | --- | --- |
 | 2026-12-27 | 試跑 C1–C4 全部 0 違規；C1 抓到一次「下載途中就補 seed」造成的缺日，照 db/poc/README.md 的步驟修復後通過 | — | 拋棄式 Postgres（pg_ivm）加分支 API，部分公司、約 1 年；共用資料庫部署後再正式跑 |
+| 2026-12-29 | 4／4 PASS | [run](../runs/2026-12-29_Q141_r150.md) | 第 150 輪第一次正式執行 |

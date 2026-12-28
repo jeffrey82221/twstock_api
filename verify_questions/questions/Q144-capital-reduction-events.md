@@ -2,7 +2,7 @@
 id: Q144
 title: 2020 年以來，哪些上市櫃公司的登記實收資本額一次減少一成以上？依公司登記，最早哪一天能用？
 strategy: event              # §5.1 事件
-status: draft
+status: passing
 stocks: ["全部上市櫃"]
 window: {since: 2020-01-01, until: 2026-12-27}
 pop_tables: [openfun_company_list, openfun_company_version, openfun_company]
@@ -12,7 +12,7 @@ crawl:
     order_by: ["stk_code"]
     budget: 2100
 issues: []
-last_run: null
+last_run: 2026-12-29
 ---
 
 ## 決策情境
@@ -71,3 +71,4 @@ WHERE paid_in_capital <= 0 OR (paid_in_capital > authorized_capital AND stk_code
 | 日期 | 結果 | run | 備註 |
 | --- | --- | --- | --- |
 | 2026-12-27 | 試跑 | — | C1–C4 皆 0 筆違規，262 個事件（拋棄式資料庫） |
+| 2026-12-29 | 4／4 PASS | [run](../runs/2026-12-29_Q144_r150.md) | 第 150 輪第一次正式執行 |

@@ -2,7 +2,7 @@
 id: Q131
 title: 美國的伺服器與電腦進口從中國轉到台灣、墨西哥、越南了嗎？雙邊貿易資料夠完整、正確，可以用來判斷轉單嗎？
 strategy: macro              # §5.1 總經
-status: draft
+status: passing
 stocks: []
 window: {since: 2010-01-31}
 pop_tables: [raw_comtrade, comtrade_dataset, comtrade_trade]
@@ -13,7 +13,7 @@ crawl:
     since: 2026-12-26
     budget: 260
 issues: []
-last_run: null
+last_run: 2026-12-29
 ---
 
 ## 決策情境
@@ -137,3 +137,4 @@ WHERE t.value_usd IS NULL OR t.value_usd / 1e6 / g.usd_mn NOT BETWEEN 0.99 AND 1
 | 日期 | 結果 | run | 備註 |
 | --- | --- | --- | --- |
 | 2026-12-26 | 試跑 C1–C8 全部 0 違規 | — | 拋棄式 Postgres（pg_ivm）加分支 API，1,204,442 列；放入錯誤後 8 項都抓得到。共用資料庫部署後再正式跑 |
+| 2026-12-29 | 8／8 PASS | [run](../runs/2026-12-29_Q131_r150.md) | 第 150 輪第一次正式執行 |

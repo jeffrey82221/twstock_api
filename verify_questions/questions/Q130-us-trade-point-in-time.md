@@ -2,7 +2,7 @@
 id: Q130
 title: 用美國 HS4 進口回測時，會不會在公布前就用到當月的值，或把事後的年度修正當成當年看得到的值？
 strategy: macro              # §5.1 總經
-status: draft
+status: passing
 stocks: []
 window: {since: 2010-01-01}
 pop_tables: [raw_us_trade, us_trade_hs4_monthly]
@@ -13,7 +13,7 @@ crawl:
     since: 2026-12-26
     budget: 404
 issues: []
-last_run: null
+last_run: 2026-12-29
 ---
 
 ## 決策情境
@@ -100,3 +100,4 @@ SELECT count(*) - count(DISTINCT (flow, data_month, country_code, hs4)) AS compa
 ## 歷次結果
 | 日期 | 結果 | run | 備註 |
 | --- | --- | --- | --- |
+| 2026-12-29 | 6／7 PASS，C7 INCONCLUSIVE | [run](../runs/2026-12-29_Q130_r150.md) | 第 150 輪第一次正式執行 |

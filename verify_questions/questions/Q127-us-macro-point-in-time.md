@@ -2,7 +2,7 @@
 id: Q127
 title: 用美國殖利率與 WTI 回測台股時，會不會在台灣還看不到的日子就用到當天的美國收盤值，或用到之後才修訂的值？
 strategy: macro              # §5.1 總經
-status: draft
+status: passing
 stocks: []
 window: {since: 1962-01-02}
 pop_tables: [raw_us_macro, us_macro_daily]
@@ -13,7 +13,7 @@ crawl:
     since: 2026-12-26
     budget: 4
 issues: []
-last_run: null
+last_run: 2026-12-29
 ---
 
 ## 決策情境
@@ -100,3 +100,4 @@ GROUP BY t.t, s.series_id HAVING max(d.observation_date) IS NULL OR max(d.observ
 | 日期 | 結果 | run | 備註 |
 | --- | --- | --- | --- |
 | 2026-12-26 | 試跑 C1–C7 全部 0 違規 | — | 拋棄式 Postgres（pg_ivm）加分支 API，四個序列共 53,414 列；共用資料庫部署後再正式跑 |
+| 2026-12-29 | 7／7 PASS | [run](../runs/2026-12-29_Q127_r150.md) | 第 150 輪第一次正式執行 |

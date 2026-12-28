@@ -2,7 +2,7 @@
 id: Q132
 title: 用各國進出口回測台股時，會不會用到當時還沒釋出的月份，或把缺報當成 0？
 strategy: macro              # §5.1 總經
-status: draft
+status: passing
 stocks: []
 window: {since: 1997-12-31}
 pop_tables: [raw_comtrade, comtrade_dataset, comtrade_trade]
@@ -13,7 +13,7 @@ crawl:
     since: 2026-12-26
     budget: 260
 issues: []
-last_run: null
+last_run: 2026-12-29
 ---
 
 ## 決策情境
@@ -118,3 +118,4 @@ WHERE d.status IN ('not_reported', 'no_data_returned') AND d.obtained_date = (SE
 | 日期 | 結果 | run | 備註 |
 | --- | --- | --- | --- |
 | 2026-12-26 | 試跑 C1–C6、C8 為 0 違規，C7 INCONCLUSIVE | — | 拋棄式 Postgres（pg_ivm）加分支 API；放入錯誤後 8 項都抓得到。共用資料庫部署後再正式跑 |
+| 2026-12-29 | 7／8 PASS，C7 INCONCLUSIVE | [run](../runs/2026-12-29_Q132_r150.md) | 第 150 輪第一次正式執行 |
