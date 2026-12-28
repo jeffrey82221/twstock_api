@@ -3,7 +3,7 @@ from datetime import date, datetime, timezone
 
 import pytest
 
-from app import sec_edgar_source, us_price_source as prices, us_valuation as val
+from app import sec_edgar_source, us_fx_source, us_price_source as prices, us_valuation as val
 from tests.us_stock_data import ETF, SYMBOL, counts, fill_store, report, year
 
 
@@ -257,6 +257,98 @@ def test_share_jump_is_pointed_out_unless_it_is_known():
     assert val.share_jumps(found, bars, [date(2020, 1, 15)]) == []
     split = [*bars[:1], bar("2020-03-01", event_kind="share_split", share_ratio=2.0), *bars[1:]]
     assert val.share_jumps(found, split, []) == []
+
+
+# ---------- foreign companies ----------
+def annual(number=1, last=2019, currency="TWD", filed=None, **values):
+    """A 20-F: 40 million of the currency in profit, 400 million in revenue, 200 million in equity, 5 million ordinary shares."""
+    numbers = {"net_income": 40e6, "revenue": 400e6, "equity": 200e6, "eps_diluted": 8.0, "basic_shares": 5e6, "diluted_shares": 5e6,
+               "cover_shares": 5e6, **values}
+    rows = report(number, filed or f"{last + 1}-04-15", (f"{last}-01-01", f"{last}-12-31"), "20-F", **{k: v for k, v in numbers.items() if v is not None})
+    return [{**r, "unit": r["unit"].replace("USD", currency)} for r in rows]
+
+
+@pytest.fixture
+def rates(monkeypatch):
+    monkeypatch.setattr(us_fx_source, "rate_known_on", lambda currency, day: ("2020-05-22", 30.0) if currency == "TWD" else None)
+
+
+FIVE = [("", 5.0)]
+
+
+def test_foreign_company_uses_the_annual_report_in_its_currency(rates):
+    """5 million shares are 1 million units: 50 million dollars, 1,500 million in the currency of the report."""
+    got = one(annual(), "2020-06-01", ratios=FIVE)
+    assert (got["shares"], got["market_cap"], got["pe_ttm"], got["pb"], got["ps_ttm"]) == (1e6, 50e6, 37.5, 7.5, 3.75)
+    assert (got["report_frequency"], got["fx_date"], got["fx_rate"]) == ("annual", "2020-05-22", 30.0)
+    basis = val.bases(annual(), ratios=FIVE)[0]
+    assert (basis["currency"], basis["shares_per_unit"], basis["net_income_ttm"]) == ("TWD", 5.0, 40e6)
+
+
+def test_translation_into_dollars_is_not_used(rates):
+    dollars = [r for r in annual(currency="USD", net_income=1e6, eps_diluted=0.2, revenue=10e6, equity=5e6) if r["unit"].startswith("USD")]
+    assert one(annual() + dollars, "2020-06-01", ratios=FIVE)["pe_ttm"] == 37.5
+
+
+def test_foreign_company_in_dollars_needs_no_rate(rates):
+    got = one(annual(currency="USD"), "2020-06-01", ratios=FIVE)
+    assert (got["pe_ttm"], got["fx_rate"]) == (1.25, None)
+
+
+def test_without_a_rate_only_the_market_value(rates):
+    got = one(annual(currency="RUB"), "2020-06-01", ratios=FIVE)
+    assert got["market_cap"] == 50e6
+    assert {got[f"{k}_status"] for k in ("pe", "pb", "ps")} == {"missing_exchange_rate"}
+
+
+def test_annual_report_is_used_until_the_next_one(rates):
+    assert one(annual(), "2021-05-14", ratios=FIVE)["market_cap_status"] == "ok"
+    assert one(annual(), "2021-05-15", ratios=FIVE)["market_cap_status"] == "stale"
+
+
+def test_quarters_of_a_foreign_company_are_not_used(rates):
+    quarter = [{**r, "form": "6-K"} for r in report(2, "2020-05-10", ("2020-01-01", "2020-03-31"), net_income=99e6, revenue=99e6)]
+    assert one(annual() + quarter, "2020-06-01", ratios=FIVE)["pe_ttm"] == 37.5
+
+
+@pytest.mark.parametrize("changed, units", [("2020-05-20", 200_000), ("2020-04-01", 200_000)])
+def test_ratio_on_the_filing_date_then_the_events(rates, changed, units):
+    """From 5 to 25 shares in a unit (a 1-for-5 reverse split of the units), after and before the filing."""
+    ratios, event = [("", 5.0), (changed, 25.0)], bar(changed, event_kind="share_split", share_ratio=0.2)
+    assert one(annual(), "2020-06-01", bars=[event], ratios=ratios)["shares"] == units
+
+
+@pytest.mark.parametrize("values, diluted", [
+    ({"diluted_shares": 5e3}, 5e6), ({"diluted_shares": 5e9, "basic_shares": 5e9}, 5e6),             # wrong by 1,000 times
+    ({"diluted_shares": None, "basic_shares": None}, 5e6),                                          # net income / EPS
+    ({"diluted_shares": None, "net_income": 0.2e6, "eps_diluted": 0.04, "basic_shares": 4.9e6}, 4.9e6),       # EPS has one digit
+    ({"diluted_shares": None, "net_income": 0.2e6, "eps_diluted": 0.08, "basic_shares": None}, None),         # and does not agree
+    ({"diluted_shares": None, "net_income": -40e6, "eps_diluted": -8.0, "basic_shares": 4.9e6}, 4.9e6),
+])
+def test_faults_of_annual_share_averages(rates, values, diluted):
+    found = val.bases(annual(**values), ratios=[("", 1.0)])[0]
+    assert found["diluted_shares"] == (diluted and pytest.approx(diluted))
+    assert found["outstanding_shares"] == 5e6 or diluted is None
+
+
+def test_balance_sheet_in_thousands_next_to_an_exact_cover_page(rates):
+    later = report(2, "2020-05-10", ("2019-01-01", "2019-12-31"), "6-K", balance_shares=5.1e3)
+    got = one(annual(cover_shares=5e6) + later, "2020-06-01", ratios=[("", 1.0)])
+    assert got["shares"] in (5_000_000, 5_100_000)
+
+
+def test_loss_is_the_reason_even_without_a_share_count(rates):
+    got = one(annual(net_income=-40e6, eps_diluted=None, diluted_shares=None, basic_shares=None, balance_shares=5e6), "2020-06-01", ratios=FIVE)
+    assert (got["market_cap"], got["pe_status"]) == (50e6, "loss")
+
+
+def test_ratio_file():
+    """Every foreign company of the list has a ratio; the newest row counts."""
+    assert val.depositary_ratios("TSM") == [("", 5.0)] and val.depositary_ratios("ASX") == [("", 5.0), ("2018-04-18", 2.0)]
+    assert not val.depositary_ratios("AAPL")
+    with open(val.DEPOSITARY_FILE, encoding="utf-8") as handle:
+        symbols = {line.split(",")[0] for line in handle.readlines()[1:]}
+    assert symbols <= set(prices.symbols()) and all(val.depositary_ratios(s)[0][0] == "" for s in symbols)
 
 
 # ---------- store ----------

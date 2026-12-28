@@ -2,7 +2,7 @@
 
     python tools/sec_update.py                      # how many companies are missing or old, and what it would cost
     python tools/sec_update.py download [TICKER ...]  # download them; --max-age-hours 24 skips what is newer
-    python tools/sec_update.py covers               # the share count by class where `download` has none, for the market value
+    python tools/sec_update.py covers               # what `download` has not: share counts by class, the numbers of some 20-F
     python tools/sec_update.py aliases              # English names of the Taiwan-listed companies (one 100 MB file)
     python tools/sec_update.py mentions             # search the filings for them, and read the documents found
     python tools/sec_update.py agreements           # the Item 1.01 section of every 8-K that has one
@@ -22,7 +22,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from app import sec_aliases, sec_annual_filings as annual, sec_client, sec_cover_pages as covers, sec_edgar_source as src, sec_filing_text as text  # noqa: E402
+from app import sec_aliases, sec_annual_filings as annual, sec_client, sec_cover_pages as covers, sec_edgar_source as src, sec_filing_text as text, sec_statement_pages as statements  # noqa: E402
 from app.errors import UpstreamFetchError  # noqa: E402
 
 WORKERS = 4
@@ -103,6 +103,19 @@ async def _covers() -> int:
 
     await _in_batches(todo, read, save)
     print(f"{len(todo) - empty} with a share count, {empty} without")
+
+    todo = [(cik, accession) for cik in src.scope() if src.last_checked(cik) for accession in statements.plan(cik)]
+    print(f"{len(todo)} annual reports without numbers upstream", flush=True)
+
+    async def read_statements(row):
+        return row, await statements.read(*row)
+
+    def save_statements(done):
+        for (cik, accession), rows in done:
+            statements.store(cik, {accession: rows})
+            print(f"{src.scope()[cik].ticker}: {len(rows)} numbers")
+
+    await _in_batches(todo, read_statements, save_statements)
     return 0
 
 

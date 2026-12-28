@@ -1564,7 +1564,8 @@ resultEl.addEventListener('click', (e) => {
             cell("本益比", fmtFloat(v.item.pe_ttm), v.item.pe_status, v.status_text.pe_status),
             cell("股價淨值比", fmtFloat(v.item.pb), v.item.pb_status, v.status_text.pb_status),
             cell("股價營收比", fmtFloat(v.item.ps_ttm), v.item.ps_status, v.status_text.ps_status)] : []),
-          `交易日 ${escapeHtml(v.data_date)}，財報期末 ${escapeHtml(v.basis.period_end || "—")}（${escapeHtml(v.basis.newest_form)}，${escapeHtml(v.basis.basis_date)} 起可用）`,
+          ...(v.item.fx_rate ? [`匯率 1 美元 = ${fmtFloat(v.item.fx_rate, 3)} ${escapeHtml(v.basis.currency)}（${escapeHtml(v.item.fx_date)}）`] : []),
+          `交易日 ${escapeHtml(v.data_date)}，${v.item.report_frequency === "annual" ? "只有年報，" : ""}財報期末 ${escapeHtml(v.basis.period_end || "—")}（${escapeHtml(v.basis.newest_form)}，${escapeHtml(v.basis.basis_date)} 起可用）`,
         ].join("；");
       } else {
         multiples = `沒有估值：${escapeHtml(valuation.error)}`;

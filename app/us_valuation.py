@@ -19,22 +19,39 @@ For a trading day T:
   of the parent's shareholders, without adding EPS of different share counts. So it is not exactly market value / net income.
 * **P/B** = market value / equity of the parent's shareholders; **P/S** = market value / revenue of four quarters.
 
+**Foreign companies** (their newest report is a 20-F, 40-F or 6-K; DEPOSITARY_FILE) have no complete quarters, so everything
+comes from the last annual report (`report_frequency` = `annual`), which can be 16 months old:
+* The listed security may be a depositary share for several ordinary shares. Share counts are divided by the ratio on the
+  filing date; later splits and changes of the ratio are in the prices' events like any other (`shares` = listed units).
+* Profit, revenue and equity stay in the currency of the report. The market value is put into it with the newest H.10
+  rate published by T (us_fx_source.py): `fx_rate`, units for one dollar. The translations that some companies print next to
+  their own currency use the rate at the end of the year, and are not used.
+
 A multiple that cannot be computed is None and its status says why (STATUSES). Nothing is estimated.
 """
 from __future__ import annotations
 
+import csv
 import json
 from bisect import bisect_right
 from datetime import date, datetime, timedelta, timezone
 from statistics import median
+from functools import lru_cache
+from pathlib import Path
 from typing import Any, Iterable, Optional
 
-from . import sec_edgar_source, us_price_source as prices
+from . import sec_edgar_source, us_fx_source, us_price_source as prices
 from .pit import us_close_available_date
 
 _TAIPEI = timezone(timedelta(hours=8))
-SOURCE = f"{prices.SOURCE}; {sec_edgar_source.SOURCE}"
+SOURCE = f"{prices.SOURCE}; {sec_edgar_source.SOURCE}; {us_fx_source.SOURCE}"
+# symbol, since, shares_per_unit: ordinary shares in one listed unit, from the cover page of the annual reports.
+DEPOSITARY_FILE = Path(__file__).with_name("us_depositary_ratios.csv")
 MAX_AGE_DAYS = 200              # from the end of the period: the third quarter lasts until the annual report, 92 + 90 days
+# Annual reports filed some days after a split of the shares with the counts from before it. Their counts are dated on the
+# last day of the period, so that the split still moves them. Two: Tower 20-F/A of 2012-08-10, Magna 40-F of 2015-03-27.
+FILED_WITH_OLD_SHARES = {"0001178913-12-002248", "0001193125-15-109609"}
+MAX_AGE_ANNUAL_DAYS = 500       # the same for a company with annual reports only: a year + the four months a 20-F may take
 MAX_GAP_DAYS = 3                # between the end of a quarter and the start of the next one
 YEAR_DAYS = (350, 380)
 SHARES_MAX_LAG_DAYS = 100       # the annual report has no fourth-quarter average: the third quarter is the newest one
@@ -46,6 +63,8 @@ COUNT_AGREED = 0.7              # enough when the cover page and the balance she
 COUNT_TO_DILUTED = 0.55         # below, the basic average has one class only too (Nextracker after its listing)
 ROUNDED_DIGITS = 3              # a cover page with "2.5 billion" is up to 2% off: the balance sheet is better
 COUNT_MAX_LAG_DAYS = 100        # between the day of the count on the cover page and the filing
+EPS_MAX_ERROR = 0.02            # rounding of EPS, relative, up to which net income / EPS gives a share count
+COUNT_MAX_LAG_ANNUAL_DAYS = 130  # a 20-F often has the count of the end of the year
 USUAL_RANGE = (0.7, 1.4)        # a sum of classes / the median of the last three, without any average; / the average at most
 # The exact counts of these leave out shares with the same rights, also on the cover page: exchangeable shares (LULU), class B (MBLY).
 ONE_CLASS = frozenset({"LULU", "MBLY"})
@@ -61,9 +80,10 @@ STATUSES = {
     "loss": "近四季淨利為零或負，不計本益比",
     "negative_equity": "淨值為零或負，不計股價淨值比",
     "no_revenue": "近四季營收為零或負",
-    "foreign_filer": "申報 20-F、40-F、6-K：幣別、ADR 換股比率或季報不足，無法可靠換算（ARM 每季用美元申報，照一般公司計算）",
+    "foreign_filer": "申報 20-F、40-F、6-K，但換股比率還沒有查證（`app/us_depositary_ratios.csv`）",
     "not_usd": "財報不是美元",
-    "stale": f"最新財報的期末已超過 {MAX_AGE_DAYS} 天",
+    "missing_exchange_rate": f"財報幣別沒有匯率，或最近的匯率超過 {us_fx_source.MAX_AGE_DAYS} 天（只影響倍數，不影響市值）",
+    "stale": f"最新財報的期末已超過 {MAX_AGE_DAYS} 天（只有年報的外國公司是 {MAX_AGE_ANNUAL_DAYS} 天）",
     "missing_net_income": "湊不出連續四季的歸屬母公司淨利",
     "missing_revenue": "湊不出連續四季的營收",
     "missing_equity": "沒有同一期末的歸屬母公司權益",
@@ -78,6 +98,68 @@ STATUSES = {
 
 def _day(text: str) -> date:
     return date.fromisoformat(text)
+
+
+# ---------- foreign companies ----------
+@lru_cache(maxsize=2)
+def _read_ratios(path: Path, _mtime: int) -> dict[str, list[tuple[str, float]]]:
+    out: dict[str, list[tuple[str, float]]] = {}
+    with open(path, encoding="utf-8", newline="") as handle:
+        for row in csv.DictReader(handle):
+            out.setdefault(row["symbol"], []).append((row["since"], float(row["shares_per_unit"])))
+    return {symbol: sorted(rows) for symbol, rows in out.items()}
+
+
+def depositary_ratios(symbol: str) -> list[tuple[str, float]]:
+    """[(first day, ordinary shares in one listed unit)], oldest first; empty for a company that is not in the file."""
+    return _read_ratios(DEPOSITARY_FILE, DEPOSITARY_FILE.stat().st_mtime_ns).get(symbol, [])
+
+
+def _ratio_on(ratios: list[tuple[str, float]], day: str) -> float:
+    return next(ratio for since, ratio in reversed(ratios) if since <= day)
+
+
+def _annual(rows: dict[tuple, dict]) -> tuple[dict[tuple, dict], str]:
+    """The numbers of the last year in the currency of the report, under the names of dollar rows, and that currency.
+    Next to it some companies give a translation into dollars."""
+    years = [(end, unit.split("/")[0]) for (name, unit, _, end), r in rows.items() if name in ("net_income", "revenue", "eps_diluted")
+             and r["period_type"] == "annual" and unit != "shares"]
+    last = max((end for end, _ in years), default="")
+    currency = next(iter(sorted({c for end, c in years if end == last and len(c) == 3}, key=lambda c: c == "USD")), "USD")
+    names = {currency: "USD", f"{currency}/shares": "USD/shares", "shares": "shares"}
+    return _mended({(name, names[unit], start, end): r for (name, unit, start, end), r in rows.items() if unit in names
+                    and (r["period_type"] in ("annual", "instant")) and (end <= last or name in EXTRA_METRICS)}), currency
+
+
+def _mended(rows: dict[tuple, dict]) -> dict[tuple, dict]:
+    """Share counts with two faults of foreign reports corrected. Counts that are 1,000 times too small or too large next to
+    the cover page (without one, the basic average): Camtek, Nova, GlobalFoundries, Stratasys. Years without a diluted
+    average: it is then net income / diluted EPS, or the exact count when EPS has too few digits and agrees; in a year
+    with a loss it is the basic average."""
+    out = dict(rows)
+    known = [[(end, r["value"]) for (name, _, _, end), r in rows.items() if name == wanted and r["value"] > 0] for wanted in ("cover_shares", "basic_shares")]
+    known = known[0] or known[1]
+    for key, r in rows.items():
+        if key[0] in ("basic_shares", "diluted_shares", "balance_shares") and known and r["value"] > 0:
+            ratio = r["value"] / min(known, key=lambda e: abs((_day(e[0]) - _day(key[3])).days))[1]
+            for scale in (1000, 1 / 1000):
+                if 0.2 <= ratio * scale <= 5:
+                    out[key] = {**r, "value": r["value"] * scale}
+    exact = sorted((end, r["value"]) for (name, _, _, end), r in out.items() if name in ("cover_shares", "balance_shares") and r["value"] > 0)
+    for (name, unit, start, end), income in rows.items():
+        key = ("diluted_shares", "shares", start, end)
+        if name != "net_income" or unit != "USD" or key in out:
+            continue
+        eps, basic = rows.get(("eps_diluted", "USD/shares", start, end)), out.get(("basic_shares", "shares", start, end))
+        value = basic["value"] if basic and income["value"] < 0 else None
+        if value is None and eps and eps["value"] * income["value"] > 0 and eps["accession_number"] == income["accession_number"]:
+            value, error = income["value"] / eps["value"], 0.005 / abs(eps["value"])
+            if error > EPS_MAX_ERROR:
+                known = basic["value"] if basic else next((v for e, v in reversed(exact) if abs((_day(e) - _day(end)).days) <= MAX_GAP_DAYS), None)
+                value = known if known and abs(value / known - 1) <= error + EPS_MAX_ERROR else None
+        if value:
+            out[key] = {**income, "metric": "diluted_shares", "unit": "shares", "value": value, "from_eps": True}
+    return out
 
 
 # ---------- four quarters ----------
@@ -197,7 +279,7 @@ def _digits(count: float) -> int:
     return len(str(round(count)).rstrip("0"))
 
 
-def _outstanding(rows: dict[tuple, dict], end: date, resets: Iterable[str]) -> Optional[dict]:
+def _outstanding(rows: dict[tuple, dict], end: date, resets: Iterable[str], max_lag: int = COUNT_MAX_LAG_DAYS) -> Optional[dict]:
     """{"value", "date", "source", "filing_date", "to_basic"} of the exact share count of the newest report, which covers
     the period that ends on `end`; None when it has none that can be trusted. `resets`: days of the listing and of mergers."""
     def averages(metric: str) -> list[dict]:
@@ -209,7 +291,7 @@ def _outstanding(rows: dict[tuple, dict], end: date, resets: Iterable[str]) -> O
     diluted = newest(averages("diluted_shares"))
     basic = newest(averages("basic_shares")) or diluted       # some reports only tag the diluted one
     cover = last(r for (name, _, _, _), r in rows.items() if name == "cover_shares" and _day(r["period_end"]) >= end - timedelta(days=MAX_GAP_DAYS)
-                 and 0 <= (_day(r["filing_date"]) - _day(r["period_end"])).days <= COUNT_MAX_LAG_DAYS)
+                 and 0 <= (_day(r["filing_date"]) - _day(r["period_end"])).days <= max_lag)
     balance = last(r for (name, _, _, e), r in rows.items() if name == "balance_shares" and abs((_day(e) - end).days) <= MAX_GAP_DAYS)
     by_class = sorted((r["period_end"], r["value"]) for (name, _, _, _), r in rows.items() if name == "cover_shares" and (r.get("classes") or 0) > 1)
     is_sum = bool(cover) and (cover.get("classes") or 0) > 1
@@ -236,19 +318,26 @@ def _basic(rows: dict[tuple, dict], diluted: dict) -> Optional[dict]:
     return {"value": row["value"], "date": row["period_start"], "source": "basic_average", "filing_date": row["filing_date"], "to_basic": 1.0}
 
 
-def snapshot(rows: dict[tuple, dict], resets: Iterable[str] = (), one_class: bool = False, like_domestic: bool = False) -> dict[str, Any]:
+def snapshot(rows: dict[tuple, dict], resets: Iterable[str] = (), one_class: bool = False, like_domestic: bool = False,
+             ratios: Iterable[tuple[str, float]] = ()) -> dict[str, Any]:
     """The inputs of the multiples from the versions known on one day. `status` has the reason of every missing one."""
     newest = max((r for r in rows.values() if r["metric"] not in EXTRA_METRICS), key=lambda r: r["available_at"])
     out: dict[str, Any] = {k: None for k in (
         "period_end", "net_income_ttm", "net_income_method", "net_income_basis", "revenue_ttm", "revenue_method", "equity",
         "equity_date", "equity_basis", "diluted_shares", "diluted_period_start", "diluted_period_end", "diluted_filing_date",
         "outstanding_shares", "outstanding_date", "outstanding_source", "outstanding_filing_date", "outstanding_to_basic")}
+    out |= {"report_frequency": "quarterly", "currency": "USD", "shares_per_unit": 1.0}
     out["newest_accession"], out["newest_form"] = newest["accession_number"], newest["form"]
     status = dict.fromkeys(("diluted_shares", "net_income", "revenue", "equity"), "ok")
     out["status"] = status
-    if newest["form"].startswith(FOREIGN_FORMS) and not like_domestic:
-        out["status"] = dict.fromkeys(status, "foreign_filer")
-        return out
+    ratios = list(ratios)
+    foreign = newest["form"].startswith(FOREIGN_FORMS) and not like_domestic
+    if foreign:
+        out["report_frequency"] = "annual"
+        if not ratios:
+            out["status"] = dict.fromkeys(status, "foreign_filer")
+            return out
+        rows, out["currency"] = _annual(rows)
     flows = [r for (name, unit, _, _), r in rows.items() if name in ("net_income", "revenue", "eps_diluted")
              and unit in ("USD", "USD/shares") and r["period_type"] != "other"]
     if not flows:
@@ -296,18 +385,25 @@ def snapshot(rows: dict[tuple, dict], resets: Iterable[str] = (), one_class: boo
         status["diluted_shares"] = "missing_shares"
     else:
         out.update(diluted_shares=shares["value"], diluted_period_start=shares["period_start"], diluted_period_end=shares["period_end"], diluted_filing_date=shares["filing_date"])
-        usual = median(r["value"] for (name, _, _, _), r in rows.items() if name == "diluted_shares" and r["value"] > 0)
+        usual = median([r["value"] for (name, _, _, _), r in rows.items() if name == "diluted_shares" and r["value"] > 0 and not r.get("from_eps")]
+                       or [shares["value"]])
         if _conflict(rows, shares) or not 1 / SHARE_SCALE < shares["value"] / usual < SHARE_SCALE:
             status["diluted_shares"] = "share_count_conflict"
-    count = None if one_class else _outstanding(rows, _day(end), resets)
+    count = None if one_class else _outstanding(rows, _day(end), resets, COUNT_MAX_LAG_ANNUAL_DAYS if foreign else COUNT_MAX_LAG_DAYS)
     if count is None and status["diluted_shares"] == "ok":
         count = _basic(rows, shares)
     if count:
         out.update({f"outstanding_{k}": count[k] for k in ("date", "source", "filing_date", "to_basic")}, outstanding_shares=count["value"])
+    if foreign:                     # from ordinary shares to listed units
+        for name in ("diluted", "outstanding"):
+            if out[f"{name}_shares"]:
+                out["shares_per_unit"] = _ratio_on(ratios, out[f"{name}_filing_date"])
+                out[f"{name}_shares"] /= out["shares_per_unit"]
     return out
 
 
-def bases(versions: Iterable[dict], resets: Iterable[str] = (), one_class: bool = False, like_domestic: bool = False) -> list[dict[str, Any]]:
+def bases(versions: Iterable[dict], resets: Iterable[str] = (), one_class: bool = False, like_domestic: bool = False,
+          ratios: Iterable[tuple[str, float]] = ()) -> list[dict[str, Any]]:
     """One snapshot for every day on which new numbers changed something, oldest first (`basis_date`: Taipei date)."""
     rows: dict[tuple, dict] = {}
     out: list[dict[str, Any]] = []
@@ -317,7 +413,7 @@ def bases(versions: Iterable[dict], resets: Iterable[str] = (), one_class: bool 
         for r in batch:
             rows[r["metric"], r["unit"], r["period_start"], r["period_end"]] = r
         if any(r["metric"] not in EXTRA_METRICS for r in rows.values()):
-            found = snapshot(rows, resets, one_class, like_domestic)
+            found = snapshot(rows, resets, one_class, like_domestic, ratios)
             if not out or {k: v for k, v in out[-1].items() if k != "basis_date"} != found:
                 out.append({"basis_date": day, **found})
 
@@ -354,12 +450,16 @@ def _counted(basis: dict[str, Any], events: list[dict[str, Any]], first_day: str
     return factor and basis["outstanding_shares"] * factor
 
 
+def _max_age(basis: dict[str, Any]) -> int:
+    return MAX_AGE_ANNUAL_DAYS if basis["report_frequency"] == "annual" else MAX_AGE_DAYS
+
+
 def _diluted(bar: dict[str, Any], basis: dict[str, Any], events: list[dict[str, Any]], listed: str) -> tuple[Optional[float], str]:
     """(diluted average shares on the day, status)."""
     day, reason = bar["trade_date"], basis["status"]["diluted_shares"]
     if reason != "ok":
         return None, reason
-    if (_day(day) - _day(basis["diluted_period_end"])).days > MAX_AGE_DAYS + SHARES_MAX_LAG_DAYS:
+    if (_day(day) - _day(basis["diluted_period_end"])).days > _max_age(basis) + SHARES_MAX_LAG_DAYS:
         return None, "stale"
     if basis["diluted_period_start"] < listed:
         return None, "share_count_changed"
@@ -369,7 +469,9 @@ def _diluted(bar: dict[str, Any], basis: dict[str, Any], events: list[dict[str, 
 
 def valuation_day(bar: dict[str, Any], basis: dict[str, Any], events: list[dict[str, Any]], listed: str = "", first_day: str = "") -> dict[str, Any]:
     day, status = bar["trade_date"], basis["status"]
-    out = {"trade_date": day, "basis_date": basis["basis_date"], "shares": None, "shares_source": None, "market_cap": None,
+    rate = us_fx_source.rate_known_on(basis["currency"], day) if basis["currency"] != "USD" else None
+    out = {"trade_date": day, "basis_date": basis["basis_date"], "report_frequency": basis["report_frequency"],
+           "fx_date": rate and rate[0], "fx_rate": rate and rate[1], "shares": None, "shares_source": None, "market_cap": None,
            "pe_ttm": None, "pb": None, "ps_ttm": None}
     diluted, diluted_reason = _diluted(bar, basis, events, listed)
     shares, reason, source = diluted, diluted_reason, "diluted_average"
@@ -382,7 +484,7 @@ def valuation_day(bar: dict[str, Any], basis: dict[str, Any], events: list[dict[
         reason = diluted_reason = "different_security"
     elif bar["price_check"] == "failed":
         reason = diluted_reason = "price_unverified"
-    elif basis["period_end"] is not None and (_day(day) - _day(basis["period_end"])).days > MAX_AGE_DAYS:
+    elif basis["period_end"] is not None and (_day(day) - _day(basis["period_end"])).days > _max_age(basis):
         reason, diluted_reason = (r if r != "ok" else "stale" for r in (reason, diluted_reason))
     out["market_cap_status"] = reason
     if reason == "ok":
@@ -391,10 +493,13 @@ def valuation_day(bar: dict[str, Any], basis: dict[str, Any], events: list[dict[
     for name, part, value, why, amount in (
             ("pe", "net_income", "net_income_ttm", diluted_reason, diluted and bar["close"] * round(diluted)),
             ("pb", "equity", "equity", reason, out["market_cap"]), ("ps", "revenue", "revenue_ttm", reason, out["market_cap"])):
-        why = why if why != "ok" else status[part]
+        if why == "ok" or name == "pe" and status[part] == "loss" and basis["report_frequency"] == "annual" and why in ("missing_shares", "share_count_conflict"):
+            why = status[part]          # a loss gives no P/E whatever the count
+        if why == "ok" and basis["currency"] != "USD" and not rate:
+            why = "missing_exchange_rate"
         out[f"{name}_status"] = why
         if why == "ok":
-            out["pb" if name == "pb" else f"{name}_ttm"] = round(round(amount) / basis[value], 4)
+            out["pb" if name == "pb" else f"{name}_ttm"] = round(round(amount) * (rate[1] if rate else 1) / basis[value], 4)
     return out
 
 
@@ -433,7 +538,7 @@ def share_jumps(found: list[dict[str, Any]], bars: list[dict[str, Any]], explain
 
 
 # ---------- store ----------
-COLUMNS = ("basis_date", "shares", "shares_source", "market_cap", "pe_ttm", "pb", "ps_ttm", "market_cap_status", "pe_status", "pb_status", "ps_status")
+COLUMNS = ("basis_date", "report_frequency", "fx_date", "fx_rate", "shares", "shares_source", "market_cap", "pe_ttm", "pb", "ps_ttm", "market_cap_status", "pe_status", "pb_status", "ps_status")
 
 
 def ciks(symbol: str) -> list[int]:
@@ -444,7 +549,8 @@ def compute(symbol: str) -> dict[str, Any]:
     """Compute and store every day of one company. Days after the last SEC download are left out: a report may be missing."""
     versions, checked = [], None
     for cik in ciks(symbol):
-        versions += [*sec_edgar_source.versions(cik), *sec_edgar_source.valuation_facts(cik)]
+        versions += [{**r, "filing_date": r["period_end"]} if r["accession_number"] in FILED_WITH_OLD_SHARES and r["unit"] == "shares" else r
+                     for r in (*sec_edgar_source.versions(cik), *sec_edgar_source.valuation_facts(cik))]
         if sec_edgar_source.scope()[cik].note != "predecessor":
             checked = sec_edgar_source.last_checked(cik)
     if not versions or checked is None:
@@ -456,7 +562,8 @@ def compute(symbol: str) -> dict[str, Any]:
         run = prices.newest_run(db, symbol)
         bars = list(prices.latest_rows(db, "bar", "trade_date", symbol).values())
         issues = [d for d, e in prices.known_events(symbol).items() if e.kind == "share_issue"]
-        found = bases(versions, [bars[0]["trade_date"], *(d.isoformat() for d in issues)], symbol in ONE_CLASS, symbol in LIKE_DOMESTIC)
+        found = bases(versions, [bars[0]["trade_date"], *(d.isoformat() for d in issues)], symbol in ONE_CLASS, symbol in LIKE_DOMESTIC,
+                      depositary_ratios(symbol))
         days = valuations(bars, found, until, issues)
 
         def kind(old: Optional[dict]) -> str:
@@ -473,7 +580,7 @@ def compute(symbol: str) -> dict[str, Any]:
             old = known.get(row["trade_date"])
             if old and all(old[c] == row[c] for c in COLUMNS):
                 continue
-            db.execute(f"INSERT OR REPLACE INTO valuation VALUES ({','.join('?' * 15)})",
+            db.execute(f"INSERT OR REPLACE INTO valuation VALUES ({','.join('?' * (4 + len(COLUMNS)))})",
                        (symbol, row["trade_date"], today, kind(old), *(row[c] for c in COLUMNS)))
             changed["valuation"] += 1
         if any(changed.values()) and run["obtained_date"] != today:     # today's update also has the valuation

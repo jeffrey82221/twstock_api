@@ -17,7 +17,7 @@ from typing import Optional
 from . import sec_client
 from . import sec_edgar_source as edgar
 
-FORM = re.compile(r"10-[KQ]T?(?:/A)?")
+FORM = re.compile(r"(?:10-[KQ]T?|20-F|40-F)(?:/A)?")
 FIRST_FILED = "2009-06-01"              # the first XBRL reports
 # Upstream has a count, but of the listed class only, in reports whose cover page has every class.
 READ_ALWAYS = frozenset({"VSH"})

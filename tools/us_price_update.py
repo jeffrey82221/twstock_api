@@ -3,6 +3,7 @@
     python tools/us_price_update.py                       # what is stored (no request)
     python tools/us_price_update.py download              # every symbol, then the valuation: about 7 minutes
     python tools/us_price_update.py download NVDA SPY     # only these
+    python tools/us_price_update.py rates                 # exchange rates of the Federal Reserve (one request); also part of `download`
     python tools/us_price_update.py valuation             # compute again (no request), after tools/sec_update.py download
     python tools/us_price_update.py review 2026-12-01     # falls after a day, and odd distributions, that may be a missing event (no request)
     python tools/us_price_update.py clear-block           # after a person has looked at why Yahoo refused
@@ -26,7 +27,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from app import us_price_source as src, us_valuation  # noqa: E402
+from app.errors import UpstreamFetchError  # noqa: E402
+from app import us_fx_source, us_price_source as src, us_valuation  # noqa: E402
 
 WORKERS = 4
 
@@ -60,6 +62,15 @@ def review(since: date | None) -> None:
         print(f"  {x['symbol']} {x['trade_date']}: {x['reason']} {x['size']:+.1%}")
 
 
+def rates() -> int:
+    try:
+        print(f"exchange rates until {us_fx_source.download()}")
+    except UpstreamFetchError as exc:
+        print(f"{exc}\nThe valuation uses the rates stored before, if there are any.", file=sys.stderr)
+        return 1
+    return 0
+
+
 def _compute(symbol: str) -> tuple[str, dict | str]:
     try:
         return symbol, us_valuation.compute(symbol)
@@ -88,7 +99,7 @@ def valuation(symbols: list[str]) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("command", nargs="?", choices=["plan", "download", "valuation", "review", "clear-block"], default="plan")
+    parser.add_argument("command", nargs="?", choices=["plan", "download", "rates", "valuation", "review", "clear-block"], default="plan")
     parser.add_argument("symbols", nargs="*")
     args = parser.parse_args(argv)
     if args.command == "clear-block":
@@ -97,6 +108,8 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if args.command == "plan":
         return plan()
+    if args.command == "rates":
+        return rates()
     if args.command == "review":
         review(date.fromisoformat(args.symbols[0]) if args.symbols else None)
         return 0
@@ -116,6 +129,7 @@ def main(argv: list[str] | None = None) -> int:
         code = 1 if result["failed"] else 0
     if args.command == "download":
         review(None)
+        code = rates() or code
     return valuation(symbols) or code
 
 

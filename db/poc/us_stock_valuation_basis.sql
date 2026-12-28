@@ -5,12 +5,16 @@
 -- 內容：從 basis_date 起使用的近四季淨利、營收、權益與股數，都是當天已公開的版本，不含之後的重編。
 --   net_income_basis = 'eps_x_shares'：公司沒有申報歸屬母公司淨利，用同一份申報的稀釋 EPS × 稀釋股數。
 --   equity_basis = 'from_total'：公司只申報權益總額，扣掉同日少數股權；沒有少數股權時就是總額。
---   outstanding_shares（市值用）、diluted_shares（本益比用）是申報的原值，還沒依分割換算。
+--   outstanding_shares（市值用）、diluted_shares（本益比用）還沒依分割換算；ADR 已除以 shares_per_unit（申報當天一單位等於幾股）。
+--   net_income_ttm、revenue_ttm、equity 的幣別是 currency；report_frequency = 'annual' 時是最近一份年報的數字。
 -- PIT：available_date 是申報的台北可得日；period_end 是會計期間，不可當成可得日。
 -- 設計理念（rule 13）：不做 WHERE。設計理念（rule 16）：CROSS JOIN LATERAL + COALESCE；raw 為 NULL 時攤平 0 列。
 SELECT
     symbol,
     custom.parse_iso_date(item->>'basis_date') AS basis_date,
+    item->>'report_frequency' AS report_frequency,
+    item->>'currency' AS currency,
+    (item->>'shares_per_unit')::NUMERIC AS shares_per_unit,
     custom.parse_iso_date(item->>'period_end') AS period_end,
     (item->>'net_income_ttm')::NUMERIC AS net_income_ttm,
     item->>'net_income_method' AS net_income_method,

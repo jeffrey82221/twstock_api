@@ -2402,14 +2402,18 @@ class UsValuationDay(BaseModel):
     symbol: str = Field(..., description="美股代號。")
     trade_date: date = Field(..., description="交易日（美東）。")
     basis_date: date = Field(..., description="使用的財報依據（`bases[].basis_date`）。")
-    shares: int | None = Field(None, description="換算到當天分割基準的流通股數（全部股別）。")
+    report_frequency: Literal["quarterly", "annual"] = Field(
+        ..., description="`quarterly` 近四季；`annual` 只有年報的外國公司，用最近一份年報，財報最舊可能超過一年，不要和近四季的倍數直接比較。")
+    fx_date: date | None = Field(None, description="匯率的日期；財報是美元時空白。")
+    fx_rate: float | None = Field(None, description="一美元等於多少財報幣別（聯準會 H.10，當天已公布的最新一筆）；財報是美元時空白。")
+    shares: int | None = Field(None, description="換算到當天分割基準的流通股數（全部股別）；ADR 是換算成 ADR 的單位數。")
     shares_source: Literal["cover", "balance_sheet", "basic_average", "diluted_average"] | None = Field(
         None, description="`cover` 申報封面的流通股數（分股別列出時是加總）；`balance_sheet` 資產負債表的流通股數；"
                           "`basic_average` 前兩者沒有或不可信，改用基本平均股數；`diluted_average` 連基本平均也沒有，用稀釋平均股數（略高）。")
     market_cap: int | None = Field(None, description="市值（美元）：當天實際收盤價 × `shares`。")
     pe_ttm: float | None = Field(None, description="本益比：股價 ÷ 近四季稀釋 EPS，以股價 × 稀釋平均股數 ÷ 歸屬母公司淨利計算，和市值的股數不同。虧損時空白。")
-    pb: float | None = Field(None, description="股價淨值比：市值 ÷ 歸屬母公司權益。")
-    ps_ttm: float | None = Field(None, description="股價營收比：市值 ÷ 近四季營收。")
+    pb: float | None = Field(None, description="股價淨值比：市值（換成財報幣別）÷ 歸屬母公司權益。")
+    ps_ttm: float | None = Field(None, description="股價營收比：市值（換成財報幣別）÷ 近四季營收。")
     market_cap_status: UsValuationStatus = Field(..., description="市值的狀態；`ok` 以外都是空白的原因。")
     pe_status: UsValuationStatus = Field(..., description="本益比的狀態。")
     pb_status: UsValuationStatus = Field(..., description="股價淨值比的狀態。")
@@ -2425,15 +2429,18 @@ class UsValuationBasis(BaseModel):
 
     symbol: str = Field(..., description="美股代號。")
     basis_date: date = Field(..., description="從這個交易日起使用（該申報的台北可得日）。")
-    period_end: date | None = Field(None, description="近四季的期末日。")
-    net_income_ttm: float | None = Field(None, description="近四季歸屬母公司淨利（美元）。")
+    report_frequency: Literal["quarterly", "annual"] = Field(..., description="`annual`：只有年報的外國公司，以下都是最近一份年報的數字。")
+    currency: str = Field(..., description="淨利、營收、權益的幣別（`USD`、`TWD`、`EUR`、`CNY` 等）。")
+    shares_per_unit: float = Field(..., description="一個上市單位等於幾股普通股；ADR 以外是 1。`outstanding_shares`、`diluted_shares` 已經除過。")
+    period_end: date | None = Field(None, description="近四季（或年報）的期末日。")
+    net_income_ttm: float | None = Field(None, description="近四季歸屬母公司淨利（`currency`）。")
     net_income_method: Literal["annual", "quarters", "year_to_date"] | None = Field(
         None, description="`annual` 年報數字；`quarters` 連續四季相加；`year_to_date` 去年全年＋今年累計－去年同期累計。")
     net_income_basis: Literal["net_income", "eps_x_shares"] | None = Field(
         None, description="`eps_x_shares`：公司沒有申報歸屬母公司淨利，用同一份申報的稀釋 EPS × 稀釋股數。")
-    revenue_ttm: float | None = Field(None, description="近四季營收（美元）。")
+    revenue_ttm: float | None = Field(None, description="近四季營收（`currency`）。")
     revenue_method: Literal["annual", "quarters", "year_to_date"] | None = Field(None, description="同 `net_income_method`。")
-    equity: float | None = Field(None, description="歸屬母公司權益（美元）。")
+    equity: float | None = Field(None, description="歸屬母公司權益（`currency`）。")
     equity_date: date | None = Field(None, description="權益的日期。")
     equity_basis: Literal["parent", "from_total"] | None = Field(
         None, description="`from_total`：公司只申報權益總額，扣掉同日少數股權；整份申報沒有少數股權時就是總額。")
