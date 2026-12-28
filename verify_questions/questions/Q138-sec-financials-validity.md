@@ -2,7 +2,7 @@
 id: Q138
 title: 用美國公司財報回測時，會不會用到當時還沒申報的數字、被重編蓋掉的原始值，或口徑不同的推算值？
 strategy: fundamental        # §5.1 基本面
-status: draft
+status: passing
 stocks: []
 window: {since: 2009-01-01}
 pop_tables: [raw_sec_company, raw_sec_filing, raw_sec_financial, sec_company, sec_filing, sec_financial]
@@ -13,7 +13,7 @@ crawl:
     since: 2026-12-26
     budget: 220
 issues: []
-last_run: null
+last_run: 2026-12-29
 ---
 
 ## 決策情境
@@ -146,3 +146,4 @@ WHERE p.value IS DISTINCT FROM e.own OR g.value IS DISTINCT FROM e.grp
 | 日期 | 結果 | run | 備註 |
 | --- | --- | --- | --- |
 | 2026-12-26 | 試跑 C1–C12 全部 0 違規 | — | 拋棄式 Postgres（pg_ivm）加分支 API，220 個 CIK 共 338,823 列；共用資料庫部署後再正式跑 |
+| 2026-12-29 | 12／12 PASS | [run](../runs/2026-12-29_Q138_r150.md) | 第 150 輪第一次正式執行 |

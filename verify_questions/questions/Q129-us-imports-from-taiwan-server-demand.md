@@ -2,7 +2,7 @@
 id: Q129
 title: 美國自台灣進口的伺服器、零件、網通與晶片，年增率與台灣占比能不能用來判斷台灣出口鏈的美國需求？資料完整、單位與合計正確嗎？
 strategy: macro              # §5.1 總經
-status: draft
+status: passing
 stocks: []
 window: {since: 2010-01-01}
 pop_tables: [raw_us_trade, us_trade_hs4_monthly]
@@ -13,7 +13,7 @@ crawl:
     since: 2026-12-26
     budget: 404
 issues: []
-last_run: null
+last_run: 2026-12-29
 ---
 
 ## 決策情境
@@ -121,3 +121,4 @@ GROUP BY flow, data_month, country_code, hs4, available_date HAVING count(*) > 1
 ## 歷次結果
 | 日期 | 結果 | run | 備註 |
 | --- | --- | --- | --- |
+| 2026-12-29 | 8／8 PASS | [run](../runs/2026-12-29_Q129_r150.md) | 第 150 輪第一次正式執行 |

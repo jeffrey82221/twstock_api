@@ -2,7 +2,7 @@
 id: Q136
 title: 2020 年 3 月暴跌期間（以 3-20、3-24 為例），哪些上市櫃公司公告決定買回庫藏股？依公告時間，最早哪一天能反應？
 strategy: event              # §5.1 事件 × 關鍵字查詢
-status: draft
+status: passing
 stocks: ["全部上市櫃"]
 window: {since: 2020-03-20, until: 2020-03-24}
 pop_tables: [openfun_material_info, openfun_material_info_day, material_info]
@@ -20,7 +20,7 @@ crawl:
     until: 2020-03-24
     budget: 2
 issues: []
-last_run: null
+last_run: 2026-12-29
 ---
 
 ## 決策情境
@@ -98,3 +98,4 @@ WHERE as_of IN (DATE '2020-03-20', DATE '2020-03-24') AND NOT has_detail
 | 日期 | 結果 | run | 備註 |
 | --- | --- | --- | --- |
 | 2026-12-26 | 試跑 | — | 出題（未部署共享 DB）：獨立拋棄式 Postgres（port 5435）以分支 SQL 建 89 個 pop 物件，經分支 API（port 5005）爬 85 天；C1–C4 全部 0 違規，C2 可比對 51 |
+| 2026-12-29 | 4／4 PASS | [run](../runs/2026-12-29_Q136_r150.md) | 第 150 輪第一次正式執行 |

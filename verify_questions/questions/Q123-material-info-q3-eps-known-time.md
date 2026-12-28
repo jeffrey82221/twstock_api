@@ -2,7 +2,7 @@
 id: Q123
 title: 2330、3533、8069 的 2024 年第三季財報，市場從重大訊息得知的時間比 pop 用的法定期限（11-14）早幾天？公告裡的前三季累計 EPS 和季報表三季合計一致嗎？
 strategy: event              # §5.1 事件 × 成長
-status: draft
+status: passing
 stocks: ["2330", "3533", "8069"]
 window: {since: 2024-11-01, until: 2024-11-14}
 pop_tables: [material_info, mops_quarterly_financials]
@@ -20,7 +20,7 @@ crawl:
     until: 2024-09-30
     budget: 9                # 3 季 × 3 檔
 issues: []
-last_run: null
+last_run: 2026-12-29
 ---
 
 ## 決策情境
@@ -114,3 +114,4 @@ HAVING q.available_date < min(m.announced_at)::DATE
 | 日期 | 結果 | run | 備註 |
 | --- | --- | --- | --- |
 | 2026-12-24 | 試跑 | — | 出題（未部署共享 DB）：獨立拋棄式 Postgres（pg_ivm，port 55432）以分支 SQL 建 76 個 pop 物件，經分支 API（port 5003）實際爬取；C1–C3 全部 0 違規，C2 可比對 4（2330 30.80、3533 56.90 兩則、8069 4.67）；公告比法定期限早 2、3、8 天 |
+| 2026-12-29 | 3／3 PASS | [run](../runs/2026-12-29_Q123_r150.md) | 第 150 輪第一次正式執行 |

@@ -2,7 +2,7 @@
 id: Q148
 title: 用本益比挑美股時，用到的財報在那一天真的已經公布了嗎？分割前後的市值對得上嗎？
 strategy: valuation          # §5.1 價值
-status: draft
+status: passing
 stocks: []
 window: {since: 2009-06-01}
 pop_tables: [us_stock_valuation_daily, us_stock_valuation_basis, us_stock_daily, sec_filing, sec_financial]
@@ -13,7 +13,7 @@ crawl:
     since: 2026-12-28
     budget: 231
 issues: []
-last_run: null
+last_run: 2026-12-29
 ---
 
 ## 決策情境
@@ -129,3 +129,4 @@ WHERE v.report_frequency <> b.report_frequency OR (b.currency = 'USD' AND v.fx_r
    OR v.fx_date > v.trade_date - 5 OR v.fx_date < v.trade_date - 21
    OR v.report_frequency = 'annual' AND v.market_cap IS NOT NULL AND b.period_end < v.trade_date - 500
 ```
+| 2026-12-29 | 9／9 PASS | [run](../runs/2026-12-29_Q148_r150.md) | 第 150 輪第一次正式執行 |

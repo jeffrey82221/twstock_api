@@ -2,7 +2,7 @@
 id: Q147
 title: 比較美股過去一年的報酬時，用的是當時看得到的價格，還是被之後的分割和配息改寫過的價格？
 strategy: momentum           # §5.1 動能
-status: draft
+status: passing
 stocks: []
 window: {since: 1962-01-02}
 pop_tables: [us_stock_daily, us_stock_coverage]
@@ -13,7 +13,7 @@ crawl:
     since: 2026-12-28
     budget: 231
 issues: []
-last_run: null
+last_run: 2026-12-29
 ---
 
 ## 決策情境
@@ -136,3 +136,4 @@ g AS (SELECT symbol, trade_date, volume = 0 AND high = low AS filler,
              count(*) FILTER (WHERE NOT (volume = 0 AND high = low)) OVER (PARTITION BY symbol ORDER BY trade_date) AS run FROM b)
 SELECT symbol, min(trade_date), max(trade_date), count(*) FROM g WHERE filler GROUP BY symbol, run HAVING count(*) >= 20
 ```
+| 2026-12-29 | 9／9 PASS | [run](../runs/2026-12-29_Q147_r150.md) | 第 150 輪第一次正式執行 |

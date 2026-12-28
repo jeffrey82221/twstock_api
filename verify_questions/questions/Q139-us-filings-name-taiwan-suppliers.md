@@ -2,7 +2,7 @@
 id: Q139
 title: 在決策日 T，哪些美國公司的申報把這家台灣公司寫成供應商、客戶或競爭者？「只是提到」有沒有被當成供應關係？
 strategy: fundamental        # §5.1 基本面
-status: draft
+status: passing
 stocks: ["2330", "2317", "2382", "3231", "2454"]
 window: {since: 2001-01-01}
 pop_tables: [raw_sec_filing, raw_sec_tw_mention, raw_sec_filing_scan, sec_filing, sec_tw_mention, sec_filing_scan, sec_tw_alias_list, company_basic_info_list]
@@ -23,7 +23,7 @@ crawl:
     since: 2026-12-26
     budget: 5000
 issues: []
-last_run: null
+last_run: 2026-12-29
 ---
 
 ## 決策情境
@@ -155,3 +155,4 @@ WHERE stock_id = '6770' AND (filing_date < DATE '2019-01-01' OR matched_text !~*
 | 日期 | 結果 | run | 備註 |
 | --- | --- | --- | --- |
 | 2026-12-27 | C1–C13 皆 0 列（PASS） | — | 拋棄式 Postgres（pg_ivm）加分支 API；共用資料庫部署後再正式跑 |
+| 2026-12-29 | 13／13 PASS | [run](../runs/2026-12-29_Q139_r150.md) | 第 150 輪第一次正式執行 |

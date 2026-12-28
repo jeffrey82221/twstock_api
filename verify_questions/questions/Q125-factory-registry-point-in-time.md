@@ -2,7 +2,7 @@
 id: Q125
 title: 用登記工廠名錄選股時，有沒有用到決策日還看不到的資料？第一份快照以前的日期是不是明確回「沒有資料」，而不是拿現在的名錄回填？
 strategy: event              # §5.1 事件
-status: draft
+status: passing
 stocks: ["2330", "2317", "3324"]
 window: {since: 2026-12-25}
 pop_tables: [raw_factory_registry, listed_company_factory]
@@ -13,7 +13,7 @@ crawl:
     since: 2026-12-25
     budget: 1
 issues: []
-last_run: null
+last_run: 2026-12-29
 ---
 
 ## 決策情境
@@ -83,3 +83,4 @@ WHERE sha = previous
 | 日期 | 結果 | run | 備註 |
 | --- | --- | --- | --- |
 | 2026-12-25 | 試跑 | — | 出題（未部署共享 DB）：獨立拋棄式 Postgres（pg_ivm，port 55432）＋分支 API（port 5003）；C1–C4 全部 0 違規；第一份快照前一天的 3 檔都回「沒有資料」。只有一份快照，C4 還沒有可比對的列 |
+| 2026-12-29 | 4／4 PASS | [run](../runs/2026-12-29_Q125_r150.md) | 第 150 輪第一次正式執行 |
