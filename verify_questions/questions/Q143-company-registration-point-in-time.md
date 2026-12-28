@@ -2,7 +2,7 @@
 id: Q143
 title: 用歐噴的公司登記歷史回測時，T 日看得到的公司名稱、實收資本額是哪個版本？現在的版本和交易所公布的一致嗎？
 strategy: event              # §5.1 事件（資料品質）
-status: draft
+status: failing
 stocks: ["全部上市櫃"]
 window: {since: 2013-02-01, until: 2026-12-27}
 pop_tables: [openfun_company_list, openfun_company, openfun_company_version, openfun_company_board_seat, company_basic_info_list]
@@ -11,7 +11,7 @@ crawl:
     filters: {}
     order_by: ["stk_code"]
     budget: 2100             # 每家公司打歐噴一次，約 1.2 秒；全部約 40 分鐘
-issues: []
+issues: [I062]
 last_run: null
 ---
 
@@ -99,3 +99,4 @@ WHERE v.is_first AND v.authorized_capital IS NOT NULL AND NOT EXISTS (SELECT 1 F
 | 日期 | 結果 | run | 備註 |
 | --- | --- | --- | --- |
 | 2026-12-27 | 試跑 | — | C1–C5 皆 0 筆違規。1,995 檔、51,549 個版本；C4 可比對 1,895 檔。`company_basic_info_list` 用交易所名單的暫存表代替（拋棄式資料庫） |
+| 2026-12-29 | C1 違規 1（唯讀掃描，未補爬） | [run](../runs/2026-12-29_Q143_r149.md) | C2–C5 PASS；2314 已下市仍在母體 → [I062](../issues/I062-listed-population-keeps-delisted-company.md) |

@@ -2,6 +2,21 @@
 
 > LEDGER.md 只保留最近兩輪的盤點發現；更早的依時間由新到舊附在這裡（README §6.4）。
 
+## 前次盤點發現（2026-12-21 第 147 輪，重建缺口集中重跑收尾，`snapshots/2026-12-21_0900.json`）
+
+- **第 146 輪的提交**：CI run 50704130528：只有 `test-live-sql` 失敗（runner 連 TWSE／TPEx 45 秒 0 bytes，上游；`verify_questions/` 以外沒有變動）。
+- **盤點（指令 1）**：沒有新的全空欄位；raw 平均 usable 95.5%。`dividend.stock_ex_dividend_date` 7.4% → 5.6%：新補的是只配現金的事件（除權日本來就空）。
+- **PIT 稽核（指令 9）**：exit 0；K3b 0，K5 無。
+- **重跑（10 題，補 137 列）**：Q051 4／4、Q052 5／5、Q053 6／6（補 7）、Q054 6／6、Q057 4／4（補 130：2022-05 起每月估值）、Q058 4／4、Q023 4／4、Q038 3／3、Q032 5／5、Q056 4／4（唯讀，保留 `crawl: []`）。
+- **佇列完成**：重建後還沒重新確認的 87 題 passing **全部重新確認**（第 139 ～ 147 輪）。
+- **批次收尾的全 passing 唯讀掃描**（118 題）：兩個全表斷言 FAIL，都是重建與本批補爬讓全表變大後才進來的列：
+  - [I060](issues/I060-finmind-dividend-component-sum-float-noise.md)（S4 精確性 L1）：Q068 C3：FinMind 現金股利是盈餘配息＋公積配息兩個 float 相加，3045 2024-07-08 = 3.6251＋0.6749 = 4.300000000000001（I040 同類）。Q068 → failing。
+  - [I061](issues/I061-eps-vs-consolidated-margin-sign-nci.md)（S4 合理性 L7）：Q102 C5：EPS 只算母公司、純益率含非控制權益。MOPS t163sb04 原頁：3105 2025Q1 合併 −63.3 百萬、母公司 +15.6 百萬；2002 2025Q4 單季合併 +886.8 百萬、母公司 −210.2 百萬。資料正確、斷言前提錯（Q050 C3 早有門檻）。Q102 → failing。
+  - INCONCLUSIVE：Q065 C3（第 141 輪已記錄）、Q096 C2（歷史表與當月表沒有重疊日，可比對 0；第 143 輪已是同樣結果）。
+- **LEDGER 修正**：I057 ～ I059 三列之前誤寫到「問題」表尾，本輪移回「Issues」表。
+- **使用者決定（未處理）**：pg_cron 排程使用者決定先不建。
+- **挑題時跳過**：Q005、Q029、Q069（使用者保留的 FAIL）。
+
 ## 前次盤點發現（2026-12-21 第 146 輪，重建缺口集中重跑（`crawl: []` 題），`snapshots/2026-12-21_0854.json`）
 
 - **第 145 輪的提交**：CI run 50703299359：`test-upstream` 只有 `test_institutional_contracts` 失敗（TPEx dailyTrade Cloudflare 525），新加的 yfinance 營收列契約**通過**；`test-live-sql` 1 個（`raw_institutional_net_buy_sell` 45 秒 0 bytes）。都是 runner 連上游。
