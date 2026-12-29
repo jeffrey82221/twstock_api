@@ -97,6 +97,17 @@ def test_spin_off_moves_the_price_and_not_the_share_count(events):
     assert bar["total_return_factor"] == pytest.approx(1.25)                # the value of the spin-off is not counted twice
 
 
+@pytest.mark.parametrize("applied", [True, False])
+def test_spin_off_that_upstream_did_not_apply_to_the_dividends(events, applied):
+    """The same cash was paid whether upstream divides the earlier dividends by the spin-off or leaves them."""
+    day, split, cash = DAYS[80], DAYS[100], [DAYS[i] for i in (20, 40, 60)]
+    events(f"{SYMBOL},{day},spin_off,1,,,made up")
+    raw = 0.52 / 2 / (1.324 if applied else 1)
+    bars = rebuilt(yahoo(after(after(ROWS, day, 1.324), split, 2.0), {day: 1.324, split: 2.0}, {d: raw * (2.648 if applied else 2) for d in cash}))
+    assert [b["dividend"] for b in bars if b["dividend"]] == pytest.approx([0.52] * 3, abs=1e-5)
+    assert bars[80]["split_ratio"] == 1.324
+
+
 def test_stock_dividend_takes_the_listed_ratio(events):
     day = DAYS[60]
     events(f"{SYMBOL},{day},stock_dividend,,,,made up")
@@ -214,6 +225,25 @@ def test_review_lists_a_missing_event_and_not_a_market_fall(upstream, events):
     events(f"{SYMBOL},{fall},spin_off,1,,,made up", f"{SYMBOL},{cash},special_dividend,1,,,made up")
     src.download(SYMBOL)
     assert src.review(START_REVIEW) == []
+
+
+def _quarters(skip=()):
+    rows = paid(count=760)
+    days = [rows[i][0] for i in range(20, 760, 63)]
+    return rows, days, {d: 0.5 for i, d in enumerate(days) if i not in skip}
+
+
+@pytest.mark.parametrize("skip, found", [((), []), ((7,), [8]), ((10, 11), [-1])])
+def test_review_lists_a_quarter_without_a_dividend(upstream, clock, events, skip, found):
+    """A missing one is seen on the day of the next one, or at the end of the history."""
+    clock("2024-01-01T00:00:00")
+    events()
+    rows, days, cash = _quarters(skip)
+    upstream.frames[SYMBOL] = yahoo(rows, dividends=cash)
+    src.download(SYMBOL)
+    late = [x["trade_date"] for x in src.review(START_REVIEW) if x["reason"] == "cash_late"]
+    assert late == [(rows[-1][0] if i == -1 else days[i]).isoformat() for i in found]
+    assert not [x for x in src.review(rows[-1][0]) if x["reason"] == "cash_late"]
 
 
 def test_odd_ratio_that_nobody_classified_is_reported():

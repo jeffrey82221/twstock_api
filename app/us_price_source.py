@@ -15,6 +15,8 @@ What the upstream does, measured 2026-12-27 over 231 symbols:
 * Some spin-offs are listed as a cash dividend (Rockwell 2001) and some not at all (Aptiv 2026); a few old splits are
   missing (Lowe's 1983). A few dividends have a wrong amount (Eaton 2020) or are missing (Verizon 1997). EVENTS_FILE corrects them. When what was given to the holders has no known value, the return of
   that day is not usable and `return_status` says so: nothing is estimated. `review` lists days that look like more of these.
+* One spin-off was applied to the prices but not to the dividends (AT&T 2022). Dividends are parts of a cent at the finest,
+  which shows it: `_cash_not_applied`.
 * Long stretches without a single trade are filler (HUBB before 1994-10-31): dropped, and named in `excluded_ranges`.
 * Delisted companies disappear. A company that is delisted later keeps the history stored here.
 
@@ -58,6 +60,7 @@ SHORT_HISTORY_DAYS = 60         # fewer days than this: upstream has dropped the
 PLACEHOLDER_DAYS = 20           # so many days in a row without volume and with one price: filler, not a market
 CENTS_SINCE = date(2001, 4, 10)  # all US exchanges quote in cents from 2001-04-09
 CENTS_ROWS = 250                # rows used to decide on an adjustment
+CASH_ROWS = 800                 # rows before a spin-off whose dividends show whether it was applied to them
 CENTS_MIN_ROWS = 20
 CENTS_SHARE = 0.85              # cheap stocks do trade at fractions of a cent on up to 6% of their days
 FIT_RANGE = (1.01, 1.35)
@@ -215,6 +218,18 @@ def _fit(closes: list[float], base: float) -> Optional[float]:
     return best[1] if best[0] >= CENTS_SHARE else None
 
 
+def _is_plain_cash(amount: float) -> bool:
+    """A multiple of a quarter of a cent, as dividends are."""
+    return abs(amount * 400 - round(amount * 400)) < 0.02
+
+
+def _cash_not_applied(dividends: list[float], undo: float, ratio: float) -> bool:
+    """Whether upstream left these dividends, all before a spin-off, as they were paid: undone with its ratio they are odd
+    amounts, without it they are plain."""
+    paid = [d * undo for d in dividends if d]
+    return len(paid) >= 3 and all(_is_plain_cash(d) for d in paid) and not any(_is_plain_cash(d * ratio) for d in paid)
+
+
 def rebuild(symbol: str, rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """What was paid each day, and the factors. `price_check` of a row:
     cents           undone prices since 2001 are whole cents
@@ -228,6 +243,7 @@ def rebuild(symbol: str, rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     ratios: dict[date, float] = {}
     undo, checks = [1.0] * len(rows), ["not_testable"] * len(rows)
     total, end = 1.0, len(rows)
+    undo_cash, total_cash = [1.0] * len(rows), 1.0
     borders = sorted((d for d in events if d > first), reverse=True)
     index = {r["day"]: i for i, r in enumerate(rows)}
 
@@ -251,7 +267,11 @@ def rebuild(symbol: str, rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
                 ratios[day] = listed[day]
                 # an event that Yahoo lists but has not applied to the prices
                 skipped = testable and _cents_share(closes, total * listed[day]) < CENTS_SHARE <= _cents_share(closes, total)
-                total *= 1.0 if skipped else listed[day]
+                applied = 1.0 if skipped else listed[day]
+                total *= applied
+                cash = [r["dividend"] for r in rows[max(start, end - CASH_ROWS):end]]
+                if event.kind != "spin_off" or not _cash_not_applied(cash, total_cash, applied):
+                    total_cash *= applied
             elif event.price_ratio == "unadjusted":
                 ratios[day] = event.share_ratio or 1.0      # the prices before it are what was paid
             else:
@@ -259,8 +279,10 @@ def rebuild(symbol: str, rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
                     None if event.price_ratio == "fit" else float(event.price_ratio)
                 ratios[day] = ratio or 1.0
                 total *= ratio or 1.0
+                total_cash *= ratio or 1.0
         check = "not_testable" if not testable else "cents" if _cents_share(closes, total) >= CENTS_SHARE else "failed"
         for i in range(start, end):
+            undo_cash[i] = total_cash
             undo[i], checks[i] = total, check if check == "failed" or rows[i]["day"] >= CENTS_SINCE else "not_testable"
 
     # events without a price ratio: what was given stands in the dividends, or its value is not known
@@ -271,7 +293,7 @@ def rebuild(symbol: str, rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
         event, ratio = events.get(day), ratios.get(day, 1.0)
         if day in listed and day == first:
             ratio = 1.0                                 # before the history starts
-        dividend = event.dividend if event and event.dividend is not None else r["dividend"] * f
+        dividend = event.dividend if event and event.dividend is not None else r["dividend"] * undo_cash[i]
         split_factor *= ratio
         status = "ok"
         if before and event:
@@ -554,13 +576,16 @@ def newest_run(db: sqlite3.Connection, symbol: str) -> Any:
 REVIEWED_UNTIL = date(2026, 12, 24)     # falls up to here were screened by hand against 10-K texts (2026-12-28)
 FALL, GAP = -0.10, -0.08                # against the median of all symbols; the gap is from the last close to the open
 CASH_SHARE = 0.08
+CASH_LATE = 115                         # days after the last quarterly dividend
 
 
 def review(since: Optional[date] = None) -> list[dict[str, Any]]:
     """Days that look like an event nobody has classified. A person looks them up and adds a row to EVENTS_FILE, or moves REVIEWED_UNTIL.
     fall            after `since`: the price opened far lower, more than the market, and stayed: a spin-off or split that upstream
                     does not list looks like this, and so does bad news. A spin-off worth less than about 10% is not found.
-    distribution    any day: cash worth 8% of the price or more, or cash that did not move the price: may be a spin-off or an error"""
+    distribution    any day: cash worth 8% of the price or more, or cash that did not move the price: may be a spin-off or an error
+    cash_late       after `since`: a company that paid every quarter has not paid for CASH_LATE days (`size`: days so far, or until
+                    the next one). Upstream leaves out some dividends (Eaton 2018), and companies do suspend them."""
     from collections import deque
     from statistics import median
 
@@ -569,7 +594,10 @@ def review(since: Optional[date] = None) -> list[dict[str, Any]]:
     with store() as db:
         for symbol in symbols():
             before, volumes, usual = None, deque(maxlen=5), deque(maxlen=8)
-            for day, bar in latest_rows(db, "bar", "trade_date", symbol).items():
+            paid: deque[date] = deque(maxlen=5)
+            bars = latest_rows(db, "bar", "trade_date", symbol)
+            newest = bars[max(bars)] if bars else None
+            for day, bar in bars.items():
                 volumes.append(bar["volume"])
                 if before:
                     previous = before["close"] * before["split_factor"] / bar["split_factor"]
@@ -584,6 +612,13 @@ def review(since: Optional[date] = None) -> list[dict[str, Any]]:
                         if not bar["event_kind"] and (share >= CASH_SHARE or still):
                             out.append({"symbol": symbol, "trade_date": day, "reason": "distribution", "size": round(share, 3)})
                         usual.append(share)
+                quarterly = len(paid) == 5 and 330 <= (paid[-1] - paid[0]).days <= 400
+                regular = bool(bar["dividend"]) and bar["event_kind"] in (None, "corrected_dividend")
+                wait = (date.fromisoformat(day) - paid[-1]).days if quarterly else 0
+                if wait > CASH_LATE and (regular or bar is newest) and day > since.isoformat():
+                    out.append({"symbol": symbol, "trade_date": day, "reason": "cash_late", "size": wait})
+                if regular:
+                    paid.append(date.fromisoformat(day))
                 before = bar
     for symbol, day, move, gap in falls:
         market = median(moves[day])

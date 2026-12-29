@@ -5,7 +5,7 @@
     python tools/us_price_update.py download NVDA SPY     # only these
     python tools/us_price_update.py rates                 # exchange rates of the Federal Reserve (one request); also part of `download`
     python tools/us_price_update.py valuation             # compute again (no request), after tools/sec_update.py download
-    python tools/us_price_update.py review 2026-12-01     # falls after a day, and odd distributions, that may be a missing event (no request)
+    python tools/us_price_update.py review 2026-12-01     # falls after a day, odd distributions and late dividends, that may be a missing event (no request)
     python tools/us_price_update.py clear-block           # after a person has looked at why Yahoo refused
 
 Yahoo's robots.txt disallows automated access. The owner decided (2026-12-27) to use it for their own research only: the data stays on this
