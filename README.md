@@ -357,7 +357,7 @@ Swagger UI: http://localhost:5000/docs
   - **兩種淨利**：`net_income` 是歸屬母公司股東的淨利，算 EPS、本益比用這個；`net_income_including_nci` 是合併淨利，含子公司少數股權。兩者各自對應申報的科目，不互相填補。清單中有 10 家最近一年只申報合併淨利，例如 Broadcom、Ford。
   - **單季**：現金流量與第四季多半只有累計數，用相減推算並標 `is_derived`。前後口徑不同（停業單位、會計準則改變）、沒有共同科目，就不推算。EPS 與股數不推算。
   - **上游缺漏**：少數定期報告在 `companyfacts` 沒有數字，2026-12-26 清單公司有 9 份，包括 TSMC 與 UMC 在 2026-04 申報的 20-F。20-F 公司只有年資料。XBRL 從 2009 年起，更早只有申報清單。
-  - **單位錯誤**：部分公司把股數或金額填錯一千倍。數值照申報原樣，和前一版或淨利 ÷ EPS 相差約千倍時標 `scale_suspect`。
+  - **單位錯誤**：部分公司把股數或金額填錯一千倍。數值照申報原樣，和前一版或淨利 ÷ EPS 相差約千倍時標 `scale_suspect`。正負號相反的也標，例如 lululemon 2012-09 的 10-Q 把營收填成負數。
   - **保存位置**：`~/.local/share/twstock_api/sec_edgar`（可用 `SEC_EDGAR_DIR` 改），約 11 MB。數字與申報可以重新下載，但取得日與舊的公司基本資料不行，不要當快取清掉。
 - **SEC EDGAR 申報文字**（2026-12-26 查閱與實測）：全文搜尋、申報裡提到的台灣公司、8-K 重大合約。規範與聯絡資訊同上。
   - **全文搜尋**：[EDGAR Full-Text Search](https://www.sec.gov/edgar/search/)，涵蓋 2001 年起。使用的查詢端點 `efts.sec.gov/LATEST/search-index` 是該網頁自己用的，SEC 沒有提供文件，格式可能改變。單次最多取到 10,000 份；偶爾回 HTTP 500。

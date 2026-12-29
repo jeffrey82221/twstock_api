@@ -36,6 +36,7 @@ from app.sources import (
     TWSE_REVENUE_L_URL,
 )
 from app.valuation_source import TWSE_BWIBBU_URL
+from tests import live_retry
 
 pytestmark = pytest.mark.upstream_contract
 
@@ -47,9 +48,7 @@ pytestmark = [
 
 
 def _get(url: str, **params) -> httpx.Response:
-    response = httpx.get(url, params=params, timeout=45.0, follow_redirects=True, verify=False)
-    response.raise_for_status()
-    return response
+    return live_retry.get(url, params=params, timeout=45.0, follow_redirects=True, verify=False)
 
 
 def _json(response: httpx.Response) -> dict | list:

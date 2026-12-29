@@ -87,6 +87,10 @@ METRICS: dict[str, tuple[str, ...]] = {
 # Per-share values and average share counts are not sums over quarters: never obtained by subtraction.
 NOT_ADDITIVE = frozenset({"eps_basic", "eps_diluted", "diluted_shares"})
 NOT_NEGATIVE = frozenset({"revenue", "cost_of_revenue", "research_and_development"})
+# Filed below zero, these have the wrong sign. (A difference of two cumulative capital expenditures can be below zero.)
+UNSIGNED = NOT_NEGATIVE | {"capital_expenditure"}
+SIGNED = frozenset({"operating_income", "operating_cash_flow", "equity"})
+FOLLOWS_REVENUE = frozenset({"gross_profit", "operating_income"})
 # Kept only to tell whether a filing has noncontrolling interests at all (`_mistagged_net_income`); not a metric.
 NCI_INCOME = frozenset({"us-gaap:NetIncomeLossAttributableToNoncontrollingInterest",
                         "us-gaap:NetIncomeLossAttributableToRedeemableNoncontrollingInterest",
@@ -112,6 +116,7 @@ CUMULATIVE = {"ytd_6m": "6M", "ytd_9m": "9M", "annual": "FY"}
 RECAST_TOLERANCE = 0.005
 SAME_RECAST_TOLERANCE = 0.02
 IDENTITY_TOLERANCE = 0.002
+MAX_OTHER_REVENUE = 1.15               # Snap-on's financing income adds up to 9%; Diodes' sales between its segments 28%
 
 
 class NoData(LookupError):
@@ -437,6 +442,32 @@ def _eps_suspect(key: tuple, value: float, values: dict[tuple, dict[str, float]]
     return bool(count and eps) and 1 / 10 < shares / count < 10 and abs(value / eps) > 30
 
 
+def _is_opposite(value: float, before: Optional[dict]) -> bool:
+    return bool(before and value and not before["scale_suspect"] and abs(value + before["value"]) <= 0.002 * abs(value))
+
+
+def _flipped_metrics(values: dict[tuple, dict[str, float]], chosen: dict[tuple, tuple[str, bool]], latest: dict[tuple, dict]) -> set[tuple]:
+    """(metric, unit) for which a filing gives the exact opposite of every number known before: then its new numbers have
+    the wrong sign too (PVH's 10-Qs of 2020-09 and 2020-12)."""
+    opposite: dict[tuple, list[bool]] = {}
+    for key, (concept, _) in chosen.items():
+        if key[0] in SIGNED and latest.get(key) and not latest[key]["scale_suspect"]:
+            opposite.setdefault(key[:2], []).append(_is_opposite(values[key][concept], latest[key]))
+    return {of for of, found in opposite.items() if all(found)}
+
+
+def _sign_suspect(key: tuple, value: float, before: Optional[dict], values: dict[tuple, dict[str, float]]) -> bool:
+    """The right number with the wrong sign: lululemon's 10-Q of 2012-09 has its sales, costs and profits below zero."""
+    metric, unit, start, end = key
+    one = lambda name, of=unit: next(iter(values.get((name, of, start, end), {}).values()), None)  # noqa: E731
+    if value < 0 and (metric in UNSIGNED or metric in FOLLOWS_REVENUE and (one("revenue") or 0) < 0):
+        return True
+    if metric in ("eps_basic", "eps_diluted"):      # the other way round is possible: preferred dividends can exceed a profit
+        income, shares = one("net_income", unit.removesuffix("/shares")), one("diluted_shares", "shares")
+        return bool(income and shares) and income < 0 < value and abs(income / shares + value) <= 0.0051 + 0.02 * value
+    return metric in SIGNED and _is_opposite(value, before)
+
+
 def _scale_suspect(key: tuple, value: float, before: Optional[dict], values: dict[tuple, dict[str, float]], latest: dict[tuple, dict]) -> bool:
     """About 1,000 or 1,000,000 times the version before it, or share counts or EPS that far from the net income of the
     report. Numbers stay as filed: which of two versions is wrong is not always knowable."""
@@ -462,7 +493,7 @@ def _choose(values: dict[tuple, dict[str, float]]) -> dict[tuple, tuple[str, boo
 
     Companies also put subtotals, eliminations and wrongly scaled numbers under these concepts, so the order of METRICS
     is not enough: the first choice gives way to a concept for which revenue - cost = gross profit holds, unless it is
-    `Revenues` and larger (a total with, say, financing income that is not in the gross profit). A cost for which that does not hold is a part of the cost: left out."""
+    `Revenues` and a little larger (a total with, say, financing income that is not in the gross profit). A cost for which that does not hold is a part of the cost: left out."""
     chosen: dict[tuple, str] = {}
     newest: dict[tuple, tuple[str, str]] = {}
     for key, found in values.items():
@@ -475,7 +506,8 @@ def _choose(values: dict[tuple, dict[str, float]]) -> dict[tuple, tuple[str, boo
             costs = values.get(("cost_of_revenue", unit, start, end), {}).values()
             if metric == "revenue":
                 fits = [c for c in METRICS[metric] if c in found and any(_identity_holds(found[c], x, gross) for x in costs)]
-                if fits and best not in fits and (best != "us-gaap:Revenues" or found[best] < found[fits[0]]):
+                if fits and best not in fits and (
+                        best != "us-gaap:Revenues" or not found[fits[0]] <= found[best] <= MAX_OTHER_REVENUE * found[fits[0]]):
                     best = fits[0]
             elif revenues:
                 fits = [c for c in METRICS[metric] if c in found and any(_identity_holds(x, found[c], gross) for x in revenues)]
@@ -554,6 +586,7 @@ def build_versions(facts: dict, filings: list[dict]) -> list[dict]:
                     year_starts.add(last + timedelta(days=1))
         changed = []
         chosen = _choose(values)
+        flipped = _flipped_metrics(values, chosen, latest)
         for key in sorted(chosen, key=lambda k: (k[0], k[1], k[3], k[2] or "")):
             metric, unit, start, end = key
             concept, is_main = chosen[key]
@@ -565,13 +598,13 @@ def build_versions(facts: dict, filings: list[dict]) -> list[dict]:
                 continue                    # a mistyped year
             if before and not before["is_derived"] and before["concept"] != concept and not is_main:
                 continue                    # a side number of this filing does not replace the known one
-            suspect = _scale_suspect(key, value, before, values, latest)
+            suspect = _scale_suspect(key, value, before, values, latest) or key[:2] in flipped or _sign_suspect(key, value, before, values)
             if add(key, filing, accession, value, concept, alternatives=others, scale_suspect=suspect):
                 if not before or before["is_derived"]:
                     changed.append((key, True))
                     continue
                 changed.append((key, False))
-                if not suspect and before["value"]:
+                if not suspect and not before["scale_suspect"] and before["value"]:
                     ratio, item = value / before["value"], (accession, metric, unit)
                     if abs(ratio - 1) > abs(recasts.get(item, 1) - 1):
                         recasts[item] = ratio

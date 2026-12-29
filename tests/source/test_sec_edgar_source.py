@@ -251,6 +251,37 @@ def test_a_revenue_of_zero_gives_way_to_the_sales_under_another_concept(upstream
     assert get("2026-12-27")[0]["value"] == 0                   # a company without revenue
 
 
+def test_revenue_before_eliminations_between_segments_gives_way_to_the_sales(upstream):
+    upstream.facts = d.company_facts(Revenues=quarter(128), SalesRevenueNet=quarter(100), CostOfGoodsSold=quarter(60), GrossProfit=quarter(40))
+    assert {i["value"] for i in get() if i["metric"] == "revenue"} == {100}
+
+
+def test_sales_below_zero_are_marked_with_the_profits_of_the_report_and_the_next_correct_number_is_not(upstream):
+    def filed(value):
+        return [*quarter(value), *quarter(-value, d.Q2, "2025-08-27"), *quarter(value, d.NEXT, "2026-05-20")]
+    upstream.facts = d.company_facts(Revenues=filed(100), CostOfGoodsSold=filed(60), GrossProfit=filed(40), OperatingIncomeLoss=filed(10))
+    assert {(i["value"], i["scale_suspect"]) for i in get("2025-09-30") if i["value"] < 0} == {(-v, True) for v in (100, 60, 40, 10)}
+    assert not any(i["scale_suspect"] for i in get())
+
+
+def test_a_loss_with_revenue_below_zero_under_a_side_concept_does_not_mark_a_right_cost(upstream):
+    upstream.facts = d.company_facts(Revenues=quarter(-5), CostOfGoodsSold=quarter(60), OperatingIncomeLoss=quarter(10))
+    assert {i["metric"] for i in get() if i["scale_suspect"]} == {"revenue"}
+
+
+@pytest.mark.parametrize("income, eps, marked", [(-5_000_000, 0.5, True), (-5_000_000, -0.5, False), (5_000_000, -0.5, False)])
+def test_earnings_per_share_of_a_loss_are_marked_when_positive(upstream, income, eps, marked):
+    upstream.facts = d.company_facts(NetIncomeLoss=quarter(income), EarningsPerShareDiluted__USD_shares=quarter(eps),
+                                     WeightedAverageNumberOfDilutedSharesOutstanding__shares=quarter(10_000_000))
+    assert [i["metric"] for i in get() if i["scale_suspect"]] == ["eps_diluted"] * marked
+
+
+def test_the_new_number_is_marked_too_when_a_filing_turns_the_known_one_around(upstream):
+    upstream.facts = d.company_facts(OperatingIncomeLoss=[
+        *quarter(100), *quarter(-100, d.NEXT, "2026-05-20"), d.fact("2026-01-26", "2026-04-26", -120, d.NEXT, "2026-05-20")])
+    assert sorted(rows(get(), "value", "scale_suspect")) == [(-120, True), (-100, True)]
+
+
 def valuation_facts(upstream, **facts):
     upstream.facts = d.company_facts(Revenues=quarter(100), **facts)
     get()

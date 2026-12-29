@@ -300,6 +300,24 @@ def test_listed_companies_endpoint_rejects_partial_population(client, monkeypatc
     assert client.get("/api/companies/listed").status_code == 503
 
 
+def test_listed_companies_endpoint_names_the_stuck_upstream(client, monkeypatch):
+    """Without a limit Postgres gave up after 45 s and nobody knew who was slow."""
+    import asyncio
+    import app.delisted_source as ds
+    import app.sources as sources
+
+    async def stuck():
+        sources.basic_table_loading_from = "TPEx"
+        await asyncio.sleep(30)
+
+    monkeypatch.setattr(sources, "load_basic_table", stuck)
+    monkeypatch.setattr(sources, "basic_table_loading_from", None)
+    monkeypatch.setattr(ds, "TOTAL_BUDGET_S", 0.05)
+    response = client.get("/api/companies/listed")
+    assert response.status_code == 503
+    assert "TPEx" in response.json()["detail"] and "not ready within" in response.json()["detail"]
+
+
 def test_basic_table_not_cached_when_one_market_fails(monkeypatch):
     import asyncio
     import app.sources as sources
