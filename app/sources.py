@@ -306,6 +306,8 @@ async def _http_get(
 # Which upstream load_basic_table() is reading right now (None = idle). Diagnostics only: a caller whose
 # own budget runs out can name the upstream it was waiting for.
 basic_table_loading_from: Optional[str] = None
+# Per httpx phase (no data at all for this long). With 30 s, one stuck connection used up the caller's whole budget.
+BASIC_ATTEMPT_TIMEOUT_S = 10.0
 
 
 async def load_basic_table() -> dict[str, dict]:
@@ -324,12 +326,12 @@ async def load_basic_table() -> dict[str, dict]:
         try:
             basic_table_loading_from = "TWSE"
             try:
-                twse_data = await _http_get(TWSE_BASIC_URL, source_name="TWSE")
+                twse_data = await _http_get(TWSE_BASIC_URL, timeout=BASIC_ATTEMPT_TIMEOUT_S, source_name="TWSE")
             except Exception as e:
                 twse_data = e
             basic_table_loading_from = "TPEx"
             try:
-                tpex_data = await _http_get(TPEX_BASIC_URL, source_name="TPEx")
+                tpex_data = await _http_get(TPEX_BASIC_URL, timeout=BASIC_ATTEMPT_TIMEOUT_S, source_name="TPEx")
             except Exception as e:
                 tpex_data = e
         finally:
