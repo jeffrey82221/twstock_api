@@ -373,8 +373,9 @@ def calendar_period(start: Optional[date], end: date, kind: str) -> Optional[str
 
 
 def _fiscal(starts: set[date], end: date) -> tuple[Optional[str], Optional[int]]:
-    """(first day of the fiscal year, fiscal quarter) of a period ending on `end`, from fiscal year starts known so far."""
-    start = max((s for s in starts if s < end), default=None)
+    """(first day of the fiscal year, fiscal quarter) of a period ending on `end`, from fiscal year starts known so far.
+    A start less than a quarter before `end` is the next year's: 52/53 week years end a few days off the filed date."""
+    start = max((s for s in starts if (end - s).days + 1 >= PERIOD_DAYS[0][1]), default=None)
     if start is None or (end - start).days + 1 > PERIOD_DAYS[-1][2]:
         return None, None
     return start.isoformat(), min(4, max(1, round(((end - start).days + 1) / 91.3)))
