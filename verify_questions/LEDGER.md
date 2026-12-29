@@ -174,6 +174,8 @@
 | [Q166](questions/Q166-taiwan-registry-and-announcements-clean.md) | 風險 | 公司登記、工廠名錄與重大訊息，有沒有缺漏、延遲，或殘留網頁字元碼？ | failing | 2026-12-30 | [I071](issues/I071-html-escapes-and-float-noise.md) |
 | [Q167](questions/Q167-us-prices-and-trade-precise-complete.md) | 價值 | 美股價格、估值基礎與貿易額，有沒有缺月份、更新太慢，或數字在入庫時走樣？ | failing | 2026-12-30 | [I071](issues/I071-html-escapes-and-float-noise.md) |
 | [Q168](questions/Q168-required-columns-are-never-empty.md) | 風險 | 每張表必定有值的欄位，有沒有任何一列是空的？ | passing | 2026-12-30 | — |
+| [Q169](questions/Q169-sec-fiscal-calendar.md) | 成長 | 美股財報的會計年度與會計季標對了嗎？ | failing | 2026-12-30 | [I068](issues/I068-sec-fiscal-quarter-off-by-days.md)、[I073](issues/I073-trailing-twelve-months-labelled-annual.md) |
+| [Q170](questions/Q170-independent-sources-agree.md) | 風險 | 同一件事有兩個來源時，資料庫裡的兩邊對得上嗎？ | passing | 2026-12-30 | — |
 
 ## Issues
 
@@ -250,6 +252,8 @@
 | [I069](issues/I069-sec-agreement-heading-remnants.md) | S4 | 合理性 | L1 | 8-K 的 1.01 標題後多了標點、and 或寫法不同時，殘字被當成合約內文 → `sec_agreement` 5 份標成 extracted 卻沒有內容 | diagnosed（方案 A，[PR #130](https://github.com/jeffrey82221/twstock_api/pull/130) 待合併與部署） | [Q163](questions/Q163-sec-and-trade-tables-agree.md)（第 156 輪） | — |
 | [I070](issues/I070-upstream-failure-stored-as-null.md) | S2 | 完整性 | L6 | 爬取當下上游回 5xx，那一列就永久存成空值、不會重試 → 從零建庫會有缺值 | diagnosed（方案 A，[PR #132](https://github.com/jeffrey82221/twstock_api/pull/132)） |
 | [I071](issues/I071-html-escapes-and-float-noise.md) | S3 | 精確性 | L1 | 新聞標題、工廠名稱殘留網頁字元碼，估值基礎的推算淨利帶浮點雜訊 | diagnosed（方案 A，[PR #132](https://github.com/jeffrey82221/twstock_api/pull/132)） |
+| [I072](issues/I072-rebuild-drops-table-before-answers.md) | S2 | 完整性 | L6 | 重建衍生表先刪舊表，上游失敗的列存成空值 | diagnosed（方案 A，[PR #134](https://github.com/jeffrey82221/twstock_api/pull/134)） |
+| [I073](issues/I073-trailing-twelve-months-labelled-annual.md) | S1 | 一致性、準確性 | L1 | Amazon 的滾動 12 個月標成會計年度，會計季幾乎全錯；另 5 家少量 | diagnosed（方案 A，[PR #135](https://github.com/jeffrey82221/twstock_api/pull/135)） |
 
 ## 維度矩陣（pop 表 × DAMA 維度）
 
@@ -273,28 +277,28 @@
 | `sbl_history` | 籌碼 | Q009-C3 ✓；Q048-C3 ✓；Q088-C3 ✓；Q009-C3 ✓（第 135 輪重建後補齊 18 個取樣月）；Q168-C4 ✓ | Q009-C1 ✓ | Q065-C2 ✓ | Q048-C4 ✓（全表）；Q088-C4 ✓；Q160-C5 ✓ | Q009-C5 ✓ | Q088-C1 ✓（TWSE 歷史借券成交明細 t13sa710 對還券明細 61 列） | Q009-C2 ✓；Q048-C2 ✓（全表）；Q088-C2 ✓（9 月還券合計 ≤ 借出總張數）；Q157-C6 ✓ | Q048-C1 ✓（全表） | Q009-C4 ✓ | Q009-C6 ✓ |
 | `ohlcv_daily` | 技術 | Q011-C1 ✓；Q042-C2 ✓；Q049-C4 ✓（當月取樣日讀 UNION；[I057](issues/I057-current-month-sample-joins-monthly-ohlcv-only.md) 修後）；Q060-C3 ✓；Q078-C2 ✓（已下市股日 K 停在最後交易日）；Q082-C5 ✓（停牌日有列）；Q085-C3 ✓（上櫃換代號舊碼停在最後交易日）；Q085-C1 ✓（3718 上櫃首日，[I042](issues/I042-tpex-trading-stock-first-day-asterisk-dropped.md) 修後）；Q085-C6 ✓（全表：上市／上櫃月日 K 第一筆＝上市日，I042 復發防線）；Q086-C2 ✓（全額交割期間 26 個交易日都有）；Q089-C2 ✓（上市新股首日起 25 個交易日都有，I042 的上市對照組正常）；Q092-C3 ✓（除息窗口 3 × 21 天）；Q096-C3 ✓（12-01～12-04 在當月表、11-30 在歷史表；I058 改寫）；Q097-C3 ✓（12-01～12-04 在當月表、11-30 在歷史表；[I058](issues/I058-first-week-cards-bound-to-moving-seed-window.md) 改寫）；Q099-C4 ✓（[I058](issues/I058-first-week-cards-bound-to-moving-seed-window.md) 改寫）；Q100-C3 ✓（[I058](issues/I058-first-week-cards-bound-to-moving-seed-window.md) 改寫）；Q103-C2 ✓（舊碼停在最後交易日、3711 首日）；Q106-C3(d，未爬；當月表 12 月 14 天 × 5 檔)；Q107-C3 ✓（2025 每月天數對 FMTQIK，個股暫停交易日零成交）；Q106-C3 ✓（當月表 12 月 14 天 × 5 檔）；Q168-C4 ✓ | Q011-C2 ✓；Q042-C3 ✓；Q106-C5(d，全表當月表)；Q107-C4 ✓（全表歷史表）；Q106-C5 ✓（全表當月表） | Q011-C6 ✓（I021 修後讀兩張表）；Q106-C4(d，當月表最新一天 = 上一交易日)；Q106-C4 ✓（當月表最新 = 12-18） | Q065-C1 ✓（141 根，fetch_record）；Q085-C5 ✓；Q096-C4 ✓（全表當月表 30 根，fetch_record）；Q103-C4 ✓ | Q018-C4 ✓；Q042-C4 ✓（全表）；Q082-C2 ✓（全表；成交 0 無價格）；Q097-C4 ✓（全表當月表價格內部合理）；Q099-C1 ✓（當月表除權息日漲跌 NULL，[I043](issues/I043-current-month-ex-day-change-zero.md) 修後）；Q100-C1 ✓（上櫃當月表除權息日漲跌 NULL，3 個事件）；Q107-C5 ✓（全表開高低收大小關係） | Q042-C1 ✓（30 列）；Q060-C1 ✓（上櫃 12 列）；Q078-C1 ✓（已下市股最後交易日對 MI_INDEX 3 列）；Q082-C1 ✓（停牌前後 3 天對 MI_INDEX 9 列）；Q085-C1 ✓（上櫃 dailyQuotes 2 列，成交量容差 500 股；3718 首日在 I042 修後補上）；Q086-C1 ✓（全額交割股 MI_INDEX 3 列）；Q089-C1 ✓（上市新股首日 MI_INDEX 3 列）；Q092-C1、C2 ✓（除息前收盤對 TWT49U、除息日對 MI_INDEX 各 3 列）；Q096-C1 ✓（12 列；當月表對 STOCK_DAY）；Q097-C1 ✓（上櫃當月表對 tradingStock：價格 12／12，成交量差 ≤ 當天鉅額交易股數，[I044](issues/I044-otc-volume-definition-differs-between-paths.md) 方案 A）；Q099-C2 ✓（除權息股當月表對 STOCK_DAY 12 列）；Q100-C2 ✓（上櫃除權息前收盤對 exDailyQ 3 個事件；I058 補 11 月月表）；Q103-C1 ✓（2018 合併下市對 MI_INDEX 3 列）；Q106-C1(d，未爬；當月表對 OpenAPI STOCK_DAY_ALL 5 檔 × 7 欄)；Q107-C1 ✓（全年最高最低與日期對 FMNPTK_ALL 3 檔）；Q106-C1 ✓（當月表 12-18 對 STOCK_DAY_ALL 5 檔 × 7 欄） | Q001-C4 ✓；Q011-C5 ✓；Q018-C3 ✓；Q060-C4 ✓；Q078-C3 ✓；Q085-C4 ✓（3718 首日參考價接上 5371 最後收盤）；Q089-C5 ✓（24 天漲跌＝當日收盤 − 前日收盤）；Q092-C4 ✓（除息窗口非除息日漲跌接前日收盤，57 列）；Q096-C2 ✓（全表歷史表 × 當月表重疊日 9 列，含上櫃 3 列，I044 方案 A 容差）；Q097-C2 ✓（全表當月表漲跌接市場前一交易日收盤；[I058](issues/I058-first-week-cards-bound-to-moving-seed-window.md) 改寫）；Q099-C3 ✓（除權息前收盤對 TWT49U 3 個事件）；Q106-C2(d，未爬；當月表月均價對 STOCK_DAY_AVG_ALL)；Q107-C2 ✓（全年量值筆數加總、平均收盤對 FMNPTK_ALL 3 檔，兩段式四捨五入）；Q106-C2 ✓（當月表 12 月均價對 STOCK_DAY_AVG_ALL 5 檔） | Q011-C3 ✓；Q060-C2 ✓（上櫃量值 ≤ 500） | Q049-C1 ✓ | Q011-C4 ✓；Q103-C3 ✓（換股比例 0.5 推參考價） |
 | `chain_info_list` | 產業 | Q017-C1 ✓；Q022-C1 ✓；Q168-C4 ✓ | Q017-C3 ✓；Q022-C3 ✓ | N/A | N/A | Q022-C4 ✓ | N/A | Q022-C2 ✓（872 家）；Q160-C3 ✓ | N/A | Q008-C4 ✓ | N/A |
-| `company_basic_info_list` | 產業 | Q017-C1 ✓；Q046-C2 ✓（全表）；Q046-C5 ✓（[I028](issues/I028-company-list-only-ic-chain-members.md) 修後 96／96）；Q114-C4 ✓（五檔）；Q162-C8 ✓；Q168-C4 ✓ | Q046-C3 ✓（全表） | N/A | N/A | Q017-C4 ✓；Q114-C2 ✓（I051 修後，全表 0 列）；Q114-C3 ✓（全表 1,995 家） | Q046-C1 ✓（12 列）；Q066-C1 ✓（食品工業 24 家對 ISIN）；Q085-C2 ✓（3718 上櫃日＋5371 終止日對公告）；Q089-C3 ✓（7710 上市日對 ISIN）；Q114-C1 ✓（[I051](issues/I051-basic-info-html-character-references.md) 修後，五檔對 GCIS） | Q017-C2 ✓（5 列）；Q045-C5 ✓；Q114-C5 ✓（全表）；Q152-C8 ✓（跨來源）；Q157-C6 ✓；Q160-C4 ✓；Q162-C7 ✓ | N/A | 依賴鏈；Q066-C2 ✓（1,988 家） | Q017-C5 ✓；Q046-C4 ✓（全表） |
+| `company_basic_info_list` | 產業 | Q017-C1 ✓；Q046-C2 ✓（全表）；Q046-C5 ✓（[I028](issues/I028-company-list-only-ic-chain-members.md) 修後 96／96）；Q114-C4 ✓（五檔）；Q162-C8 ✓；Q168-C4 ✓；Q170-C6 ✓ | Q046-C3 ✓（全表） | N/A | N/A | Q017-C4 ✓；Q114-C2 ✓（I051 修後，全表 0 列）；Q114-C3 ✓（全表 1,995 家） | Q046-C1 ✓（12 列）；Q066-C1 ✓（食品工業 24 家對 ISIN）；Q085-C2 ✓（3718 上櫃日＋5371 終止日對公告）；Q089-C3 ✓（7710 上市日對 ISIN）；Q114-C1 ✓（[I051](issues/I051-basic-info-html-character-references.md) 修後，五檔對 GCIS）；Q170-C1 ✓；Q170-C2 ✓ | Q017-C2 ✓（5 列）；Q045-C5 ✓；Q114-C5 ✓（全表）；Q152-C8 ✓（跨來源）；Q157-C6 ✓；Q160-C4 ✓；Q162-C7 ✓；Q170-C3 ✓ | N/A | 依賴鏈；Q066-C2 ✓（1,988 家） | Q017-C5 ✓；Q046-C4 ✓（全表） |
 | `company_business_items` | 產業 | 剖析；Q056-C1 ✓（[I031](issues/I031-gcis-empty-body-as-error.md) 修後）；Q056-C2 ✓（I029 修好後）；Q066-C4 ✓；Q168-C4 ✓ | 剖析（上游重複，合法）；Q066-C3 ✓ | N/A | N/A | Q056-C3 ✓（全表）；Q066-C5 ✓（全表） | N/A | N/A | N/A | Q008-C4 ✓；Q056-C4 ✓（I031 修後） | N/A |
 | `product_revenue` | 產業 | Q067-C1 ✓（全表申報清單，[I038](issues/I038-product-revenue-filer-list-frozen-before-deadline.md) 修後）；Q072-C2 ✓ | Q008-C5 ✓ | Q067-C2 ✓ | Q008-C6 ✓（全表，I032）；Q072-C3 ✓；Q067-C6 ✓（掃描範圍不含期限未過的月份，hidden＋pop） | Q008-C2 ✓ | Q072-C1 ✓（2412 事業群季營收 5 列）；Q162-C5 ✓ | Q008-C1 ✓（[I022](issues/I022-product-revenue-negative-items-dropped.md) 修後）；C3 ✓；Q081-C3 ✓（三個月加總對季報營收 2 季）；Q160-C4 ✓ | Q067-C4 ✓（全表） | Q067-C3 ✓ | Q067-C5 ✓（全表） |
 | `finmind_news` | 事件 | Q036-C1 ✓；Q061-C4 ✓；Q094-C1 ✓（全表 raw 在取樣日結束後才抓，29 列） | Q036-C5 ✓（全表，含 finmind_news_daily）；Q094-C3 ✓（全表） | Q036-C3 ✓ | Q061-C3 ✓（全表）；Q094-C2 ✓（全表新聞日期＝取樣日＝data_date） | Q036-C2 ✓；Q061-C2 ✓（全表） | N/A | N/A | N/A | 剖析；Q061-C1 ✓（全表；清空後本次無不可用列）；Q094-C4 ✓（18 個取樣日；2603 08-05 是 404 沒有新聞） | N/A |
 | `taifex_derivatives_daily` | 市場 | Q116-C1 ✓（2024-12 22 天）；Q117-C6 ✓（TXO 上市起點、法人窗口）；Q118-C8 ✓（8 個週六交易日都在；I053 修後）；Q119-C3、C4 ✓（全表與證交所交易日雙向一致）；Q155-C7 ✓；Q156-C5 ✓ | Q118-C1 ✓（全表每天一列） | Q118-C2 ✓（全表：最新資料日不落後上市日 K）；Q151-C1 ✓ | Q116-C7 ✓（全表）；Q117-C7 ✓（全表） | Q116-C6 ✓（全表）；Q118-C4 ✓（全表結算價為正；[I052](issues/I052-taifex-settlement-price-zero.md) 修後 0 列） | Q116-C3 ✓（3 天對 pcRatio 網頁）；Q116-C4 ✓（外資未平倉 1 天）；Q117-C1 ✓（7 天行情對 futDailyMarketReport）；Q117-C2 ✓（盤後量）；Q117-C3 ✓（6 天 P/C 比）；Q117-C5 ✓（外資未平倉 2 天）；Q156-C1 ✓ | Q116-C2 ✓（optDataDown 對 pcRatioDown 22 天）；Q116-C5 ✓（淨 = 多 − 空）；Q117-C4 ✓（全表 6,129 天；16 個結算日 TAIFEX 含當天結算契約，L7）；Q118-C7 ✓（全表：公布 P/C 比 = 賣 ÷ 買）；Q156-C2 ✓ | Q118-C3 ✓（全表：價格整數、比率 2 位） | [I049](issues/I049-pop-inline-breaks-on-comment-schema-ref.md) 修後可建表；Q149-C6 ✓（raw） | Q118-C5 ✓（全表 OHLC、量）；Q118-C6 ✓（全表日漲跌不超過漲跌幅限制；[I053](issues/I053-taifex-day-list-skips-saturday-sessions.md) 修後）；Q156-C3 ✓；Q156-C4 ✓；Q162-C6 ✓；Q166-C8 ✓ |
 | `material_info` | 事件 | Q122-C1 ✓（7 天含週末）；Q123-C1 ✓；Q135-C7 ✓；Q168-C3 ✓ | Q122-C4 ✓（全表） | — | Q122-C3 ✓（全表）；Q123-C3 ✓ | Q122-C6 ✓（全表） | Q122-C2 ✓（MOPS 新版網站 13 則）；Q135-C5 ✓；Q135-C6 ✓ | Q122-C5 ✓（更正與原公告並存）；Q123-C2 ✓；Q135-C4 ✓；Q135-C8 ✓；Q136-C2 ✓；Q160-C1 ✓ | N/A | Q149-C5 ✓（raw） | Q166-C7 ✓ |
 | `comtrade_dataset` | 總經 | Q131-C1 ✓；Q131-C2 ✓；Q132-C6 ✓；Q168-C2 ✓ | Q149-C3 ✓ | Q151-C1 ✓ | Q132-C1 ✓；Q132-C2 ✓；Q132-C3 ✓；Q132-C4 ✓；Q132-C5 ✓ | — | — | Q132-C8 ✓；Q159-C7 ✓ | — | Q149-C5 ✓（raw） | — |
-| `comtrade_trade` | 總經 | Q131-C2 ✓；Q168-C2 ✓ | Q131-C3 ✓；Q149-C3 ✓ | Q167-C2 ✓ | Q132-C4 ✓ | Q131-C4 ✓；Q131-C5 ✓ | Q131-C8 ✓；Q159-C6 ✓；Q163-C6 ✓ | Q131-C6 ✓；Q131-C7 ✓；Q132-C8 ✓；Q159-C7 ✓ | Q167-C4 ✓ | Q149-C5 ✓（raw） | Q167-C8 ✓ |
+| `comtrade_trade` | 總經 | Q131-C2 ✓；Q168-C2 ✓ | Q131-C3 ✓；Q149-C3 ✓ | Q167-C2 ✓ | Q132-C4 ✓ | Q131-C4 ✓；Q131-C5 ✓ | Q131-C8 ✓；Q159-C6 ✓；Q163-C6 ✓；Q170-C4 ✓ | Q131-C6 ✓；Q131-C7 ✓；Q132-C8 ✓；Q159-C7 ✓ | Q167-C4 ✓ | Q149-C5 ✓（raw） | Q167-C8 ✓ |
 | `finnhub_news` | 事件 | Q141-C2 ✓；Q168-C2 ✓ | Q149-C1 ✓ | Q166-C4 ✓ | Q142-C1 ✓；Q142-C3 ✓；Q142-C5 ✓ | Q141-C4 ✓；Q142-C4 ✓ | Q142-C2 ✓ | — | Q166-C6 ✗（[I071](issues/I071-html-escapes-and-float-noise.md)） | Q149-C5 ✓（raw） | — |
 | `finnhub_news_day` | 事件 | Q141-C1 ✓；Q141-C2 ✓；Q168-C2 ✓ | Q149-C1 ✓ | Q151-C1 ✓ | — | Q141-C3 ✓ | — | Q160-C7 ✓；Q168-C6 ✓ | — | Q149-C5 ✓（raw） | Q167-C7 ✓ |
 | `listed_company_factory` | 橫斷面 | Q124-C1 ✓；Q163-C8 ✓；Q168-C3 ✓ | Q124-C3 ✓；Q149-C3 ✓ | Q151-C1 ✓ | Q125-C1 ✓ | Q124-C4 ✓；Q125-C3 ✓；Q168-C7 ✓ | Q124-C2 ✓ | Q151-C2 ✓（跨來源）；Q159-C8 ✓ | Q166-C5 ✓；Q166-C6 ✗（[I071](issues/I071-html-escapes-and-float-noise.md)） | Q149-C5 ✓（raw） | — |
-| `openfun_company` | 事件 | Q144-C1 ✓；Q168-C3 ✓ | Q149-C3 ✓ | Q151-C1 ✓ | Q160-C5 ✓ | Q159-C3 ✓ | — | Q151-C2 ✓（跨來源） | Q166-C5 ✓ | — | — |
-| `openfun_company_version` | 事件 | Q144-C1 ✓；Q159-C9 ✓；Q168-C3 ✓ | Q149-C3 ✓ | Q166-C2 ✓ | — | Q144-C2 ✓；Q144-C4 ✓；Q159-C3 ✓；Q159-C4 ✓ | Q159-C2 ✓ | Q144-C3 ✓；Q152-C8 ✓（跨來源）；Q159-C1 ✓；Q162-C7 ✓ | Q166-C5 ✓；Q166-C6 ✗（[I071](issues/I071-html-escapes-and-float-noise.md)） | — | Q152-C7 ✓；Q159-C5 ✓ |
+| `openfun_company` | 事件 | Q144-C1 ✓；Q168-C3 ✓ | Q149-C3 ✓ | Q151-C1 ✓ | Q160-C5 ✓ | Q159-C3 ✓ | — | Q151-C2 ✓（跨來源）；Q170-C3 ✓ | Q166-C5 ✓ | — | — |
+| `openfun_company_version` | 事件 | Q144-C1 ✓；Q159-C9 ✓；Q168-C3 ✓；Q170-C8 ✓ | Q149-C3 ✓ | Q166-C2 ✓ | — | Q144-C2 ✓；Q144-C4 ✓；Q159-C3 ✓；Q159-C4 ✓ | Q159-C2 ✓；Q170-C1 ✓；Q170-C2 ✓ | Q144-C3 ✓；Q152-C8 ✓（跨來源）；Q159-C1 ✓；Q162-C7 ✓；Q170-C7 ✓ | Q166-C5 ✓；Q166-C6 ✗（[I071](issues/I071-html-escapes-and-float-noise.md)） | — | Q152-C7 ✓；Q159-C5 ✓ |
 | `openfun_material_info` | 事件 | Q135-C1 ✓；Q135-C7 ✓；Q136-C4 ✓；Q168-C3 ✓ | Q135-C2 ✓；Q149-C3 ✓ | Q166-C3 ✓ | Q136-C3 ✓ | Q135-C3 ✓ | Q135-C5 ✓；Q135-C6 ✓ | Q135-C4 ✓；Q135-C8 ✓；Q136-C2 ✓；Q160-C1 ✓；Q160-C2 ✓ | Q166-C6 ✗（[I071](issues/I071-html-escapes-and-float-noise.md)） | Q149-C5 ✓（raw） | Q166-C7 ✓ |
 | `openfun_material_info_day` | 事件 | Q135-C1 ✓；Q135-C7 ✓；Q136-C1 ✓；Q166-C1 ✓；Q168-C3 ✓ | Q149-C3 ✓ | Q151-C1 ✓ | — | Q168-C7 ✓ | — | Q135-C4 ✓；Q160-C2 ✓；Q168-C6 ✓ | — | Q149-C5 ✓（raw） | Q166-C8 ✓ |
 | `sec_agreement` | 事件 | Q140-C1 ✓；Q140-C7 ✓；Q168-C1 ✓ | Q140-C3 ✓；Q149-C2 ✓ | Q165-C2 ✓；Q165-C3 ✓ | Q140-C5 ✓ | Q140-C6 ✓；Q158-C6 ✓；Q160-C6 ✓；Q163-C2 ✓ | Q140-C8 ✓ | Q151-C3 ✓；Q158-C4 ✓；Q163-C1 ✓ | Q165-C6 ✓ | Q149-C5 ✓（raw） | Q163-C5 ✗（[I069](issues/I069-sec-agreement-heading-remnants.md)） |
 | `sec_business` | 價值 | Q146-C1 ✓；Q146-C6 ✓；Q168-C1 ✓ | Q146-C3 ✓；Q149-C2 ✓ | Q165-C2 ✓；Q165-C3 ✓ | Q146-C4 ✓；Q146-C7 ✓ | Q146-C2 ✓；Q146-C5 ✓；Q158-C6 ✓；Q160-C6 ✓；Q163-C2 ✓ | — | Q151-C3 ✓；Q158-C4 ✓；Q163-C1 ✓；Q168-C5 ✓ | Q165-C6 ✓ | Q149-C5 ✓（raw） | Q165-C8 ✓；Q168-C8 ✓ |
-| `sec_company` | 基本面 | Q138-C9 ✓；Q163-C8 ✓ | Q149-C2 ✓ | Q165-C3 ✓ | — | Q158-C8 ✓ | — | Q150-C3 ✓ | — | Q149-C5 ✓（raw） | — |
+| `sec_company` | 基本面 | Q138-C9 ✓；Q163-C8 ✓ | Q149-C2 ✓ | Q165-C3 ✓ | — | Q158-C8 ✓ | Q169-C2 ✓ | Q150-C3 ✓ | — | Q149-C5 ✓（raw） | — |
 | `sec_event` | 事件 | Q140-C1 ✓；Q140-C2 ✓；Q168-C1 ✓ | Q140-C3 ✓；Q149-C2 ✓ | Q165-C2 ✓；Q165-C3 ✓；Q165-C4 ✓ | Q140-C5 ✓ | Q140-C4 ✓；Q152-C6 ✓；Q158-C6 ✓；Q163-C2 ✓；Q168-C7 ✓ | — | Q151-C3 ✓；Q158-C4 ✓；Q158-C5 ✓；Q168-C5 ✓ | Q166-C5 ✓ | Q149-C5 ✓（raw） | — |
-| `sec_filing` | 基本面 | Q138-C9 ✓；Q139-C5 ✓；Q140-C2 ✓；Q145-C1 ✓；Q146-C1 ✓；Q152-C1 ✓；Q163-C8 ✓；Q165-C1 ✓；Q168-C1 ✓ | Q138-C5 ✓；Q149-C2 ✓ | Q151-C1 ✓；Q163-C4 ✓；Q165-C2 ✓；Q165-C3 ✓ | Q138-C2 ✓；Q138-C3 ✓；Q139-C1 ✓；Q140-C5 ✓；Q145-C4 ✓；Q146-C4 ✓；Q146-C7 ✓；Q148-C2 ✓；Q158-C3 ✓ | Q158-C6 ✓；Q158-C8 ✓；Q160-C6 ✓；Q163-C2 ✓ | Q148-C4 ✓ | Q151-C3 ✓；Q154-C6 ✓；Q158-C4 ✓；Q158-C5 ✓；Q163-C1 ✓ | — | Q149-C5 ✓（raw） | Q165-C7 ✓ |
+| `sec_filing` | 基本面 | Q138-C9 ✓；Q139-C5 ✓；Q140-C2 ✓；Q145-C1 ✓；Q146-C1 ✓；Q152-C1 ✓；Q163-C8 ✓；Q165-C1 ✓；Q168-C1 ✓ | Q138-C5 ✓；Q149-C2 ✓ | Q151-C1 ✓；Q163-C4 ✓；Q165-C2 ✓；Q165-C3 ✓；Q169-C8 ✓ | Q138-C2 ✓；Q138-C3 ✓；Q139-C1 ✓；Q140-C5 ✓；Q145-C4 ✓；Q146-C4 ✓；Q146-C7 ✓；Q148-C2 ✓；Q158-C3 ✓ | Q158-C6 ✓；Q158-C8 ✓；Q160-C6 ✓；Q163-C2 ✓ | Q148-C4 ✓；Q170-C5 ✓ | Q151-C3 ✓；Q154-C6 ✓；Q158-C4 ✓；Q158-C5 ✓；Q163-C1 ✓；Q169-C1 ✓ | — | Q149-C5 ✓（raw） | Q165-C7 ✓ |
 | `sec_filing_scan` | 基本面 | Q139-C5 ✓；Q158-C7 ✓；Q168-C1 ✓ | Q149-C2 ✓ | Q165-C2 ✓；Q165-C3 ✓ | — | Q160-C6 ✓ | — | Q139-C6 ✓；Q151-C3 ✓；Q158-C4 ✓；Q163-C1 ✓ | — | Q149-C5 ✓（raw） | Q163-C5 ✗（[I069](issues/I069-sec-agreement-heading-remnants.md)） |
-| `sec_financial` | 總經 | Q137-C1 ✓；Q138-C9 ✓；Q152-C1 ✓；Q168-C1 ✓ | Q138-C4 ✓；Q149-C2 ✓ | Q165-C2 ✓；Q165-C3 ✓ | Q138-C1 ✓；Q138-C2 ✓；Q138-C3 ✓ | Q138-C7 ✓；Q138-C8 ✓；Q160-C6 ✓ | Q137-C2 ✓；Q137-C3 ✓；Q138-C10 ✓；Q138-C12 ✓；Q148-C4 ✓；Q154-C2 ✓；Q154-C3 ✓ | Q137-C4 ✓；Q138-C6 ✓；Q138-C11 ✓；Q150-C3 ✓；Q152-C3 ✗（[I066](issues/I066-sec-sign-errors-and-revenue-before-eliminations.md)）；Q152-C4 ✗（[I066](issues/I066-sec-sign-errors-and-revenue-before-eliminations.md)）；Q152-C5 ✗（[I066](issues/I066-sec-sign-errors-and-revenue-before-eliminations.md)）；Q158-C1 ✗（[I068](issues/I068-sec-fiscal-quarter-off-by-days.md)）；Q158-C2 ✗（[I068](issues/I068-sec-fiscal-quarter-off-by-days.md)） | Q165-C5 ✓ | Q149-C5 ✓（raw） | Q152-C2 ✗（[I066](issues/I066-sec-sign-errors-and-revenue-before-eliminations.md)） |
+| `sec_financial` | 總經 | Q137-C1 ✓；Q138-C9 ✓；Q152-C1 ✓；Q168-C1 ✓；Q169-C3 ✓ | Q138-C4 ✓；Q149-C2 ✓ | Q165-C2 ✓；Q165-C3 ✓；Q169-C8 ✓ | Q138-C1 ✓；Q138-C2 ✓；Q138-C3 ✓ | Q138-C7 ✓；Q138-C8 ✓；Q160-C6 ✓；Q169-C4 ✗（[I068](issues/I068-sec-fiscal-quarter-off-by-days.md)）；Q169-C7 ✓ | Q137-C2 ✓；Q137-C3 ✓；Q138-C10 ✓；Q138-C12 ✓；Q148-C4 ✓；Q154-C2 ✓；Q154-C3 ✓；Q169-C2 ✗（[I073](issues/I073-trailing-twelve-months-labelled-annual.md)）；Q170-C5 ✓ | Q137-C4 ✓；Q138-C6 ✓；Q138-C11 ✓；Q150-C3 ✓；Q152-C3 ✗（[I066](issues/I066-sec-sign-errors-and-revenue-before-eliminations.md)）；Q152-C4 ✗（[I066](issues/I066-sec-sign-errors-and-revenue-before-eliminations.md)）；Q152-C5 ✗（[I066](issues/I066-sec-sign-errors-and-revenue-before-eliminations.md)）；Q158-C1 ✗（[I068](issues/I068-sec-fiscal-quarter-off-by-days.md)）；Q158-C2 ✗（[I068](issues/I068-sec-fiscal-quarter-off-by-days.md)）；Q169-C1 ✗（[I073](issues/I073-trailing-twelve-months-labelled-annual.md)）；Q169-C6 ✓ | Q165-C5 ✓ | Q149-C5 ✓（raw） | Q152-C2 ✗（[I066](issues/I066-sec-sign-errors-and-revenue-before-eliminations.md)）；Q169-C5 ✓ |
 | `sec_subsidiary` | 事件 | Q168-C1 ✓ | Q145-C3 ✓；Q149-C2 ✓ | Q165-C2 ✓；Q165-C3 ✓ | — | Q145-C2 ✓；Q145-C5 ✓；Q145-C7 ✓；Q160-C6 ✓ | Q145-C8 ✓ | Q151-C3 ✓；Q158-C4 ✓ | Q166-C6 ✗（[I071](issues/I071-html-escapes-and-float-noise.md)） | Q149-C5 ✓（raw） | Q165-C8 ✓ |
 | `sec_subsidiary_exhibit` | 事件 | Q145-C1 ✓；Q145-C6 ✓；Q160-C8 ✓；Q168-C1 ✓ | Q149-C2 ✓ | Q165-C2 ✓；Q165-C3 ✓ | Q145-C4 ✓ | Q145-C2 ✓；Q160-C6 ✓；Q163-C2 ✓ | — | Q151-C3 ✓；Q158-C4 ✓；Q168-C5 ✓ | — | Q149-C5 ✓（raw） | Q165-C8 ✓ |
 | `sec_tw_mention` | 基本面 | Q168-C1 ✓ | Q139-C2 ✓；Q149-C2 ✓ | Q165-C2 ✓；Q165-C3 ✓ | Q139-C1 ✓；Q139-C11 ✓；Q139-C12 ✓ | Q139-C3 ✓；Q139-C4 ✓；Q139-C7 ✓；Q139-C8 ✓；Q160-C6 ✓；Q163-C2 ✓ | Q139-C9 ✓；Q139-C10 ✓；Q139-C13 ✓ | Q139-C6 ✓；Q151-C3 ✓；Q158-C4 ✓；Q160-C4 ✓；Q163-C1 ✓；Q163-C3 ✓ | — | Q149-C5 ✓（raw） | — |
@@ -304,7 +308,7 @@
 | `us_stock_daily` | 動能 | Q147-C1 ✓；Q147-C7 ✓；Q147-C9 ✓；Q148-C1 ✓；Q151-C8 ✓；Q153-C2 ✗（[I067](issues/I067-us-dividends-inflated-missing-or-doubled.md)）；Q168-C2 ✓ | Q149-C1 ✓；Q153-C4 ✓ | Q150-C6 ✓；Q151-C1 ✓ | Q147-C5 ✓；Q147-C6 ✓；Q153-C5 ✓ | Q147-C3 ✓；Q161-C8 ✓ | Q147-C4 ✓；Q147-C8 ✓；Q148-C3 ✓；Q148-C6 ✓；Q153-C1 ✗（[I067](issues/I067-us-dividends-inflated-missing-or-doubled.md)）；Q161-C2 ✓；Q161-C4 ✓ | Q153-C3 ✗（[I067](issues/I067-us-dividends-inflated-missing-or-doubled.md)）；Q154-C7 ✓；Q154-C9 ✓；Q161-C5 ✓ | Q167-C5 ✓ | Q149-C5 ✓（raw） | Q161-C6 ✓ |
 | `us_stock_valuation_basis` | 估值 | Q148-C1 ✓；Q154-C10 ✓；Q168-C2 ✓ | Q149-C1 ✓ | Q167-C3 ✓ | Q148-C2 ✓；Q148-C9 ✓；Q154-C4 ✓ | Q148-C7 ✓；Q154-C1 ✓；Q161-C8 ✓ | Q148-C3 ✓；Q148-C4 ✓；Q154-C2 ✓；Q154-C3 ✓；Q161-C1 ✓；Q161-C2 ✓ | Q150-C3 ✓；Q154-C6 ✓；Q154-C7 ✓；Q161-C7 ✓ | Q167-C6 ✗（[I071](issues/I071-html-escapes-and-float-noise.md)） | Q149-C5 ✓（raw） | Q150-C1 ✓；Q150-C2 ✗（[I065](issues/I065-stale-valuation-basis-after-correction.md)）；Q150-C4 ✓；Q154-C5 ✓ |
 | `us_stock_valuation_daily` | 估值 | Q148-C1 ✓；Q148-C8 ✓；Q150-C5 ✓；Q151-C8 ✓；Q154-C10 ✓；Q161-C9 ✓；Q168-C2 ✓ | Q149-C1 ✓ | Q150-C6 ✓；Q151-C1 ✓ | Q148-C2 ✓；Q148-C9 ✓ | Q148-C5 ✓；Q148-C7 ✓；Q161-C8 ✓ | Q148-C3 ✓；Q148-C6 ✓；Q161-C1 ✓；Q161-C2 ✓ | Q154-C7 ✓ | Q151-C7 ✓ | Q149-C5 ✓（raw） | Q161-C3 ✓ |
-| `us_trade_hs4_monthly` | 總經 | Q129-C1 ✓；Q129-C2 ✓；Q129-C3 ✓；Q167-C1 ✓；Q168-C2 ✓ | Q129-C8 ✓；Q149-C3 ✓ | Q151-C1 ✓ | Q130-C1 ✓；Q130-C2 ✓；Q130-C3 ✓；Q130-C4 ✓；Q130-C5 ✓；Q130-C6 ✓ | Q129-C4 ✓；Q129-C5 ✓；Q168-C7 ✓ | — | Q129-C6 ✓；Q129-C7 ✓；Q159-C7 ✓；Q160-C7 ✓；Q163-C7 ✓ | Q151-C7 ✓；Q166-C5 ✓；Q167-C4 ✓ | Q149-C5 ✓（raw） | Q151-C5 ✓ |
+| `us_trade_hs4_monthly` | 總經 | Q129-C1 ✓；Q129-C2 ✓；Q129-C3 ✓；Q167-C1 ✓；Q168-C2 ✓ | Q129-C8 ✓；Q149-C3 ✓ | Q151-C1 ✓ | Q130-C1 ✓；Q130-C2 ✓；Q130-C3 ✓；Q130-C4 ✓；Q130-C5 ✓；Q130-C6 ✓ | Q129-C4 ✓；Q129-C5 ✓；Q168-C7 ✓ | Q170-C4 ✓ | Q129-C6 ✓；Q129-C7 ✓；Q159-C7 ✓；Q160-C7 ✓；Q163-C7 ✓ | Q151-C7 ✓；Q166-C5 ✓；Q167-C4 ✓ | Q149-C5 ✓（raw） | Q151-C5 ✓ |
 
 其他範圍的觀察（不計入斷言通過率）：`raw_yearly_financials` 全表 2 列 TTM 季度不連續（[I027](issues/I027-ttm-without-contiguity-check.md)）已在 2026-11-30 修好，Q035-C6 改成全表守住；`dividend_yfinance` 上櫃 TPEx 抽查有 2 筆錯（[I026](issues/I026-yfinance-otc-dividend-wrong-and-missing.md)）。`monthly_revenue_twse` 的 3 組重複（[I023](issues/I023-mops-revenue-page-truncated.md)）已在 2026-11-30 重爬歸零；`finmind_news` 的重複（[I018](issues/I018-finmind-news-duplicates-single-day.md)）見下方剖析基線。其他通過的官網抽查見 [Q008](questions/Q008-product-revenue-concentration.md)、[Q009](questions/Q009-sbl-fee-pressure.md)、[Q011](questions/Q011-technical-ma60-volatility.md)、[Q013](questions/Q013-monthly-revenue-two-sources.md)、[Q017](questions/Q017-basic-info-capital-listing.md)、[Q019](questions/Q019-liquidity-ratios-internal.md) 的 run。
 ## 剖析基線（§7.5，2026-11-27 建立）
@@ -506,8 +510,27 @@
 | 2026-12-29（第 155 輪出題） | 97.5 | 同第 149 輪 | 5 | 398（同第 149 輪） | Q154～Q160：57／59；欄位覆蓋率 69% → 99%；開 I068（S3）；未結 4 |
 | 2026-12-29（第 156 輪出題） | 97.5 | 同第 149 輪 | 5 | 398（同第 149 輪） | Q161～Q163：24／25；變異測試抓到率 68% → 73%（數字 82% → 91%）；開 I069（S4）；未結 5 |
 | 2026-12-30（第 157 輪出題） | 97.5 | 同第 149 輪 | 5 | 398（同第 149 輪） | Q164～Q168：35／37（Q164 在測試資料庫）；變異測試（8 張表）67% → 89%；開 I070（S2）、I071（S3）；未結 7 |
+| 2026-12-30（第 158 輪出題） | 97.5 | 同第 149 輪 | 2 | 398（同第 149 輪） | Q169～Q170：13／16；開 I072（S2）、I073（S1）；未結 9 |
 
-## 最新盤點發現（2026-12-30 第 157 輪，出題，`snapshots/2026-12-30_0046.json`）
+## 最新盤點發現（2026-12-30 第 158 輪，出題，沿用 `snapshots/2026-12-30_0046.json`）
+
+- **主題**：用另一個發布單位的數字互相核對，並檢查「數字對、標籤錯」的情況。
+- **發現 I073（S1）**：Amazon 的滾動 12 個月標成會計年度，1,232 列單季與時點資料有 898 列的會計季錯。以前的斷言只看金額，所以抓不到。
+- **I072（S2）**：重建衍生表的失敗保護（第 157 輪留下的限制）。
+- **出題**：Q169（美股會計年度與會計季）、Q170（獨立來源互相核對），共 16 項斷言，13 項通過。Q169 C1、C2 → I073；C4 → I068（已合併、待部署，用現在的程式重算是 0 列）。
+- **核對結果**：美國進口 1,616 個「月 × 貨品」，Comtrade 與普查局只有 4 個差超過 3%；1,895 家公司的登記資本額與公開資訊觀測站都在 15% 內；統一編號全部相同。
+- **斷言缺口**：第一版的 Q169、Q170 用變異測試量，沒有多抓到任何錯值；依漏掉的清單補了 5 項精確規則後，`sec_financial` 與 `openfun_company_version` 的抓到率由 84%（86／102）升到 96%（98／102）。還抓不到的是登記地址、登記機關、同義科目清單與「規模可疑」旗標。`company_basic_info_list`（29／40）與 `us_trade_hs4_monthly`（30／30）沒有變化。
+- **待修 issue（依 §7.4）**：
+  1. I067（S1）、I066（S2）、I070（S2）、I068（S3）、I071（S3）、I065（S4）、I069（S4）：都已合併，2026-12-30 部署。
+  2. [I073](issues/I073-trailing-twelve-months-labelled-annual.md)（S1，PR #135）、[I072](issues/I072-rebuild-drops-table-before-answers.md)（S2，PR #134）：等使用者同意合併與部署。
+- **PIT 稽核（指令 9）**：exit 0。
+- **快照**：`snapshot.py` 需要 I070 的新表，部署前無法執行；本輪沒有寫入資料庫，沿用第 157 輪的快照。
+- **沒做成**：期交所法人部位的第二來源。期交所網站會擋程式，不繞過；官方 OpenAPI 只給最新一天，要逐日累積。
+- **查過、不是錯**：99 家 KY 公司沒有經濟部公司登記；78 家的設立日期兩邊不同（台灣分公司或前身的日期）；18 份 10-K／10-Q 的報告期末日是申報人填錯。
+- **下一輪**：修復同步 I065～I073；其他沒有第二來源的欄位。
+- **挑題時跳過**：Q005、Q029、Q069（使用者保留的 FAIL）。
+
+## 前次盤點發現（2026-12-30 第 157 輪，出題，`snapshots/2026-12-30_0046.json`）
 
 - **主題**：別人用這個 repo 從零建庫時，資料是不是直接就可靠。做法是真的建一次：全新容器、pg_cron 爬取，並讓約四分之一的請求回 502。
 - **發現 I070（S2）**：上游失敗的列永久存成空值。原寫法 24 列中 9 列；修正後 98 次失敗、0 列空值。
@@ -519,27 +542,6 @@
 - **PIT 稽核（指令 9）**：exit 0。
 - **查過、不是錯**：公告偏少的 149 個平日全部是休市日；Comtrade 4 碼貨品在 2007 年等跳動數十倍是 HS 改版；1995～2003 年 33 份 8-K 的事件日晚於申報日，是申報人填錯。
 - **下一輪**：修復同步 I065～I071；重建 IMMV 時的失敗也要能自動重試；期交所法人部位找第二來源。
-- **挑題時跳過**：Q005、Q029、Q069（使用者保留的 FAIL）。
-
-## 前次盤點發現（2026-12-29 第 156 輪，出題，`snapshots/2026-12-29_2259.json`）
-
-- **主題**：變異測試（`mutation_test.py`）。每次把一欄約 1% 的值改錯，看有沒有斷言變成 FAIL。全程唯讀，用 CTE 取代原表。
-- **結果（1,970 個測試，補題前 → 補題後）**：抓到 1,341（68%）→ 1,444（73%）。數字欄 605（82%）→ 668（91%）：差一成 79% → 84%，單位錯千倍 83% → 95%，正負號相反 84% → 93%。日期差七天 78% → 82%。變成空值 55% → 56%，很多欄位本來就可以留空。
-- **出題**：Q161～Q163 共 25 項斷言，24 項通過；Q163 C5 FAIL → I069。
-- **還抓不到的數字錯**：
-  - 沒有第二來源：期交所法人選擇權淨部位、投信與自營商期貨淨部位（差一成、正負號）；美股最高價與成交量（差一成）；財報比率 ROA、現金流量比率等（差一成）。
-  - 幾乎全是 0：`foreign_dealers_net_buy_sell`、`dividend_yfinance.stock_dividend` 等，改倍數等於沒改。
-  - 識別碼與說明計數：`finnhub_news.article_id` 等，不影響決策。
-- **待修 issue（依 §7.4）**：
-  1. [I067](issues/I067-us-dividends-inflated-missing-or-doubled.md)（S1）：PR #126 已合併，2026-12-30 部署。
-  2. [I066](issues/I066-sec-sign-errors-and-revenue-before-eliminations.md)（S2）：PR #124 已合併，2026-12-30 部署。
-  3. [I068](issues/I068-sec-fiscal-quarter-off-by-days.md)（S3）：PR #128 已合併，2026-12-30 部署。
-  4. [I065](issues/I065-stale-valuation-basis-after-correction.md)（S4）：PR #123 已合併，2026-12-30 部署。
-  5. [I069](issues/I069-sec-agreement-heading-remnants.md)（S4）：PR #130，等使用者同意合併與部署。
-- **盤點（指令 1）**：沿用第 155 輪（同一天，資料沒有變）。
-- **PIT 稽核（指令 9）**：exit 0。
-- **查過、不是錯**：封面股數和稀釋股數差很多的申報，都在分割、上市或合併前後；2454 利息保障倍數 2–7 萬。
-- **下一輪**：修復同步 I065～I068；期交所法人部位找第二來源（官網下載檔抽樣）。
 - **挑題時跳過**：Q005、Q029、Q069（使用者保留的 FAIL）。
 
 ## 重爬紀錄（crawl_delete_rows → crawl_insert_filtered）
