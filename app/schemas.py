@@ -1030,7 +1030,7 @@ class SecFinancialItem(BaseModel):
     period_start: date | None = Field(None, description="期間起日；時點數字為 null。")
     period_end: date = Field(..., description="期間迄日。")
     calendar_period: str | None = Field(None, description="期間中點所在的曆季 `2026Q3` 或曆年 `2026`，供跨公司比較。")
-    fiscal_year_start: date | None = Field(None, description="所屬會計年度的第一天；當時無法判斷為 null。")
+    fiscal_year_start: date | None = Field(None, description="所屬會計年度的第一天，至少在期末的一季以前；當時無法判斷為 null。改過會計年度的公司（BBY 2012）可能標錯。")
     fiscal_quarter: int | None = Field(None, description="會計季 1–4；只有單季與時點有值。")
     value: float = Field(..., description="數值，未換算。")
     unit: str = Field(..., description="單位：`USD`、`USD/shares`、`shares` 或其他幣別。")
