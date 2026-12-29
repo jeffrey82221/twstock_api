@@ -122,6 +122,8 @@ from typing import Iterator, Optional
 import psycopg
 import pytest
 
+from tests import live_retry
+
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 SETTING_SQL_PATH = os.path.join(REPO_ROOT, "db", "setting.sql")
 
@@ -382,17 +384,23 @@ def _api_log_size() -> int:
     return os.path.getsize(_API_LOG_PATH) if _API_LOG_PATH and os.path.exists(_API_LOG_PATH) else 0
 
 
+def _api_log_since(offset: int) -> str:
+    if not _API_LOG_PATH or not os.path.exists(_API_LOG_PATH):
+        return ""
+    with open(_API_LOG_PATH, "rb") as f:
+        f.seek(offset)
+        return f.read().decode("utf-8", errors="replace")
+
+
 def _skip_if_taifex_blocked(view: str, log_offset: int) -> None:
     """Skip as NOT VERIFIED when TAIFEX's challenge page is the only reason this view has no data. The view only
     sees NULL, so the reason comes from what the API logged since `log_offset`; no log = no skip = the test fails."""
     from tests.ci_groups import live_sql_group
     from tests.upstream_block import skip_not_verified, taifex_block_in_api_log
 
-    if live_sql_group(view) != "taifex" or not _API_LOG_PATH or not os.path.exists(_API_LOG_PATH):
+    if live_sql_group(view) != "taifex":
         return
-    with open(_API_LOG_PATH, "rb") as f:
-        f.seek(log_offset)
-        blocked = taifex_block_in_api_log(f.read().decode("utf-8", errors="replace"))
+    blocked = taifex_block_in_api_log(_api_log_since(log_offset))
     if blocked:
         skip_not_verified(f"poc.{view}: {blocked}")
 
@@ -811,6 +819,29 @@ def live_prewarm(live_app_server, request) -> Iterator[dict]:
         thread.join(timeout=5)
 
 
+def _first_row(dsn: str, view: str, where_clauses, timeout_s: int):
+    """The first row any of `where_clauses` gives: (DB error or None, sql, columns, type_oids, row)."""
+    columns, type_oids, row, select_sql = [], [], None, ""
+    for where_clause in where_clauses:
+        select_sql = _select_sql(view, where_clause)
+        try:
+            columns, type_oids, row = _select_one(dsn, select_sql, timeout_s)
+        except Exception as exc:  # noqa: BLE001 - the caller shows the exact SQL + DB error
+            return exc, select_sql, [], [], None
+        if row is not None:
+            break
+    return None, select_sql, columns, type_oids, row
+
+
+def _has_data(view: str, columns, type_oids, row) -> bool:
+    """A row whose HTTP payload and required columns are filled in."""
+    if row is None or _null_payload_columns(view, columns, type_oids, row):
+        return False
+    required = _VIEW_REQUIRED_DATA_COLUMNS.get(view)
+    data = dict(zip(columns, row))
+    return not required or data.get("data_date") is not None and any(data.get(c) is not None for c in required)
+
+
 # ---------------------------------------------------------------------------
 # The test itself -- `sql_path` is parametrized in DAG order by the
 # `pytest_generate_tests` hook in tests/conftest.py.
@@ -888,29 +919,24 @@ def test_view_select_one_row_succeeds(live_app_server, live_poc_schema, live_gro
             f"請更新 _PREWARM_URLS）：{stale}"
         )
 
-    row = None
-    columns: list = []
-    type_oids: list = []
-    select_sql = ""
-    log_offset = _api_log_size()
-    for where_clause in where_clauses:
-        select_sql = _select_sql(view, where_clause)
-        try:
-            columns, type_oids, row = _select_one(live_poc_schema._db_tool._dsn, select_sql, timeout_s)
-        except Exception as exc:  # noqa: BLE001 - surface exact SQL + DB error per view
-            hint = (
-                _timeout_hint(view, where_clause)
-                if isinstance(exc, psycopg.errors.QueryCanceled)
-                else ""
-            )
-            pytest.fail(
-                f"poc.{view} 無法成功 SELECT 單行：{type(exc).__name__}: {exc}\n\n"
-                f"執行的 SQL：\n{select_sql}{hint}\n\n"
-                f"--- API running log (最後 {_API_LOG_TAIL_LINES} 行) ---\n{_api_log_tail()}",
-                pytrace=False,
-            )
-        if row is not None:
+    for attempt in range(1, live_retry.TRIES + 1):
+        log_offset = _api_log_size()
+        error, select_sql, columns, type_oids, row = _first_row(live_poc_schema._db_tool._dsn, view, where_clauses, timeout_s)
+        if error is None and _has_data(view, columns, type_oids, row):
             break
+        lost = live_retry.connection_failure(_api_log_since(log_offset), str(error or ""))
+        if not lost or attempt == live_retry.TRIES:
+            break
+        print(f"[live-retry] poc.{view} try {attempt}/{live_retry.TRIES}: {lost}")
+        time.sleep(live_retry.WAIT_S)
+    if error is not None:
+        hint = _timeout_hint(view, where_clauses[0]) if isinstance(error, psycopg.errors.QueryCanceled) else ""
+        pytest.fail(
+            f"poc.{view} 無法成功 SELECT 單行：{type(error).__name__}: {error}\n\n"
+            f"執行的 SQL：\n{select_sql}{hint}\n\n"
+            f"--- API running log (最後 {_API_LOG_TAIL_LINES} 行) ---\n{_api_log_tail()}",
+            pytrace=False,
+        )
 
     assert row is not None, (
         f"poc.{view} 回傳 0 列，預期至少 1 列（{select_sql}）\n\n"
@@ -938,9 +964,7 @@ def test_view_select_one_row_succeeds(live_app_server, live_poc_schema, live_gro
     required_data_columns = _VIEW_REQUIRED_DATA_COLUMNS.get(view)
     if required_data_columns:
         row_data = dict(zip(columns, row))
-        has_data = row_data.get("data_date") is not None and any(
-            row_data.get(column) is not None for column in required_data_columns
-        )
+        has_data = _has_data(view, columns, type_oids, row)
         if not has_data:
             _skip_if_taifex_blocked(view, log_offset)
         assert has_data, (

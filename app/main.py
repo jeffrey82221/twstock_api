@@ -237,13 +237,15 @@ _LISTED_MIN_COUNT = {"上市": 500, "上櫃": 300}
         "**用途**：`db/poc/listed_company_list.sql`（DAG 根節點 seed）讀它，讓 `company_list` 不再只有"
         "產業價值鏈平台收錄的公司（verify_questions I028：上市 100、上櫃 31 家原本進不了管線）。\n\n"
         "排除臺灣存託憑證（簡稱 `-DR`、統編 00000000），它們不是本國公司。\n\n"
-        "**錯誤**：任一市場的公司數低於下限（上市 500、上櫃 300）時回 503，不回部分清單。"
+        "**錯誤**：任一市場的公司數低於下限（上市 500、上櫃 300），或 35 秒內讀不完時回 503，不回部分清單。"
     ),
 )
 async def api_list_listed_companies():
+    # The limit is below Postgres's 45 s http.timeout_msec, so a stuck upstream is named instead of only timing out.
+    from .delisted_source import TOTAL_BUDGET_S, loading_source
     from .sources import load_basic_table
 
-    basic = await load_basic_table()
+    basic = await run_with_deadline(shared(load_basic_table, "listed-company list", loading_source), TOTAL_BUDGET_S)
     rows = sorted(
         ({"stk_code": code, "company_name": (b.get("short_name") or b.get("company_name") or "").strip(),
           "market": b.get("market")} for code, b in basic.items() if not _is_depositary_receipt(b)),
