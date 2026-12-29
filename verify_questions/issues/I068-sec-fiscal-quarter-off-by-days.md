@@ -40,4 +40,4 @@ BBY 2012 年把會計年度結束從 2 月改到 1 月，申報裡有兩套年�
 
 ## 重爬與驗證
 
-修復分支另開 PR。上線後重載 22 家的 `sec_update_list`，重跑 Q158。
+修復分支見 [PR #128](https://github.com/jeffrey82221/twstock_api/pull/128)。上線後重載 22 家的 `sec_update_list`，重跑 Q158。

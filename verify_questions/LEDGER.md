@@ -238,7 +238,7 @@
 | [I065](issues/I065-stale-valuation-basis-after-correction.md) | S4 | 合理性 | L1 | 財報更正後，`us_stock_valuation_basis` 留下已不存在的舊基礎 → ETN 2013-09-07 的近四季營收仍是錯的（每日估值不受影響） | diagnosed（方案 A，[PR #123](https://github.com/jeffrey82221/twstock_api/pull/123) 已合併，2026-12-30 或之後部署） | [Q150](questions/Q150-us-valuation-extreme-multiples.md) | — |
 | [I066](issues/I066-sec-sign-errors-and-revenue-before-eliminations.md) | S2 | 一致性 | L1 | SEC 申報的正負號填反、營收標成未消除部門間銷售的合計，系統照收 → 營收年增率算錯，LULU、DIOD 部分期間沒有市銷率 | diagnosed（方案 A，[PR #124](https://github.com/jeffrey82221/twstock_api/pull/124) 待合併與部署） | [Q152](questions/Q152-sec-signs-and-revenue-basis.md) | — |
 | [I067](issues/I067-us-dividends-inflated-missing-or-doubled.md) | S1 | 準確性 | L0＋L1 | 美股配息：AT&T 分拆前每次多算 32%，另有 12 次漏列、5 筆金額錯、2 筆其實沒配 → 含息報酬與殖利率錯 | diagnosed（方案 A，[PR #126](https://github.com/jeffrey82221/twstock_api/pull/126) 待合併與部署） | [Q153](questions/Q153-us-dividends-complete-and-as-paid.md) | — |
-| [I068](issues/I068-sec-fiscal-quarter-off-by-days.md) | S3 | 一致性 | L1 | 會計年度起點差幾天時，年底的財報被標成下一年度的第一季 → `sec_financial` 22 家、295 列的 `fiscal_quarter`、`fiscal_year_start` 錯，數值與估值不受影響 | diagnosed（方案 A，修正另開 PR） | [Q158](questions/Q158-sec-metadata-and-fiscal-periods.md)（第 155 輪） | — |
+| [I068](issues/I068-sec-fiscal-quarter-off-by-days.md) | S3 | 一致性 | L1 | 會計年度起點差幾天時，年底的財報被標成下一年度的第一季 → `sec_financial` 22 家、295 列的 `fiscal_quarter`、`fiscal_year_start` 錯，數值與估值不受影響 | diagnosed（方案 A，[PR #128](https://github.com/jeffrey82221/twstock_api/pull/128) 待合併與部署） | [Q158](questions/Q158-sec-metadata-and-fiscal-periods.md)（第 155 輪） | — |
 
 ## 維度矩陣（pop 表 × DAMA 維度）
 
@@ -500,9 +500,9 @@
 - **欄位覆蓋率**：53 張內容表、762 欄，有斷言的從 526 欄（69%）增加到 758 欄（99%）。剩 4 欄是說明文字、摘要或原始替代值：`company_valuation.reason`、`finnhub_news.summary`、`sec_financial.alternatives`、`us_stock_daily.available_basis`。
 - **出題**：Q154～Q160 共 59 項斷言，57 項通過；Q158 C1、C2 FAIL → I068。
 - **待修 issue（依 §7.4）**：
-  1. [I067](issues/I067-us-dividends-inflated-missing-or-doubled.md)（S1）：PR #126 使用者已同意，CI 通過後合併，2026-12-30 部署。
+  1. [I067](issues/I067-us-dividends-inflated-missing-or-doubled.md)（S1）：PR #126 已合併，2026-12-30 部署。
   2. [I066](issues/I066-sec-sign-errors-and-revenue-before-eliminations.md)（S2）：PR #124 已合併，2026-12-30 部署。
-  3. [I068](issues/I068-sec-fiscal-quarter-off-by-days.md)（S3）：修正另開 PR，等使用者同意。
+  3. [I068](issues/I068-sec-fiscal-quarter-off-by-days.md)（S3）：修正在 PR #128，等使用者同意合併與部署。
   4. [I065](issues/I065-stale-valuation-basis-after-correction.md)（S4）：PR #123 已合併，2026-12-30 部署。
 - **盤點（指令 1）**：raw 平均 usable 97.5%，沒有新的全空欄位，實體重複無變化，5xx 0 次。
 - **PIT 稽核（指令 9）**：exit 0；K5 無。
