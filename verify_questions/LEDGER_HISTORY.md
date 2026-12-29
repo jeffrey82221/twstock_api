@@ -2,6 +2,18 @@
 
 > LEDGER.md 只保留最近兩輪的盤點發現；更早的依時間由新到舊附在這裡（README §6.4）。
 
+## 前次盤點發現（2026-12-29 第 150～151 輪，draft 整批驗證＋出題，`snapshots/2026-12-29_0056.json`）
+
+- **待修 issue（依 §7.4）**：[I064](issues/I064-sec-scale-errors-in-valuation.md)（S2，合理性）：SEC 申報的營收 0 與一千倍單位錯誤，讓 ETN、GPC、BE、MPWR 的估值算錯或空白，修正在 PR #121。[I063](issues/I063-openfun-keeps-withdrawn-announcements.md)（S3）與 [I062](issues/I062-listed-population-keeps-delisted-company.md)（S4）的修正在 PR #120。三個都等使用者同意合併；I062、I064 還要部署。
+- **盤點（指令 1）**：raw 平均 usable 97.5%，沒有新的全空欄位，實體重複無變化，5xx 0 次。第 151 輪接著跑，沿用同一份快照。
+- **PIT 稽核（指令 9）**：exit 0；K3b 0，K5 無。
+- **第 150 輪**：剩下的 23 張 draft 全部正式執行並轉 passing。Q135 C5 原版 FAIL 7 → I063，改成有全文與沒有全文分開檢查。Q130 C7、Q132 C7 還沒有修訂版可比對。
+- **第 151 輪**：Q149（27 張新表的主鍵、20 張 raw 表的可取得性）7／7。Q150（極端估值倍數）C1–C4 FAIL → I064；TMUS 2014、NBIS 2026、VSAT 2020 查證是真實變化。
+- **下一輪**：及時性、一致性、準確性的缺口仍大，都是新來源的表還沒有這些維度的斷言。
+- **待查**：Q147 C1 曾有 3 次跑超過 2 分鐘，沒有再發生。
+- **部署後要重跑**：PR #118 → Q147、Q148；PR #121 → Q150、Q136、Q138、Q148；PR #120 → Q143、Q135。
+- **挑題時跳過**：Q005、Q029、Q069（使用者保留的 FAIL）。
+
 ## 前次盤點發現（2026-12-29 第 149 輪，輪替＋draft 掃描，`snapshots/2026-12-29_0034.json`）
 
 - **待修 issue（依 §7.4）**：[I062](issues/I062-listed-population-keeps-delisted-company.md)（S4，完整性）：公司下市後仍留在 `listed_company_list`，2314 的公司登記是 NULL；建議方案 A。未結 issue 1。
