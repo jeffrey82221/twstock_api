@@ -407,3 +407,12 @@ def test_etf_has_no_valuation(stored):
     assert val.get_update(ETF, date(2026, 1, 2))["items"] == []
     with pytest.raises(prices.NoData):
         val.get_valuation(ETF, date(2026, 1, 2))
+
+
+def test_net_income_from_eps_has_no_floating_point_noise():
+    versions = [v for v in year(eps_diluted=0.29, diluted_shares=50_669_793.1) if v["metric"] != "net_income"]
+    found = val.bases(versions)[-1]
+    assert found["net_income_basis"] == "eps_x_shares" and found["net_income_ttm"] == int(found["net_income_ttm"])
+    noisy = {"net_income_basis": "eps_x_shares", "net_income_ttm": 14694240.000000002}
+    assert val._whole_dollars(noisy)["net_income_ttm"] == 14694240.0                       # an old row is not a revision
+    assert val._whole_dollars({"net_income_basis": "net_income", "net_income_ttm": 1.5})["net_income_ttm"] == 1.5

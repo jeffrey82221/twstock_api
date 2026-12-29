@@ -357,6 +357,8 @@ def snapshot(rows: dict[tuple, dict], resets: Iterable[str] = (), one_class: boo
     elif _restated(income, income_rows, "net_income"):
         status["net_income"] = "restated_basis"
     else:
+        if basis == "eps_x_shares":
+            income["value"] = float(round(income["value"]))
         out.update(net_income_ttm=income["value"], net_income_method=income["method"], net_income_basis=basis)
         status["net_income"] = "ok" if income["value"] > 0 else "loss"
 
@@ -545,6 +547,13 @@ def ciks(symbol: str) -> list[int]:
     return [cik for cik, row in sec_edgar_source.scope().items() if row.ticker == symbol]
 
 
+def _whole_dollars(content: dict[str, Any]) -> dict[str, Any]:
+    """Stored before 2026-12-30, EPS x shares kept its floating point noise (14694240.000000002): not a revision."""
+    if content.get("net_income_basis") == "eps_x_shares":
+        content["net_income_ttm"] = float(round(content["net_income_ttm"]))
+    return content
+
+
 def compute(symbol: str) -> dict[str, Any]:
     """Compute and store every day of one company. Days after the last SEC download are left out: a report may be missing."""
     versions, checked = [], None
@@ -579,7 +588,7 @@ def compute(symbol: str) -> dict[str, Any]:
         found.sort(key=lambda row: row["basis_date"])
         for row in found:
             old, content = known.get(row["basis_date"]), json.dumps(row, sort_keys=True)
-            if not old or old["content"] != content:
+            if not old or json.dumps(_whole_dollars(json.loads(old["content"])), sort_keys=True) != content:
                 db.execute("INSERT OR REPLACE INTO basis VALUES (?,?,?,?,?)", (symbol, row["basis_date"], today, kind(old), content))
                 changed["basis"] += 1
         known = prices.latest_rows(db, "valuation", "trade_date", symbol)
@@ -607,7 +616,7 @@ def _valuation(row: Any) -> dict[str, Any]:
 
 
 def _basis(row: Any) -> dict[str, Any]:
-    content = json.loads(row["content"])
+    content = _whole_dollars(json.loads(row["content"]))
     status = content.pop("status")
     revised = row["change_type"] == "revised"
     return {"symbol": row["symbol"], **content, **{f"{k}_status": v for k, v in status.items()}, "change_type": row["change_type"],

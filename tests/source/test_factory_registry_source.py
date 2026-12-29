@@ -98,6 +98,17 @@ def test_snapshot_matches_by_tax_id_only(monkeypatch):
     assert snapshot["registry_rows"] == 5 and snapshot["data_month"] == "2026-11"
 
 
+def test_escaped_characters_are_read_also_from_an_older_file(monkeypatch, tmp_path):
+    monkeypatch.setattr(src, "MIN_ROWS", 1)
+    monkeypatch.setattr(src, "MIN_MATCHED_COMPANIES", 1)
+    snapshot = src.build_snapshot("11511.csv", make_csv([row("99000001", "10000001", address="&#34395;構路1號")]), LISTED, DAY1)
+    assert snapshot["factories"][0]["address"] == "虛構路1號"
+    path = tmp_path / "2026-12-25.json.gz"
+    with gzip.open(path, "wt", encoding="utf-8") as handle:
+        handle.write('{"factories": [{"factory_name": "&#34395;構甲", "address": ""}]}')
+    assert src._read(path)["factories"] == [{"factory_name": "虛構甲", "address": ""}]
+
+
 @pytest.mark.parametrize("content, message", [
     (make_csv(header=["名稱", *HEADER[1:]]), "columns changed"),
     (make_csv([ROWS[1][:-1]]), "has 12 columns"),
