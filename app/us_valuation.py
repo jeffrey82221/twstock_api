@@ -196,7 +196,7 @@ def four_quarters(rows: dict[tuple, dict], metric: str, end: str) -> Optional[di
     row, else the last year + this year so far - the same part of last year. `agrees` is False when the last two can both
     be computed and differ by more than SUMS_DIFFER (1% of the cases: restated, or tagged wrongly like Amazon's 10-K for 2012)."""
     periods = _periods(rows, metric)
-    annual = periods.get("annual", {}).get(end)
+    annual = periods.get("annual", {}).get(end) or periods.get("trailing_12m", {}).get(end)
     if annual:
         return {"value": annual["value"], "method": "annual", "rows": [annual], "agrees": True}
     chain, at = [], _day(end)

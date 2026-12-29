@@ -47,6 +47,49 @@ def rows(items, *fields):
     return [tuple(i[f] for f in fields) for i in items]
 
 
+# ---------- fiscal years ----------
+A = [d.accession(n) for n in range(20, 26)]
+
+
+def _build(filings, facts):
+    known = {f[0]: {"accession_number": f[0], "form": f[1], "filing_date": f[2], "report_date": f[3], "available_at": f[2],
+                    "available_date": f[2], "available_basis": "acceptance"} for f in filings}
+    stored = {"us-gaap:" + name: {"USD": [[*r[:4], known[r[3]]["filing_date"], known[r[3]]["form"]] for r in found]} for name, found in facts.items()}
+    return src.build_versions(stored, list(known.values()))
+
+
+def test_twelve_months_of_a_10q_are_not_a_fiscal_year():
+    """I073: Amazon gives its trailing twelve months in every 10-Q."""
+    items = _build([(A[0], "10-Q", "2025-05-01", "2025-03-31"), (A[1], "10-Q", "2025-08-01", "2025-06-30")], {"NetIncomeLoss": [
+        ("2025-01-01", "2025-03-31", 10, A[0]), ("2024-04-01", "2025-03-31", 50, A[0]), ("2023-04-01", "2024-03-31", 40, A[0]),
+        ("2024-01-01", "2024-03-31", 9, A[0]), ("2025-04-01", "2025-06-30", 12, A[1]), ("2025-01-01", "2025-06-30", 22, A[1]),
+        ("2024-07-01", "2025-06-30", 55, A[1])]})
+    twelve = [r for r in items if r["value"] in (40, 50, 55)]
+    assert {r["period_type"] for r in twelve} == {"trailing_12m"} and {r["calendar_period"] for r in twelve} == {None}
+    assert rows([r for r in items if r["value"] == 12], "fiscal_year_start", "fiscal_quarter") == [("2025-01-01", 2)]
+
+
+def test_the_last_fiscal_year_in_a_10q_stays_a_year():
+    items = _build([(A[0], "10-Q", "2025-05-01", "2025-03-31")],
+                   {"NetIncomeLoss": [("2025-01-01", "2025-03-31", 10, A[0]), ("2024-01-01", "2024-12-31", 50, A[0])]})
+    assert rows([r for r in items if r["value"] == 50], "period_type", "calendar_period") == [("annual", "2024")]
+
+
+def test_a_year_of_another_company_in_a_10q_does_not_move_the_fiscal_year():
+    """I073: Emerson (year from October) gave a calendar year of a company it bought."""
+    items = _build([(A[0], "10-K", "2024-11-10", "2024-09-30"), (A[1], "10-Q", "2025-08-01", "2025-06-30")], {"NetIncomeLoss": [
+        ("2023-10-01", "2024-09-30", 70, A[0]), ("2024-01-01", "2024-12-31", 5, A[1]), ("2025-04-01", "2025-06-30", 20, A[1])]})
+    assert rows([r for r in items if r["value"] == 20], "fiscal_year_start", "fiscal_quarter") == [("2024-10-01", 3)]
+
+
+def test_a_10k_on_less_than_a_year_ends_the_fiscal_year():
+    """I073: Wolfspeed counted from the end of its bankruptcy."""
+    items = _build([(A[0], "10-K", "2025-08-20", "2025-06-30"), (A[1], "10-K", "2026-08-20", "2026-06-30"),
+                    (A[2], "10-Q", "2026-11-05", "2026-09-30")], {"NetIncomeLoss": [
+        ("2024-07-01", "2025-06-30", 1, A[0]), ("2025-10-01", "2026-06-30", 2, A[1]), ("2026-07-01", "2026-09-30", 3, A[2])]})
+    assert rows([r for r in items if r["value"] == 3], "fiscal_year_start", "fiscal_quarter") == [("2026-07-01", 1)]
+
+
 # ---------- availability ----------
 @pytest.mark.parametrize("accepted, filed, available, basis", [
     ("2026-12-09T21:41:29+00:00", "2026-12-09", "2026-12-10T05:41:29", "acceptance"),     # winter: UTC-5

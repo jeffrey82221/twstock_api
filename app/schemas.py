@@ -1025,8 +1025,8 @@ class SecFinancialItem(BaseModel):
 
     metric: str = Field(..., description=(
         "科目（本專案的統一名稱）。`net_income` 歸屬母公司股東；`net_income_including_nci` 含少數股權，兩者口徑不同。"))
-    period_type: Literal["quarter", "ytd_6m", "ytd_9m", "annual", "instant", "other"] = Field(..., description=(
-        "`quarter` 單季、`ytd_6m`／`ytd_9m` 累計、`annual` 年度、`instant` 時點（資產負債表）、`other` 其他長度（例如過渡期）。"))
+    period_type: Literal["quarter", "ytd_6m", "ytd_9m", "annual", "trailing_12m", "instant", "other"] = Field(..., description=(
+        "`quarter` 單季、`ytd_6m`／`ytd_9m` 累計、`annual` 會計年度、`trailing_12m` 滾動 12 個月（AMZN 的 10-Q 每季都給，不是會計年度）、`instant` 時點（資產負債表）、`other` 其他長度（例如過渡期）。"))
     period_start: date | None = Field(None, description="期間起日；時點數字為 null。")
     period_end: date = Field(..., description="期間迄日。")
     calendar_period: str | None = Field(None, description="期間中點所在的曆季 `2026Q3` 或曆年 `2026`，供跨公司比較。")

@@ -112,6 +112,7 @@ CONCEPTS_KEY = ",".join(sorted(CONCEPTS))
 # Days in a period, both ends counted. 12-, 13-, 14-, 16- and 17-week quarters, 24- to 27-week halves, 36- to 40-week
 # nine months, 52- and 53-week years. Anything else (a transition period, months) is `other`.
 PERIOD_DAYS = (("quarter", 80, 120), ("ytd_6m", 165, 200), ("ytd_9m", 250, 290), ("annual", 350, 380))
+TRAILING = "trailing_12m"               # twelve months that are not a fiscal year: Amazon gives them in every 10-Q
 CUMULATIVE = {"ytd_6m": "6M", "ytd_9m": "9M", "annual": "FY"}
 RECAST_TOLERANCE = 0.005
 SAME_RECAST_TOLERANCE = 0.02
@@ -361,6 +362,19 @@ def period_type(start: Optional[date], end: date) -> str:
     return next((name for name, low, high in PERIOD_DAYS if low <= days <= high), "other")
 
 
+def _trailing_ends(filing: dict, values: dict) -> list[date]:
+    """The days on which a 10-Q's own quarter and the same quarter a year earlier end. Twelve months up to such a day are
+    no fiscal year: a fiscal year does not end with a quarter that a 10-Q reports."""
+    if not filing["form"].startswith("10-Q"):
+        return []
+    ends = [end for _, _, start, end in values if start and end <= filing["filing_date"]
+            and period_type(date.fromisoformat(start), date.fromisoformat(end)) == "quarter"]
+    if not ends:
+        return []
+    newest = date.fromisoformat(max(ends))
+    return [newest, newest - timedelta(days=365)]
+
+
 def calendar_period(start: Optional[date], end: date, kind: str) -> Optional[str]:
     """The calendar quarter (or year) holding the middle of the period, so that fiscal calendars can be compared.
     A balance sheet date counts as the end of a quarter."""
@@ -547,6 +561,12 @@ def build_versions(facts: dict, filings: list[dict]) -> list[dict]:
     year_starts: set[date] = set()
     out: list[dict] = []
 
+    trailing: list[date] = []               # see _trailing_ends, of the filing at hand
+
+    def kind_of(first: Optional[date], last: date) -> str:
+        kind = period_type(first, last)
+        return TRAILING if kind == "annual" and any(abs((last - end).days) <= 10 for end in trailing) else kind
+
     def add(key: tuple, filing: dict, accession: str, value: float, concept: str, **extra: Any) -> bool:
         """True when this is new or different."""
         previous = latest.get(key)
@@ -554,7 +574,7 @@ def build_versions(facts: dict, filings: list[dict]) -> list[dict]:
             return False
         metric, unit, start, end = key
         first, last = start and date.fromisoformat(start), date.fromisoformat(end)
-        kind = period_type(first, last)
+        kind = kind_of(first, last)
         fiscal_start, fiscal_quarter = _fiscal(year_starts, last)
         change = "first" if previous is None else "revised" if previous["concept"] == concept else "concept_changed"
         if previous and previous["is_derived"] != extra.get("is_derived", False):
@@ -577,14 +597,22 @@ def build_versions(facts: dict, filings: list[dict]) -> list[dict]:
         return True
 
     for _, accession, filing, values in batches:
+        trailing = _trailing_ends(filing, values)
+        ends = [end for _, _, start, end in values if start and end <= filing["filing_date"]]
         for _, _, start, end in values:
             if start:
                 first, last = date.fromisoformat(start), date.fromisoformat(end)
-                kind = period_type(first, last)
+                kind = kind_of(first, last)
+                if kind == "annual" and filing["form"].startswith("10-Q"):
+                    continue                # may be the year of a company it bought (Emerson, 2023-08)
                 if kind in CUMULATIVE:
                     year_starts.add(first)
                 if kind == "annual":
                     year_starts.add(last + timedelta(days=1))
+        if ends and filing["form"].startswith("10-K"):      # also a report on less than a year: 10-KT, or after a bankruptcy
+            following = date.fromisoformat(max(ends)) + timedelta(days=1)
+            if not any(abs((following - known).days) <= 10 for known in year_starts):
+                year_starts.add(following)
         changed = []
         chosen = _choose(values)
         flipped = _flipped_metrics(values, chosen, latest)

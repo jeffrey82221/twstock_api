@@ -2218,7 +2218,7 @@ ESTIMATE_OBSERVE_MINUTES=60 .venv/bin/python db/poc/scripts/estimate_seed_fill_a
 | --- | --- | --- | --- |
 | `cik` | INTEGER | 公司 | `raw_sec_financial.cik` |
 | `metric` | TEXT | 科目 | `items[].metric` |
-| `period_type` | TEXT | `quarter`、`ytd_6m`、`ytd_9m`、`annual`、`instant`（時點）、`other` | `items[].period_type` |
+| `period_type` | TEXT | `quarter`、`ytd_6m`、`ytd_9m`、`annual`（會計年度）、`trailing_12m`（滾動 12 個月，只有 AMZN 的 10-Q 每季給）、`instant`（時點）、`other` | `items[].period_type` |
 | `period_start` / `period_end` | DATE | 期間起迄；時點數字沒有起日。**不是可得日** | `items[].period_start/period_end` |
 | `calendar_period` | TEXT | 曆季 `2026Q3` 或曆年 `2026` | `items[].calendar_period` |
 | `fiscal_year_start` / `fiscal_quarter` | DATE / INTEGER | 會計年度第一天、會計季 1–4；由期間長度判斷，不用上游的 `fy`、`fp`；改過會計年度的公司（BBY 2012）可能標錯 | `items[].fiscal_year_start/fiscal_quarter` |
