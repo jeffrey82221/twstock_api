@@ -257,6 +257,13 @@ def test_updates_are_served_by_day_without_upstream(upstream):
     ("<p>Item 1.01. Entry into a Material Definitive Agreement.</p><p>Item 2.03. Creation of a Direct Financial Obligation.</p>"
      "<p>On May 1 we signed a Credit Agreement.</p><p>Item 9.01 Exhibits</p><p>10.1</p>", "shared_section", "On May 1"),
     ("<p>Item 1.01 Entry into a Material Definitive Agreement</p><p>Item 9.01 Exhibits</p><p>10.1 Lease</p>", "not_found", None),
+    ("<p>Item 1.01 Entry into a Material Definitive Agreement/</p><p>Item 2.03 Creation of a Direct Financial Obligation</p>"
+     "<p>On May 2 we signed a Credit Agreement.</p>", "shared_section", "On May 2"),
+    ("<p>Item 1.01 Entry into a Material Definitive Agreement and</p><p>Item 5.02 Appointment of Principal Officers</p>"
+     "<p>On May 3 the Board met.</p>", "shared_section", "On May 3"),
+    ("<p>Item 1.01. Entry into a Definitive Material Agreement.</p><p>Item 5.02. Appointment of Principal Officers.</p>"
+     "<p>On May 4 the Board met.</p>", "shared_section", "On May 4"),
+    ("<p>Item 1.01. Entry into a Definitive Material Agreement.</p><p>On May 5 the Board met.</p>", "extracted", "On May 5"),
     ("<p>SECTION 1.01 ENTRY INTO A MATERIAL DEFINITIVE AGREEMENT</p><p>On May 12 the Board met.</p>", "extracted", "On May 12"),
     ("<p>TABLE OF CONTENTS Item 1.01 Entry Into a Material Definitive Agreement. SIGNATURES 2</p><p>ITEM 1.01 ENTRY INTO A MATERIAL "
      "DEFINITIVE AGREEMENT. On May 13 the Board met. " + "x " * 200 + "ITEM 9.01 EXHIBITS</p>", "extracted", "On May 13"),
@@ -276,6 +283,8 @@ def test_a_legal_name_inside_a_longer_name_is_another_company(before, longer):
 
 @pytest.mark.parametrize("body, status, kind", [
     ("See “Item 8.01. Other Events.”", "refers_elsewhere", None),
+    ("See Items 5.02 and 8.01 below.", "refers_elsewhere", None), ("See Section 2.03", "refers_elsewhere", None),
+    ("On May 6 the Board met; see Section 4 of the plan.", "extracted", None),
     ("Extension of Vehicle Lease Warehouse Agreements. On May 1 we amended a Loan and Security Agreement.", "extracted", "financing"),
     ("On May 1 we signed a Lease for our building.", "extracted", "lease")])
 def test_agreement_types_seen_in_real_reports(body, status, kind):
