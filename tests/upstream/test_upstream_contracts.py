@@ -357,8 +357,7 @@ def test_taifex_download_put_call_open_interest_excludes_contracts_settled_that_
 def test_material_info_openapi_contract(url, code_field, subject_field):
     from datetime import datetime
 
-    response = httpx.get(url, timeout=45.0, headers={"User-Agent": "Mozilla/5.0"})
-    response.raise_for_status()
+    response = live_retry.get(url, timeout=45.0, headers={"User-Agent": "Mozilla/5.0"})
     rows = response.json()
     assert isinstance(rows, list) and rows, f"{url}: no rows"
     required = {code_field, subject_field, "發言日期", "發言時間", "符合條款", "事實發生日", "說明"}
@@ -375,8 +374,7 @@ def test_factory_registry_zip_contract():
 
     from app import factory_registry_source as source
 
-    response = httpx.get(source.ZIP_URL, timeout=45.0, follow_redirects=True)
-    response.raise_for_status()
+    response = live_retry.get(source.ZIP_URL, timeout=45.0, follow_redirects=True)
     filename, content = source.unzip_csv(response.content)
     assert source.data_month(filename), f"{source.ZIP_URL}: file name changed: {filename}"
     header, *rows = csv.reader(io.StringIO(content.decode("utf-8-sig"), newline=""))
@@ -395,8 +393,7 @@ def test_us_macro_h10_exchange_rates():
 
     from app import us_fx_source
 
-    response = httpx.get(us_fx_source.H10_URL, timeout=45.0)
-    response.raise_for_status()
+    response = live_retry.get(us_fx_source.H10_URL, timeout=45.0)
     found = us_fx_source.parse(response.content)
     for currency, days in found.items():
         assert len(days) > 6000, currency
@@ -413,8 +410,7 @@ def test_us_macro_file_contract(key):
     from app import us_macro_source
 
     url = {"h15": us_macro_source.H15_URL, "eia": us_macro_source.EIA_URL}[key]
-    response = httpx.get(url, timeout=45.0, follow_redirects=True)
-    response.raise_for_status()
+    response = live_retry.get(url, timeout=45.0, follow_redirects=True)
     values, today = us_macro_source.SOURCES[key].parse(response.content), us_macro_source.taipei_today()
     us_macro_source.check_values(values, today)
     for series_id, days in values.items():
