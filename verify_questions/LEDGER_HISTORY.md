@@ -2,6 +2,23 @@
 
 > LEDGER.md 只保留最近兩輪的盤點發現；更早的依時間由新到舊附在這裡（README §6.4）。
 
+## 前次盤點發現（2026-12-29 第 155 輪，出題，`snapshots/2026-12-29_2259.json`）
+
+- **主題**：使用者指出斷言覆蓋不夠。維度矩陣只算「表 × 維度」，一張 38 欄的表檢查一欄就算覆蓋；這輪改看每個欄位（`column_coverage.py`）。
+- **欄位覆蓋率**：53 張內容表、762 欄，有斷言的從 526 欄（69%）增加到 758 欄（99%）。剩 4 欄是說明文字、摘要或原始替代值：`company_valuation.reason`、`finnhub_news.summary`、`sec_financial.alternatives`、`us_stock_daily.available_basis`。
+- **出題**：Q154～Q160 共 59 項斷言，57 項通過；Q158 C1、C2 FAIL → I068。
+- **待修 issue（依 §7.4）**：
+  1. [I067](issues/I067-us-dividends-inflated-missing-or-doubled.md)（S1）：PR #126 已合併，2026-12-30 部署。
+  2. [I066](issues/I066-sec-sign-errors-and-revenue-before-eliminations.md)（S2）：PR #124 已合併，2026-12-30 部署。
+  3. [I068](issues/I068-sec-fiscal-quarter-off-by-days.md)（S3）：修正在 PR #128，等使用者同意合併與部署。
+  4. [I065](issues/I065-stale-valuation-basis-after-correction.md)（S4）：PR #123 已合併，2026-12-30 部署。
+- **盤點（指令 1）**：raw 平均 usable 97.5%，沒有新的全空欄位，實體重複無變化，5xx 0 次。
+- **PIT 稽核（指令 9）**：exit 0；K5 無。
+- **上游原始資料的錯（不修，題卡已註明）**：期交所 2001-03-07、2007-03-12 的近月漲跌；公司登記 2108 第 6 版、5403 第 3 版、6291 第 6 版各有一席持股超過已發行股數 48 倍以上。
+- **限制**：欄位覆蓋率只看斷言有沒有用到這個欄位，不代表檢查得夠嚴；準確性、精確性、及時性的表覆蓋仍低。
+- **下一輪**：修復同步 I065、I066、I067；故意放入錯值，測哪些斷言抓不到。
+- **挑題時跳過**：Q005、Q029、Q069（使用者保留的 FAIL）。
+
 ## 前次盤點發現（2026-12-29 第 154 輪，出題，`snapshots/2026-12-29_1240.json`）
 
 - **待修 issue（依 §7.4）**：
