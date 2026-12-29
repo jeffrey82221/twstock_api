@@ -1,6 +1,9 @@
 """Re-crawl seed rows whose stored API response is an upstream failure.
 
-Seed rows are frozen once inserted: if the API failed at crawl time (TWSE block page,
+Since I070 (2026-12-30) custom.insert_seed keeps such rows out and retries them by itself. This tool is for rows stored
+before that, and for IMMVs computed again by pop_update_mat_views (those still store NULL when the API fails).
+
+Seed rows are frozen once inserted: if the API failed at that time (TWSE block page,
 FinMind quota, timeout), the raw IMMV keeps that failure forever. This finds them --
 response NULL (the endpoint answered 5xx) or carrying `source_errors` (the endpoint
 answered 200 but an upstream call failed), or -- for one-to-one normalized tables in DERIVED -- a raw
@@ -27,6 +30,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
+
+import psycopg  # noqa: E402
 
 import pop_maintenance  # noqa: E402
 from pg_tool import PostgreSQLTool  # noqa: E402
@@ -193,11 +198,14 @@ def reinsert(conn, seed: str, rows: list[dict]) -> int:
     cols = list(rows[0])
     cond = " OR ".join("(" + " AND ".join(f'h."{c}" = %s' for c in cols) + ")" for _ in rows)
     params = [r[c] for r in rows for c in cols]
+    pick = psycopg.ClientCursor(conn).mogrify(
+        f'SELECT h.* FROM hidden."{seed}" h WHERE ({cond}) EXCEPT SELECT * FROM pop."{seed}"', params)
     with conn.cursor() as cur:
-        cur.execute(f'INSERT INTO pop."{seed}" SELECT h.* FROM hidden."{seed}" h WHERE ({cond}) '
-                    f'EXCEPT SELECT * FROM pop."{seed}"', params)
-        n = cur.rowcount
+        cur.execute("SELECT * FROM custom.insert_seed(%s, %s)", (seed, pick))
+        n, failed, error = cur.fetchone()
     conn.commit()
+    if failed:
+        print(f"  {failed} rows failed again, kept out of pop and retried later: {error}", flush=True)
     return n
 
 

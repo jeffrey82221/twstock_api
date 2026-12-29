@@ -116,7 +116,7 @@ uvicorn app.main:app --host 0.0.0.0 --port 5002
 
 驗證：`curl -s -o /dev/null -w '%{http_code}\n' http://localhost:5002/api/health` 回 `200`。
 
-`poc` view 的 SELECT、`pop` seed 的 insert（含刪除，見 [`verify_questions/README.md` §10.3](verify_questions/README.md#103-重爬工具與實測2026-11-25指令-0)）都會從 container 內打 `http://host.docker.internal:5002`。API 沒啟動時這些操作會失敗或得到 NULL，而且 NULL 會被凍結在 `pop`。
+`poc` view 的 SELECT、`pop` seed 的 insert（含刪除，見 [`verify_questions/README.md` §10.3](verify_questions/README.md#103-重爬工具與實測2026-11-25指令-0)）都會從 container 內打 `http://host.docker.internal:5002`。API 沒啟動時這些操作會失敗，不會寫入。上游失敗（5xx、逾時）的 seed 列也不會寫入，會記在 `job_control.seed_failure` 稍後自動重試；例外是重建 IMMV（`pop_update_mat_views`），它遇到失敗仍會存成 NULL，做完要跑步驟 (12)。
 
 ## (6) 建立 Postgres MCP
 
@@ -295,6 +295,8 @@ p.setup_schedules()
 
 **歐噴公司登記歷史也不排程，需要時手動補**（`pipeline.MANUAL_SEEDS`：`openfun_company_list`）。同樣需要 `OPENFUN_TOKEN`，每家公司一次請求；做法見 [`db/poc/README.md`](db/poc/README.md#openfun_company_list)。
 
+**爬取失敗會自己重試**：cron 每次呼叫 `custom.insert_seed`，逐列寫入。上游失敗的列整列退回並記在 `job_control.seed_failure`，10 分鐘後重試，之後每次等 4 倍、最多 1 天；連續失敗 3 列就結束這一次，不會一直打已經封鎖或額度用完的上游。用 MCP `crawl_status` 看 `rows_waiting_retry` 和 `last_row_error`。**從舊版升級**：執行 `Pipeline()`（套用 `db/setting.sql`）後重跑一次 `setup_schedules()`，舊的 cron 指令才會換掉；否則舊指令仍會把失敗存成 NULL。
+
 `setup_schedules()` 只是不再建立這些排程，不會移除以前建的 cron job。升級後用 MCP `crawl_status` 檢查一次，還有的話以 `crawl_pause` 停掉。
 
 排程會持續消耗 FinMind 額度（免費層 300 req/hr）。和 `verify_questions` 的按需補爬共用額度，見 [`verify_questions/README.md` §8.3](verify_questions/README.md#83-預算與護欄)。主機睡眠時 Docker 會暫停，cron 也會停。
@@ -342,6 +344,30 @@ It must include columns ['open', 'high', 'low', 'close']. volume and amount are 
 
 先確認哪個 pop 裡面的表適合做此研究，然後觀察資料是否已入庫，
 沒有的話用 `crawl_insert_filtered` 來補資料。
+
+## (12) 建庫後的品質檢查
+
+爬到一個段落，或重建 IMMV 之後，執行下面三個檢查。都是唯讀，不會打上游。
+
+還有哪些列在等重試、原因是什麼：
+
+```bash
+docker exec postgres-db psql -U postgres -d app_db -c "SELECT seed, count(*) AS waiting, max(attempts) AS attempts, max(left(error, 80)) AS error FROM job_control.seed_failure GROUP BY 1 ORDER BY 2 DESC"
+```
+
+有沒有失敗被存成空值（只有重建 IMMV 或舊版的 cron 會造成；有的話依 [`verify_questions/README.md` §10.5](verify_questions/README.md#105-上游失敗被凍結retry_failedpy) 重爬）：
+
+```bash
+python verify_questions/retry_failed.py
+```
+
+有沒有用到當時還不知道的資料（前視偏誤）：
+
+```bash
+python verify_questions/pit_audit.py
+```
+
+想看數值本身對不對，用 `python verify_questions/run_checks.py Q164` 這類指令重跑 `verify_questions/questions/` 的題卡；`pop_tables` 是空的表會列為無法比對，不算失敗。
 
 ## 從空資料庫開始時要注意
 

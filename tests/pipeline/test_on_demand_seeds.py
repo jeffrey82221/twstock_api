@@ -141,7 +141,7 @@ class _RecordingDb:
 
 
 def test_test_insert_skips_on_demand_seeds(pipe, monkeypatch):
-    monkeypatch.setattr(pipe, "_build_seed_insert_sql", lambda table, **_: [table])
+    monkeypatch.setattr(pipe, "_build_seed_tick_sql", lambda table, **_: [table])
     pipe._db_tool = _RecordingDb()
     pipe._insert_few_rows_to_seed_tables()
     assert set(pipe._db_tool.sql) == set(pipe.seed_tables) - pipeline.ON_DEMAND_SEEDS

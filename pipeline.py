@@ -427,6 +427,29 @@ class Pipeline:
             ]
         return [insert_sql]
 
+    def _build_seed_tick_sql(
+        self,
+        table: str,
+        row_cnt: int = 1,
+        table_reindex: bool = False,
+        filters: Optional[Dict[str, Any]] = None,
+        order_by: Optional[List[str]] = None,
+        retry_now: bool = False,
+    ) -> List[str]:
+        """How ``pop.<table>`` is filled: the rows of :meth:`_build_seed_insert_sql`, through ``custom.insert_seed``
+        (db/setting.sql), which stores a row only when every upstream answered.
+
+        Rows that failed and are not due for a retry yet are left out, so they never block the others;
+        ``retry_now=True`` picks them too. The statement returns one row: inserted, failed, last_error."""
+        *before, insert_sql = self._build_seed_insert_sql(table, row_cnt, table_reindex, filters, order_by)
+        pick = insert_sql.removeprefix(f'INSERT INTO pop.{table} ').rstrip(';')
+        if not retry_now:
+            done = f' EXCEPT SELECT * FROM pop.{table}'
+            missing, rest = pick.split(done, 1)
+            pick = (f'SELECT * FROM ({missing}{done}) c WHERE NOT EXISTS (SELECT 1 FROM job_control.seed_failure f '
+                    f"WHERE f.seed = '{table}' AND f.next_retry_at > now() AND f.key = to_jsonb(c)){rest}")
+        return [*before, f"SELECT * FROM custom.insert_seed('{table}', $pick${pick}$pick$);"]
+
     def _set_seed_table_primary_key(self, schema: str, table: str) -> None:
         """Promote every column of a freshly created seed table to PRIMARY KEY.
 
@@ -1030,9 +1053,9 @@ class Pipeline:
             job_name = f'seed_refresh_{table}'
 
         # Use the exact same INSERT shape as _insert_few_rows_to_seed_tables
-        # via the shared _build_seed_insert_sql helper (keeps the null-row
+        # via the shared _build_seed_tick_sql helper (keeps the null-row
         # filter in one place). Baked into cron.job at schedule time.
-        commands = self._build_seed_insert_sql(
+        commands = self._build_seed_tick_sql(
             table,
             row_cnt=row_cnt,
             table_reindex=table_reindex,
@@ -1075,7 +1098,7 @@ class Pipeline:
                 continue
             if table in self.seed_tables:
                 time.sleep(sleep_time)
-                statements = self._build_seed_insert_sql(
+                statements = self._build_seed_tick_sql(
                     table,
                     row_cnt=row_cnt,
                     table_reindex=table_reindex,
@@ -1112,7 +1135,7 @@ class Pipeline:
            has to actually copy ``limit_count`` fresh rows -- otherwise
            later trials would benefit from the anti-join short-circuit
            and skew the result.
-        2. Run ``_build_seed_insert_sql(table, row_cnt=limit_count)``
+        2. Run ``_build_seed_tick_sql(table, row_cnt=limit_count)``
            ``trials`` times (default 3), sleeping ``sleep_between_sec``
            between runs. Each insert is wrapped in
            ``SET LOCAL statement_timeout`` so any single run exceeding
@@ -1132,7 +1155,7 @@ class Pipeline:
         # Fair-start: empty the seed so every run inserts fresh rows.
         # self._db_tool.execute_query(f'TRUNCATE TABLE pop.{table};')
 
-        statements = self._build_seed_insert_sql(
+        statements = self._build_seed_tick_sql(
             table,
             row_cnt=limit_count,
             table_reindex=table_reindex,
@@ -1230,7 +1253,7 @@ class Pipeline:
         consecutive runs. Returns ``0`` if even ``limit_count=1`` fails
         (i.e. the underlying INSERT is not viable at all right now).
 
-        The probe uses :meth:`_build_seed_insert_sql`, so it exercises
+        The probe uses :meth:`_build_seed_tick_sql`, so it exercises
         the exact SQL that ``schedule_seed_table_refresh`` bakes into
         ``cron.job.command`` -- including ``REINDEX`` and the
         ``IS NOT NULL`` filter. The returned number is therefore a
@@ -1679,9 +1702,8 @@ class Pipeline:
         """Scan pg_cron run history for every ``pop.<seed_table>`` refresh
         job and take action based on the last ``lookback_minutes`` window.
 
-        The per-seed query aggregates ``insert_size`` (parsed out of
-        ``return_message`` for successful ``INSERT ...`` runs) into a
-        single SUM, restricted to ``status='succeeded'``. Three cases:
+        The rows inserted per seed are summed from ``job_control.seed_tick`` when
+        at least one run succeeded in the window. Three cases:
 
         * ``SUM > 0``  -- job is actively producing inserts; kept, and the
           last N-minute insert count plus a linear 24h projection
@@ -1713,35 +1735,29 @@ class Pipeline:
                 },
                 ...
             }
+
+        A seed with rows waiting for a retry (``job_control.seed_failure``) is never removed: it is not finished.
         """
         # Aggregate query: single row, single column SUM(insert_size).
         # Parametrised on the command LIKE pattern and the lookback window.
         # (`%%` is required because psycopg treats a single `%` as a
         # parameter placeholder marker.)
         query = """
-            SELECT SUM(insert_size)
-            FROM (
-                SELECT
-                    CASE WHEN return_message LIKE 'INSERT%%'
-                         THEN split_part(return_message, ' ', -1)::integer
-                         ELSE NULL::integer END AS insert_size,
-                    status,
-                    EXTRACT(SECOND FROM end_time - start_time) AS run_seconds
-                FROM cron.job_run_details
-                WHERE command LIKE %s
-                  AND start_time > NOW() - make_interval(mins => %s)
-                ORDER BY start_time DESC
-            ) t
-            WHERE status = 'succeeded'
+            SELECT CASE WHEN EXISTS (SELECT 1 FROM job_control.seed_failure f WHERE f.seed = %s) THEN NULLIF(t.n, 0) ELSE t.n END
+            FROM (SELECT CASE WHEN EXISTS (SELECT 1 FROM cron.job_run_details d
+                                           WHERE d.command LIKE %s AND d.status = 'succeeded'
+                                             AND d.start_time > NOW() - make_interval(mins => %s))
+                              THEN (SELECT COALESCE(sum(k.inserted), 0) FROM job_control.seed_tick k
+                                    WHERE k.seed = %s AND k.at > NOW() - make_interval(mins => %s)) END AS n) t
         """
 
         stats: Dict[str, Dict[str, object]] = {}
         projection_factor = (24 * 60) / float(lookback_minutes)
 
         for table in self.seed_tables:
-            like_pattern = f'%pop.{table}%'
+            like_pattern = f"%custom.insert_seed('{table}',%"
             try:
-                rows = self._db_tool.fetch_all(query, (like_pattern, lookback_minutes))
+                rows = self._db_tool.fetch_all(query, (table, like_pattern, lookback_minutes, table, lookback_minutes))
             except Exception as e:
                 print(
                     f'[prune_and_report_seed_cron_jobs] {table!r} '
@@ -1779,17 +1795,17 @@ class Pipeline:
                 job_name = f'seed_refresh_{table}'
                 try:
                     existing = self._db_tool.fetch_all(
-                        'SELECT jobid FROM cron.job WHERE jobname = %s',
-                        (job_name,),
+                        'SELECT jobname FROM cron.job WHERE jobname IN (%s, %s)',
+                        (job_name + '0', job_name + '1'),
                     )
                     if existing:
-                        for i in [0, 1]:
+                        for (found,) in existing:
                             self._db_tool.execute_query(
-                                'SELECT cron.unschedule(%s);', (job_name + str(i),)
+                                'SELECT cron.unschedule(%s);', (found,)
                             )
                             print(
                                 f'[prune_and_report_seed_cron_jobs] REMOVED cron '
-                                f'job {job_name!r} {i} for seed table pop.{table} '
+                                f'job {found!r} for seed table pop.{table} '
                                 f'(SUM(insert_size)=0 across succeeded runs in '
                                 f'last {lookback_minutes}min)'
                             )
