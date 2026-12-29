@@ -2,6 +2,18 @@
 
 > LEDGER.md 只保留最近兩輪的盤點發現；更早的依時間由新到舊附在這裡（README §6.4）。
 
+## 前次盤點發現（2026-12-29 第 149 輪，輪替＋draft 掃描，`snapshots/2026-12-29_0034.json`）
+
+- **待修 issue（依 §7.4）**：[I062](issues/I062-listed-population-keeps-delisted-company.md)（S4，完整性）：公司下市後仍留在 `listed_company_list`，2314 的公司登記是 NULL；建議方案 A。未結 issue 1。
+- **盤點（指令 1）**：raw 平均 usable 97.5%（43 個有列的 raw 欄位；第 148 輪是 20 個、95.5%，上升主要來自新增的來源，不是舊表變好）。沒有新的全空欄位，實體重複無變化；24 小時內 API 請求 840 次、5xx 0 次。
+- **PIT 稽核（指令 9）**：exit 0；K1、K2 0，K3b 0，K5 無。
+- **輪替**：Q122 6／6 PASS（補 7 列，C2 可比對 13）→ passing。`material_info` 加進維度矩陣。
+- **draft 唯讀掃描（其餘 24 張）**：21 張沒有 FAIL。Q123 還沒補爬。Q139 C5 缺 1 份 2026-12-28 的 8-K 沒有全文搜尋：更新 SEC 申報清單後要接著跑 `tools/sec_update.py mentions` 並補 `sec_text_update_list`。Q143 C1 → I062。
+- **待查**：Q147 C1 有 3 次跑超過 2 分鐘（平常約 5 秒），執行計畫相同，之後重測都沒有再發生，原因未查明。再發生時先看是否同時有平行掃描，並記下 `pg_stat_activity`。
+- **離線測試**：2,409 passed、0 failed。
+- **題卡數量**：還有 23 張 draft，本輪不出新題。
+- **挑題時跳過**：Q005、Q029、Q069（使用者保留的 FAIL）。
+
 ## 前次盤點發現（2026-12-21 第 148 輪，修復同步（批次收尾），`snapshots/2026-12-21_0913.json`）
 
 - **第 147 輪的提交**：CI run 50705340067：只有 `test-live-sql` 失敗（runner 連 TWSE／TPEx 逾時，上游）。I060、I061 修復 `4e64afd`（`app/service.py`、測試、Q102 題卡）隨本輪 push。

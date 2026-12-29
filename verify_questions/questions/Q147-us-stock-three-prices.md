@@ -45,7 +45,8 @@ ORDER BY total_return DESC
 ### C1 completeness — 每個代號從第一天到最後一天，沒有少掉 SPY 有交易的日子，也沒有多出來的日子
 沒有成交而排除的區間（`excluded_ranges`）不算。
 ```sql
-WITH days AS (SELECT DISTINCT symbol, trade_date FROM pop.us_stock_daily),
+-- OFFSET 0：只彙總一次。平行的兩層雜湊彙總偶爾會卡住超過 7 分鐘（第 149、152 輪）
+WITH days AS (SELECT DISTINCT symbol, trade_date FROM (SELECT symbol, trade_date FROM pop.us_stock_daily OFFSET 0) d),
 spy AS (SELECT trade_date FROM days WHERE symbol = 'SPY'),
 span AS (SELECT symbol, greatest(min(trade_date), (SELECT min(trade_date) FROM spy)) AS a, max(trade_date) AS b FROM days GROUP BY symbol)
 SELECT 'missing' AS problem, s.symbol, spy.trade_date FROM span s JOIN spy ON spy.trade_date BETWEEN s.a AND s.b
@@ -91,11 +92,14 @@ WHERE before IS NOT NULL AND (split_ratio >= 1.9 OR split_ratio <= 0.55) AND eve
 
 ### C5 point-in-time — 每一列最早在交易日隔天可用；更正的版本從取得日起算，而且一定有更早的版本
 ```sql
-SELECT n.symbol, n.trade_date, n.change_type, n.available_date, n.obtained_date FROM pop.us_stock_daily n
+WITH f AS (   -- 每個交易日最早的版本；不對每個修訂列各掃一次全表
+  SELECT symbol, trade_date, min(obtained_date) AS first_obtained
+  FROM (SELECT symbol, trade_date, obtained_date FROM pop.us_stock_daily OFFSET 0) d GROUP BY symbol, trade_date
+)
+SELECT n.symbol, n.trade_date, n.change_type, n.available_date, n.obtained_date FROM pop.us_stock_daily n JOIN f USING (symbol, trade_date)
 WHERE n.available_date <= n.trade_date OR n.trade_date >= n.obtained_date
    OR (n.change_type = 'first' AND n.available_date <> n.trade_date + 1)
-   OR (n.change_type = 'revised' AND (n.available_date < n.obtained_date OR NOT EXISTS (
-         SELECT 1 FROM pop.us_stock_daily f WHERE f.symbol = n.symbol AND f.trade_date = n.trade_date AND f.obtained_date < n.obtained_date)))
+   OR (n.change_type = 'revised' AND (n.available_date < n.obtained_date OR f.first_obtained >= n.obtained_date))
 ```
 
 ### C6 point-in-time — 因子只在事件當天改變，而且等於當天的比率與股利：歷史列不含之後的事件
@@ -136,4 +140,9 @@ g AS (SELECT symbol, trade_date, volume = 0 AND high = low AS filler,
              count(*) FILTER (WHERE NOT (volume = 0 AND high = low)) OVER (PARTITION BY symbol ORDER BY trade_date) AS run FROM b)
 SELECT symbol, min(trade_date), max(trade_date), count(*) FROM g WHERE filler GROUP BY symbol, run HAVING count(*) >= 20
 ```
+
+## 歷次結果
+| 日期 | 結果 | run | 備註 |
+| --- | --- | --- | --- |
 | 2026-12-29 | 9／9 PASS | [run](../runs/2026-12-29_Q147_r150.md) | 第 150 輪第一次正式執行 |
+| 2026-12-29 | 9／9 PASS | [run](../runs/2026-12-29_Q147_r152.md) | 第 152 輪：PR #118 部署後回歸。C1 改成只彙總一次、C5 改成先算每個交易日最早的版本：判斷條件不變，只改寫法（原寫法會跑超過 5 分鐘）。 |

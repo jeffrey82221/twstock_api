@@ -129,4 +129,9 @@ WHERE v.report_frequency <> b.report_frequency OR (b.currency = 'USD' AND v.fx_r
    OR v.fx_date > v.trade_date - 5 OR v.fx_date < v.trade_date - 21
    OR v.report_frequency = 'annual' AND v.market_cap IS NOT NULL AND b.period_end < v.trade_date - 500
 ```
+
+## 歷次結果
+| 日期 | 結果 | run | 備註 |
+| --- | --- | --- | --- |
 | 2026-12-29 | 9／9 PASS | [run](../runs/2026-12-29_Q148_r150.md) | 第 150 輪第一次正式執行 |
+| 2026-12-29 | 9／9 PASS | [run](../runs/2026-12-29_Q148_r152.md) | 第 152 輪：PR #118、#121 部署後回歸。 |

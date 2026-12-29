@@ -4,7 +4,7 @@ title: 公司下市後仍留在 `listed_company_list`，下游 seed 繼續把它
 severity: S4                 # 沒有錯值；必定失敗的 API 呼叫與一列 NULL
 dimension: 完整性
 layer: L3（seed 母體沒有扣掉已下市公司）
-status: diagnosed
+status: closed
 pop_tables: [raw_openfun_company, openfun_company, openfun_company_list]
 seeds: [listed_company_list, openfun_company_list, company_valuation_monthly_list, ohlcv_monthly_list]
 found_by: [Q143（第 149 輪，draft 唯讀掃描）]
@@ -60,8 +60,8 @@ WHERE o.is_loaded IS NOT TRUE
 
 ## 修復紀錄
 
-（未修）
+- `robot: [fix]` 併入 `main`（PR #120，`50cf782`），2026-12-29 部署：7 個 seed view 替換，刪 `openfun_company_list` 的 2314 一列。第 152 輪修復同步：Q143 **5／5** → **closed**。
 
 ## 重爬與驗證
 
-（未修；修復後重跑 Q143 C1）
+不重爬（公司已下市）；Q143 C1 是復發防線。

@@ -166,3 +166,4 @@ WHERE o.as_of >= DATE '2026-07-27' AND m.market NOT IN ('sii', 'otc')
 | --- | --- | --- | --- |
 | 2026-12-26 | 試跑 | — | 出題（未部署共享 DB）：獨立拋棄式 Postgres（port 5435）以分支 SQL 建 89 個 pop 物件，經分支 API（port 5005）爬 85 天；C1–C8 全部 0 違規，C4 可比對 33,513。負對照：2026-11-12 的標記改短成 15:10 時，C7 會 FAIL（204 則缺漏只涵蓋 157 則） |
 | 2026-12-29 | 8／8 PASS | [run](../runs/2026-12-29_Q135_r150.md) | 第 150 輪第一次正式執行 |
+| 2026-12-29 | 8／8 PASS | [run](../runs/2026-12-29_Q135_r152.md) | 第 152 輪：PR #120 合併後回歸，[I063](../issues/I063-openfun-keeps-withdrawn-announcements.md) 關閉。 |
