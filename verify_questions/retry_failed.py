@@ -1,7 +1,7 @@
 """Re-crawl seed rows whose stored API response is an upstream failure.
 
 Since I070 (2026-12-30) custom.insert_seed keeps such rows out and retries them by itself. This tool is for rows stored
-before that, and for IMMVs computed again by pop_update_mat_views (those still store NULL when the API fails).
+before that, and for IMMVs refreshed by hand with pgivm.refresh_immv (that still stores NULL when the API fails).
 
 Seed rows are frozen once inserted: if the API failed at that time (TWSE block page,
 FinMind quota, timeout), the raw IMMV keeps that failure forever. This finds them --

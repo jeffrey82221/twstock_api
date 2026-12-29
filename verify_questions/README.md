@@ -887,7 +887,7 @@ seed 列一旦 insert，下游 IMMV 的那一列就固定了，修好 API 後舊
 
 ### 10.5 上游失敗被凍結：`retry_failed.py`
 
-大量爬取時上游常會中途失敗（TWSE 封鎖頁、FinMind 配額／封 IP、MOPS 逾時）。API 回 5xx 時 raw 存成 NULL；回 200 但上游某次呼叫失敗時，回應帶 `source_errors`。I070 起，經 cron、`crawl_insert_filtered` 或 `crawl_card.py` 寫入的列遇到這兩種情況會整列退回，記在 `job_control.seed_failure` 自動重試（`source_errors` 但仍有資料的，失敗 4 次後照收）。**重建 IMMV（`pop_update_mat_views`、`refresh_immv`）沒有這層保護**，失敗仍會凍結，要用下面的工具補。
+大量爬取時上游常會中途失敗（TWSE 封鎖頁、FinMind 配額／封 IP、MOPS 逾時）。API 回 5xx 時 raw 存成 NULL；回 200 但上游某次呼叫失敗時，回應帶 `source_errors`。I070 起，經 cron、`crawl_insert_filtered` 或 `crawl_card.py` 寫入的列遇到這兩種情況會整列退回，記在 `job_control.seed_failure` 自動重試（`source_errors` 但仍有資料的，失敗 4 次後照收）。`pop_update_mat_views` 先讀完全部回應才換表，有失敗就保留舊表（I072）。**手動執行 `pgivm.refresh_immv` 沒有這層保護**，失敗仍會凍結，要用下面的工具補。
 
 ```bash
 python verify_questions/retry_failed.py                       # dry run：每個 raw view 的失敗列數

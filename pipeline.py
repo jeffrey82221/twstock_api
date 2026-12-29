@@ -3,14 +3,16 @@ import os
 import re
 from jinja2 import Template
 from sql_metadata import Parser
-from typing import Any, List, Dict, Optional
+from typing import Any, List, Dict, Optional, Tuple
 from paradag import DAG, dag_run, SequentialProcessor
+import pop_maintenance
 from pg_tool import PostgreSQLTool
 from psycopg import OperationalError
 import json
 import time
 
 SLEEP_FOR_DB_RECOVER = 5
+PREFETCH_PAUSES = (5, 30)       # seconds before the second and third try of a failed request, when an IMMV is rebuilt
 
 # Seeds whose rows make the API read mopsov.twse.com.tw, which disallows automated access (robots.txt:
 # "Disallow: /"). They are crawled only when research needs them, over whatever range it needs, up to the
@@ -702,6 +704,58 @@ class Pipeline:
         )
         return [r[0] for r in rows]
 
+    def _raw_upstreams(self, name: str) -> List[str]:
+        """The raw_* views whose requests pop.<name> makes (itself, when it is one)."""
+        found = [name] if name.startswith('raw_') else []
+        for path in self.dag.predecessors(f'{name}.sql'):
+            upstream = path.split('.')[0]
+            if upstream not in self.seed_tables:
+                found += self._raw_upstreams(upstream)
+        return list(dict.fromkeys(found))
+
+    def _prefetch(self, name: str, since: str, pauses: Tuple[float, ...] = PREFETCH_PAUSES) -> List[Dict[str, str]]:
+        """Read every answer pop.<name> needs into the cache, each in its own transaction. Returns what still failed after
+        one more round per pause. Five failures in a row end a round: an upstream that is down is not asked for every row."""
+        urls: List[str] = []
+        for raw in self._raw_upstreams(name):
+            sql, columns = pop_maintenance.url_select_sql(pop_maintenance.poc_raw_sql(raw))
+            sql = Template(sql).render(schema='pop')
+            for column in columns:
+                urls += [r[0] for r in self._db_tool.fetch_all(f'SELECT DISTINCT u."{column}" FROM ({sql}) u WHERE u."{column}" IS NOT NULL')]
+        todo = {url: '' for url in dict.fromkeys(urls)}
+        conn = self._db_tool.get_conn()
+        try:
+            conn.autocommit = True
+            conn.execute("SELECT set_config('twstock_http.cache_since', %s, false)", (since,))
+            for n, pause in enumerate((0, *pauses)):
+                if not todo:
+                    break
+                time.sleep(pause)
+                in_a_row = 0
+                for url in list(todo):
+                    (error,) = conn.execute('SELECT custom.prefetch(%s, %s)', (url, n == len(pauses))).fetchone()
+                    if error is None:
+                        del todo[url]
+                        in_a_row = 0
+                        continue
+                    todo[url], in_a_row = error, in_a_row + 1
+                    if in_a_row == 5:
+                        break
+        finally:
+            conn.close()
+        return [{'url': url, 'error': error or 'not asked: the upstream kept failing'} for url, error in todo.items()]
+
+    def _replace_immv(self, statements: List[str], since: str) -> None:
+        """All or nothing, from the cached answers. A request that is not cached and fails undoes everything."""
+        conn = self._db_tool.get_conn()
+        try:
+            conn.execute("SELECT set_config('twstock_http.cache_since', %s, true), set_config('twstock_http.strict', 'on', true)", (since,))
+            for statement in statements:
+                conn.execute(statement)
+            conn.commit()
+        finally:
+            conn.close()
+
     def update_mat_views(
         self,
         names: Optional[List[str]] = None,
@@ -716,10 +770,12 @@ class Pipeline:
           ``pop.<name>`` is missing it is created empty. A seed whose columns
           changed is refused (CREATE OR REPLACE VIEW cannot change columns and
           the seed data would have to be dropped) -- handle that explicitly.
-        * IMMV: ``DROP TABLE pop.<name> CASCADE`` + ``pgivm.create_immv``,
-          which repopulates it by re-running the query over the current seed
-          rows (one API call per row, served from job_control.http_cache when
-          fresh). ``hidden`` views dropped by the cascade are recreated.
+        * IMMV: every answer it needs is read into job_control.http_cache
+          first (``_prefetch``: one API call per seed row, unless cached), then
+          ``DROP TABLE pop.<name> CASCADE`` + ``pgivm.create_immv`` replace it
+          in one transaction. When an answer cannot be had, the old table stays
+          as it was and the result says which requests failed (I072).
+          ``hidden`` views dropped by the cascade are recreated.
           (pgivm.restore_immv(replace => true) is not used: it adds a second
           set of IVM triggers without removing the old ones, so every later
           seed insert is applied twice.)
@@ -751,6 +807,7 @@ class Pipeline:
                     p['seed_upstreams'] = self.get_upstream_seed_tables(p['name'])
             return plan
 
+        ((since,),) = self._db_tool.fetch_all('SELECT clock_timestamp()::text')
         for p in plan:
             name, action = p['name'], p['action']
             if action == 'blocked':
@@ -776,13 +833,19 @@ class Pipeline:
                     p['result'] = 'ok'
                 else:
                     dependents = self._hidden_views_depending_on(name)
+                    failed = self._prefetch(name, since)
+                    if failed:
+                        p['failed_requests'] = failed[:20]
+                        kept = 'the old table is unchanged' if action == 'recreate_immv' else 'nothing was created'
+                        p['result'] = (f'error: {len(failed)} requests failed, {kept}. Run it again later, or take those '
+                                       f'seed rows out with crawl_delete_rows')
+                        continue
+                    statements = [self._get_matview_create_sqls('pop', by_name[name]['sql_path'])]
                     if action == 'recreate_immv':
-                        self._db_tool.execute_query(f'DROP TABLE IF EXISTS pop.{name} CASCADE;')
-                    self._db_tool.execute_query(
-                        self._get_matview_create_sqls('pop', by_name[name]['sql_path']))
-                    for dep in dependents:
-                        self._db_tool.execute_query(
-                            self._get_view_create_sql('pop', by_name[dep]['sql_path'], target_schema='hidden'))
+                        statements.insert(0, f'DROP TABLE IF EXISTS pop.{name} CASCADE;')
+                    statements += [self._get_view_create_sql('pop', by_name[dep]['sql_path'], target_schema='hidden')
+                                   for dep in dependents]
+                    self._replace_immv(statements, since)
                     p['recreated_hidden_views'] = dependents
                     p['result'] = 'ok'
             except Exception as exc:  # noqa: BLE001 - keep going, report per object
