@@ -25,6 +25,7 @@ import asyncio
 import csv
 import gzip
 import hashlib
+import html
 import io
 import json
 import logging
@@ -82,7 +83,7 @@ def taipei_today() -> date:
 
 # ---------- parsing ----------
 def _clean(value: str) -> str:
-    return re.sub(r"\s+", " ", value).strip()
+    return re.sub(r"\s+", " ", html.unescape(value)).strip()            # `&#21452;` for a character Big5 lacks
 
 
 def parse_roc_date(value: str, latest: date) -> Optional[str]:
@@ -203,7 +204,10 @@ def snapshot_dates() -> list[date]:
 @lru_cache(maxsize=4)
 def _read(path: Path) -> dict:
     with gzip.open(path, "rt", encoding="utf-8") as handle:
-        return json.load(handle)
+        snapshot = json.load(handle)
+    for factory in snapshot["factories"]:                # files stored before 2026-12-30 still have them
+        factory.update((k, _clean(factory[k])) for k in ("factory_name", "address") if factory.get(k))
+    return snapshot
 
 
 def read_snapshot(day: date) -> dict:

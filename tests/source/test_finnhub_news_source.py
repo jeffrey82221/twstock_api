@@ -145,6 +145,17 @@ def test_a_rewritten_article_is_a_new_version_known_from_the_day_we_saw_it(world
     assert src.get_news("EXA", DAY)["total"] == 2
 
 
+def test_page_escapes_are_read_and_an_old_stored_copy_is_not_a_revision(world):
+    world.load(article(1, "2026-12-10T12:00:00", headline="Example&#39;s A&amp;B", summary="&amp;#34;x&amp;#34;"))
+    world.download(DAY - timedelta(days=1), DAY)
+    with src._db(write=True) as db:                                              # as stored before the fix
+        db.execute("UPDATE article SET headline = 'Example&#39;s A&amp;B', summary = '&amp;#34;x&amp;#34;'")
+    world.now += timedelta(days=1)
+    assert world.download(DAY - timedelta(days=1), DAY, recheck=True)["changed"] == 0
+    (item,) = src.get_news("EXA", DAY)["items"]
+    assert (item["headline"], item["summary"]) == ("Example's A&B", '"x"')
+
+
 def test_history_loaded_later_is_marked(world):
     world.load(article(1, "2026-12-10T12:00:00"))
     world.download(DAY - timedelta(days=1), DAY)

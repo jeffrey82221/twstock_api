@@ -22,6 +22,7 @@ we obtained it. What was deleted or rewritten before the first download cannot b
 from __future__ import annotations
 
 import csv
+import html
 import os
 import re
 import sqlite3
@@ -51,6 +52,7 @@ BACKFILL = timedelta(days=3)
 
 _TAIPEI = timezone(timedelta(hours=8))
 _FIELDS = ("published_stamp", "headline", "medium", "summary", "url")
+_TEXTS = ("headline", "medium", "summary")
 
 
 class NoData(LookupError):
@@ -130,8 +132,9 @@ def _db(write: bool = False) -> Iterator[sqlite3.Connection]:
 
 
 # ---------- parsing ----------
-def _text(value: Any) -> str:
-    return re.sub(r"\s+", " ", value.replace("\x00", "")).strip()
+def _text(value: str) -> str:
+    """Finnhub passes on `&#39;` and `&amp;` of the original page, some escaped twice."""
+    return re.sub(r"\s+", " ", html.unescape(html.unescape(value)).replace("\x00", "")).strip()
 
 
 def parse_item(raw: Any, symbol: str) -> dict[str, Any]:
@@ -204,7 +207,7 @@ def _save(symbol: str, start: date, end: date, items: list[dict[str, Any]], capp
         for item in items:
             old = known.get(item["id"]) or db.execute(
                 "SELECT * FROM article WHERE symbol = ? AND id = ? ORDER BY obtained_date DESC LIMIT 1", (symbol, item["id"])).fetchone()
-            if old and all(old[f] == item[f] for f in _FIELDS):
+            if old and all((_text(old[f]) if f in _TEXTS else old[f]) == item[f] for f in _FIELDS):
                 continue
             # changed twice on one day: the row of that day is replaced, and stays "first" if it was
             kind = "first" if old is None or (old["obtained_date"] == today and old["change_type"] == "first") else "revised"
@@ -216,7 +219,7 @@ def _save(symbol: str, start: date, end: date, items: list[dict[str, Any]], capp
             day = start + timedelta(days=n)
             stamps = [i["published_stamp"] for i in items if _clock_day(i) == day]
             gone = 0 if capped else sum(r["news_day"] == day.isoformat() and r["id"] not in returned
-                                        and r["headline"] not in titles for r in known.values())
+                                        and _text(r["headline"]) not in titles for r in known.values())
             db.execute("INSERT OR REPLACE INTO day VALUES (?,?,?,?,?,?,?,?)",
                        (symbol, day.isoformat(), today, at, len(stamps), int(capped), min(stamps) if capped else None, gone))
     return changed
@@ -260,11 +263,12 @@ def _article(row: sqlite3.Row, company: Optional[Company]) -> dict[str, Any]:
     published, clock = finnhub_published_at(row["medium"], row["published_stamp"])
     obtained = datetime.fromtimestamp(row["obtained_at"], timezone.utc)
     revised = row["change_type"] == "revised"
+    headline, summary = _text(row["headline"]), _text(row["summary"])            # rows stored before 2026-12-30 have them
     available = _iso(max(obtained, published) if revised else published)
     return {
         "symbol": row["symbol"], "article_id": row["id"], "change_type": row["change_type"],
-        "headline": row["headline"], "summary": row["summary"] or None, "medium": row["medium"], "url": row["url"],
-        "mention": mention_of(company, row["headline"], row["summary"]),
+        "headline": headline, "summary": summary or None, "medium": row["medium"], "url": row["url"],
+        "mention": mention_of(company, headline, summary),
         "finnhub_datetime": datetime.fromtimestamp(row["published_stamp"], timezone.utc).replace(tzinfo=None).isoformat(),
         "published_at": _iso(published), "clock_basis": clock,
         "available_at": available, "available_date": available[:10],

@@ -315,6 +315,21 @@ BEGIN
         v_json := v_content::jsonb;
     END IF;
 
+    -- 3a. Inside custom.insert_seed a failure must not become data: raise, and that one row is rolled back.
+    --     An answer that is only partly there (source_errors, yet found) is let in on the last attempts.
+    IF current_setting('twstock_http.strict', true) = 'on' THEN
+        IF v_status >= 500 OR (v_status BETWEEN 200 AND 299 AND v_json IS NULL) THEN
+            RAISE EXCEPTION 'upstream failed: HTTP %', v_status
+                USING ERRCODE = 'TW001', DETAIL = p_url, HINT = v_status::text;
+        ELSIF (CASE WHEN jsonb_typeof(v_json -> 'source_errors') = 'array'
+                    THEN jsonb_array_length(v_json -> 'source_errors') > 0 ELSE false END)
+              AND (COALESCE(current_setting('twstock_http.accept_partial', true), '') <> 'on'
+                   OR v_json -> 'found' = 'false'::jsonb) THEN
+            RAISE EXCEPTION 'upstream failed: %', left((v_json -> 'source_errors')::text, 500)
+                USING ERRCODE = 'TW001', DETAIL = p_url, HINT = v_status::text;
+        END IF;
+    END IF;
+
     v_success := v_json IS NOT NULL
         AND NOT (CASE WHEN jsonb_typeof(v_json -> 'source_errors') = 'array'
                       THEN jsonb_array_length(v_json -> 'source_errors') > 0
@@ -375,6 +390,104 @@ LANGUAGE sql
 IMMUTABLE
 AS $$
   SELECT custom.http_get_content_logged(p_url)
+$$;
+
+
+-- ============================================================
+-- Filling a seed table: a row goes in with all its data, or not at all
+-- ============================================================
+--
+-- A pop IMMV row is computed once, when its seed row is inserted. If the API answered 5xx at that moment, NULL used to be
+-- stored for good: the seed row existed, so nothing asked again. custom.insert_seed inserts row by row, each in its own
+-- subtransaction. A failure takes back that seed row with everything computed from it, is written down in
+-- job_control.seed_failure, and the row is picked again after next_retry_at. "No data" (4xx) is an answer, not a failure.
+-- (The rule against EXCEPTION blocks above is about code that runs INSIDE pg_ivm maintenance; this block is around the
+-- whole INSERT statement, which pg_ivm rolls back cleanly.)
+CREATE TABLE IF NOT EXISTS job_control.seed_failure (
+    seed            text        NOT NULL,
+    key             jsonb       NOT NULL,          -- the seed row
+    attempts        int         NOT NULL,
+    first_failed_at timestamptz NOT NULL,
+    last_failed_at  timestamptz NOT NULL,
+    next_retry_at   timestamptz NOT NULL,          -- 10 min, 40 min, 160 min, ... at most a day after the last attempt
+    error           text        NOT NULL,
+    url             text,                          -- the request that failed, when the failure was an answer
+    PRIMARY KEY (seed, key)
+);
+
+-- One line per call that inserted or failed anything: what the monitoring counts.
+CREATE TABLE IF NOT EXISTS job_control.seed_tick (
+    seed     text        NOT NULL,
+    at       timestamptz NOT NULL,
+    inserted int         NOT NULL,
+    failed   int         NOT NULL
+);
+CREATE INDEX IF NOT EXISTS seed_tick_seed_at_idx ON job_control.seed_tick (seed, at);
+
+-- p_pick: the SELECT that chooses the rows (Pipeline._build_seed_tick_sql). Stops after 3 failures in a row (an upstream
+-- that is down or out of quota is not asked for every row), and at once when the API itself does not answer.
+CREATE OR REPLACE FUNCTION custom.insert_seed(p_seed text, p_pick text)
+RETURNS TABLE (inserted int, failed int, last_error text)
+LANGUAGE plpgsql
+VOLATILE
+AS $$
+DECLARE
+    v_rows     text[];        -- the picked rows as text: jsonb would turn a stored JSON null into SQL NULL
+    v_keys     jsonb[];
+    v_key      jsonb;
+    v_attempts int;
+    v_in_a_row int := 0;
+    v_url      text;
+    v_status   text;
+    v_state    text;
+BEGIN
+    inserted := 0; failed := 0;
+    EXECUTE format('SELECT array_agg(q::text), array_agg(to_jsonb(q)) FROM (%s) q', p_pick) INTO v_rows, v_keys;
+    PERFORM set_config('twstock_http.strict', 'on', true);
+    FOR i IN 1 .. COALESCE(cardinality(v_rows), 0) LOOP
+        v_key := v_keys[i];
+        SELECT f.attempts INTO v_attempts FROM job_control.seed_failure f WHERE f.seed = p_seed AND f.key = v_key;
+        v_attempts := COALESCE(v_attempts, 0);
+        PERFORM set_config('twstock_http.accept_partial', CASE WHEN v_attempts >= 4 THEN 'on' ELSE 'off' END, true);
+        BEGIN
+            EXECUTE format('INSERT INTO pop.%I SELECT ($1::pop.%I).*', p_seed, p_seed) USING v_rows[i];
+            inserted := inserted + 1;
+            v_in_a_row := 0;
+            IF v_attempts > 0 THEN
+                DELETE FROM job_control.seed_failure f WHERE f.seed = p_seed AND f.key = v_key;
+            END IF;
+        EXCEPTION WHEN OTHERS THEN
+            GET STACKED DIAGNOSTICS v_state = RETURNED_SQLSTATE, last_error = MESSAGE_TEXT,
+                                    v_url = PG_EXCEPTION_DETAIL, v_status = PG_EXCEPTION_HINT;
+            IF last_error ~* '(failed to|could ?n.t|could not) (connect|resolve)' THEN      -- the API is not running
+                IF inserted + failed = 0 THEN
+                    RAISE;
+                END IF;
+                EXIT;
+            END IF;
+            failed := failed + 1;
+            v_in_a_row := v_in_a_row + 1;
+            INSERT INTO job_control.seed_failure AS f
+                   (seed, key, attempts, first_failed_at, last_failed_at, next_retry_at, error, url)
+            VALUES (p_seed, v_key, 1, clock_timestamp(), clock_timestamp(), clock_timestamp() + interval '10 minutes',
+                    left(last_error, 1000), CASE WHEN v_state = 'TW001' THEN v_url END)
+            ON CONFLICT (seed, key) DO UPDATE
+               SET attempts = f.attempts + 1, last_failed_at = EXCLUDED.last_failed_at, error = EXCLUDED.error, url = EXCLUDED.url,
+                   next_retry_at = EXCLUDED.last_failed_at
+                                   + LEAST(interval '10 minutes' * (4 ^ LEAST(f.attempts, 6)), interval '1 day');
+            IF v_state = 'TW001' THEN      -- the line http_get_content_logged wrote was rolled back with the row
+                INSERT INTO job_control.http_log (url, started_at, finished_at, success, status_code, error_message)
+                VALUES (v_url, clock_timestamp(), clock_timestamp(), false, v_status::int, left(last_error, 1000));
+            END IF;
+            EXIT WHEN v_in_a_row >= 3;
+        END;
+    END LOOP;
+    PERFORM set_config('twstock_http.strict', 'off', true);
+    IF inserted + failed > 0 THEN
+        INSERT INTO job_control.seed_tick VALUES (p_seed, clock_timestamp(), inserted, failed);
+    END IF;
+    RETURN NEXT;
+END;
 $$;
 
 

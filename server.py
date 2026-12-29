@@ -251,7 +251,7 @@ def _check_seed_table(table: str) -> str:
 def _insert_prefix(table: str) -> str:
     # Every seed job's command starts with this; used to match run history
     # even after the job was unscheduled/rescheduled under a new jobid.
-    return f"INSERT INTO pop.{table} %"
+    return f"SELECT * FROM custom.insert_seed('{table}',%"
 
 
 def _jobs_for(table: str) -> list[dict[str, Any]]:
@@ -279,12 +279,10 @@ jobs AS (
     JOIN cron.job j ON j.jobname = 'seed_refresh_' || s.seed_table || '0'
 ),
 runs AS (
-    SELECT s.seed_table, d.status, d.start_time, d.end_time, d.return_message,
-           CASE WHEN d.status = 'succeeded' AND d.return_message LIKE 'INSERT %%'
-                THEN split_part(d.return_message, ' ', 3)::int END AS inserted
+    SELECT s.seed_table, d.status, d.start_time, d.end_time, d.return_message
     FROM seeds s
     JOIN cron.job_run_details d
-      ON d.command LIKE 'INSERT INTO pop.' || s.seed_table || ' %%'
+      ON d.command LIKE 'SELECT * FROM custom.insert_seed(''' || s.seed_table || ''',%%'
      AND d.start_time > now() - make_interval(mins => %s)
 ),
 agg AS (
@@ -292,11 +290,19 @@ agg AS (
            count(*) FILTER (WHERE status = 'succeeded') AS runs_ok,
            count(*) FILTER (WHERE status = 'failed') AS runs_failed,
            count(*) FILTER (WHERE status IN ('running', 'starting')) AS runs_in_progress,
-           COALESCE(sum(inserted), 0) AS rows_inserted,
            round(avg(extract(epoch FROM end_time - start_time))
                  FILTER (WHERE status = 'succeeded')::numeric, 2) AS avg_run_seconds,
            max(start_time) AS last_run_at
     FROM runs GROUP BY seed_table
+),
+ticks AS (
+    SELECT seed AS seed_table, sum(inserted) AS rows_inserted, sum(failed) AS rows_failed
+    FROM job_control.seed_tick WHERE at > now() - make_interval(mins => %s) GROUP BY seed
+),
+waiting AS (
+    SELECT DISTINCT ON (seed) seed AS seed_table, count(*) OVER (PARTITION BY seed) AS rows_waiting_retry,
+           left(error, 300) AS last_row_error
+    FROM job_control.seed_failure ORDER BY seed, last_failed_at DESC
 ),
 last_run AS (
     SELECT DISTINCT ON (seed_table) seed_table, status AS last_status,
@@ -314,13 +320,17 @@ SELECT s.seed_table,
        COALESCE(a.runs_ok, 0) AS runs_ok,
        COALESCE(a.runs_failed, 0) AS runs_failed,
        COALESCE(a.runs_in_progress, 0) AS runs_in_progress,
-       COALESCE(a.rows_inserted, 0) AS rows_inserted,
+       COALESCE(t.rows_inserted, 0) AS rows_inserted,
+       COALESCE(t.rows_failed, 0) AS rows_failed,
+       COALESCE(w.rows_waiting_retry, 0) AS rows_waiting_retry, w.last_row_error,
        a.avg_run_seconds,
        a.last_run_at, l.last_status, l.last_message,
        e.last_error_at, e.last_error
 FROM seeds s
 LEFT JOIN jobs j USING (seed_table)
 LEFT JOIN agg a USING (seed_table)
+LEFT JOIN ticks t USING (seed_table)
+LEFT JOIN waiting w USING (seed_table)
 LEFT JOIN last_run l USING (seed_table)
 LEFT JOIN last_err e USING (seed_table)
 ORDER BY s.seed_table
@@ -360,12 +370,15 @@ def crawl_status(
     判讀：scheduled=false 表示沒有排程；runs_ok>0 但 rows_inserted=0
     通常表示 hidden 已沒有新資料可灌（爬完了）；runs_failed 多且
     last_error 是 timeout 表示 row_cnt 太大或上游 API 太慢。
+    rows_failed 是時間窗內上游失敗的列數：失敗的列不會存進 pop，等 10 分鐘以上自動重試；
+    rows_waiting_retry 是還沒成功的列數，last_row_error 是最近一次原因（明細在 job_control.seed_failure）。
     """
     seeds = _seed_tables()
-    rows = _fetch_as_dicts(_STATUS_SQL, (seeds, lookback_minutes))
+    rows = _fetch_as_dicts(_STATUS_SQL, (seeds, lookback_minutes, lookback_minutes))
     counts = _pop_row_counts(seeds)
     for r in rows:
         r["pop_rows"] = counts.get(r["seed_table"])
+        r["rows_inserted"], r["rows_failed"] = int(r["rows_inserted"]), int(r["rows_failed"])
         r["rows_per_hour"] = round(r["rows_inserted"] * 60.0 / lookback_minutes, 1)
     return rows
 
@@ -383,15 +396,17 @@ def crawl_runs(
         f"""
         SELECT runid, jobid, status, start_time,
                round(extract(epoch FROM end_time - start_time)::numeric, 2) AS run_seconds,
-               CASE WHEN status = 'succeeded' AND return_message LIKE 'INSERT %%'
-                    THEN split_part(return_message, ' ', 3)::int END AS inserted,
+               k.inserted, k.failed,
                left(return_message, 500) AS return_message
-        FROM cron.job_run_details
+        FROM cron.job_run_details d
+        LEFT JOIN LATERAL (SELECT sum(t.inserted)::int AS inserted, sum(t.failed)::int AS failed
+                           FROM job_control.seed_tick t
+                           WHERE t.seed = %s AND t.at BETWEEN d.start_time AND d.end_time) k ON d.status = 'succeeded'
         WHERE command LIKE %s {status_filter}
         ORDER BY start_time DESC
         LIMIT %s
         """,
-        (_insert_prefix(table), limit),
+        (table, _insert_prefix(table), limit),
     )
 
 
@@ -544,14 +559,19 @@ def crawl_insert_filtered(
         bool, Field(description="true（預設）只回傳符合條件的待爬筆數與 SQL；確認後再以 false 執行")
     ] = True,
     timeout_seconds: Annotated[int, Field(ge=1, le=600)] = 120,
+    retry_now: Annotated[
+        bool, Field(description="true 時連還沒到重試時間的失敗列也一起重試（預設 false）")
+    ] = False,
 ) -> dict[str, Any]:
     """依條件優先把 hidden.<table> 的特定資料 insert 進 pop.<table>（dry_run=false 時為寫入操作）。
 
-    與 cron 排程使用同一個 INSERT（Pipeline._build_seed_insert_sql），只是多了
+    與 cron 排程使用同一個 SQL（Pipeline._build_seed_tick_sql），只是多了
     WHERE column = value 的條件，讓 AI 做資料分析時能先爬與當下問題最相關的資料
     （例如特定股票），而不用等排程依序輪到；order_by 決定先爬哪幾筆（預設最新優先）。
     只會挑 pop 還沒有、且無 NULL 欄位的列；
     下游 IMMV 會因此觸發 API 呼叫，row_cnt 越大越久，超過 timeout_seconds 整批 rollback。
+    上游失敗（5xx、逾時、source_errors）的列不會入庫：failed 是這次失敗的列數，last_error 是原因，
+    waiting_retry 是還沒到重試時間、這次沒有選的列數。連續 3 列失敗就停，其餘的列留到下次。
     """
     import time
 
@@ -560,8 +580,9 @@ def crawl_insert_filtered(
     with _stdout_to_stderr():
         if order_by is None:
             order_by = p._default_seed_order_by(table)
-        insert_sql = p._build_seed_insert_sql(
-            table, row_cnt=row_cnt, filters=filters, order_by=order_by)[-1]
+        insert_sql = p._build_seed_tick_sql(
+            table, row_cnt=row_cnt, filters=filters, order_by=order_by, retry_now=retry_now)[-1]
+        waiting_where = p._build_seed_filter_clause(p._get_table_columns("pop", table), filters)
         # Pending count needs neither ORDER BY nor LIMIT.
         count_sql = p._build_seed_insert_sql(table, row_cnt=1, filters=filters)[-1]
     without_limit = count_sql.split(f"INSERT INTO pop.{table} ", 1)[1].rstrip(";").rsplit(" LIMIT ", 1)[0]
@@ -572,11 +593,15 @@ def crawl_insert_filtered(
             cur.execute(f"SET LOCAL statement_timeout = '{int(timeout_seconds)}s'")
             cur.execute(f"SELECT count(*) FROM ({without_limit}) AS pending")
             pending = cur.fetchone()[0]
+            cur.execute(f'SELECT count(*) FROM job_control.seed_failure f, jsonb_populate_record(NULL::pop."{table}", f.key) k '
+                        f"WHERE f.seed = '{table}' AND f.next_retry_at > now(){waiting_where}")
+            waiting = 0 if retry_now else cur.fetchone()[0]
             result: dict[str, Any] = {
                 "table": table,
                 "filters": filters,
                 "order_by": order_by,
                 "pending_matching": pending,
+                "waiting_retry": waiting,
                 "sql": insert_sql,
                 "dry_run": dry_run,
             }
@@ -586,7 +611,7 @@ def crawl_insert_filtered(
                 return result
             t0 = time.perf_counter()
             cur.execute(insert_sql)
-            inserted = cur.rowcount
+            inserted, failed, last_error = cur.fetchone()
         conn.commit()
     except Exception:
         conn.rollback()
@@ -594,6 +619,8 @@ def crawl_insert_filtered(
     finally:
         conn.close()
     result["inserted"] = inserted
+    result["failed"] = failed
+    result["last_error"] = last_error
     result["insert_seconds"] = round(time.perf_counter() - t0, 2)
     result["pending_after"] = max(pending - inserted, 0)
     return result

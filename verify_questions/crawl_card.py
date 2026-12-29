@@ -158,7 +158,13 @@ def crawl(qid: str, dry_run: bool) -> list[dict]:
                     break
                 cap = max(1, cap // 2)
                 continue
+            if r["failed"]:      # those rows stay out of pop and are not picked again before their retry time
+                rec["errors"].append(f"{r['failed']} 列上游失敗：{r['last_error'][:160]}")
+                if len(rec["errors"]) >= 4:
+                    break
             if r["inserted"] == 0:
+                if r["failed"]:
+                    continue
                 break
             rec["inserted"] += r["inserted"]
             remaining -= r["inserted"]

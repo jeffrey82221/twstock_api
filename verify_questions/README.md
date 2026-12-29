@@ -658,7 +658,7 @@ seed 的 INSERT 要求**所有欄位 NOT NULL**（[`pipeline.py` `_build_seed_in
 
 | 上游 | 每題上限（seed 列） | 單次 `row_cnt` | 理由 |
 | --- | ---: | ---: | --- |
-| FinMind | 20 | ≤ 5 | 免費層 300 req/hr，cron 已用約 240。超額回 402，該列被**永久凍結**成 found=false |
+| FinMind | 20 | ≤ 5 | 免費層 300 req/hr，cron 已用約 240。超額時 API 回錯誤，該列退回並等重試（I070）；連續 3 列失敗就停止這一次 |
 | TWSE www | 120 | ≤ 12 | 非官方限制約每 5 秒 3 次，過頻會暫時封 IP |
 | MOPS | 60 | ≤ 8 | 過頻回「查詢過於頻繁」；頁面已下載時不受限（§8.4） |
 | yfinance | 150 | ≤ 20 | 寬鬆 |
@@ -715,7 +715,7 @@ seed 的 INSERT 要求**所有欄位 NOT NULL**（[`pipeline.py` `_build_seed_in
 | `product-detail` | `product_revenue_filer_list` | 每家每月 1 | 先跑 `product-filers` 才知道；以 2026-10 的家數（上市 142、上櫃 82）推估近 5 年約 13,400 次，約 15 小時 |
 
 - **期間是資料的期間，不是 `as_of`**：月營收的 TTM 要查詢月往前 26 個月，Q2–Q4 的單季值要前一季。範圍不夠時 API 的錯誤訊息會寫出要補的指令。
-- **先寫入、後下載會留下 NULL**：缺的頁數在 25 秒內抓不完時，API 不送請求、直接回 503，該列 raw 凍結成 NULL。補救是下載後執行 `retry_failed.py --apply <raw view>`。
+- **先寫入、後下載會留下 NULL**：缺的頁數在 25 秒內抓不完時，API 不送請求、直接回 503，該列退回並記在 `job_control.seed_failure`（I070 之前會凍結成 NULL）。下載後再 insert 一次；還沒到重試時間就加 `retry_now=true`。
 - **最近的期間會重抓**：遲交的公司還沒到齊前（月資料到申報期限後 15 天、財報到期末後 180 天）存的頁面只用 6 小時，所以最近的期間下載完要當天寫入。
 - §8.3 的「每題 60」是一般問題的上限；研究需要全市場時可以超過，但先把第 1 步的頁數寫進 run 紀錄。
 - **母體**：個股 seed 只涵蓋已在 `company_basic_info_list` 的公司，全市場補爬前先確認它已補齊。
@@ -887,7 +887,7 @@ seed 列一旦 insert，下游 IMMV 的那一列就固定了，修好 API 後舊
 
 ### 10.5 上游失敗被凍結：`retry_failed.py`
 
-大量爬取時上游常會中途失敗（TWSE 封鎖頁、FinMind 配額／封 IP、MOPS 逾時）。API 回 5xx 時 raw 存成 NULL；回 200 但上游某次呼叫失敗時，回應帶 `source_errors`。兩種都會被凍結在 pop，**不會自己重試**。
+大量爬取時上游常會中途失敗（TWSE 封鎖頁、FinMind 配額／封 IP、MOPS 逾時）。API 回 5xx 時 raw 存成 NULL；回 200 但上游某次呼叫失敗時，回應帶 `source_errors`。I070 起，經 cron、`crawl_insert_filtered` 或 `crawl_card.py` 寫入的列遇到這兩種情況會整列退回，記在 `job_control.seed_failure` 自動重試（`source_errors` 但仍有資料的，失敗 4 次後照收）。**重建 IMMV（`pop_update_mat_views`、`refresh_immv`）沒有這層保護**，失敗仍會凍結，要用下面的工具補。
 
 ```bash
 python verify_questions/retry_failed.py                       # dry run：每個 raw view 的失敗列數
