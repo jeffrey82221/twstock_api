@@ -265,8 +265,9 @@ _AGREEMENTS = (
 )
 _AGREEMENT = re.compile("|".join(f"(?P<{name}>\\b(?:{pattern}))" for name, pattern in _AGREEMENTS), re.I)
 AGREEMENT_TYPES = tuple(name for name, _ in _AGREEMENTS)
-_HEADING = re.compile(r"\s*(?:(?:items?|section)\s*1\.\s?01[\s.:|–—-]*)?(?:entry\s+into\s+(?:a\s+)?material\s+definitive\s+agreements?)?[\s.:|–—-]*(?:\d{1,2}$)?", re.I)
-_ELSEWHERE = re.compile(r"\bincorporated (?:herein )?by reference\b|\bset forth (?:in|under)\b.{0,40}\bitem\b|\bsee\W+item\b", re.I)
+_HEADING = re.compile(r"\s*(?:(?:items?|section)\s*1\.\s?01[\s.:|–—-]*)?(?:entry\s+into\s+(?:a\s+)?(?:material\s+definitive|definitive\s+material)\s+agreements?)?[\s.:|–—-]*(?:\d{1,2}$)?", re.I)
+_LEFT_OF_HEADING = re.compile(r"[\W_]*(?:and)?[\W_]*", re.I)          # "Item 1.01 Entry into a Material Definitive Agreement and"
+_ELSEWHERE = re.compile(r"\bincorporated (?:herein )?by reference\b|\bset forth (?:in|under)\b.{0,40}\bitem\b|\bsee\W+(?:items?\b|section\s+\d\.\s?\d\d)", re.I)
 
 
 _TITLE = re.compile(r"entry\s+into\s+a\s+material\s+(?:definitive\s+)?agreement[\s.:|–—-]*(?:1\.01[\s.:|–—-]*)?", re.I)
@@ -291,6 +292,8 @@ def read_agreement(raw: bytes) -> dict:
     items = sec_text.sections(parts)
     body = [_HEADING.sub("", p, count=1) for p, item in zip(parts, items) if item == AGREEMENT_ITEM]
     text, shared = " ".join(p for p in body if p).strip(), False
+    if _LEFT_OF_HEADING.fullmatch(text):
+        text = ""
     if not text and AGREEMENT_ITEM in items:
         last = len(items) - 1 - items[::-1].index(AGREEMENT_ITEM)
         for item, run in groupby(range(last + 1, len(parts)), key=items.__getitem__):
