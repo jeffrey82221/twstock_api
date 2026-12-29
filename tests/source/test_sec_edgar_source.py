@@ -75,6 +75,14 @@ def test_period_type_and_calendar_period(start, end, kind, calendar):
     assert src.period_type(first, D(end)) == kind and src.calendar_period(first, D(end), kind) == calendar
 
 
+@pytest.mark.parametrize("end, expected", [
+    ("2018-12-31", ("2018-01-01", 4)),      # the filing also has a year that starts on 2018-12-30
+    ("2018-12-30", ("2018-01-01", 4)), ("2019-03-31", ("2018-12-30", 1)), ("2019-03-19", ("2018-12-30", 1)),   # 80 days
+    ("2018-01-02", (None, None)), ("2017-12-31", (None, None))])          # no year known that began a quarter before
+def test_a_year_that_starts_days_before_the_period_end_is_the_next_one(end, expected):
+    assert src._fiscal({D("2018-01-01"), D("2018-12-30")}, D(end)) == expected
+
+
 def test_upstream_fy_and_fp_are_never_used(upstream):
     assert "1999" not in json.dumps(get(), default=str)          # every made-up fact says fy 1999, fp FY
 
