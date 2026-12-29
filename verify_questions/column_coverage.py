@@ -178,7 +178,7 @@ def load_schema() -> dict[str, list[str]]:
     rows = run_checks._server().select(
         "SELECT c.relname AS t, a.attname AS c FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace "
         "JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped "
-        "WHERE n.nspname = 'pop' AND c.relkind IN ('r', 'm', 'v') ORDER BY 1, a.attnum")
+        "WHERE n.nspname = 'pop' AND c.relkind IN ('r', 'm', 'v') ORDER BY 1, a.attnum", limit=10_000)
     schema: dict[str, list[str]] = {}
     for r in rows:
         if not r["c"].startswith("__ivm") and is_content_table(r["t"]):

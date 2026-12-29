@@ -2,6 +2,20 @@
 
 > LEDGER.md 只保留最近兩輪的盤點發現；更早的依時間由新到舊附在這裡（README §6.4）。
 
+## 前次盤點發現（2026-12-29 第 154 輪，出題，`snapshots/2026-12-29_1240.json`）
+
+- **待修 issue（依 §7.4）**：
+  1. [I067](issues/I067-us-dividends-inflated-missing-or-doubled.md)（S1，準確性）：美股配息多算、漏列、金額錯。修正在 PR #126，等使用者同意合併與部署。
+  2. [I066](issues/I066-sec-sign-errors-and-revenue-before-eliminations.md)（S2，一致性）：PR #124 使用者已同意，CI 通過後合併，2026-12-30 部署。
+  3. [I065](issues/I065-stale-valuation-basis-after-correction.md)（S4，合理性）：PR #123 已合併，2026-12-30 部署。
+- **盤點（指令 1）**：raw 平均 usable 97.5%，沒有新的全空欄位，實體重複無變化，5xx 0 次。
+- **PIT 稽核（指令 9）**：exit 0；K5 無。
+- **出題**：Q153（美股配息）2／5，C1～C3 FAIL → I067。
+- **探查後排除的誤報**：SEC 只標單季股利、HIMX 每股與每 ADS 的差別、換股後申報主體不同（JCI 2016 年以前）、2009 與 2020 年前後真的停發的公司。
+- **沒查明**：LECO 四次、KMT 一次漏列的除息日；1994 年以前的節奏異常。
+- **下一輪**：修復同步 I065、I066、I067；準確性的缺口仍在 OpenFun 的表。
+- **挑題時跳過**：Q005、Q029、Q069（使用者保留的 FAIL）。
+
 ## 前次盤點發現（2026-12-29 第 153 輪，出題，`snapshots/2026-12-29_0832.json`）
 
 - **待修 issue（依 §7.4）**：
