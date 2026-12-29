@@ -179,7 +179,8 @@ def run(tables: list[str]) -> list[dict]:
 def _filled(runner: Runner, table: str, columns: list[str]) -> dict[str, int]:
     import psycopg
     with psycopg.connect(runner.dsn, options="-c default_transaction_read_only=on") as con:
-        row = con.execute(f"SELECT {', '.join(f'count(\"{c}\")' for c in columns)} FROM pop.{table}".encode()).fetchone()
+        counts = ", ".join(f'count("{c}")' for c in columns)
+        row = con.execute(f"SELECT {counts} FROM pop.{table}".encode()).fetchone()
     return dict(zip(columns, row))
 
 
