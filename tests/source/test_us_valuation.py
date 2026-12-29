@@ -380,6 +380,24 @@ def test_report_that_arrives_late_is_a_new_version(stored, monkeypatch):
     assert {"symbol": SYMBOL, "obtained_date": "2026-02-01"} in prices.list_updates()["updates"]
 
 
+def test_basis_that_no_longer_exists_gets_the_numbers_before_it(stored, monkeypatch):
+    """A day whose only change was a wrong number: after the correction nothing changed on that day."""
+    def basis_rows(day):
+        return {r["basis_date"]: r for r in val.get_update(SYMBOL, day)["bases"]}
+    right = tuple(year())
+    wrong = {**right[-1], "available_date": "2020-02-20", "available_at": "2020-02-20T12:00:00", "accession_number": "wrong", "value": right[-1]["value"] * 1000}
+    monkeypatch.setattr(sec_edgar_source, "versions", lambda cik: (*right, wrong))
+    monkeypatch.setattr(prices, "_now", lambda: datetime(2026, 2, 1, tzinfo=timezone.utc))
+    val.compute(SYMBOL)
+    assert "2020-02-20" in basis_rows(date(2026, 2, 1))
+    monkeypatch.setattr(sec_edgar_source, "versions", lambda cik: right)
+    monkeypatch.setattr(prices, "_now", lambda: datetime(2026, 3, 1, tzinfo=timezone.utc))
+    val.compute(SYMBOL)
+    row = basis_rows(date(2026, 3, 1))["2020-02-20"]
+    assert row["change_type"] == "revised" and row["newest_accession"] != "wrong"
+    assert val.compute(SYMBOL)["basis"] == 0                    # written once
+
+
 def test_days_after_the_last_sec_download_are_left_out(stored, monkeypatch):
     monkeypatch.setattr(sec_edgar_source, "last_checked", lambda cik: datetime(2020, 3, 2, tzinfo=timezone.utc))
     assert val.compute(SYMBOL)["until"] == "2020-03-01"
