@@ -158,6 +158,7 @@
 | [Q150](questions/Q150-us-valuation-extreme-multiples.md) | 價值 | 用美股本益比、市銷率挑便宜股時，極端的倍數是真的便宜，還是申報的數字填錯單位？ | failing | 2026-12-29 | [I064](issues/I064-sec-scale-errors-in-valuation.md)、[I065](issues/I065-stale-valuation-basis-after-correction.md) |
 | [Q151](questions/Q151-new-sources-fresh-and-consistent.md) | 總經 | 今天要用美股、總經、貿易與 SEC 資料做判斷時，每個來源都夠新、彼此對得起來嗎？ | passing | 2026-12-29 | — |
 | [Q152](questions/Q152-sec-signs-and-revenue-basis.md) | 成長 | 用 SEC 財報比較各公司的成長與獲利時，數字的正負號和營收口徑是對的嗎？ | failing | 2026-12-29 | [I066](issues/I066-sec-sign-errors-and-revenue-before-eliminations.md) |
+| [Q153](questions/Q153-us-dividends-complete-and-as-paid.md) | 股利 | 用含息報酬比較美股時，每一次配息都有算到、金額也是當時實際發的嗎？ | failing | 2026-12-29 | [I067](issues/I067-us-dividends-inflated-missing-or-doubled.md) |
 
 ## Issues
 
@@ -229,6 +230,7 @@
 | [I064](issues/I064-sec-scale-errors-in-valuation.md) | S2 | 合理性 | L1 | SEC 申報的營收 0、股數或 EPS 差一千倍沒有擋下 → ETN 市銷率、GPC 與 BE 本益比算錯 | closed（第 152 輪） | [Q150](questions/Q150-us-valuation-extreme-multiples.md) | — |
 | [I065](issues/I065-stale-valuation-basis-after-correction.md) | S4 | 合理性 | L1 | 財報更正後，`us_stock_valuation_basis` 留下已不存在的舊基礎 → ETN 2013-09-07 的近四季營收仍是錯的（每日估值不受影響） | diagnosed（方案 A，[PR #123](https://github.com/jeffrey82221/twstock_api/pull/123) 已合併，2026-12-30 或之後部署） | [Q150](questions/Q150-us-valuation-extreme-multiples.md) | — |
 | [I066](issues/I066-sec-sign-errors-and-revenue-before-eliminations.md) | S2 | 一致性 | L1 | SEC 申報的正負號填反、營收標成未消除部門間銷售的合計，系統照收 → 營收年增率算錯，LULU、DIOD 部分期間沒有市銷率 | diagnosed（方案 A，[PR #124](https://github.com/jeffrey82221/twstock_api/pull/124) 待合併與部署） | [Q152](questions/Q152-sec-signs-and-revenue-basis.md) | — |
+| [I067](issues/I067-us-dividends-inflated-missing-or-doubled.md) | S1 | 準確性 | L0＋L1 | 美股配息：AT&T 分拆前每次多算 32%，另有 12 次漏列、5 筆金額錯、2 筆其實沒配 → 含息報酬與殖利率錯 | diagnosed（方案 A，[PR #126](https://github.com/jeffrey82221/twstock_api/pull/126) 待合併與部署） | [Q153](questions/Q153-us-dividends-complete-and-as-paid.md) | — |
 
 ## 維度矩陣（pop 表 × DAMA 維度）
 
@@ -280,7 +282,7 @@
 | `taiwan_vix_estimate` | 市場 | Q128-C1 ✓ | Q149-C3 ✓ | Q128-C3 ✓；Q151-C1 ✓ | — | Q128-C2 ✓ | Q128-C4 ✓ | Q128-C5 ✓ | Q151-C7 ✓ | Q149-C7 ✓（raw） | Q128-C6 ✓；Q151-C6 ✓ |
 | `us_macro_daily` | 總經 | Q126-C1 ✓；Q126-C2 ✓；Q126-C3 ✓；Q127-C7 ✓ | Q126-C8 ✓；Q149-C3 ✓ | Q151-C1 ✓ | Q127-C1 ✓；Q127-C2 ✓；Q127-C3 ✓；Q127-C4 ✓；Q127-C5 ✓ | Q126-C4 ✓ | Q126-C5 ✓ | Q126-C6 ✓；Q126-C7 ✓；Q127-C6 ✓ | Q151-C7 ✓ | Q149-C5 ✓（raw） | Q151-C4 ✓ |
 | `us_stock_coverage` | 動能 | Q147-C1 ✓；Q147-C2 ✓ | Q149-C1 ✓ | — | — | — | — | — | — | Q149-C5 ✓（raw） | — |
-| `us_stock_daily` | 動能 | Q147-C1 ✓；Q147-C7 ✓；Q147-C9 ✓；Q148-C1 ✓；Q151-C8 ✓ | Q149-C1 ✓ | Q150-C6 ✓；Q151-C1 ✓ | Q147-C5 ✓；Q147-C6 ✓ | Q147-C3 ✓ | Q147-C4 ✓；Q147-C8 ✓；Q148-C3 ✓；Q148-C6 ✓ | — | — | Q149-C5 ✓（raw） | — |
+| `us_stock_daily` | 動能 | Q147-C1 ✓；Q147-C7 ✓；Q147-C9 ✓；Q148-C1 ✓；Q151-C8 ✓；Q153-C2 ✗（[I067](issues/I067-us-dividends-inflated-missing-or-doubled.md)） | Q149-C1 ✓；Q153-C4 ✓ | Q150-C6 ✓；Q151-C1 ✓ | Q147-C5 ✓；Q147-C6 ✓；Q153-C5 ✓ | Q147-C3 ✓ | Q147-C4 ✓；Q147-C8 ✓；Q148-C3 ✓；Q148-C6 ✓；Q153-C1 ✗（[I067](issues/I067-us-dividends-inflated-missing-or-doubled.md)） | Q153-C3 ✗（[I067](issues/I067-us-dividends-inflated-missing-or-doubled.md)） | — | Q149-C5 ✓（raw） | — |
 | `us_stock_valuation_basis` | 估值 | Q148-C1 ✓ | Q149-C1 ✓ | — | Q148-C2 ✓；Q148-C9 ✓ | Q148-C7 ✓ | Q148-C3 ✓；Q148-C4 ✓ | Q150-C3 ✓ | — | Q149-C5 ✓（raw） | Q150-C1 ✓；Q150-C2 ✗（[I065](issues/I065-stale-valuation-basis-after-correction.md)）；Q150-C4 ✓ |
 | `us_stock_valuation_daily` | 估值 | Q148-C1 ✓；Q148-C8 ✓；Q150-C5 ✓；Q151-C8 ✓ | Q149-C1 ✓ | Q150-C6 ✓；Q151-C1 ✓ | Q148-C2 ✓；Q148-C9 ✓ | Q148-C5 ✓；Q148-C7 ✓ | Q148-C3 ✓；Q148-C6 ✓ | — | Q151-C7 ✓ | Q149-C5 ✓（raw） | — |
 | `us_trade_hs4_monthly` | 總經 | Q129-C1 ✓；Q129-C2 ✓；Q129-C3 ✓ | Q129-C8 ✓；Q149-C3 ✓ | Q151-C1 ✓ | Q130-C1 ✓；Q130-C2 ✓；Q130-C3 ✓；Q130-C4 ✓；Q130-C5 ✓；Q130-C6 ✓ | Q129-C4 ✓；Q129-C5 ✓ | — | Q129-C6 ✓；Q129-C7 ✓ | Q151-C7 ✓ | Q149-C5 ✓（raw） | Q151-C5 ✓ |
@@ -481,8 +483,23 @@
 | 2026-12-29（第 151 輪出題） | 沿用第 150 輪快照 | — | — | — | Q149 7／7 PASS；Q150 2／6，開 I064（S2）；未結 I062、I063、I064 |
 | 2026-12-29（第 152 輪修復同步＋出題） | 97.5 | 同第 149 輪 | 5 | 398（同第 149 輪） | 7 題部署後回歸；關 I062、I063、I064；Q151 8／8；開 I065（S4）；未結 1 |
 | 2026-12-29（第 153 輪出題） | 97.5 | 同第 149 輪 | 5 | 398（同第 149 輪） | Q152 4／8；開 I066（S2，PR #124）；未結 2 |
+| 2026-12-29（第 154 輪出題） | 97.5 | 同第 149 輪 | 5 | 398（同第 149 輪） | Q153 2／5；開 I067（S1，PR #126）；未結 3 |
 
-## 最新盤點發現（2026-12-29 第 153 輪，出題，`snapshots/2026-12-29_0832.json`）
+## 最新盤點發現（2026-12-29 第 154 輪，出題，`snapshots/2026-12-29_1240.json`）
+
+- **待修 issue（依 §7.4）**：
+  1. [I067](issues/I067-us-dividends-inflated-missing-or-doubled.md)（S1，準確性）：美股配息多算、漏列、金額錯。修正在 PR #126，等使用者同意合併與部署。
+  2. [I066](issues/I066-sec-sign-errors-and-revenue-before-eliminations.md)（S2，一致性）：PR #124 使用者已同意，CI 通過後合併，2026-12-30 部署。
+  3. [I065](issues/I065-stale-valuation-basis-after-correction.md)（S4，合理性）：PR #123 已合併，2026-12-30 部署。
+- **盤點（指令 1）**：raw 平均 usable 97.5%，沒有新的全空欄位，實體重複無變化，5xx 0 次。
+- **PIT 稽核（指令 9）**：exit 0；K5 無。
+- **出題**：Q153（美股配息）2／5，C1～C3 FAIL → I067。
+- **探查後排除的誤報**：SEC 只標單季股利、HIMX 每股與每 ADS 的差別、換股後申報主體不同（JCI 2016 年以前）、2009 與 2020 年前後真的停發的公司。
+- **沒查明**：LECO 四次、KMT 一次漏列的除息日；1994 年以前的節奏異常。
+- **下一輪**：修復同步 I065、I066、I067；準確性的缺口仍在 OpenFun 的表。
+- **挑題時跳過**：Q005、Q029、Q069（使用者保留的 FAIL）。
+
+## 前次盤點發現（2026-12-29 第 153 輪，出題，`snapshots/2026-12-29_0832.json`）
 
 - **待修 issue（依 §7.4）**：
   1. [I066](issues/I066-sec-sign-errors-and-revenue-before-eliminations.md)（S2，一致性）：SEC 申報的正負號填反、營收口徑錯。修正在 PR #124，等使用者同意合併與部署。
@@ -493,18 +510,6 @@
 - **探查後排除的誤報**：同一期有台幣和美元兩種單位、Snap-on 的金融收入、付特別股股利後獲利變虧損（HPE、ARRY）。
 - **沒查明**：6968 第 19 版的設立日晚於核准日；7812、6969 的章定資本額推測是股數。
 - **下一輪**：修復同步 I065、I066；準確性的缺口仍在 `us_stock_*` 與 OpenFun 的表。
-- **挑題時跳過**：Q005、Q029、Q069（使用者保留的 FAIL）。
-
-## 前次盤點發現（2026-12-29 第 152 輪，部署後修復同步＋出題，`snapshots/2026-12-29_0146.json`）
-
-- **待修 issue（依 §7.4）**：[I065](issues/I065-stale-valuation-basis-after-correction.md)（S4，合理性）：ETN 2013-09-07 的舊估值基礎沒有被取代，每日估值不受影響。修正在 PR #123，等使用者同意合併與部署。
-- **部署**：PR #118～#121 於 2026-12-29 上線。估值和本機股價檔逐列比對 769,765 列，0 差異。
-- **盤點（指令 1）**：raw 平均 usable 97.5%，沒有新的全空欄位，實體重複無變化，5xx 0 次。
-- **PIT 稽核（指令 9）**：exit 0；K5 無。
-- **修復同步**：Q143 5／5 → I062 closed；Q135 8／8 → I063 closed；Q150 C1、C3、C4 PASS → I064 closed，C2 剩 2 列改由 I065 追蹤。Q136、Q138、Q147、Q148 回歸全部 PASS。
-- **出題**：Q151（13 個來源的時效、跨來源核對、跳動幅度、精度）8／8。
-- **Q147 變慢的原因**：C1 的執行計畫會做兩層平行雜湊彙總，偶爾卡住；依暫存檔推論，沒有取得堆疊。改成只彙總一次後，同時跑 8 次都約 7 秒。C5 在有修訂列後會逐列掃全表，改成先彙總再比對。
-- **下一輪**：準確性、合理性的缺口最大，都是新來源的表。
 - **挑題時跳過**：Q005、Q029、Q069（使用者保留的 FAIL）。
 
 ## 重爬紀錄（crawl_delete_rows → crawl_insert_filtered）
