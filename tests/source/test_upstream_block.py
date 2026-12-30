@@ -307,3 +307,61 @@ def test_every_secret_of_the_workflow_is_checked():
     text = (Path(__file__).parents[2] / ".github/workflows/test-all.yml").read_text(encoding="utf-8")
     assert set(re.findall(r"secrets\.(\w+)", text)) == set(_key_checks())
     assert text.count("REQUIRE_LIVE_KEYS: ${{ github.event.pull_request.head.repo.full_name == github.repository") == 2
+
+
+# ------------------------------------------------------------------ factory registry: Cloudflare's block page
+
+BLOCK_HTML = ('<!DOCTYPE html><html class="no-js" lang="en-US"><head><title>Attention Required! | Cloudflare</title></head>'
+              '<body><div id="cf-error-details">Sorry, you have been blocked</div></body></html>')
+BLOCK_PAGE = dict(status_code=403, headers={"server": "cloudflare"}, html=BLOCK_HTML)
+NO_BLOCK_PAGE = {
+    "other server": {**BLOCK_PAGE, "headers": {"server": "nginx"}},
+    "the site's own page": {**BLOCK_PAGE, "html": "<title>403 Forbidden</title>"},
+    "title only": {**BLOCK_PAGE, "html": "<title>Attention Required! | Cloudflare</title>"},
+    "server error": {**BLOCK_PAGE, "status_code": 503},
+    "not found": {**BLOCK_PAGE, "status_code": 404},
+}
+FACTORY_503 = '"GET /api/factory-registry/snapshots HTTP/1.1" 503 Service Unavailable'
+
+
+def test_factory_contract_skips_only_the_block_page(contracts, monkeypatch):
+    def answer(kwargs):
+        monkeypatch.setattr(httpx, "get", lambda url, **_: httpx.Response(**kwargs, request=httpx.Request("GET", url)))
+
+    answer(BLOCK_PAGE)
+    with pytest.raises(Skipped, match=NOT_VERIFIED):
+        contracts.test_factory_registry_zip_contract()
+    monkeypatch.setattr("tests.live_retry.WAIT_S", 0)
+    for name, kwargs in NO_BLOCK_PAGE.items():
+        answer(kwargs)
+        with pytest.raises(httpx.HTTPStatusError):
+            contracts.test_factory_registry_zip_contract()
+
+
+@pytest.mark.parametrize("name, answer", [("block", BLOCK_PAGE), *NO_BLOCK_PAGE.items()])
+def test_factory_adapter_names_the_block_page(name, answer, upstream, monkeypatch, tmp_path, capsys, caplog):
+    import asyncio
+
+    from app import factory_registry_source as src
+    from app.errors import BLOCK_PAGE_MARKER
+
+    recorded = []
+    monkeypatch.setattr(src, "STORE_DIR", tmp_path / "factory")
+    monkeypatch.setattr(src, "_lock", asyncio.Lock())
+    monkeypatch.setattr(src, "_record_source_error", recorded.append)
+    upstream(answer)
+    with pytest.raises(UpstreamFetchError) as caught:
+        asyncio.run(src._refresh())
+    assert isinstance(caught.value, UpstreamBlockedError) == (name == "block") == recorded[0].message.startswith(BLOCK_PAGE_MARKER)
+
+
+def test_factory_block_must_explain_every_error_in_the_api_log():
+    from app.errors import BLOCK_PAGE_MARKER
+    from tests.upstream_block import factory_block_in_api_log
+
+    blocked = f"[source-error] source=FactoryRegistry status=403 rate_limited=True url=x :: {BLOCK_PAGE_MARKER} new\n"
+    assert BLOCK_PAGE_MARKER in factory_block_in_api_log(blocked + FACTORY_503)
+    for log in ("", FACTORY_503, blocked, blocked + FACTORY_503.replace("503", "500"), blocked.replace(BLOCK_PAGE_MARKER, "") + FACTORY_503,
+                blocked + "[source-error] source=TWSE status=None rate_limited=False url=y :: timeout\n" + FACTORY_503,
+                blocked.replace("FactoryRegistry", "TAIFEX") + FACTORY_503):
+        assert factory_block_in_api_log(log) is None

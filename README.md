@@ -113,6 +113,8 @@ UPSTREAM_GROUP=finnhub RUN_UPSTREAM_CONTRACT_TESTS=1 pytest tests/upstream/ -m u
 | `taifex`（upstream、live-sql） | 服務實際使用的 OpenAPI 與 FinMind | skip，標 `NOT VERIFIED` |
 | `taifex-download`（upstream） | 預設關閉的 `www.taifex.com.tw` CSV 下載；2026-12-25 起對程式回驗證頁 | skip，標 `NOT VERIFIED` |
 
+`factory` 另有一條規則：`serv.gcis.nat.gov.tw` 從 2026-12-30 起有時拒絕 GitHub 的機器，回 Cloudflare 的封鎖頁（403、`server: cloudflare`、標題含 Cloudflare、`cf-error-details`）。這一頁也標 `NOT VERIFIED`；真的讀到資料時 `factory live data verified` 才會是綠色。Skipped 時請在本機執行 `factory` 群組。這個來源的其他錯誤仍是失敗。
+
 - 只有同時符合 403、`cf-mitigated: challenge` 標頭與標題 "Just a moment..." 才算驗證頁。其他 403、5xx、逾時、欄位改變、0 列、API 自己出錯都是失敗。
 - **綠燈不等於驗過**：看 `taifex live data verified`（Skipped 就是沒驗）。兩組 `taifex` 都真的連到資料並通過才會是綠色。`taifex-download` 不計入，因為服務不依賴它。被擋的測試另列在 job summary 與 warning annotation。
 - 判斷規則在 `app/errors.py` 的 `is_cloudflare_challenge` 與 `tests/upstream_block.py`，由 `tests/source/test_upstream_block.py` 離線檢查。來源選擇、拒收、保存、冷卻與額度由 `tests/source/test_taifex_free_sources.py`（虛構資料）檢查。

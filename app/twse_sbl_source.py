@@ -11,6 +11,7 @@ from typing import Any, Optional
 import httpx
 
 from .delisted_source import delisted_on
+from .local_dirs import TMP, local_dir
 from .sources import SourceError, UpstreamFetchError, _classify_http_exc, _record_source_error, load_basic_table
 
 SBL_URL = "https://www.twse.com.tw/SBL/t13sa870"
@@ -22,7 +23,7 @@ WINDOW_DAYS = 31
 # 31 日視窗首尾相接即可覆蓋全部月份；原本無上限（以 31 日視窗一路回溯到 SBL_MIN_DATE，視窗間
 # 不 sleep），沒有還券事件的股票一列可打上百次 t13sa870。
 MAX_LOOKBACK_DAYS = WINDOW_DAYS
-CACHE_ROOT = Path("/tmp/twse_sbl_cache")
+CACHE_ROOT = local_dir(TMP / "twse_sbl_cache")
 
 
 def _parse_roc_date(value: Any) -> Optional[date]:

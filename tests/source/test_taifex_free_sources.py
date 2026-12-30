@@ -277,11 +277,8 @@ def test_every_version_is_kept_and_the_newest_is_used(net):
 
 
 def test_store_is_outside_the_repo_and_tmp():
-    import importlib.util
-    spec = importlib.util.find_spec("app.taifex_store")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    path = str(module.STORE_DIR.resolve())
+    from app.local_dirs import STORES
+    path = str((STORES / "taifex").resolve())
     assert "/tmp" not in path and not path.startswith(str(tx.Path(tx.__file__).resolve().parents[1]))
 
 

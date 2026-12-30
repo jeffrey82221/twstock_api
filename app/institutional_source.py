@@ -44,6 +44,7 @@ import httpx
 
 from . import delisted_source, sources
 from .delisted_source import delisted_on
+from .local_dirs import TMP, local_dir
 from .sources import (
     SourceError,
     UpstreamBudgetExceeded,
@@ -61,7 +62,7 @@ from .sources import (
 
 logger = logging.getLogger("twstock_api.institutional")
 
-CACHE_ROOT = Path("/tmp/institutional_cache")
+CACHE_ROOT = local_dir(TMP / "institutional_cache")
 
 # TWSE T86 (per-day 全市場) — 官方最早提供日期：民國 101/5/2 = 2012-05-02
 INSTITUTIONAL_MIN_DATE = date(2012, 5, 2)

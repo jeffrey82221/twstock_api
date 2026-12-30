@@ -38,6 +38,7 @@ from typing import Any, Optional
 from urllib.parse import parse_qs, urlsplit
 
 from . import delisted_source, openfun_client
+from .local_dirs import CACHES, local_dir
 from .mops_material_info_source import correction_type, session_of, taipei_today
 from .sources import (
     SourceError, UpstreamBudgetExceeded, UpstreamFetchError, _record_source_error, load_basic_table, run_within_budget,
@@ -49,7 +50,7 @@ SCOPE_NOTE = ("不含 2025 年底以前下市、下櫃的公司（直接回測�
               "也不含公司上市櫃前（例如興櫃時期）的公告")
 MIN_DATE = date(2013, 1, 1)
 SETTLE_DAYS = 3              # the full text is added after the announcement; younger days are not kept on disk
-CACHE_ROOT = Path.home() / ".cache" / "twstock_api" / "openfun" / "material_info" / "v1"
+CACHE_ROOT = local_dir(CACHES / "openfun" / "material_info" / "v1")
 RECENT_TTL_S = 10 * 60
 PAGE_SIZE = 1000             # the busiest day so far has 1,634 rows
 

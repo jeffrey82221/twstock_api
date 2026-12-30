@@ -405,6 +405,17 @@ def _skip_if_taifex_blocked(view: str, log_offset: int) -> None:
         skip_not_verified(f"poc.{view}: {blocked}")
 
 
+def _skip_if_factory_blocked(view: str, log_offset: int) -> None:
+    """The same for the factory registry, whose block page leaves its views without a row."""
+    from tests.ci_groups import live_sql_group
+    from tests.upstream_block import factory_block_in_api_log, skip_not_verified
+
+    if live_sql_group(view) == "factory":
+        blocked = factory_block_in_api_log(_api_log_since(log_offset))
+        if blocked:
+            skip_not_verified(f"poc.{view}: {blocked}", "block")
+
+
 def _prepare_sec(view: str) -> None:
     """The sec views read only what was downloaded: have the API download one company first (3 requests to the SEC), then
     read a few of its filings (tests/sec_live.py, 4 requests; the API reads the same folder). The annual report views need one filing (3 requests).
@@ -496,12 +507,12 @@ def live_comtrade(tmp_path_factory, request) -> Iterator[Optional[dict]]:
     """UN Comtrade views read a local store. Where there is none (CI), download a very small one for the API that
     `live_app_server` starts. Yields {"expected", "requests"}, {"problem": the skip or failure}, or None: use what
     this machine has. The problem is raised by the comtrade views only."""
-    from tests import comtrade_live
+    from tests import comtrade_live, upstream_block
     from tests.ci_groups import live_sql_group
 
     wanted = any(live_sql_group(item.callspec.params["sql_path"]) == "comtrade" for item in request.session.items
                  if "sql_path" in getattr(getattr(item, "callspec", None), "params", {}))
-    if not wanted or comtrade_live.src._path().exists() or _app_server_alive():
+    if not wanted or upstream_block.has_comtrade_data() or _app_server_alive():
         yield None
         return
     folder = tmp_path_factory.mktemp("comtrade")
@@ -569,6 +580,8 @@ def live_app_server(tmp_path_factory, live_comtrade, live_finnhub, live_us_stock
         yield
         return
 
+    from app import sec_client, sec_edgar_source
+
     global _API_LOG_PATH
     _API_LOG_PATH = str(tmp_path_factory.mktemp("api") / "uvicorn.log")
     log_file = open(_API_LOG_PATH, "wb")
@@ -579,7 +592,9 @@ def live_app_server(tmp_path_factory, live_comtrade, live_finnhub, live_us_stock
     env = {**os.environ, "PYTHONUNBUFFERED": "1", "PYTHONFAULTHANDLER": "1",
            # an empty folder, so that stored data cannot hide an upstream failure, and only the recent year(s)
            "US_TRADE_DIR": str(tmp_path_factory.mktemp("us_trade")),
-           "US_TRADE_LOAD_FROM_YEAR": str((date.today() - timedelta(days=130)).year)}
+           "US_TRADE_LOAD_FROM_YEAR": str((date.today() - timedelta(days=130)).year),
+           # tests/sec_live.py downloads in this process, the API reads it there: one temporary store and request count
+           "SEC_EDGAR_DIR": str(sec_edgar_source.STORE_DIR), "SEC_CACHE_DIR": str(sec_client.CACHE_DIR)}
     env.pop("COMTRADE_API_KEY", None)  # the API only reads the store
     env.pop("FINNHUB_API_KEY", None)  # same
     proc = subprocess.Popen(
@@ -938,6 +953,8 @@ def test_view_select_one_row_succeeds(live_app_server, live_poc_schema, live_gro
             pytrace=False,
         )
 
+    if row is None:
+        _skip_if_factory_blocked(view, log_offset)
     assert row is not None, (
         f"poc.{view} 回傳 0 列，預期至少 1 列（{select_sql}）\n\n"
         f"--- API running log (最後 {_API_LOG_TAIL_LINES} 行) ---\n{_api_log_tail()}"

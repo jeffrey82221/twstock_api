@@ -41,7 +41,8 @@ from typing import Any, Optional
 import httpx
 
 from . import sources
-from .errors import UpstreamFetchError
+from .errors import BLOCK_PAGE_MARKER, UpstreamBlockedError, UpstreamFetchError, is_cloudflare_block_page
+from .local_dirs import STORES, local_dir
 from .request_deadline import run_with_deadline, shared
 from .sources import SourceError, _classify_http_exc, _record_source_error
 
@@ -51,8 +52,7 @@ ZIP_URL = ("https://serv.gcis.nat.gov.tw/RDownLoad/Data/statistical/"
            "%E7%94%9F%E7%94%A2%E4%B8%AD%E5%B7%A5%E5%BB%A0%E6%B8%85%E5%86%8A.zip")      # 生產中工廠清冊.zip
 SOURCE = "經濟部產業發展署 登記工廠名錄（data.gov.tw/dataset/6569，政府資料開放授權條款第 1 版）"
 SOURCE_NAME = "FactoryRegistry"
-STORE_DIR = Path(os.environ.get("FACTORY_REGISTRY_DIR")
-                 or Path.home() / ".local" / "share" / "twstock_api" / "factory_registry")
+STORE_DIR = local_dir(STORES / "factory_registry", "FACTORY_REGISTRY_DIR")
 
 ATTEMPTS = 2
 ATTEMPT_TIMEOUT_S = 15.0
@@ -274,9 +274,12 @@ async def _refresh() -> None:
             raise
         except (httpx.HTTPError, ValueError) as exc:     # ValueError includes UnicodeDecodeError
             status, message, limited = _classify_http_exc(exc, ZIP_URL)
+            blocked = isinstance(exc, httpx.HTTPStatusError) and is_cloudflare_block_page(exc.response)
+            if blocked:
+                message = f"{BLOCK_PAGE_MARKER} {message}"
             _record_source_error(SourceError(
                 source=SOURCE_NAME, url=ZIP_URL, status_code=status, message=message, is_rate_limited=limited))
-            raise UpstreamFetchError(f"登記工廠名錄 {ZIP_URL}: {message}") from exc
+            raise (UpstreamBlockedError if blocked else UpstreamFetchError)(f"登記工廠名錄 {ZIP_URL}: {message}") from exc
         _write_new(STORE_DIR / "last_check.json", json.dumps({"checked_on": today.isoformat()}).encode(), replace=True)
 
 

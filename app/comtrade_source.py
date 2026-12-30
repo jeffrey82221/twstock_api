@@ -47,6 +47,7 @@ from typing import Any, Callable, Iterable, Iterator, Optional
 import httpx
 
 from .errors import UpstreamFetchError, UpstreamQuotaError
+from .local_dirs import STORES, local_dir
 from .pit import comtrade_available_date
 
 logger = logging.getLogger(__name__)
@@ -55,7 +56,7 @@ API_URL = "https://comtradeapi.un.org/data/v1/get"
 AVAILABILITY_URL = "https://comtradeapi.un.org/data/v1/getDa"
 AREAS_URL = "https://comtradeapi.un.org/files/v1/app/reference/partnerAreas.json"
 CREDIT = "Source: UN Comtrade"
-STORE_DIR = Path(os.environ.get("COMTRADE_DIR") or Path.home() / ".local" / "share" / "twstock_api" / "comtrade")
+STORE_DIR = local_dir(STORES / "comtrade", "COMTRADE_DIR")
 KEY_NAME = "COMTRADE_API_KEY"
 REPO = Path(__file__).resolve().parents[1]
 

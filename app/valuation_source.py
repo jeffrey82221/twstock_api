@@ -62,6 +62,7 @@ from typing import Any, Iterator, Optional
 import httpx
 
 from .delisted_source import delisted_on, loading_source
+from .local_dirs import TMP, local_dir
 from .request_deadline import attempt as attempt_within, run_with_deadline, shared, waiting_on
 from .sources import (
     SourceError,
@@ -80,7 +81,7 @@ from .sources import (
 
 logger = logging.getLogger("twstock_api.valuation")
 
-CACHE_ROOT = Path("/tmp/valuation_cache")
+CACHE_ROOT = local_dir(TMP / "valuation_cache")
 
 # BWIBBU_d 官方最早提供日：民國 94/9/2 = 2005-09-02（實測 2005 早期部分日期無資料，
 # 但 2012 起穩定；保守取 2005-09-02 為下限）
