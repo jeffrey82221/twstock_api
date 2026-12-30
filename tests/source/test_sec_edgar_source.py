@@ -220,6 +220,45 @@ def test_a_quarter_filed_under_the_year_before_is_left_out(upstream, again, expe
     assert first["value"] == expected
 
 
+LAST_QUARTERS = [("2024-01-29", "2024-04-28", 90), ("2024-04-29", "2024-07-28", 95), ("2024-07-29", "2024-10-27", 105), ("2024-10-28", "2025-01-26", 110)]
+
+
+def two_years(upstream, *later):
+    """400 = 90 + 95 + 105 + 110 last year, 100 + 130 + 160 so far this year; `later` is what the 10-K of this year adds."""
+    upstream.submissions = d.submissions([LAST_10K, *d.FILINGS])
+    upstream.facts = d.company_facts(Revenues=[
+        d.fact(*PRIOR, 400, LAST, "2025-02-26", "10-K"), *(d.fact(*q, LAST, "2025-02-26", "10-K") for q in LAST_QUARTERS),
+        *d.REVENUE[:-2], *(d.fact(*q, d.FY, "2026-02-25", "10-K") for q in later)])
+    return {i["period_end"]: i["value"] for i in get(period_types=["quarter"])}
+
+
+def test_the_quarters_of_last_year_filed_as_those_of_this_year_are_left_out(upstream):
+    """As in Amazon's 10-K for 2012, also a fourth quarter that was not known before."""
+    found = two_years(upstream, (d.S, "2025-04-27", 90), ("2025-04-28", "2025-07-27", 95), ("2025-07-28", "2025-10-26", 105), ("2025-10-27", "2026-01-25", 110))
+    assert [found[e] for e in ("2025-04-27", "2025-07-27", "2025-10-26", "2026-01-25")] == [100, 130, 160, 210]
+
+
+def test_one_quarter_restated_to_the_number_of_last_year_stays(upstream):
+    assert two_years(upstream, (d.S, "2025-04-27", 90))["2025-04-27"] == 90
+
+
+@pytest.mark.parametrize("changed, kept", [
+    ({0: 115, 1: 141, 2: 172}, False),          # Stanley Black & Decker, 2017-02
+    ({3: 210}, False),                          # 600 - 390, the last quarter of this year (Mercury Systems, 2019-08)
+    ({3: 140}, True),                           # else a restatement (Charter, 2015-02)
+    ({2: 210}, True),
+])
+def test_quarters_that_no_longer_add_up_to_their_year(upstream, changed, kept):
+    found = two_years(upstream, *((*LAST_QUARTERS[n][:2], value) for n, value in changed.items()))
+    for n, value in changed.items():
+        assert found[LAST_QUARTERS[n][1]] == (value if kept else LAST_QUARTERS[n][2])
+
+
+def test_quarters_restated_together_with_their_year_stay(upstream):
+    found = two_years(upstream, (*PRIOR, 480), *((a, b, v + 20) for a, b, v in LAST_QUARTERS))
+    assert [found[b] for _, b, _ in LAST_QUARTERS] == [110, 115, 125, 130]
+
+
 def test_a_small_restatement_that_meets_the_number_of_this_year_stays(upstream):
     usd = upstream.facts["facts"]["us-gaap"]["Revenues"]["units"]["USD"]
     usd[-2:] = [d.fact("2026-01-26", "2026-04-26", 101, d.NEXT, "2026-05-20"), d.fact(d.S, "2025-04-27", 101, d.NEXT, "2026-05-20")]
