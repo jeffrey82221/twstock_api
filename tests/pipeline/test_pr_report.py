@@ -121,10 +121,15 @@ class ChartTest(unittest.TestCase):
         self.assertIn('"plotColorPalette": "#1f6feb"', out)
         self.assertIn("stroke-width:3.5px", out)
 
-    def test_grid_puts_two_charts_per_row_with_blank_lines(self):
-        html = pr_report.grid(["A", "B", "C"])
-        self.assertEqual(html.count("<tr>"), 2)
-        self.assertIn("<td>\n\nA\n</td>", html)
+    def test_charts_are_never_inside_a_table(self):
+        """A phone does not show a chart in a table cell. Mermaid needs an empty line around its block."""
+        one = pr_report.chart("a", [(1, 1), (2, 2)], 0, 5, "條", size=pr_report.SMALL)
+        out = pr_report.stack([one, one])
+        self.assertNotIn("<t", out)
+        self.assertEqual(out.count("```mermaid"), 2)
+        self.assertIn("```\n\n**a**\n\n```mermaid", out)
+        self.assertNotIn('title "a"', out)
+        self.assertIn('title "a"', pr_report.chart("a", [(1, 1), (2, 2)], 0, 5, "條"))
 
 
 class IssueSectionsTest(unittest.TestCase):

@@ -688,7 +688,7 @@ seed 的 INSERT 要求**所有欄位 NOT NULL**（[`pipeline.py` `_build_seed_in
 
 `openfun_material_info_day_list` 也在 `ON_DEMAND_SEEDS`：它讀歐噴 OpenFun，不連 mopsov，第 4、6 點的 mopsov 間隔與封鎖機制不適用（自己的規則在 `app/openfun_client.py`），但內容是 MOPS 公告，第 1–3、5 點照樣適用。
 
-1. **只按需**：先有研究問題，再用 `crawl_insert_filtered` 或 `crawl_card.py` 補。範圍由研究決定，可以是全市場與長期歷史。不為了盤點、覆蓋率、回歸或測試去爬。
+1. **只按需**：先有研究問題，再用 `crawl_insert_filtered` 或 `crawl_card.py` 補。範圍由研究決定，可以是全市場與長期歷史。不為了盤點、回歸或測試去爬 mopsov 的 seed；其他來源可以為了抽樣覆蓋率補（§11 指令 7 的 `scope_coverage.py`，使用者 2026-12-31），規模先給使用者看。
 2. **不排程**：不用 `crawl_set_schedule`。資料庫重建（§10.6、§10.7）時不自動還原這些 seed 的舊範圍，等研究用到再補。
 3. **資料不進 repo**：測試用虛構的公司、代號與數字。**新的 `runs/`、`questions/`、`issues/`、`fixes/` 與 LEDGER 紀錄不寫入 mopsov 的原始數值**（EPS、營收、比率、公告內容等），改寫通過／失敗、筆數或誤差百分比；兩個來源的比對寫「相差 0.4%」，不寫兩邊的值。2026-12-25 以前的既有紀錄不改（使用者決定）。
 4. **遇到驗證碼、「查詢過於頻繁」或封鎖就停**：停下回報使用者，不重試、不換 IP 或標頭、不繞過。程式偵測到時會停止這台電腦上所有 mopsov 請求（API 回 5xx，訊息含 `clear-block`），使用者確認後才執行 `tools/mopsov_prefetch.py clear-block`；agent 不自行解除。
@@ -1017,7 +1017,7 @@ python verify_questions/retry_failed.py raw_monthly_revenue_twse --apply --inclu
 
 ```text
 依 verify_questions/README.md §5 出 <N> 題新問題卡（status: draft），格式照 §6.1。
-優先填 DATA_QUALITY_DIMENSIONS.md §4.3 排在前面的維度與 LEDGER 維度矩陣的空格（準確、唯一優先；`quality_summary.py --gaps` 列出每張表還沒有斷言的維度；`column_coverage.py` 列出還沒有任何斷言檢查的欄位；`mutation_test.py` 故意改錯值，列出斷言抓不到的欄位（全表約 15 分鐘，背景執行）），再來是沒被覆蓋的 pop 表與 §12 的候選 issue。
+優先填 DATA_QUALITY_DIMENSIONS.md §4.3 排在前面的維度與 LEDGER 維度矩陣的空格（準確、唯一優先；`quality_summary.py --gaps` 列出每張表還沒有斷言的維度；`column_coverage.py` 列出還沒有任何斷言檢查的欄位；`mutation_test.py` 故意改錯值，列出斷言抓不到的欄位（全表約 15 分鐘，背景執行）；`scope_coverage.py` 算每張歷史表的斷言檢查到幾年、幾格「產業 × 成立年代」，補爬與選公司先挑沒覆蓋的格子與年份），再來是沒被覆蓋的 pop 表與 §12 的候選 issue。
 每題照 §5.2：斷言標題用 §7.1 的標籤、至少 3 個 DAMA 維度、至少一道錯值防線（先查 adapter，確認比對的兩邊獨立，§7.2）、
 §13.5 的 PIT 檢查清單（決策 SQL 寫出決策時點 T、週期性資料以 known ≤ T 篩選、至少一條 point-in-time 斷言）、
 至少一個邊界案例，補爬量要在 §8.3 預算內。accuracy 的 golden 值從管線以外的權威來源取得，註解寫出處與取得日期。邊界案例裡對「上游會怎麼呈現」的推測（例：淨值為負 → TWSE 不給 PBR），出題時就打一次原頁確認，確認不了寫成「推測」；第 79 輪 Q086 引新聞寫「淨值為負、PBR 可能 NULL」，TWSE 原頁的 PBR 一直是正的。
@@ -1132,6 +1132,7 @@ K3 回填比例、K4 存活者偏差記一行到 LEDGER 品質趨勢；比上一
      .venv/bin/python verify_questions/pr_report.py --branch <branch> --new-body > /tmp/pr_body.md
      gh pr create --base main --head <branch> --title "verify_questions：資料品質驗證與修復（<分支主題>）" --body-file /tmp/pr_body.md
      ```
+   - **圖不放進表格**（手機上看不到，使用者 2026-12-31）：一張圖一段，由上往下排；自己加的圖也一樣。
    - **已經有 PR**：每次 push 之後重產三節並寫回：`.venv/bin/python verify_questions/pr_report.py --pr <PR> --update`。
    - 三節由腳本從已 push 的分支（`origin/<branch>`）的 git 歷史重產（圖：r1 起每一輪最後一個 commit 的題卡、`runs/`、LEDGER，用 `quality_summary.py` 的算法重算，維度分類與 N/A 格套用最新版本，前後同一口徑；issue 兩節：LEDGER Issues 表），放在 `<!-- dq-report:start … -->`／`<!-- dq-report:end -->` 標記之間，**不要手改標記之間的內容**；兩個 agent 重產的結果相同，後跑的覆蓋先跑的不會掉資料。標記外的其他章節（結果摘要、程式變更、CI、Review 重點、怎麼下指令）是選填，要改時讀最新的描述再改（`gh pr view <PR> --json body`），不要用舊的副本蓋掉對方剛寫的內容。
    - 修復 agent 在主目錄執行（`cd "$MAIN" && .venv/bin/python verify_questions/pr_report.py --pr <PR> --update`），跟上線、重爬同一個地方（§11.0 第 4 條）。

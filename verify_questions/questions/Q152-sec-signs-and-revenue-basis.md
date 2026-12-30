@@ -2,12 +2,12 @@
 id: Q152
 title: 用 SEC 財報比較各公司的成長與獲利時，數字的正負號和營收口徑是對的嗎？
 strategy: growth              # §5.1 成長
-status: passing
+status: failing
 stocks: []
 window: {since: 2009-07-01}
 pop_tables: [sec_financial, sec_filing, sec_event, openfun_company_version, company_basic_info_list]
 crawl: []                    # 唯讀：只檢查已載入的列
-issues: [I066]
+issues: [I066, I080]
 last_run: 2026-12-30
 ---
 
@@ -67,10 +67,10 @@ WHERE i.metric = 'net_income' AND i.value < 0 AND s.metric = 'diluted_shares' AN
 SELECT cik, accession_number, item_code, event_date, filing_date FROM pop.sec_event WHERE event_date > filing_date AND filing_date >= '2004-01-01'
 ```
 
-### C7 reasonableness — 公司登記的實收資本額大於 0、不超過章定資本額（7812、6969 除外）
+### C7 reasonableness — 公司登記的實收資本額大於 0、不超過章定資本額（無面額股的公司沒有章定資本額，是空值）
 ```sql
 SELECT stk_code, version_no, approval_date, authorized_capital, paid_in_capital FROM pop.openfun_company_version
-WHERE (paid_in_capital <= 0 OR paid_in_capital > authorized_capital) AND stk_code NOT IN ('7812', '6969')
+WHERE paid_in_capital <= 0 OR paid_in_capital > authorized_capital
 ```
 
 ### C8 cross-source — 歐噴最新的實收資本額，和證交所／櫃買中心公司基本資料相差不超過兩成
@@ -84,7 +84,7 @@ WHERE abs(b.paid_in_capital::NUMERIC / nullif(v.paid_in_capital, 0) - 1) > 0.2
 - C1：2012 年以來 10,712 份 10-K／10-Q 有 25 份沒有數字列。其中 22 份在 SEC `companyfacts` 完全沒有資料，另外 3 份（T、CHTR、VISN）有資料，但沒有產生新的版本；不是漏抓。CIK 1288776 是 Google Inc. 的舊登記號，2015 年起由 Alphabet（1652044）申報，所以排除。
 - C3：兩版互為相反數時，無法從資料判斷哪一版才對，只要求標成可疑。
 - C4：Snap-on 的營收含金融收入，最多比成本加毛利多 9%，所以門檻是 15%。
-- C7：7812、6969 的章定資本額只有數萬到數千萬，實收卻是數億元；推測填的是無面額股的股數，沒有向登記機關查證。6968 第 19 版的設立日（2021-02-04）晚於核准日（2020-12-24），原因未查明。
+- C7：2026-12-31 查登記原文，7812、6969 是無面額股，資本總額已改成空白，是程式沿用舊值（I080）。原本排除這兩家的例外已拿掉。6968 第 19 版的設立日（2021-02-04）晚於核准日（2020-12-24），原因未查明。
 - C8：兩邊更新時間不同，現金增資或減資期間會短暫不一致，目前最大差 13.7%。
 
 ## 歷次結果
@@ -92,3 +92,4 @@ WHERE abs(b.paid_in_capital::NUMERIC / nullif(v.paid_in_capital, 0) - 1) > 0.2
 | --- | --- | --- | --- |
 | 2026-12-29 | 4／8 PASS，C2、C3、C4、C5 FAIL | [run](../runs/2026-12-29_Q152_r153.md) | 第 153 輪：新題第一次執行。C2～C5 抓到同一類問題 → 開 [I066](../issues/I066-sec-sign-errors-and-revenue-before-eliminations.md)。C1 原版多 1 列（Google Inc. 的舊登記號），排除後 PASS。 |
 | 2026-12-30 | 8／8 PASS | 部署後回歸，I065～I073 |
+| 2026-12-31 | 7／8 PASS，C7 FAIL | [run](../runs/2026-12-31_Q152_r161.md) | 第 161 輪：C7 拿掉 6969、7812 的例外後抓到 33 列 → [I080](../issues/I080-authorized-capital-kept-after-it-was-withdrawn.md) |
