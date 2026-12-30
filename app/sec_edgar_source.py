@@ -563,7 +563,8 @@ def _wrong_dates(values: dict[tuple, dict[str, float]], chosen: dict[tuple, tupl
                 continue
             before = latest.get((metric, unit, *p))
             next_year = date.fromisoformat(p[1]) + timedelta(days=364)
-            if (p[1], value) in years or before and abs(value - before["value"]) > MIN_ERROR * abs(before["value"]) and any(
+            # GameStop's fourth quarter of 2024 did earn as much as the year: only what is never below zero can tell
+            if metric in NOT_NEGATIVE and (p[1], value) in years or before and abs(value - before["value"]) > MIN_ERROR * abs(before["value"]) and any(
                     v == value and abs((end - next_year).days) <= 10 for end, v in quarters):
                 out.add((metric, unit, *p))
     return out

@@ -203,6 +203,12 @@ def test_the_whole_year_filed_as_its_last_quarter_is_left_out(upstream):
     assert rows(fourth, "value", "is_derived") == [(210, True)]
 
 
+def test_a_last_quarter_that_earned_as_much_as_the_year_stays(upstream):
+    upstream.facts = d.company_facts(NetIncomeLoss=[d.fact(d.S, "2026-01-25", 60, d.FY, "2026-02-25", "10-K"),
+                                                    d.fact("2025-10-27", "2026-01-25", 60, d.FY, "2026-02-25", "10-K")])
+    assert rows(get(period_types=["quarter"]), "value", "is_derived") == [(60, False)]
+
+
 @pytest.mark.parametrize("again, expected", [
     (250, 100),                 # this year's quarter filed as last year's as well
     (240, 240),                 # a restatement
