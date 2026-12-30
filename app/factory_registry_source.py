@@ -41,7 +41,7 @@ from typing import Any, Optional
 import httpx
 
 from . import sources
-from .errors import UpstreamFetchError
+from .errors import BLOCK_PAGE_MARKER, UpstreamBlockedError, UpstreamFetchError, is_cloudflare_block_page
 from .local_dirs import STORES, local_dir
 from .request_deadline import run_with_deadline, shared
 from .sources import SourceError, _classify_http_exc, _record_source_error
@@ -274,9 +274,12 @@ async def _refresh() -> None:
             raise
         except (httpx.HTTPError, ValueError) as exc:     # ValueError includes UnicodeDecodeError
             status, message, limited = _classify_http_exc(exc, ZIP_URL)
+            blocked = isinstance(exc, httpx.HTTPStatusError) and is_cloudflare_block_page(exc.response)
+            if blocked:
+                message = f"{BLOCK_PAGE_MARKER} {message}"
             _record_source_error(SourceError(
                 source=SOURCE_NAME, url=ZIP_URL, status_code=status, message=message, is_rate_limited=limited))
-            raise UpstreamFetchError(f"登記工廠名錄 {ZIP_URL}: {message}") from exc
+            raise (UpstreamBlockedError if blocked else UpstreamFetchError)(f"登記工廠名錄 {ZIP_URL}: {message}") from exc
         _write_new(STORE_DIR / "last_check.json", json.dumps({"checked_on": today.isoformat()}).encode(), replace=True)
 
 

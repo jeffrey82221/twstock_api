@@ -1,7 +1,8 @@
 """Live tests of a source that blocks this host: "not verified" instead of "failed" (or "passed").
 
 Only Cloudflare's challenge page counts as a block (`app.errors.is_cloudflare_challenge`), and only the TAIFEX
-tests use that. The US trade tests are skipped the same way without CENSUS_API_KEY, the OpenFun tests without
+tests use that. The factory registry has its own rule: Cloudflare's block page (`is_cloudflare_block_page`), which that
+site has shown GitHub's machines since 2026-12-30. The US trade tests are skipped the same way without CENSUS_API_KEY, the OpenFun tests without
 OPENFUN_TOKEN (tests/openfun_live.py), the SEC tests without SEC_USER_AGENT, the Finnhub tests without
 FINNHUB_API_KEY (tests/finnhub_live.py), and the UN Comtrade tests without COMTRADE_API_KEY or when its daily quota is used up (tests/comtrade_live.py). A blocked test is skipped
 with `NOT VERIFIED` in its reason; every other error still fails. In a PR from this repository a missing key fails too
@@ -21,16 +22,20 @@ from typing import Callable, Mapping, Optional
 
 import pytest
 
-from app.errors import CHALLENGE_MARKER
+from app.errors import BLOCK_PAGE_MARKER, CHALLENGE_MARKER
 
 NOT_VERIFIED = "NOT VERIFIED"
 _BLOCKED_ERROR = re.compile(rf"source=TAIFEX status=403 .* :: {re.escape(CHALLENGE_MARKER)}")
 _ROUTE_STATUS = re.compile(r'"GET /api/(?:market-derivatives-summary|taiwan-vix-estimate)\S* HTTP/[\d.]+" (\d{3})')
 
 
-def skip_not_verified(detail: str) -> None:
+_FACTORY_BLOCKED = re.compile(rf"source=FactoryRegistry status=403 .* :: {re.escape(BLOCK_PAGE_MARKER)}")
+_FACTORY_STATUS = re.compile(r'"GET /api/factory-registry/\S* HTTP/[\d.]+" (\d{3})')
+
+
+def skip_not_verified(detail: str, page: str = "challenge") -> None:
     detail = " ".join(detail.split())[:300]
-    pytest.skip(f"{NOT_VERIFIED}: the upstream blocked this host with a Cloudflare challenge page: {detail}")
+    pytest.skip(f"{NOT_VERIFIED}: the upstream blocked this host with a Cloudflare {page} page: {detail}")
 
 
 def key_missing(name: str) -> None:
@@ -80,9 +85,18 @@ def skip_without_sec_contact() -> None:
 def taifex_block_in_api_log(log: str) -> Optional[str]:
     """The first blocked request in `log`, if the challenge explains every failure there: each TAIFEX source error
     is a challenge and each answer of the TAIFEX route is the 502 for it. Otherwise None."""
-    errors = [line for line in log.splitlines() if "[source-error] source=TAIFEX" in line]
-    statuses = _ROUTE_STATUS.findall(log)
-    if errors and all(_BLOCKED_ERROR.search(e) for e in errors) and statuses and set(statuses) == {"502"}:
+    return _block_in_api_log(log, "[source-error] source=TAIFEX", _BLOCKED_ERROR, _ROUTE_STATUS, "502")
+
+
+def factory_block_in_api_log(log: str) -> Optional[str]:
+    """The same for the factory registry: every source error of any source is its block page, every answer the 503 for it."""
+    return _block_in_api_log(log, "[source-error]", _FACTORY_BLOCKED, _FACTORY_STATUS, "503")
+
+
+def _block_in_api_log(log: str, prefix: str, blocked: re.Pattern, route: re.Pattern, answer: str) -> Optional[str]:
+    errors = [line for line in log.splitlines() if prefix in line]
+    statuses = route.findall(log)
+    if errors and all(blocked.search(e) for e in errors) and statuses and set(statuses) == {answer}:
         return errors[0]
     return None
 

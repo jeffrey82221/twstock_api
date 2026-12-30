@@ -405,6 +405,17 @@ def _skip_if_taifex_blocked(view: str, log_offset: int) -> None:
         skip_not_verified(f"poc.{view}: {blocked}")
 
 
+def _skip_if_factory_blocked(view: str, log_offset: int) -> None:
+    """The same for the factory registry, whose block page leaves its views without a row."""
+    from tests.ci_groups import live_sql_group
+    from tests.upstream_block import factory_block_in_api_log, skip_not_verified
+
+    if live_sql_group(view) == "factory":
+        blocked = factory_block_in_api_log(_api_log_since(log_offset))
+        if blocked:
+            skip_not_verified(f"poc.{view}: {blocked}", "block")
+
+
 def _prepare_sec(view: str) -> None:
     """The sec views read only what was downloaded: have the API download one company first (3 requests to the SEC), then
     read a few of its filings (tests/sec_live.py, 4 requests; the API reads the same folder). The annual report views need one filing (3 requests).
@@ -942,6 +953,8 @@ def test_view_select_one_row_succeeds(live_app_server, live_poc_schema, live_gro
             pytrace=False,
         )
 
+    if row is None:
+        _skip_if_factory_blocked(view, log_offset)
     assert row is not None, (
         f"poc.{view} 回傳 0 列，預期至少 1 列（{select_sql}）\n\n"
         f"--- API running log (最後 {_API_LOG_TAIL_LINES} 行) ---\n{_api_log_tail()}"

@@ -123,6 +123,7 @@ jobs:
       sec: ${{ steps.live.outputs.sec }}  # same, by the sec group
       sec-annual: ${{ steps.live.outputs.sec-annual }}  # same, by the sec-annual group
       finnhub: ${{ steps.live.outputs.finnhub }}  # same, by the finnhub group
+      factory: ${{ steps.live.outputs.factory }}  # same, by the factory group
     strategy:
       fail-fast: false
       matrix:
@@ -168,6 +169,7 @@ jobs:
       comtrade: ${{ steps.live.outputs.comtrade }}  # same, by the comtrade group
       sec: ${{ steps.live.outputs.sec }}  # same, by the sec group
       finnhub: ${{ steps.live.outputs.finnhub }}  # same, by the finnhub group
+      factory: ${{ steps.live.outputs.factory }}  # same, by the factory group
     strategy:
       fail-fast: false
       matrix:
@@ -204,7 +206,7 @@ jobs:
 
   # The "... live data verified" jobs below pass only when both live jobs of their source really asked the upstream;
   # "Skipped" = NOT verified. In a PR from this repository a missing secret fails the live jobs (REQUIRE_LIVE_KEYS), so
-  # what can still be skipped there is a TAIFEX challenge page and a used-up UN Comtrade quota.
+  # what can still be skipped there is a TAIFEX challenge page, a block page of the factory registry and a used-up UN Comtrade quota.
 
   # A challenge page of a TAIFEX source does not fail the taifex jobs above, so their green check alone does
   # not mean the data was checked. This one passes only when it was; "Skipped" = NOT verified. It covers what the
@@ -216,6 +218,16 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - run: echo "TAIFEX live-sql and upstream contract tests all ran against the real sources and passed."
+
+  # The factory registry's site refuses GitHub's machines at times (2026-12-30). Its block page does not fail the factory
+  # jobs, so only this check says that the data was read; "Skipped" = NOT verified, run the factory group locally instead.
+  factory-live-verified:
+    name: "factory live data verified"
+    needs: [test-live-sql, test-upstream]
+    if: ${{ !cancelled() && needs.test-live-sql.outputs.factory == 'verified' && needs.test-upstream.outputs.factory == 'verified' }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "The factory registry live-sql and upstream contract tests all ran against the real source and passed."
 
   # The Census API needs a key. It is the repository secret CENSUS_API_KEY; without it (a fork's PR never has it) the
   # us-trade tests above are skipped, and their green check does not mean the data was checked. "Skipped" = NOT verified.

@@ -14,7 +14,7 @@ class UpstreamFetchError(Exception):
 
 
 class UpstreamBlockedError(UpstreamFetchError):
-    """The upstream answered with a Cloudflare challenge page instead of data.
+    """The upstream answered with a Cloudflare challenge page (TAIFEX) or block page (factory registry) instead of data.
 
     Same handling as `UpstreamFetchError` (5xx, never cached); the separate type lets the live tests tell
     "this host is blocked, nothing was checked" from "the upstream or our code is broken".
@@ -33,6 +33,19 @@ def is_cloudflare_challenge(response) -> bool:
         and response.headers.get("cf-mitigated", "").strip().lower() == "challenge"
         and "<title>just a moment...</title>" in response.text[:2000].lower()
     )
+
+
+# Same purpose, for a firewall that refuses this host.
+BLOCK_PAGE_MARKER = "[cloudflare-block-page]"
+
+
+def is_cloudflare_block_page(response) -> bool:
+    """True only for the page Cloudflare shows a host that the site's firewall refuses: HTTP 403 from a Cloudflare
+    server, with Cloudflare's error template and its name in the title. A 403 of the site itself is False."""
+    page = response.text.lower()
+    title = page.partition("<title>")[2].partition("</title>")[0]
+    return (response.status_code == 403 and response.headers.get("server", "").strip().lower() == "cloudflare"
+            and "cloudflare" in title and "cf-error-details" in page)
 
 
 class UpstreamQuotaError(UpstreamFetchError):
