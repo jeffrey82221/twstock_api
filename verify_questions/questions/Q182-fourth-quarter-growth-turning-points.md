@@ -59,7 +59,22 @@ m AS (SELECT a.* FROM q a WHERE a.previous_value IS NOT NULL AND a.value <> a.pr
 SELECT cik, accession_number, period_start, period_end, count(DISTINCT family) AS families FROM m GROUP BY 1, 2, 3, 4 HAVING count(DISTINCT family) >= 2
 ```
 
+### C7 reasonableness — 更正過的金額，不會變成相差 2～4 年同期的金額
+```sql
+WITH q AS MATERIALIZED (SELECT cik, metric, unit, period_type, period_start, period_end, value, previous_value, accession_number FROM pop.sec_financial WHERE period_start IS NOT NULL AND value <> 0 AND NOT is_derived AND unit = 'USD')
+SELECT cik, metric, period_start, period_end, accession_number, round(value/1e6,3) FROM q a WHERE previous_value IS NOT NULL AND value <> previous_value AND abs(value - previous_value) >= 5000 * power(10::numeric, length(trunc(abs(value))::text) - length(rtrim(trunc(abs(value))::text, '0'))) AND EXISTS (SELECT 1 FROM q b, generate_series(2, 4) AS n WHERE b.cik = a.cik AND b.metric = a.metric AND b.period_type = a.period_type AND b.value = a.value AND abs(abs(b.period_end - a.period_end) - 365.25 * n) <= 10)
+```
+
+### C8 consistency — 每股盈餘等於淨利 ÷ 股數；更正後不符、又等於別年同期的，是別年的數字
+```sql
+WITH v AS MATERIALIZED (SELECT DISTINCT ON (cik, metric, period_type, period_start, period_end) cik, metric, period_type, period_start, period_end, value, previous_value, accession_number FROM pop.sec_financial WHERE metric IN ('eps_diluted', 'net_income', 'diluted_shares') AND period_start IS NOT NULL ORDER BY cik, metric, period_type, period_start, period_end, available_at DESC),
+e AS MATERIALIZED (SELECT cik, period_type, period_start, period_end, max(value) FILTER (WHERE metric = 'eps_diluted') AS eps, max(previous_value) FILTER (WHERE metric = 'eps_diluted') AS before, max(accession_number) FILTER (WHERE metric = 'eps_diluted') AS accession_number, max(value) FILTER (WHERE metric = 'net_income') / nullif(max(value) FILTER (WHERE metric = 'diluted_shares'), 0) AS own FROM v GROUP BY 1, 2, 3, 4)
+SELECT a.cik, a.period_start, a.period_end, a.accession_number, a.before, a.eps, round(a.own, 3) AS income_per_share FROM e a JOIN e b ON b.cik = a.cik AND b.period_type = a.period_type AND b.eps = a.eps AND abs(b.eps - b.own) <= 0.01 + 0.05 * abs(b.own) AND abs(b.period_end - a.period_end) BETWEEN 354 AND 1471 AND abs(b.period_end - a.period_end - 365.25 * round((b.period_end - a.period_end) / 365.25)) <= 10
+WHERE abs(a.eps - a.before) >= 0.1 AND abs(a.before - a.own) <= 0.01 + 0.05 * abs(a.own) AND abs(a.eps - a.own) > 0.02 + 0.15 * abs(a.own)
+```
+
 ## 已知限制
+- C7 的金額要移動 5,000 個最小單位以上才算，差距小的可能是巧合。C8 看不出股票分割：分割後的每股盈餘剛好等於別年的，會誤報（名單外 2,150 家公司有約 10 列，名單內沒有）。
 - Alphabet 第四季營收：[2020](https://abc.xyz/investor/static/pdf/2020Q4_alphabet_earnings_release.pdf) 56,898、[2021](https://abc.xyz/investor/static/pdf/2021Q4_alphabet_earnings_release.pdf) 75,325 百萬美元。
 - C6 把淨利、含少數股權的淨利與每股盈餘算成一種：它們一起變動，剛好相同不算證據。
 - C1 不看淨利：前三季合計接近 0 時，第四季淨利可以等於全年（例如 GameStop 2024 年）。
@@ -70,4 +85,5 @@ SELECT cik, accession_number, period_start, period_end, count(DISTINCT family) A
 | --- | --- | --- | --- |
 | 2026-12-30 | 2／5 PASS | [run](../runs/2026-12-30_Q182_r160.md) | 第 160 輪：新題第一次執行。C1、C2、C3 FAIL |
 | 2026-12-30 | 4／5 PASS | [run](../runs/2026-12-30_Q182_r160_deploy.md) | I075、I076 部署並重載後。C2 FAIL（110 → 12 列）；C2 加強後（同日）是 29 列 |
+| 2026-12-31 | 4／8 PASS | [run](../runs/2026-12-31_Q182_r160_column.md) | 再加 C7（2 列）、C8（15 列），都 FAIL，等同一個修復 |
 | 2026-12-31 | 4／6 PASS | [run](../runs/2026-12-31_Q182_r160_column.md) | 新增 C6。C2（29 列）、C6（22 列）FAIL，等 I076 的後續修復部署 |

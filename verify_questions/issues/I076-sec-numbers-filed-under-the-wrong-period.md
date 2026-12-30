@@ -42,3 +42,5 @@ SELECT period_type, period_start, period_end, value / 1e6 AS million, concept, f
 2026-12-30：PR #141 已部署並重載 37 家公司。Q182 C1、C3 通過，C2 由 110 列降到 12 列。剩下的是兩年單季對調（Amazon 2012）與單季加總不再等於全年（Stanley Black & Decker、Mercury），另外 QuantResearchAgent 獨立核對，發現差距小於 2% 的錯標（Itron、Stanley Black & Decker 2014）；C2 加強後共 29 列。第二次修復見 [PR #143](https://github.com/jeffrey82221/twstock_api/pull/143)，合併、部署並重載 7 家後再關。
 
 2026-12-31：用名單外的公司驗證修復規則，發現錯標也發生在全年、累計、每股盈餘與股數，Q182 新增 C6（22 列）。PR #143 一併修復，重載的公司由 7 家增加到 15 家。
+
+2026-12-31（二）：QuantResearchAgent 核對發現相差 2～4 年、只有每股盈餘的錯標沒有涵蓋。Q182 新增 C7（2 列）、C8（15 列）。PR #143 一併修復，並用另外 800 家沒看過的公司驗證，重載的公司增加到 17 家。
