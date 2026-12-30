@@ -2,6 +2,7 @@
 import httpx
 import pytest
 
+from app.errors import UpstreamFetchError
 from tests import live_retry
 
 
@@ -70,3 +71,31 @@ def test_get_does_not_repeat_a_refused_request(monkeypatch, status):
     with pytest.raises(httpx.HTTPStatusError):
         live_retry.get("https://x.test", sleep=lambda s: None)
     assert left == [200]
+
+
+def _failing(*causes):
+    """A source function of the app that fails with these causes, then answers."""
+    left = list(causes)
+
+    def fetch():
+        if left:
+            raise UpstreamFetchError("x") from left.pop(0)
+        return "answer"
+    return fetch, left
+
+
+def test_call_asks_again_after_a_lost_connection():
+    fetch, left = _failing(httpx.ReadTimeout("t"), httpx.ConnectError("dns"))
+    assert live_retry.call(fetch, sleep=lambda s: None) == "answer" and not left
+
+
+@pytest.mark.parametrize("causes, unused", [
+    ([httpx.ReadTimeout("t")] * 4, 1),                                  # the last try
+    ([None, None], 1),                                                  # refused, or the quota is used up
+    ([ValueError("not JSON"), None], 1),
+])
+def test_call_gives_up(causes, unused):
+    fetch, left = _failing(*causes)
+    with pytest.raises(UpstreamFetchError):
+        live_retry.call(fetch, sleep=lambda s: None)
+    assert len(left) == unused

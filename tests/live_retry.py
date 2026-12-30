@@ -10,9 +10,13 @@ from __future__ import annotations
 
 import re
 import time
-from typing import Callable, Optional
+from typing import Callable, Optional, TypeVar
 
 import httpx
+
+from app.errors import UpstreamFetchError
+
+T = TypeVar("T")
 
 TRIES = 3
 WAIT_S = 10
@@ -48,5 +52,18 @@ def get(url: str, *, sleep: Callable[[float], None] = time.sleep, **kwargs) -> h
             if n == TRIES or isinstance(exc, httpx.HTTPStatusError) and exc.response.status_code < 500:
                 raise
             print(f"[live-retry] try {n}/{TRIES}: {type(exc).__name__}")
+        sleep(WAIT_S * n)
+    raise AssertionError("unreachable")
+
+
+def call(fetch: Callable[[], T], *, sleep: Callable[[float], None] = time.sleep) -> T:
+    """`fetch()`, a source function of the app that sends one request, asked again only after a lost connection."""
+    for n in range(1, TRIES + 1):
+        try:
+            return fetch()
+        except UpstreamFetchError as exc:
+            if n == TRIES or not isinstance(exc.__cause__, httpx.TransportError):
+                raise
+            print(f"[live-retry] try {n}/{TRIES}: {type(exc.__cause__).__name__}")
         sleep(WAIT_S * n)
     raise AssertionError("unreachable")
