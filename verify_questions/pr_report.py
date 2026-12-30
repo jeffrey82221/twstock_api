@@ -228,9 +228,11 @@ def chart(title, data, ymin, ymax, unit, color=BLUE, size=BIG):
                     "xAxis": {"labelFontSize": 11}, "yAxis": {"labelFontSize": 11}},
     }
     values = ", ".join(fmt(v) for _, v in data)
+    # 手機上 GitHub 的縮放按鈕會蓋住小圖的標題，所以小圖的標題寫在圖的上方
+    above, inside = (f"**{title}**\n\n", "") if size == SMALL else ("", f'    title "{title}"\n')
     return (
-        f"```mermaid\n%%{{init: {json.dumps(init, ensure_ascii=False)}}}%%\nxychart-beta\n"
-        f'    title "{title}"\n    x-axis "輪" {data[0][0]} --> {data[-1][0]}\n    y-axis "{unit}" {ymin} --> {ymax}\n'
+        f"{above}```mermaid\n%%{{init: {json.dumps(init, ensure_ascii=False)}}}%%\nxychart-beta\n"
+        f'{inside}    x-axis "輪" {data[0][0]} --> {data[-1][0]}\n    y-axis "{unit}" {ymin} --> {ymax}\n'
         f"    line [{values}]\n```\n"
     )
 

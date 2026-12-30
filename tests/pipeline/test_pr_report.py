@@ -127,7 +127,9 @@ class ChartTest(unittest.TestCase):
         out = pr_report.stack([one, one])
         self.assertNotIn("<t", out)
         self.assertEqual(out.count("```mermaid"), 2)
-        self.assertIn("```\n\n```mermaid", out)
+        self.assertIn("```\n\n**a**\n\n```mermaid", out)
+        self.assertNotIn('title "a"', out)
+        self.assertIn('title "a"', pr_report.chart("a", [(1, 1), (2, 2)], 0, 5, "條"))
 
 
 class IssueSectionsTest(unittest.TestCase):
