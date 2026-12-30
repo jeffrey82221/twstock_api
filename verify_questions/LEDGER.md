@@ -268,7 +268,7 @@
 | [I073](issues/I073-trailing-twelve-months-labelled-annual.md) | S1 | 一致性、準確性 | L1 | Amazon 的滾動 12 個月標成會計年度，會計季幾乎全錯；另 5 家少量 | closed（2026-12-30 部署） |
 | [I074](issues/I074-tests-write-into-real-stores.md) | S1 | 準確性 | L1 | 測試檔單獨執行時，虛構的資料會寫進真實的本機資料夾，之後被載入資料庫 | closed（2026-12-30 部署，Q171 6／6） |
 | [I075](issues/I075-sec-quarters-missing-after-a-rename.md) | S2 | 完整性 | L1 | 美股財報換科目名稱後，第四季等單季數字沒有推算（Alphabet、NVIDIA 等 43 季） | closed（2026-12-30 部署並重載，Q179 6／6） |
-| [I076](issues/I076-sec-numbers-filed-under-the-wrong-period.md) | S1 | 準確性、一致性 | L0＋L1 | 申報檔把金額標到錯的期間或科目，蓋掉正確數字（Oracle、Teledyne、Amazon、AT&T 等 15 家） | diagnosed（[PR #141](https://github.com/jeffrey82221/twstock_api/pull/141) 已部署，Q182 C2 剩 12 列；第二次修復 [PR #143](https://github.com/jeffrey82221/twstock_api/pull/143) 待合併與部署） |
+| [I076](issues/I076-sec-numbers-filed-under-the-wrong-period.md) | S1 | 準確性、一致性 | L0＋L1 | 申報檔把金額標到錯的期間或科目，蓋掉正確數字（Oracle、Teledyne、Amazon、AT&T 等 15 家） | diagnosed（[PR #141](https://github.com/jeffrey82221/twstock_api/pull/141) 已部署，Q182 C2 剩 12 列，斷言加強後 29 列；第二次修復 [PR #143](https://github.com/jeffrey82221/twstock_api/pull/143) 待合併與部署） |
 
 ## 維度矩陣（pop 表 × DAMA 維度）
 
@@ -538,12 +538,12 @@
 - **新的檢查方式**：前後一天的相關比較（抓日期錯位）、事件日反應、對理論值的迴歸、同一量的兩種算法、公告後有沒有後續、公告內文對登記金額。相關與迴歸歸在合理性、一致性、時點正確性，不算準確性。
 - **I076（S1）**：公司申報檔把金額標到錯的期間或科目，[PR #141](https://github.com/jeffrey82221/twstock_api/pull/141) 修復中。
 - **I075（S2）**：換科目名稱後缺單季，同一個 PR。
-- **部署後（同日）**：37 家公司重載（財報 338,816 → 338,748 列），I075 關閉。I076 還剩 12 列，是另外兩種標錯方式，[PR #143](https://github.com/jeffrey82221/twstock_api/pull/143) 修復中。
+- **部署後（同日）**：37 家公司重載（財報 338,816 → 338,748 列），I075 關閉。I076 還剩 12 列；C2 加強成也看小於 2% 的錯標後是 29 列，[PR #143](https://github.com/jeffrey82221/twstock_api/pull/143) 修復中。
 - **放入錯值**（唯讀）：29 種錯誤（日期錯一天、少一次配息、股數多 2%、殖利率期別對調等）都有斷言變成 FAIL。
 - **修復同步**：I074 已部署，Q171 6／6，關閉。Q171 C5 改寫（原本查詢超過 4 分鐘，現在整題 4 秒）。
 - **盤點（指令 1）**：24 小時 912 次請求、0 次 5xx，沒有新的全空欄位或重複。
 - **PIT 稽核（指令 9）**：exit 0。
-- **待修 issue（依 §7.4）**：[I076](issues/I076-sec-numbers-filed-under-the-wrong-period.md)，等使用者同意合併 PR #143、部署並重載 4 家。
+- **待修 issue（依 §7.4）**：[I076](issues/I076-sec-numbers-filed-under-the-wrong-period.md)，等使用者同意合併 PR #143、部署並重載 7 家。
 - **已知限制**：台股日線、估值與籌碼只有抽樣的公司與日期，還不能出全市場選股題。
 - **矩陣缺列**：`delisted_company_list`、`finmind_news_daily`、`listed_company_list`、`ohlcv_daily_current`、`openfun_company_board_seat`、`sec_tw_alias_list` 在維度矩陣沒有自己的列（部分併在相近的表，例如 `finmind_news_daily` 併在 `finmind_news`）。`openfun_company_board_seat` 完全沒有列到，表覆蓋沒有算到 Q178；下一輪逐表確認並補上。
 - **下一輪**：台股的投資題（營收公布後反應、減資與財報惡化、籌碼與股價背離），以及能用現有資料回測的跨市場題。

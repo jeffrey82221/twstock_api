@@ -29,10 +29,11 @@ SELECT q.cik, q.metric, q.period_end, q.accession_number FROM pop.sec_financial 
 WHERE q.period_type = 'quarter' AND a.period_type = 'annual' AND q.metric IN ('revenue', 'cost_of_revenue') AND q.value = a.value AND abs(q.value) >= 1e6
 ```
 
-### C2 temporal — 更正過的單季金額，不會剛好變成次年同季的金額（和原值差 2% 以上時）
+### C2 temporal — 更正過的單季金額，不會變成次年同季的金額（差距 2% 以內時，要同一份 10-K 有兩個以上或金額有 5 位以上有效數字才算，其餘可能是巧合）
 ```sql
-WITH q AS (SELECT DISTINCT cik, metric, unit, period_end, value, previous_value, change_type, accession_number FROM pop.sec_financial WHERE period_type = 'quarter' AND metric IN ('revenue', 'gross_profit', 'net_income', 'operating_income', 'capital_expenditure', 'operating_cash_flow'))
-SELECT a.cik, a.metric, a.period_end, a.accession_number FROM q a WHERE a.previous_value IS NOT NULL AND abs(a.value - a.previous_value) > 0.02 * abs(a.previous_value) AND a.value <> 0 AND EXISTS (SELECT 1 FROM q b WHERE b.cik = a.cik AND b.metric = a.metric AND b.unit = a.unit AND b.value = a.value AND b.period_end BETWEEN a.period_end + 354 AND a.period_end + 374)
+WITH q AS MATERIALIZED (SELECT DISTINCT cik, metric, unit, period_end, value, previous_value, form, accession_number FROM pop.sec_financial WHERE period_type = 'quarter' AND metric IN ('revenue', 'gross_profit', 'net_income', 'operating_income', 'capital_expenditure', 'operating_cash_flow')),
+m AS (SELECT a.*, abs(a.value - a.previous_value) > 0.02 * abs(a.previous_value) AS far, count(*) OVER (PARTITION BY a.accession_number) AS in_filing FROM q a WHERE a.previous_value IS NOT NULL AND a.value <> a.previous_value AND a.value <> 0 AND EXISTS (SELECT 1 FROM q b WHERE b.cik = a.cik AND b.metric = a.metric AND b.unit = a.unit AND b.value = a.value AND b.period_end BETWEEN a.period_end + 354 AND a.period_end + 374))
+SELECT cik, metric, period_end, accession_number FROM m WHERE far OR (form = '10-K' AND (in_filing >= 2 OR length(rtrim(trunc(abs(value))::text, '0')) >= 5))
 ```
 
 ### C3 accuracy — Alphabet 2020、2021 年第四季營收和公司公布的相同
@@ -60,4 +61,4 @@ SELECT f.cik, f.metric, f.period_end FROM pop.sec_financial f JOIN (SELECT DISTI
 | 日期 | 結果 | 紀錄 | 說明 |
 | --- | --- | --- | --- |
 | 2026-12-30 | 2／5 PASS | [run](../runs/2026-12-30_Q182_r160.md) | 第 160 輪：新題第一次執行。C1、C2、C3 FAIL |
-| 2026-12-30 | 4／5 PASS | [run](../runs/2026-12-30_Q182_r160_deploy.md) | I075、I076 部署並重載後。C2 FAIL（110 → 12 列） |
+| 2026-12-30 | 4／5 PASS | [run](../runs/2026-12-30_Q182_r160_deploy.md) | I075、I076 部署並重載後。C2 FAIL（110 → 12 列）；C2 加強後（同日）是 29 列 |
