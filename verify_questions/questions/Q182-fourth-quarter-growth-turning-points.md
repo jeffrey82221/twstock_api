@@ -7,7 +7,7 @@ stocks: []
 window: {}
 pop_tables: [sec_financial, sec_filing]
 crawl: []                    # 唯讀：只用已載入的列
-issues: [I075, I076]
+issues: [I076]
 last_run: 2026-12-30
 ---
 
@@ -60,3 +60,4 @@ SELECT f.cik, f.metric, f.period_end FROM pop.sec_financial f JOIN (SELECT DISTI
 | 日期 | 結果 | 紀錄 | 說明 |
 | --- | --- | --- | --- |
 | 2026-12-30 | 2／5 PASS | [run](../runs/2026-12-30_Q182_r160.md) | 第 160 輪：新題第一次執行。C1、C2、C3 FAIL |
+| 2026-12-30 | 4／5 PASS | [run](../runs/2026-12-30_Q182_r160_deploy.md) | I075、I076 部署並重載後。C2 FAIL（110 → 12 列） |

@@ -184,10 +184,10 @@
 | [Q176](questions/Q176-us-market-valuation-regime.md) | 估值 | 美股整體本益比現在貴嗎？中位數在過去 15 年的什麼位置？ | passing | 2026-12-30 | — |
 | [Q177](questions/Q177-tx-futures-overnight-hedge.md) | 市場 | 前一晚美股大跌，隔天開盤前該不該用臺指期避險？VIX 試算值能當訊號嗎？ | passing | 2026-12-30 | — |
 | [Q178](questions/Q178-board-governance-screen.md) | 治理 | 選股時要排除公司治理薄弱的公司：誰的獨立董事太少、誰沒有監督機制？ | passing | 2026-12-30 | — |
-| [Q179](questions/Q179-cloud-capex-nvidia-taiwan-chain.md) | 成長 | 四大雲端公司的資本支出還在加速嗎？NVIDIA 營收與美國自台灣進口的伺服器跟上了嗎？ | failing | 2026-12-30 | [I075](issues/I075-sec-quarters-missing-after-a-rename.md) |
+| [Q179](questions/Q179-cloud-capex-nvidia-taiwan-chain.md) | 成長 | 四大雲端公司的資本支出還在加速嗎？NVIDIA 營收與美國自台灣進口的伺服器跟上了嗎？ | passing | 2026-12-30 | [I075](issues/I075-sec-quarters-missing-after-a-rename.md) |
 | [Q180](questions/Q180-news-attention-volatility.md) | 事件 | 新聞量突然變多的美股，波動會變大嗎？可以用來挑選擇權標的嗎？ | passing | 2026-12-30 | — |
 | [Q181](questions/Q181-buyback-signal-and-follow-through.md) | 事件 | 公司宣布買回庫藏股是利多嗎？宣布之後有沒有真的執行、註銷？ | passing | 2026-12-30 | — |
-| [Q182](questions/Q182-fourth-quarter-growth-turning-points.md) | 體質 | 美股第四季的單季營收是加速還是轉弱？每一季的數字是那一季的嗎？ | failing | 2026-12-30 | [I075](issues/I075-sec-quarters-missing-after-a-rename.md)、[I076](issues/I076-sec-numbers-filed-under-the-wrong-period.md) |
+| [Q182](questions/Q182-fourth-quarter-growth-turning-points.md) | 體質 | 美股第四季的單季營收是加速還是轉弱？每一季的數字是那一季的嗎？ | failing | 2026-12-30 | [I076](issues/I076-sec-numbers-filed-under-the-wrong-period.md) |
 
 ## Issues
 
@@ -267,8 +267,8 @@
 | [I072](issues/I072-rebuild-drops-table-before-answers.md) | S2 | 完整性 | L6 | 重建衍生表先刪舊表，上游失敗的列存成空值 | closed（2026-12-30 部署） |
 | [I073](issues/I073-trailing-twelve-months-labelled-annual.md) | S1 | 一致性、準確性 | L1 | Amazon 的滾動 12 個月標成會計年度，會計季幾乎全錯；另 5 家少量 | closed（2026-12-30 部署） |
 | [I074](issues/I074-tests-write-into-real-stores.md) | S1 | 準確性 | L1 | 測試檔單獨執行時，虛構的資料會寫進真實的本機資料夾，之後被載入資料庫 | closed（2026-12-30 部署，Q171 6／6） |
-| [I075](issues/I075-sec-quarters-missing-after-a-rename.md) | S2 | 完整性 | L1 | 美股財報換科目名稱後，第四季等單季數字沒有推算（Alphabet、NVIDIA 等 43 季） | diagnosed（方案 A，[PR #141](https://github.com/jeffrey82221/twstock_api/pull/141) 待合併與部署） |
-| [I076](issues/I076-sec-numbers-filed-under-the-wrong-period.md) | S1 | 準確性、一致性 | L0＋L1 | 申報檔把金額標到錯的期間或科目，蓋掉正確數字（Oracle、Teledyne、Amazon、AT&T 等 15 家） | diagnosed（方案 A，[PR #141](https://github.com/jeffrey82221/twstock_api/pull/141) 待合併與部署） |
+| [I075](issues/I075-sec-quarters-missing-after-a-rename.md) | S2 | 完整性 | L1 | 美股財報換科目名稱後，第四季等單季數字沒有推算（Alphabet、NVIDIA 等 43 季） | closed（2026-12-30 部署並重載，Q179 6／6） |
+| [I076](issues/I076-sec-numbers-filed-under-the-wrong-period.md) | S1 | 準確性、一致性 | L0＋L1 | 申報檔把金額標到錯的期間或科目，蓋掉正確數字（Oracle、Teledyne、Amazon、AT&T 等 15 家） | diagnosed（[PR #141](https://github.com/jeffrey82221/twstock_api/pull/141) 已部署，Q182 C2 剩 12 列；第二次修復 [PR #143](https://github.com/jeffrey82221/twstock_api/pull/143) 待合併與部署） |
 
 ## 維度矩陣（pop 表 × DAMA 維度）
 
@@ -313,7 +313,7 @@
 | `sec_event` | 事件 | Q140-C1 ✓；Q140-C2 ✓；Q168-C1 ✓；Q173-C1 ✓ | Q140-C3 ✓；Q149-C2 ✓；Q173-C2 ✓ | Q165-C2 ✓；Q165-C3 ✓；Q165-C4 ✓ | Q140-C5 ✓；Q173-C3 ✓ | Q140-C4 ✓；Q152-C6 ✓；Q158-C6 ✓；Q163-C2 ✓；Q168-C7 ✓ | Q173-C4 ✓ | Q151-C3 ✓；Q158-C4 ✓；Q158-C5 ✓；Q168-C5 ✓ | Q166-C5 ✓ | Q149-C5 ✓（raw） | Q173-C5 ✓ |
 | `sec_filing` | 基本面 | Q138-C9 ✓；Q139-C5 ✓；Q140-C2 ✓；Q145-C1 ✓；Q146-C1 ✓；Q152-C1 ✓；Q163-C8 ✓；Q165-C1 ✓；Q168-C1 ✓；Q173-C1 ✓ | Q138-C5 ✓；Q149-C2 ✓ | Q151-C1 ✓；Q163-C4 ✓；Q165-C2 ✓；Q165-C3 ✓；Q169-C8 ✓ | Q138-C2 ✓；Q138-C3 ✓；Q139-C1 ✓；Q140-C5 ✓；Q145-C4 ✓；Q146-C4 ✓；Q146-C7 ✓；Q148-C2 ✓；Q158-C3 ✓；Q182-C5 ✓ | Q158-C6 ✓；Q158-C8 ✓；Q160-C6 ✓；Q163-C2 ✓ | Q148-C4 ✓；Q170-C5 ✓ | Q151-C3 ✓；Q154-C6 ✓；Q158-C4 ✓；Q158-C5 ✓；Q163-C1 ✓；Q169-C1 ✓ | — | Q149-C5 ✓（raw） | Q165-C7 ✓；Q173-C5 ✓ |
 | `sec_filing_scan` | 基本面 | Q139-C5 ✓；Q158-C7 ✓；Q168-C1 ✓ | Q149-C2 ✓ | Q165-C2 ✓；Q165-C3 ✓ | — | Q160-C6 ✓ | — | Q139-C6 ✓；Q151-C3 ✓；Q158-C4 ✓；Q163-C1 ✓ | — | Q149-C5 ✓（raw） | Q163-C5 ✓ |
-| `sec_financial` | 總經 | Q137-C1 ✓；Q138-C9 ✓；Q152-C1 ✓；Q168-C1 ✓；Q169-C3 ✓；Q179-C1 ✗；Q182-C4 ✓ | Q138-C4 ✓；Q149-C2 ✓ | Q165-C2 ✓；Q165-C3 ✓；Q169-C8 ✓ | Q138-C1 ✓；Q138-C2 ✓；Q138-C3 ✓；Q179-C6 ✓；Q182-C5 ✓ | Q138-C7 ✓；Q138-C8 ✓；Q160-C6 ✓；Q169-C4 ✓；Q169-C7 ✓；Q179-C4 ✓ | Q137-C2 ✓；Q137-C3 ✓；Q138-C10 ✓；Q138-C12 ✓；Q148-C4 ✓；Q154-C2 ✓；Q154-C3 ✓；Q169-C2 ✓；Q170-C5 ✓；Q179-C3 ✓；Q182-C3 ✗ | Q137-C4 ✓；Q138-C6 ✓；Q138-C11 ✓；Q150-C3 ✓；Q152-C3 ✓；Q152-C4 ✓；Q152-C5 ✓；Q158-C1 ✓；Q158-C2 ✓；Q169-C1 ✓；Q169-C6 ✓；Q182-C1 ✗；Q182-C2 ✗ | Q165-C5 ✓ | Q149-C5 ✓（raw） | Q152-C2 ✓；Q169-C5 ✓；Q179-C2 ✓ |
+| `sec_financial` | 總經 | Q137-C1 ✓；Q138-C9 ✓；Q152-C1 ✓；Q168-C1 ✓；Q169-C3 ✓；Q179-C1 ✓；Q182-C4 ✓ | Q138-C4 ✓；Q149-C2 ✓ | Q165-C2 ✓；Q165-C3 ✓；Q169-C8 ✓ | Q138-C1 ✓；Q138-C2 ✓；Q138-C3 ✓；Q179-C6 ✓；Q182-C5 ✓ | Q138-C7 ✓；Q138-C8 ✓；Q160-C6 ✓；Q169-C4 ✓；Q169-C7 ✓；Q179-C4 ✓ | Q137-C2 ✓；Q137-C3 ✓；Q138-C10 ✓；Q138-C12 ✓；Q148-C4 ✓；Q154-C2 ✓；Q154-C3 ✓；Q169-C2 ✓；Q170-C5 ✓；Q179-C3 ✓；Q182-C3 ✓ | Q137-C4 ✓；Q138-C6 ✓；Q138-C11 ✓；Q150-C3 ✓；Q152-C3 ✓；Q152-C4 ✓；Q152-C5 ✓；Q158-C1 ✓；Q158-C2 ✓；Q169-C1 ✓；Q169-C6 ✓；Q182-C1 ✓；Q182-C2 ✗ | Q165-C5 ✓ | Q149-C5 ✓（raw） | Q152-C2 ✓；Q169-C5 ✓；Q179-C2 ✓ |
 | `sec_subsidiary` | 事件 | Q168-C1 ✓ | Q145-C3 ✓；Q149-C2 ✓ | Q165-C2 ✓；Q165-C3 ✓ | — | Q145-C2 ✓；Q145-C5 ✓；Q145-C7 ✓；Q160-C6 ✓ | Q145-C8 ✓ | Q151-C3 ✓；Q158-C4 ✓ | Q166-C6 ✓ | Q149-C5 ✓（raw） | Q165-C8 ✓ |
 | `sec_subsidiary_exhibit` | 事件 | Q145-C1 ✓；Q145-C6 ✓；Q160-C8 ✓；Q168-C1 ✓ | Q149-C2 ✓ | Q165-C2 ✓；Q165-C3 ✓ | Q145-C4 ✓ | Q145-C2 ✓；Q160-C6 ✓；Q163-C2 ✓ | — | Q151-C3 ✓；Q158-C4 ✓；Q168-C5 ✓ | — | Q149-C5 ✓（raw） | Q165-C8 ✓ |
 | `sec_tw_mention` | 基本面 | Q168-C1 ✓ | Q139-C2 ✓；Q149-C2 ✓ | Q165-C2 ✓；Q165-C3 ✓ | Q139-C1 ✓；Q139-C11 ✓；Q139-C12 ✓ | Q139-C3 ✓；Q139-C4 ✓；Q139-C7 ✓；Q139-C8 ✓；Q160-C6 ✓；Q163-C2 ✓ | Q139-C9 ✓；Q139-C10 ✓；Q139-C13 ✓ | Q139-C6 ✓；Q151-C3 ✓；Q158-C4 ✓；Q160-C4 ✓；Q163-C1 ✓；Q163-C3 ✓ | — | Q149-C5 ✓（raw） | — |
@@ -530,6 +530,7 @@
 | 2026-12-30（I069 重載後回歸） | 97.5 | 同第 149 輪 | 0 | 398（同第 149 輪） | Q163 8／8、Q137 4／4、Q139 13／13、Q140 8／8；關 I069；未結 0 |
 | 2026-12-30（第 159 輪出題，快照 `2026-12-30_2201.json`） | 97.5 | 同第 149 輪 | 2 | 398（同第 149 輪） | Q171：6／6；開 I074（S1，資料已清除，修復待合併）；未結 1 |
 | 2026-12-30（第 160 輪出題，快照 `2026-12-30_2308.json`） | 97.5 | 同第 149 輪 | 2 | 398（同第 149 輪） | Q172～Q182：51／55；開 I075（S2）、I076（S1），關 I074；未結 2 |
+| 2026-12-30（I075、I076 部署後回歸） | 97.5 | 同第 149 輪 | 1 | 398（同第 149 輪） | 13 題：12 題全過，Q182 4／5；PIT 稽核 exit 0；關 I075；未結 1（I076） |
 
 ## 最新盤點發現（2026-12-30 第 160 輪，出題，`snapshots/2026-12-30_2308.json`）
 
@@ -537,11 +538,12 @@
 - **新的檢查方式**：前後一天的相關比較（抓日期錯位）、事件日反應、對理論值的迴歸、同一量的兩種算法、公告後有沒有後續、公告內文對登記金額。相關與迴歸歸在合理性、一致性、時點正確性，不算準確性。
 - **I076（S1）**：公司申報檔把金額標到錯的期間或科目，[PR #141](https://github.com/jeffrey82221/twstock_api/pull/141) 修復中。
 - **I075（S2）**：換科目名稱後缺單季，同一個 PR。
+- **部署後（同日）**：37 家公司重載（財報 338,816 → 338,748 列），I075 關閉。I076 還剩 12 列，是另外兩種標錯方式，[PR #143](https://github.com/jeffrey82221/twstock_api/pull/143) 修復中。
 - **放入錯值**（唯讀）：29 種錯誤（日期錯一天、少一次配息、股數多 2%、殖利率期別對調等）都有斷言變成 FAIL。
 - **修復同步**：I074 已部署，Q171 6／6，關閉。Q171 C5 改寫（原本查詢超過 4 分鐘，現在整題 4 秒）。
 - **盤點（指令 1）**：24 小時 912 次請求、0 次 5xx，沒有新的全空欄位或重複。
 - **PIT 稽核（指令 9）**：exit 0。
-- **待修 issue（依 §7.4）**：[I076](issues/I076-sec-numbers-filed-under-the-wrong-period.md)、[I075](issues/I075-sec-quarters-missing-after-a-rename.md)，等使用者同意合併與部署。
+- **待修 issue（依 §7.4）**：[I076](issues/I076-sec-numbers-filed-under-the-wrong-period.md)，等使用者同意合併 PR #143、部署並重載 4 家。
 - **已知限制**：台股日線、估值與籌碼只有抽樣的公司與日期，還不能出全市場選股題。
 - **矩陣缺列**：`delisted_company_list`、`finmind_news_daily`、`listed_company_list`、`ohlcv_daily_current`、`openfun_company_board_seat`、`sec_tw_alias_list` 在維度矩陣沒有自己的列（部分併在相近的表，例如 `finmind_news_daily` 併在 `finmind_news`）。`openfun_company_board_seat` 完全沒有列到，表覆蓋沒有算到 Q178；下一輪逐表確認並補上。
 - **下一輪**：台股的投資題（營收公布後反應、減資與財報惡化、籌碼與股價背離），以及能用現有資料回測的跨市場題。
@@ -620,3 +622,5 @@
 | 2026-12-21 | `financial_quarter_yfinance_list` | `{stk_code: [2317, 2330, 2412, 2454, 2882, 6488, 7769]}`（全表） | 14 | 14 | Yahoo 營收列改名，營收 TTM、營業利益率 NULL（I059） | 修復 agent（`3c27fb7`） |
 | 2026-12-21 | `dividend_event_list` | `{stk_code: [3045], reference_date: [2024-07-08]}` | 1 | 1 | 現金股利浮點雜訊 4.300000000000001（I060） | 修復 agent |
 | 2026-12-30 | `sec_text_update_list` | `{cik: 13 家（AEIS、AVGO、KLAC、KMT、LOGI、MOD、MU、RMBS、SANM、T、TER、VFC、VIAV）, obtained_date: 2026-12-26}` | 13 | 26 | 8-K 摘錄的標題殘字；31 份內容改變、5 份改狀態，總列數不變（I069） | 使用者同意後由修復 agent 執行（`5a98d0c`） |
+| 2026-12-30 | `sec_update_list` | `{cik: 37 家}`（SWKS、CTS、DAN、F、PCAR、SMTC、SWK、LRCX、MU、T、ITRI、PLXS、MSFT、SYNA、JCI、JBL、VIAV、SCSC、AMZN、PLUS、ROK、NVDA、MRCY、COLM、TDY、IPGP、STX、AAP、SONO、ORCL、CDW、UI、ANET、GOOGL、NVT、LCID、TE） | 42 | 42 | 這 37 家財報 63,116 → 63,048 列；申報、事件、公司列數不變（I075、I076） | 使用者同意後由修復 agent 執行（`10b80a5`） |
+| 2026-12-30 | `us_stock_update_list` | —（只新增） | 0 | 12 | 估值依據改變的 12 家；ORCL、SYNA、TDY 的每日估值新增 1,402 天的更正版（I076） | 同上 |

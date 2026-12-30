@@ -38,3 +38,5 @@ SELECT period_type, period_start, period_end, value / 1e6 AS million, concept, f
 ## 重爬與驗證
 
 修復見 [PR #141](https://github.com/jeffrey82221/twstock_api/pull/141)。上線後重載受影響公司的 `sec_update_list`、重算估值（只讀本機檔案），重跑 Q182、Q154、Q161。
+
+2026-12-30：PR #141 已部署並重載 37 家公司。Q182 C1、C3 通過，C2 由 110 列降到 12 列。剩下的是兩年單季對調（Amazon 2012）與單季加總不再等於全年（Stanley Black & Decker、Mercury），第二次修復見 [PR #143](https://github.com/jeffrey82221/twstock_api/pull/143)，合併、部署並重載 4 家後再關。

@@ -2,12 +2,12 @@
 id: Q179
 title: 四大雲端公司的資本支出還在加速嗎？NVIDIA 營收與美國自台灣進口的伺服器跟上了嗎？
 strategy: growth
-status: failing
+status: passing
 stocks: []
 window: {}
 pop_tables: [sec_financial, comtrade_trade, us_trade_hs4_monthly, sec_company]
 crawl: []                    # 唯讀：只用已載入的列
-issues: [I075]
+issues: []
 last_run: 2026-12-30
 ---
 
@@ -64,3 +64,4 @@ SELECT cik, metric, period_end, available_at FROM pop.sec_financial WHERE cik IN
 | 日期 | 結果 | 紀錄 | 說明 |
 | --- | --- | --- | --- |
 | 2026-12-30 | 5／6 PASS | [run](../runs/2026-12-30_Q179_r160.md) | 第 160 輪：新題第一次執行。C1 FAIL |
+| 2026-12-30 | 6／6 PASS | [run](../runs/2026-12-30_Q179_r160_deploy.md) | I075、I076 部署並重載後 |

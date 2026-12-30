@@ -4,7 +4,7 @@ title: 美股財報換科目名稱後，第四季等單季數字沒有推算出�
 severity: S2                 # 缺值
 dimension: 完整性
 layer: L1（`app/sec_edgar_source.py`）
-status: diagnosed
+status: closed
 pop_tables: [sec_financial]
 seeds: [sec_update_list]
 found_by: [Q179（第 160 輪，出題時）]
@@ -30,3 +30,5 @@ SELECT period_type, period_start, period_end, concept, is_derived FROM pop.sec_f
 ## 重爬與驗證
 
 修復見 [PR #141](https://github.com/jeffrey82221/twstock_api/pull/141)。上線後重載受影響公司的 `sec_update_list`（只讀本機檔案），重跑 Q179、Q182。
+
+2026-12-30：PR #141 已部署（5002 更新到 `10b80a5`），37 家公司重載。Q179 6／6、Q182 C3 通過，關閉。
