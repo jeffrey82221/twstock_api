@@ -856,7 +856,7 @@ def test_earnings_per_share_of_another_year(upstream, before, known, again, inco
 
 def test_the_period_a_wrong_number_was_copied_from_stays(upstream):
     """Joint, 2025-08: the amended report gives 2024, restated, as 2022 too."""
-    early, year = ("2023-01-30", "2024-01-28"), ("2024-01-29", "2025-01-26")
+    early, year = ("2022-01-31", "2023-01-29"), ("2024-01-29", "2025-01-26")
     company(upstream, ("NetIncomeLoss", "USD", *early, 627_111, LAST), ("NetIncomeLoss", "USD", *year, -5_530_222, LAST),
             ("NetIncomeLoss", "USD", *early, -5_797_333, d.FY), ("NetIncomeLoss", "USD", *year, -5_797_333, d.FY))
     found = {(i["period_end"], i["value"]) for i in get(period_types=["annual"])}
