@@ -569,6 +569,8 @@ def live_app_server(tmp_path_factory, live_comtrade, live_finnhub, live_us_stock
         yield
         return
 
+    from app import sec_client, sec_edgar_source
+
     global _API_LOG_PATH
     _API_LOG_PATH = str(tmp_path_factory.mktemp("api") / "uvicorn.log")
     log_file = open(_API_LOG_PATH, "wb")
@@ -579,7 +581,9 @@ def live_app_server(tmp_path_factory, live_comtrade, live_finnhub, live_us_stock
     env = {**os.environ, "PYTHONUNBUFFERED": "1", "PYTHONFAULTHANDLER": "1",
            # an empty folder, so that stored data cannot hide an upstream failure, and only the recent year(s)
            "US_TRADE_DIR": str(tmp_path_factory.mktemp("us_trade")),
-           "US_TRADE_LOAD_FROM_YEAR": str((date.today() - timedelta(days=130)).year)}
+           "US_TRADE_LOAD_FROM_YEAR": str((date.today() - timedelta(days=130)).year),
+           # tests/sec_live.py downloads in this process, the API reads it there: one temporary store and request count
+           "SEC_EDGAR_DIR": str(sec_edgar_source.STORE_DIR), "SEC_CACHE_DIR": str(sec_client.CACHE_DIR)}
     env.pop("COMTRADE_API_KEY", None)  # the API only reads the store
     env.pop("FINNHUB_API_KEY", None)  # same
     proc = subprocess.Popen(
