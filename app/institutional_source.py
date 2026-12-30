@@ -66,6 +66,7 @@ CACHE_ROOT = local_dir(TMP / "institutional_cache")
 
 # TWSE T86 (per-day 全市場) — 官方最早提供日期：民國 101/5/2 = 2012-05-02
 INSTITUTIONAL_MIN_DATE = date(2012, 5, 2)
+TPEX_MIN_DATE = date(2014, 12, 1)       # TPEx dailyTrade answers every earlier day with an empty table (I084)
 
 # 查詢日不是交易日（週末、國定假日、春節）時，往前找最近交易日的日曆天數上限。
 # 全市場 payload 依日期磁碟快取、跨股共用，回溯的額外上游請求只在第一次發生。
@@ -374,6 +375,10 @@ async def _fetch_per_day_market(
     return {}
 
 
+def _first_day(market: str) -> date:
+    return TPEX_MIN_DATE if market == "上櫃" else INSTITUTIONAL_MIN_DATE
+
+
 async def _latest_trading_day(
     market: str, d: date, deadline: float, client: httpx.AsyncClient,
 ) -> tuple[date, Optional[dict[str, dict]]]:
@@ -385,7 +390,7 @@ async def _latest_trading_day(
     """
     for back in range(MAX_LOOKBACK_DAYS + 1):
         day = d - timedelta(days=back)
-        if day < INSTITUTIONAL_MIN_DATE:
+        if day < _first_day(market):
             break
         try:
             day_map = await asyncio.wait_for(_fetch_per_day_market(market, day, client), _remaining(deadline))
@@ -454,7 +459,8 @@ async def get_institutional_net_buy_sell(stk_code: str, d: date) -> dict:
             "trade_date": d.isoformat(),
             "row": None,
             "source": source,
-            "reason": "upstream_error" if day_map is None else None,
+            "reason": ("upstream_error" if day_map is None else "before_source_start" if d < _first_day(market)
+                       else "not_in_table" if day_map else None),
             **({"error": error} if error else {}),  # 只有失敗（502）才有；200 的回應內容不變
         }
 

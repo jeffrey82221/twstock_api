@@ -684,7 +684,7 @@ async def _fetch_mops_revenue_page(kind: str, roc_year: int, month: int) -> dict
                         parsed: dict[str, dict] = {}
                         break
                     r.raise_for_status()
-                    text = r.content.decode("big5", errors="replace")   # MOPS t21sc03 採用 big5 編碼
+                    text = r.content.decode("cp950", errors="replace")   # MOPS t21sc03 標 big5，實際是 cp950（碁，I082）
                 # HTTP 200 但頁面被截斷（I023：115/9 頁只有前 133 KB）：截斷點之後的公司會被當成「該月沒資料」。
                 if not _mops_revenue_page_complete(text):
                     raise UpstreamFetchError("truncated page (no closing </html> or grand-total row)")

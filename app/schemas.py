@@ -1769,7 +1769,7 @@ class InstitutionalNetBuySellResponse(BaseModel):
     * 上游：
       * 上市：<https://www.twse.com.tw/rwd/zh/fund/T86> `?date=YYYYMMDD&selectType=ALL&response=json`
       * 上櫃：<https://www.tpex.org.tw/www/zh-tw/insti/dailyTrade> `?date=YYYY/MM/DD&type=Daily&sect=EW&response=json`
-    * 資料起始日：民國 101/5/2 = 2012-05-02。早於此日期不受理（回 400）。
+    * 資料起始日：民國 101/5/2 = 2012-05-02。早於此日期不受理（回 400）。上櫃從 2014-12-01 起，之前 `row` 為 null、`reason` 為 `before_source_start`。
     * 每日約收盤後 (T+0 傍晚) 更新。
     * 單位皆為「股」，本 endpoint 無單位轉換（上游本身即為股）。
     * 同一日多支股票查詢共享 backend 磁碟 cache `/tmp/institutional_cache/{market}/{YYYYMMDD}.json.gz`。
@@ -1784,6 +1784,7 @@ class InstitutionalNetBuySellResponse(BaseModel):
         None,
         description="三大法人買賣超明細；回溯 10 天內沒有交易日、或該股當日不在 payload 時為 null（上游失敗則整個 endpoint 回 502）。",
     )
+    reason: Optional[str] = Field(None, description="`row` 為 null 的原因：`not_in_table`（當天的表沒有這檔，三大法人沒有買賣或停牌）、`before_source_start`（上游還沒開始提供）；其他為 null。")
     source: Optional[str] = Field(None, description="本筆資料來源註記。")
 
 
@@ -1799,7 +1800,7 @@ class ForeignOwnershipRow(BaseModel):
     foreign_investment_shares: Optional[float] = Field(None, description="全體外資及陸資持有股數（股），取第 6 欄。")
     foreign_investment_available_ratio_pct: Optional[float] = Field(None, description="尚可投資比率（%），取第 7 欄。")
     foreign_investment_ratio_pct: Optional[float] = Field(None, description="全體外資及陸資持股比率（%），取第 8 欄。")
-    foreign_investment_limit_ratio_pct: Optional[float] = Field(None, description="外資及陸資共用法令投資上限比率（%），取第 9 欄。")
+    foreign_investment_limit_ratio_pct: Optional[float] = Field(None, description="外資及陸資共用法令投資上限比率（%），取第 9 欄。TWSE 2004-07 以前沒有提供（原表印 0.00），為 null。")
     china_investment_limit_ratio_pct: Optional[float] = Field(None, description="陸資法令投資上限比率（%），取第 10 欄。")
     change_reason: Optional[str] = Field(None, description="與前日異動原因（註），取第 11 欄。")
     last_change_date: Optional[str] = Field(None, description="最近一次上市公司申報外資及陸資持股異動日期，轉為 `YYYY-MM-DD`。")

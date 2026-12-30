@@ -159,3 +159,30 @@ def test_tpex_old_layout_in_second_table(monkeypatch, tmp_path):
     assert out["foreign_investors_net_buy_sell"] == 600
     assert out["foreign_dealers_net_buy_sell"] is None
     assert out["total_institutional_net_buy_sell"] == 605
+
+
+@pytest.fixture
+def otc(monkeypatch, market):
+    async def fake_basic():
+        return {"6488": {"market": "上櫃", "short_name": "環球晶"}}
+    monkeypatch.setattr(inst, "load_basic_table", fake_basic)
+    return market
+
+
+def test_days_before_tpex_publishes_are_not_asked_and_say_so(otc):
+    """I084: TPEx answers every day before 2014-12-01 with an empty table; that looked like a holiday."""
+    out = asyncio.run(inst.get_institutional_net_buy_sell("6488", date(2014, 11, 5)))
+    assert (out["row"], out["reason"], otc["calls"]) == (None, "before_source_start", [])
+
+
+def test_walking_back_stops_at_the_first_tpex_day(otc):
+    otc["holidays"].update({date(2014, 12, 1), date(2014, 12, 2)})
+    out = asyncio.run(inst.get_institutional_net_buy_sell("6488", date(2014, 12, 2)))
+    assert (out["row"], out["reason"]) == (None, None)
+    assert otc["calls"] == [date(2014, 12, 2), date(2014, 12, 1)]
+
+
+def test_a_company_missing_from_the_table_of_a_trading_day_says_so(otc):
+    otc["trading"][date(2026, 9, 4)] = {"2330": ROW}
+    out = asyncio.run(inst.get_institutional_net_buy_sell("6488", date(2026, 9, 4)))
+    assert (out["row"], out["reason"]) == (None, "not_in_table")

@@ -106,7 +106,7 @@ def test_slow_holidays_stop_at_the_budget_and_are_not_reported_as_no_data(monkey
 @pytest.mark.parametrize("hang_at", [0, 7, 10])
 def test_full_walk_back_survives_one_timeout(monkeypatch, tmp_path, hang_at):
     """CI run 51614708318: 1593 on 2012-06-05 walks back 11 empty TPEx days; with a 25s budget one timeout
-    on the way made it a 502. 2.4s per day is near the slowest full walk seen on CI (29.1s / 11 days)."""
+    on the way made it a 502 (days before 2014-12 are no longer asked, I084). 2.4s per day is near the slowest full walk seen on CI (29.1s / 11 days)."""
     day = ("slow", 2.4, {"stat": "ok", "tables": [{}, {"data": []}]})
     answers = [day] * 12
     answers[hang_at] = "hang"
@@ -114,7 +114,7 @@ def test_full_walk_back_survives_one_timeout(monkeypatch, tmp_path, hang_at):
     clients = []
     new_client = inst._new_client
     monkeypatch.setattr(inst, "_new_client", lambda: clients.append(new_client()) or clients[-1])
-    out, elapsed = _run(lambda: inst.get_institutional_net_buy_sell("6488", date(2012, 6, 5)))
+    out, elapsed = _run(lambda: inst.get_institutional_net_buy_sell("6488", date(2015, 6, 5)))
     assert out["found"] and out["row"] is None and out["reason"] is None      # really no data, not a failure
     assert len(calls) == inst.MAX_LOOKBACK_DAYS + 2 and len(list(tmp_path.rglob("*.json.gz"))) == 11
     assert elapsed < inst.TOTAL_BUDGET_S

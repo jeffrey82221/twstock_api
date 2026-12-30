@@ -593,7 +593,7 @@ ESTIMATE_OBSERVE_MINUTES=60 .venv/bin/python db/poc/scripts/estimate_seed_fill_a
 | 欄位 | 型別 | 中文描述 | 來源 |
 | --- | --- | --- | --- |
 | `stk_code` | TEXT | 股票代號 | `company_basic_info_list.stk_code` |
-| `month_start_date` | DATE | 每月 5 日（從 `GREATEST(listing_date, 2012-05-02)` 起） | `generate_series(...)` |
+| `month_start_date` | DATE | 每月 5 日（從 `GREATEST(listing_date, 2012-05-02；上櫃 2014-12-01)` 起，TPEx 更早的日子只回空表，I084） | `generate_series(...)` |
 
 ---
 

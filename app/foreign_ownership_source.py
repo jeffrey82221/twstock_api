@@ -33,6 +33,7 @@ REQUEST_DELAY_SECONDS = 3.0
 # 原本無上限（一路回溯到 MIN_DATE），seed 第一列落在掛牌前時一列可打上千次 MI_QFIIS。
 MAX_LOOKBACK_DAYS = 31
 CACHE_ROOT = local_dir(TMP / "foreign_ownership_cache")
+CSV_ENCODING = "cp950"      # Microsoft's Big5: plain big5 has no 碁 and breaks 宏碁, 倚天酷碁 (I082)
 
 # 上櫃（I006）：TPEx 櫃檯買賣股票僑外資及陸資持股比例（每日全上櫃 JSON），實測最早有資料日 2007-05-02。
 TPEX_QFII_URL = "https://www.tpex.org.tw/www/zh-tw/insti/qfii"
@@ -68,7 +69,7 @@ def _parse_date(value: str) -> Optional[date]:
 
 def parse_mi_qfiis_csv(content: bytes, report_date: date) -> dict[str, dict]:
     """解析 TWSE Big5 CSV，回傳股票代號到標準化 row 的 mapping。"""
-    text = content.decode("big5", errors="replace")
+    text = content.decode(CSV_ENCODING, errors="replace")
     rows = list(csv.reader(io.StringIO(text)))
     header_index = next(
         (index for index, row in enumerate(rows) if row and row[0].strip() == "證券代號"),
@@ -107,6 +108,9 @@ def parse_mi_qfiis_csv(content: bytes, report_date: date) -> dict[str, dict]:
             "change_reason": reason.strip() if reason is not None else None,
             "last_change_date": last_change.isoformat() if last_change else None,
         }
+    if not any(row["foreign_investment_limit_ratio_pct"] for row in result.values()):
+        for row in result.values():
+            row["foreign_investment_limit_ratio_pct"] = None    # 2004-07 以前整欄都印 0.00：沒有提供，不是上限 0%（I083）
     return result
 
 
@@ -141,8 +145,8 @@ def _qfiis_columns(header: list[str]) -> dict[str, int]:
 
 
 def _cache_path(report_date: date, market: str = "twse") -> Path:
-    # 上市沿用既有路徑（CACHE_ROOT 根目錄），上櫃放 tpex/ 子目錄
-    root = CACHE_ROOT if market == "twse" else CACHE_ROOT / market
+    # 上市放 twse_v2/（根目錄的舊檔有亂碼與 0% 上限，I082、I083），上櫃放 tpex/
+    root = CACHE_ROOT / ("twse_v2" if market == "twse" else market)
     return root / f"{report_date:%Y%m%d}.json.gz"
 
 
@@ -200,7 +204,7 @@ async def _fetch_day(report_date: date) -> dict[str, dict]:
 
 
 def _has_qfiis_header(content: bytes) -> bool:
-    return "證券代號" in content.decode("big5", errors="replace")
+    return "證券代號" in content.decode(CSV_ENCODING, errors="replace")
 
 
 def _parse_pct(value: Any) -> Optional[float]:

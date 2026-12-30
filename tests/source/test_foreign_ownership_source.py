@@ -342,7 +342,7 @@ def test_parses_pre_2009_layout_by_header_name():
     )
     row = fos.parse_mi_qfiis_csv(content, date(2004, 2, 11))["2330"]
     assert row["foreign_investment_ratio_pct"] == 54.47
-    assert row["foreign_investment_limit_ratio_pct"] == 0.0
+    assert row["foreign_investment_limit_ratio_pct"] is None        # I083: 0.00 in the whole column
     assert row["china_investment_limit_ratio_pct"] is None
     assert row["change_reason"] == "1"
     assert row["last_change_date"] == "2003-08-18"
@@ -364,3 +364,35 @@ def test_issued_shares_day_rejects_empty_trading_day_and_drops_cache(monkeypatch
 
     fos._cache_write(d, {"2330": {"issued_shares": 10.0}})
     assert asyncio.run(fos.fetch_issued_shares_day(d)) == {"2330": {"issued_shares": 10.0}}
+
+
+HEADER_2010 = ('"證券代號","證券名稱","國際證券編碼","發行股數","外資及陸資尚可投資股數","全體外資及陸資持有股數","外資及陸資尚可投資比率",'
+               '"全體外資及陸資持股比率","外資及陸資共用法令投資上限比率","陸資法令投資上限比率","與前日異動原因(註)","最近一次上市公司申報外資持股異動日期",')
+
+
+def test_a_limit_of_zero_is_kept_when_other_companies_have_one():
+    """I083: only a column that is 0.00 for everyone means "not given"."""
+    content = _csv('"title"', HEADER_2010,
+                   '"1111","甲","TW1","1,000","0","0","0.00","0.00","0.00","0.00","",""," ",',
+                   '"2222","乙","TW2","1,000","900","100","90.00","10.00","100.00","100.00","",""," ",')
+    rows = fos.parse_mi_qfiis_csv(content, date(2026, 11, 5))
+    assert [rows[c]["foreign_investment_limit_ratio_pct"] for c in ("1111", "2222")] == [0.0, 100.0]
+
+
+def test_names_with_characters_outside_plain_big5():
+    """I082: 碁 is only in Microsoft's Big5; the plain codec also ate the character after it."""
+    content = "\r\n".join(['"title"', HEADER_2010,
+                            '"2353","宏碁","TW","1,000","900","100","90.00","10.00","100.00","100.00","","",',
+                            '"6908","宏碁遊戲-創","TW","1,000","900","100","90.00","10.00","100.00","100.00","","",']).encode("cp950")
+    rows = fos.parse_mi_qfiis_csv(content, date(2026, 11, 5))
+    assert [rows[c]["stock_name"] for c in ("2353", "6908")] == ["宏碁", "宏碁遊戲-創"]
+
+
+def test_days_stored_with_the_old_decoding_are_not_read(tmp_path, monkeypatch):
+    monkeypatch.setattr(fos, "CACHE_ROOT", tmp_path)
+    day = date(2023, 10, 5)
+    with fos.gzip.open(tmp_path / "20231005.json.gz", "wt", encoding="utf-8") as handle:
+        handle.write("{}")
+    assert fos._cache_read(day) is None
+    fos._cache_write(day, {"2353": {}})
+    assert fos._cache_read(day) == {"2353": {}}
