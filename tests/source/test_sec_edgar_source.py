@@ -209,15 +209,19 @@ def test_a_last_quarter_that_earned_as_much_as_the_year_stays(upstream):
     assert rows(get(period_types=["quarter"]), "value", "is_derived") == [(60, False)]
 
 
-@pytest.mark.parametrize("again, expected", [
-    (250, 100),                 # this year's quarter filed as last year's as well
-    (240, 240),                 # a restatement
+@pytest.mark.parametrize("this_year, again, known, expected", [
+    (669, 669, 526, 526),       # Micron, 2015-01: this year's quarter filed as last year's as well
+    (240, 235, 100, 235),       # a restatement
+    (170, 170, 182, 170),       # one that meets the number of this year by chance (International Flavors, 2026-08)
+    (101, 101, 100, 101),       # (Intel, 2018-04)
 ])
-def test_a_quarter_filed_under_the_year_before_is_left_out(upstream, again, expected):
-    usd = upstream.facts["facts"]["us-gaap"]["Revenues"]["units"]["USD"]
-    usd[-1] = d.fact(d.S, "2025-04-27", again, d.NEXT, "2026-05-20")
+def test_a_quarter_filed_under_the_year_before_is_left_out(upstream, this_year, again, known, expected):
+    """In millions, as filed: how far a number moved is counted in units of its last digit."""
+    upstream.facts = d.company_facts(Revenues=[
+        d.fact(d.S, "2025-04-27", known * 10**6, d.Q1, "2025-05-28"), d.fact("2026-01-26", "2026-04-26", this_year * 10**6, d.NEXT, "2026-05-20"),
+        d.fact(d.S, "2025-04-27", again * 10**6, d.NEXT, "2026-05-20")])
     first, = [i for i in get(period_types=["quarter"]) if i["period_end"] == "2025-04-27"]
-    assert first["value"] == expected
+    assert first["value"] == expected * 10**6
 
 
 LAST_QUARTERS = [("2024-01-29", "2024-04-28", 90), ("2024-04-29", "2024-07-28", 95), ("2024-07-29", "2024-10-27", 105), ("2024-10-28", "2025-01-26", 110)]
@@ -249,15 +253,24 @@ def test_one_quarter_restated_to_the_number_of_last_year_stays(upstream):
     ({2: 210}, True),
 ])
 def test_quarters_that_no_longer_add_up_to_their_year(upstream, changed, kept):
-    found = two_years(upstream, *((*LAST_QUARTERS[n][:2], value) for n, value in changed.items()))
+    quarters = [(*LAST_QUARTERS[n][:2], value) for n, value in changed.items()]
+    found = two_years(upstream, (*PRIOR, 400), *quarters)
     for n, value in changed.items():
         assert found[LAST_QUARTERS[n][1]] == (value if kept else LAST_QUARTERS[n][2])
 
 
+def test_quarters_restated_without_their_year_stay(upstream):
+    """A new definition may have changed both (Zimmer Biomet's gross profit, 2016-02)."""
+    changed = (115, 141, 172)
+    found = two_years(upstream, *((*q[:2], v) for q, v in zip(LAST_QUARTERS, changed)))
+    assert [found[q[1]] for q in LAST_QUARTERS[:3]] == list(changed)
+
+
 @pytest.mark.parametrize("later, before, kept", [
-    ([(0, 101_000)], 100_000, True),                    # one small change may meet the number of the next year by chance (Intel, 2018)
-    ([(0, 101_000), (1, 131_000)], 100_000, False),         # two do not (Stanley Black & Decker, 2017-02)
-    ([(0, 100_123)], 100_000, False),               # nor do six digits (Itron, 2017-03)
+    ([(0, 101_000)], 100_000, True),                    # one small change may meet the number of the next year by chance
+    ([(0, 101_000), (1, 131_000)], 100_000, True),      # nor are two that moved by one step a proof (XPLR, 2015-08)
+    ([(0, 101_200), (1, 131_500)], 100_000, False),     # two that moved by 12 and 15 are (Stanley Black & Decker, 2017-02)
+    ([(0, 100_123)], 100_000, False),                   # as is one of 123 (Itron, 2017-03)
 ])
 def test_a_small_change_to_the_numbers_of_the_next_year(upstream, later, before, kept):
     """The 10-K of this year gives the quarters of last year the numbers of this year, up to 1% above the known ones."""
@@ -271,6 +284,17 @@ def test_a_small_change_to_the_numbers_of_the_next_year(upstream, later, before,
     found = {i["period_end"]: i["value"] for i in get(period_types=["quarter"])}
     for n, value in later:
         assert found[LAST_QUARTERS[n][1]] == (value if kept else known[n])
+
+
+def test_the_known_numbers_with_fewer_digits_are_no_change(upstream):
+    """DXP, 2018-03: a 10-K gives the quarters of the year before in tenths of a million; they no longer add up to the year."""
+    known = [-5_112_000, 5_170_000, 263_000, 7_381_000]
+    upstream.submissions = d.submissions([LAST_10K, *d.FILINGS])
+    upstream.facts = d.company_facts(NetIncomeLoss=[
+        d.fact(*PRIOR, sum(known), LAST, "2025-02-26", "10-K"),
+        *(d.fact(*q[:2], v, LAST, "2025-02-26", "10-K") for q, v in zip(LAST_QUARTERS, known)),
+        *(d.fact(*q[:2], v, d.FY, "2026-02-25", "10-K") for q, v in zip(LAST_QUARTERS, [-5_100_000, 5_100_000, 200_000, 7_300_000]))])
+    assert sorted(i["value"] for i in get(period_types=["quarter"])) == [-5_100_000, 200_000, 5_100_000, 7_300_000]
 
 
 def test_quarters_restated_together_with_their_year_stay(upstream):
@@ -708,3 +732,76 @@ def test_the_company_list_is_clean():
     current = [r.ticker for r in rows_ if r.note != "predecessor"]
     assert len(set(current)) == len(current) and "@" not in text
     assert {"NVDA", "AAPL", "AMZN", "TSM"} <= set(current)
+
+
+@pytest.mark.parametrize("total, concept, sales, expected", [
+    ((1032, 832), "SalesRevenueNet", (2339, 2127), 2339),   # Teledyne, 2014-02: a part of the sales in every period
+    ((574, 594), CONTRACT, (3710, 3784), 3710),             # C.H. Robinson, 2018-08
+    ((336, 2475), CONTRACT, (598, 550), 336),               # Markel, 2020-04: a loss on investments in one of them
+    ((553, 380), CONTRACT, (871, 593), 553),                # Murphy Oil, 2022-05: losses on hedges in both
+    ((-33, 21), CONTRACT, (456, 157), -33),                 # Northern Oil, 2022-05
+])
+def test_revenues_below_the_sales_are_a_part_or_a_total_after_a_loss(upstream, total, concept, sales, expected):
+    upstream.submissions = d.submissions([LAST_10K, *d.FILINGS])
+    periods = [(d.S, "2026-01-25"), PRIOR]
+    upstream.facts = d.company_facts(**{name: [d.fact(*p, v * 10**6, d.FY, "2026-02-25", "10-K") for p, v in zip(periods, given)]
+                                        for name, given in (("Revenues", total), (concept, sales))})
+    assert [i["value"] for i in get(period_types=["annual"]) if i["period_end"] == "2026-01-25"] == [expected * 10**6]
+
+
+EPS, SHARES = "EarningsPerShareBasic", "WeightedAverageNumberOfDilutedSharesOutstanding"
+
+
+def test_a_column_filed_under_the_year_before_is_left_out_whole(upstream):
+    """Qualys, 2019-02: the 10-K gives the year 2016 as 2015 too, with its earnings per share and its shares."""
+    year, last = (d.S, "2026-01-25"), PRIOR
+    given = {"Revenues": (197_925_000, 164_284_000), "NetIncomeLoss": (19_224_000, 15_865_000)}
+    upstream.submissions = d.submissions([LAST_10K, *d.FILINGS])
+    upstream.facts = d.company_facts(**{name: [d.fact(*last, old, LAST, "2025-02-26", "10-K"), d.fact(*year, new, d.FY, "2026-02-25", "10-K"),
+                                               d.fact(*last, new, d.FY, "2026-02-25", "10-K")] for name, (new, old) in given.items()})
+    upstream.facts["facts"]["us-gaap"] |= {
+        EPS: {"units": {"USD/shares": [d.fact(*last, 0.47, LAST, "2025-02-26", "10-K"), d.fact(*year, 0.55, d.FY, "2026-02-25", "10-K"),
+                                       d.fact(*last, 0.55, d.FY, "2026-02-25", "10-K")]}},
+        SHARES: {"units": {"shares": [d.fact(*last, 38_184_000, LAST, "2025-02-26", "10-K"), d.fact(*year, 38_369_000, d.FY, "2026-02-25", "10-K"),
+                                      d.fact(*last, 38_369_000, d.FY, "2026-02-25", "10-K")]}}}
+    found = {i["metric"]: i["value"] for i in get(period_types=["annual"]) if i["period_end"] == last[1]}
+    assert found == {"revenue": 164_284_000, "net_income": 15_865_000, "eps_basic": 0.47, "diluted_shares": 38_184_000}
+
+
+def test_an_amendment_a_year_off_is_left_out(upstream):
+    """Ligand, 2014-12-01: every number of the 10-K/A is a year late; the next one, eleven days later, is right again."""
+    off, right = d.accession(8), d.accession(9)
+    ends = [("2024-01-29", "2024-04-28"), ("2024-04-29", "2024-07-28")]
+    before = [("2023-01-30", "2023-04-30"), ("2023-05-01", "2023-07-30")]
+    upstream.submissions = d.submissions([
+        LAST_10K, (off, "10-K/A", "2025-12-01", "2025-01-26", "2025-12-01T21:30:00.000Z", ""),
+        (right, "10-K/A", "2025-12-12", "2025-01-26", "2025-12-12T21:30:00.000Z", "")])
+    old, new = [5_636_000, 5_742_000], [11_651_000, 9_580_000]
+    upstream.facts = d.company_facts(Revenues=[
+        *(d.fact(*p, v, acc, day, "10-K") for acc, day in ((LAST, "2025-02-26"), (right, "2025-12-12")) for p, v in zip(before + ends, old + new)),
+        *(d.fact(*p, v, off, "2025-12-01", "10-K/A") for p, v in zip(ends, old))])
+    assert [i["value"] for i in sorted(get(period_types=["quarter"]), key=lambda i: i["period_end"])] == old + new
+    assert {i["accession_number"] for i in get(period_types=["quarter"])} == {LAST}
+
+
+def test_a_third_concept_confirms_the_revenues(upstream):
+    """AST SpaceMobile, 2025-03: one concept repeats the sales of two years before."""
+    upstream.facts = d.company_facts(**{name: [d.fact(d.S, "2026-01-25", v, d.FY, "2026-02-25", "10-K")] for name, v in (
+        ("Revenues", 4_400_000), (CONTRACT, 13_825_000), ("RevenueFromContractWithCustomerIncludingAssessedTax", 4_418_000))})
+    assert [i["value"] for i in get(period_types=["annual"])] == [4_400_000]
+
+
+def test_a_restated_year_is_not_checked_against_four_quarters_that_are_no_year(upstream):
+    """Seneca, 2018-06: the 10-K restates the year before and its quarters; the 10-Qs had given the twelve months up to theirs."""
+    q = LAST_QUARTERS
+    known, again = [90, 95, 105, 110], [80, 99, 120, 130]
+    this_year = ("2025-01-27", "2025-04-27", 100, 104)
+    twelve = d.accession(7)
+    upstream.submissions = d.submissions([LAST_10K, (twelve, "10-Q", "2025-05-28", "2025-04-27", "2025-05-28T20:30:00.000Z", ""), *(f for f in d.FILINGS if f[0] == d.FY)])
+    upstream.facts = d.company_facts(NetIncomeLoss=[
+        d.fact(*PRIOR, 400_000, LAST, "2025-02-26", "10-K"), *(d.fact(*p[:2], v * 1000, LAST, "2025-02-26", "10-K") for p, v in zip(q, known)),
+        d.fact("2024-04-29", "2025-04-27", 410_000, twelve, "2025-05-28"), d.fact(*this_year[:2], 100_000, twelve, "2025-05-28"),
+        d.fact(*PRIOR, 429_000, d.FY, "2026-02-25", "10-K"),
+        *(d.fact(*p[:2], v * 1000, d.FY, "2026-02-25", "10-K") for p, v in zip([*q, this_year], [*again, 104]))])
+    found = {i["period_end"]: i["value"] for i in get(period_types=["quarter"])}
+    assert [found[p[1]] for p in q] == [v * 1000 for v in again]
