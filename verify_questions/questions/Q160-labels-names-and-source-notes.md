@@ -63,7 +63,7 @@ UNION ALL SELECT 'foreign_ownership', stk_code, as_of, last_change_date::text FR
 UNION ALL SELECT 'sbl_history', stk_code, as_of, data_date::text FROM pop.sbl_history WHERE data_date > as_of
 UNION ALL SELECT 'dividend_yfinance', stk_code, as_of, cash_payment_date::text FROM pop.dividend_yfinance WHERE cash_payment_date < cash_ex_dividend_date OR announcement_date > cash_ex_dividend_date
 UNION ALL SELECT 'financial_yearly_yfinance', stk_code, as_of, net_income_ttm::text FROM pop.financial_yearly_yfinance WHERE stock_id <> stk_code OR sign(net_income_ttm) <> sign(eps_ttm) OR sign(latest_quarter_net_income) <> sign(latest_quarter_eps) OR revenue_ttm < 0 OR (revenue_ttm > 0 AND operating_margin_pct > 100)
-UNION ALL SELECT 'openfun_company', stk_code, fetched_at::date, format_only_count::text FROM pop.openfun_company WHERE is_loaded AND (fetched_at IS NULL OR fetched_at > now() OR format_only_count < 0)
+UNION ALL SELECT 'openfun_company', stk_code, fetched_at::date, format_only_count::text FROM pop.openfun_company WHERE is_loaded AND (fetched_at IS NULL OR fetched_at > (now() AT TIME ZONE 'Asia/Taipei') OR format_only_count < 0)
 ```
 
 ### C6 validity — SEC 文字資料：摘錄有章節長度，8-K 合約只來自 1.01，標題與網址、文件名有值，取得日不早於申報日，可得時間和申報清單相同
@@ -101,3 +101,4 @@ UNION ALL SELECT DISTINCT 'subsidiary', accession_number FROM pop.sec_subsidiary
 | 日期 | 結果 | 紀錄 |
 | --- | --- | --- |
 | 2026-12-29 | 8／8 PASS | [run](../runs/2026-12-29_Q160_r155.md) | 第 155 輪：新題第一次執行。 |
+| 2026-12-31 | 8／8 PASS | [run](../runs/2026-12-31_Q160_r162.md) | 第 162 輪：C5 的時區寫錯（取得時間是台北時間），改正 |

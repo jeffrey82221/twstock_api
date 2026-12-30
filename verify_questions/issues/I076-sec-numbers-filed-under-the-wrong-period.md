@@ -4,7 +4,7 @@ title: 美股申報檔把金額標到錯的期間或科目，程式照收，蓋�
 severity: S1                 # 成長率、市銷率會差好幾倍
 dimension: 準確性、一致性
 layer: L0＋L1（申報檔標記錯；`app/sec_edgar_source.py` 沒有檢查）
-status: diagnosed
+status: closed
 pop_tables: [sec_financial, us_stock_valuation_basis, us_stock_valuation_daily]
 seeds: [sec_update_list, us_stock_update_list]
 found_by: [Q182（第 160 輪，出題時）]
@@ -44,3 +44,5 @@ SELECT period_type, period_start, period_end, value / 1e6 AS million, concept, f
 2026-12-31：用名單外的公司驗證修復規則，發現錯標也發生在全年、累計、每股盈餘與股數，Q182 新增 C6（22 列）。PR #143 一併修復，重載的公司由 7 家增加到 15 家。
 
 2026-12-31（二）：QuantResearchAgent 核對發現相差 2～4 年、只有每股盈餘的錯標沒有涵蓋。Q182 新增 C7（2 列）、C8（15 列）。PR #143 一併修復，並用另外 800 家沒看過的公司驗證，重載的公司增加到 17 家。
+
+2026-12-31：已部署（5002 更新到 `55d1213`）並重新載入，Q182 8／8 通過，關閉。

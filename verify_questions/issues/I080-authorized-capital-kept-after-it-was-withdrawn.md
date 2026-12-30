@@ -4,7 +4,7 @@ title: 無面額股票的公司沿用多年前的資本總額，比實收資本�
 severity: S3
 dimension: 有效性、合理性
 layer: L1（`app/openfun_company_source.py`）
-status: diagnosed
+status: closed
 pop_tables: [openfun_company_version]
 seeds: [openfun_company_list]
 found_by: [Q189（第 161 輪，查 I077 時）]
@@ -35,3 +35,5 @@ SELECT stk_code, count(*) FROM pop.openfun_company_version WHERE paid_in_capital
 ## 重爬與驗證
 
 修復見 [PR #146](https://github.com/jeffrey82221/twstock_api/pull/146)。上線後重載 3664、4139、5907、6969、7812 的 `openfun_company_list`，重跑 Q144、Q152、Q159、Q190。
+
+2026-12-31：已部署（5002 更新到 `55d1213`）並重新載入，Q144 4／4、Q152 8／8 通過，關閉。

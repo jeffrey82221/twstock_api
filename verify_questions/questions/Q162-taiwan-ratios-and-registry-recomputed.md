@@ -2,12 +2,12 @@
 id: Q162
 title: 台股的 ROE、週轉率、三大法人合計、產品營收與公司基本資料，互相驗算對得起來嗎？
 strategy: quality              # §5.1 基本面
-status: passing
+status: failing
 stocks: []
 window: {}
 pop_tables: [financial_analysis, institutional_net_buy_sell, market_valuation_summary, financial_quarterly_yfinance, product_revenue, taifex_derivatives_daily, company_basic_info_list, openfun_company_version, dividend, dividend_yfinance, chain_info_list, listed_company_list]
 crawl: []                    # 唯讀：只檢查已載入的列
-issues: []
+issues: [I081]
 last_run:
 ---
 
@@ -96,3 +96,4 @@ UNION ALL SELECT 'yahoo', a.stk_code FROM pop.dividend a JOIN pop.dividend_yfina
 | 日期 | 結果 | 紀錄 |
 | --- | --- | --- |
 | 2026-12-29 | 8／8 PASS | [run](../runs/2026-12-29_Q162_r156.md) | 第 156 輪：新題第一次執行。 |
+| 2026-12-31 | 7／8 PASS，C8 FAIL | [run](../runs/2026-12-31_Q162_r162.md) | 第 162 輪：更新名單後 4 家查不到 → I081 |

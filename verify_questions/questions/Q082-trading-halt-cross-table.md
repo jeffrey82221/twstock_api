@@ -26,7 +26,7 @@ crawl:                       # 母體由 crawl_card.py 自動補（§8.1）；28
     until: 2025-11-05
     budget: 3                # TWSE T86 日檔 1 次
 issues: []
-last_run: 2026-12-05
+last_run: 2026-12-31
 ---
 
 ## 決策情境
@@ -68,12 +68,12 @@ SELECT count(*) FROM pop.ohlcv_daily
 WHERE stk_code IN ('2884','2905','2867') AND trade_date BETWEEN DATE '2025-11-04' AND DATE '2025-11-06'
 ```
 
-### C2 validity — 成交 0 的日 K 沒有開高低收、筆數是 0；有成交的日 K 一定有收盤價（全表）
+### C2 validity — 成交 0 的日 K 沒有開高低收；成交超過 2 張的日 K 一定有收盤價（全表；只有零股或盤後交易的日子官方不給收盤價，上櫃成交股數以千股計）
 停牌或無成交日的價格欄若被填成前一天的值，報酬、波動、均線都會被稀釋。出題時全表 527 列、成交 0 的 1 列（2867 2025-11-05）、0 違規。
 ```sql
 SELECT stk_code, trade_date, open, high, low, close, volume, transaction_count FROM pop.ohlcv_daily
-WHERE (volume = 0 AND (open IS NOT NULL OR high IS NOT NULL OR low IS NOT NULL OR close IS NOT NULL OR transaction_count <> 0))
-   OR (volume > 0 AND close IS NULL)
+WHERE (volume = 0 AND (open IS NOT NULL OR high IS NOT NULL OR low IS NOT NULL OR close IS NOT NULL))
+   OR (volume > 2000 AND close IS NULL)
 ```
 
 ### C3 point-in-time — 停牌日的估值列：資料日 = 停牌前最後一個交易日 11-04、收盤價 = 當天日 K 收盤（三檔）
@@ -121,3 +121,4 @@ WHERE NOT EXISTS (SELECT 1 FROM pop.ohlcv_daily o WHERE o.stk_code = s.stk_code 
 | 2026-12-05 | 試跑（d） | — | 出題：試跑抓到 `WARN §5.2`，補 C5；2867 的日 K 與估值已在庫（C1 3／3 對上），2884、2905 還沒爬，C1、C3、C4 FAIL；C2 全表 0 違規 |
 | 2026-12-05 | PASS 5／5 | [run](../runs/2026-12-05_Q082.md) | 第一次執行；C1 9／9；三表停牌處理一致；2867 +1.12%、2905 +5.30% 正面，2884 −1.16% 負面 |
 | 2026-12-21 | PASS 5／5 | [r143](../runs/2026-12-21_Q082_r143.md) | 重建缺口集中重跑（使用者 2026-12-21 決定）：補 5 列 |
+| 2026-12-31 | 5／5 PASS | [run](../runs/2026-12-31_Q082_r162.md) | 第 162 輪：C2 改成接受只有零股或盤後交易、官方不給收盤價的日子 |

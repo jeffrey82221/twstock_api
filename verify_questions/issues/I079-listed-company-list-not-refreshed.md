@@ -4,7 +4,7 @@ title: 現行上市櫃名單沒有更新，下市的公司還在
 severity: S3
 dimension: 及時性
 layer: L6（本機沒有排程）
-status: diagnosed
+status: closed
 pop_tables: [listed_company_list, company_basic_info_list]
 seeds: [listed_company_list]
 found_by: [Q191（第 161 輪，出題時）]
@@ -33,3 +33,5 @@ SELECT l.stk_code, d.delisting_date FROM pop.listed_company_list l JOIN pop.deli
 ## 重爬與驗證
 
 重跑 Q191、Q184 C1、Q188 以外依賴名單的題目（Q046、Q170）。
+
+2026-12-31：已部署（5002 更新到 `55d1213`）並重新載入，Q191 C7 通過，關閉。

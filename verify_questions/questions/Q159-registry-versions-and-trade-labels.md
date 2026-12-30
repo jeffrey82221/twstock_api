@@ -52,7 +52,7 @@ WHERE v.tax_id !~ '^[0-9]{8}$' OR v.tax_id IS DISTINCT FROM c.tax_id OR v.status
 ```sql
 SELECT s.stk_code, s.version_no, s.seat_no, s.title, s.is_independent, s.is_vacant, s.shares, s.available_date, v.available_date AS version_date FROM pop.openfun_company_board_seat s
 LEFT JOIN pop.openfun_company_version v USING (stk_code, version_no)
-WHERE v.version_no IS NULL OR s.available_date <> v.available_date OR s.approval_date IS DISTINCT FROM v.approval_date OR s.title IS NULL OR s.is_independent <> (s.title LIKE '%獨立%') OR s.shares < 0
+WHERE v.version_no IS NULL OR s.title = '' OR s.available_date <> v.available_date OR s.approval_date IS DISTINCT FROM v.approval_date OR s.is_independent <> (s.title LIKE '%獨立%') OR s.shares < 0
 UNION ALL SELECT stk_code, version_no, NULL, '董事長 ' || count(*), NULL, NULL, NULL, NULL, NULL FROM pop.openfun_company_board_seat b WHERE title = '董事長' AND NOT is_vacant AND version_no = (SELECT max(version_no) FROM pop.openfun_company_version v WHERE v.stk_code = b.stk_code) GROUP BY 1, 2 HAVING count(*) > 1
 ```
 
@@ -103,3 +103,4 @@ UNION ALL SELECT stk_code, version_no, count(*), max(seat_no) FROM pop.openfun_c
 | 日期 | 結果 | 紀錄 |
 | --- | --- | --- |
 | 2026-12-29 | 9／9 PASS | [run](../runs/2026-12-29_Q159_r155.md) | 第 155 輪：新題第一次執行。 |
+| 2026-12-31 | 9／9 PASS | [run](../runs/2026-12-31_Q159_r162.md) | 第 162 輪：職稱沒填寫是空值，C4 改成接受 |
