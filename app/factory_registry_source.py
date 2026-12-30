@@ -42,6 +42,7 @@ import httpx
 
 from . import sources
 from .errors import UpstreamFetchError
+from .local_dirs import STORES, local_dir
 from .request_deadline import run_with_deadline, shared
 from .sources import SourceError, _classify_http_exc, _record_source_error
 
@@ -51,8 +52,7 @@ ZIP_URL = ("https://serv.gcis.nat.gov.tw/RDownLoad/Data/statistical/"
            "%E7%94%9F%E7%94%A2%E4%B8%AD%E5%B7%A5%E5%BB%A0%E6%B8%85%E5%86%8A.zip")      # 生產中工廠清冊.zip
 SOURCE = "經濟部產業發展署 登記工廠名錄（data.gov.tw/dataset/6569，政府資料開放授權條款第 1 版）"
 SOURCE_NAME = "FactoryRegistry"
-STORE_DIR = Path(os.environ.get("FACTORY_REGISTRY_DIR")
-                 or Path.home() / ".local" / "share" / "twstock_api" / "factory_registry")
+STORE_DIR = local_dir(STORES / "factory_registry", "FACTORY_REGISTRY_DIR")
 
 ATTEMPTS = 2
 ATTEMPT_TIMEOUT_S = 15.0

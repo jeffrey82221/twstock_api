@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import os
 import re
+from pathlib import Path
 from typing import Callable, Mapping, Optional
 
 import pytest
@@ -51,13 +52,20 @@ def skip_without_census_key() -> None:
         key_missing(KEY_NAME)
 
 
+def has_comtrade_data() -> bool:
+    """Has this machine a store that an API on it reads? (In this process the default is a temporary folder.)"""
+    from app.local_dirs import STORES
+
+    return (Path(os.environ.get("COMTRADE_DIR") or STORES / "comtrade") / "comtrade.sqlite3").exists()
+
+
 def skip_without_comtrade(need: str) -> None:
     """`need` is "key" (tests/comtrade_live.py; a fork's PR has none) or "data" (views on a machine without a key)."""
     from app import comtrade_source
 
     if need == "key" and not comtrade_source.api_key():
         key_missing(comtrade_source.KEY_NAME)
-    if need == "data" and not comtrade_source._path().exists():
+    if need == "data" and not has_comtrade_data():
         pytest.skip(f"{NOT_VERIFIED}: no UN Comtrade data on this machine (tools/comtrade_fetch.py), nothing was checked")
 
 

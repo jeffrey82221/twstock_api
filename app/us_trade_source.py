@@ -36,6 +36,7 @@ import httpx
 
 from .errors import UpstreamFetchError
 from .factory_registry_source import _write_new
+from .local_dirs import STORES, local_dir
 from .request_deadline import run_with_deadline, shared
 from .sources import SourceError, _record_source_error
 from .us_trade_release_dates import RELEASE_DATES
@@ -46,7 +47,7 @@ SOURCE_NAME = "USCensus"
 API_URL = "https://api.census.gov/data/timeseries/intltrade"
 CREDIT = "U.S. Census Bureau, International Trade Datasets"
 NOTICE = "This product uses the Census Bureau Data API but is not endorsed or certified by the Census Bureau."
-STORE_DIR = Path(os.environ.get("US_TRADE_DIR") or Path.home() / ".local" / "share" / "twstock_api" / "us_trade")
+STORE_DIR = local_dir(STORES / "us_trade", "US_TRADE_DIR")
 KEY_NAME = "CENSUS_API_KEY"
 
 FIRST_YEAR = 2010

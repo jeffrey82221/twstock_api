@@ -47,6 +47,7 @@ import httpx
 
 from . import taifex_finmind, taifex_openapi, taifex_store
 from .errors import CHALLENGE_MARKER, UpstreamBlockedError, is_cloudflare_challenge
+from .local_dirs import TMP, local_dir
 from .sources import SourceError, UpstreamFetchError, _classify_http_exc, _record_source_error
 
 BASE_URL = "https://www.taifex.com.tw/cht/3/"
@@ -60,7 +61,7 @@ OPTIONS_MIN_DATE = date(2001, 12, 24)  # 臺指選擇權 TXO first trading day; 
 INSTITUTIONAL_MIN_DATE = date(2018, 6, 5)  # first day of 三大法人 in FinMind; nothing free is older
 INSTITUTIONAL_WINDOW_YEARS = 3         # 三大法人 of the download only: trading days of the last three years
 MAX_LOOKBACK_DAYS = 14                 # longest TAIFEX closure (Lunar New Year) is under two weeks
-CACHE_ROOT = Path("/tmp/taifex_cache/v2")  # v2: options cached per expiry
+CACHE_ROOT = local_dir(TMP / "taifex_cache" / "v2")  # v2: options cached per expiry
 CURRENT_MONTH_TTL_S = 30 * 60
 MIN_REQUEST_INTERVAL_S = 1.0
 RETRIES = 3

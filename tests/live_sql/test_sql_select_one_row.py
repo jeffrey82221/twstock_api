@@ -496,12 +496,12 @@ def live_comtrade(tmp_path_factory, request) -> Iterator[Optional[dict]]:
     """UN Comtrade views read a local store. Where there is none (CI), download a very small one for the API that
     `live_app_server` starts. Yields {"expected", "requests"}, {"problem": the skip or failure}, or None: use what
     this machine has. The problem is raised by the comtrade views only."""
-    from tests import comtrade_live
+    from tests import comtrade_live, upstream_block
     from tests.ci_groups import live_sql_group
 
     wanted = any(live_sql_group(item.callspec.params["sql_path"]) == "comtrade" for item in request.session.items
                  if "sql_path" in getattr(getattr(item, "callspec", None), "params", {}))
-    if not wanted or comtrade_live.src._path().exists() or _app_server_alive():
+    if not wanted or upstream_block.has_comtrade_data() or _app_server_alive():
         yield None
         return
     folder = tmp_path_factory.mktemp("comtrade")

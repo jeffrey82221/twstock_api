@@ -25,7 +25,6 @@ import gzip
 import io
 import json
 import logging
-import os
 import re
 import zipfile
 import zlib
@@ -40,6 +39,7 @@ from lxml import etree
 
 from .errors import UpstreamFetchError
 from .factory_registry_source import _write_new
+from .local_dirs import STORES, local_dir
 from .pit import EIA_WEEKLY_PAGE_SINCE, H15_DAILY_SINCE, eia_spot_available_date, h15_available_date
 from .request_deadline import run_with_deadline, shared
 from .sources import SourceError, _classify_http_exc, _record_source_error
@@ -48,7 +48,7 @@ logger = logging.getLogger(__name__)
 
 H15_URL = "https://www.federalreserve.gov/releases/h15/data/FRB_h15_xml.zip"
 EIA_URL = "https://www.eia.gov/petroleum/prices/data/excel/12_series/D/PET_PRI_SPT_S1_D.xlsx"
-STORE_DIR = Path(os.environ.get("US_MACRO_DIR") or Path.home() / ".local" / "share" / "twstock_api" / "us_macro")
+STORE_DIR = local_dir(STORES / "us_macro", "US_MACRO_DIR")
 
 ATTEMPTS = 2
 ATTEMPT_TIMEOUT_S = 15.0

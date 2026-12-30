@@ -30,6 +30,7 @@ import httpx
 
 from .errors import UpstreamFetchError
 from .factory_registry_source import _write_new
+from .local_dirs import CACHES, local_dir
 from .sources import SourceError, _record_source_error
 
 SOURCE_NAME = "Finnhub"
@@ -39,7 +40,7 @@ MIN_INTERVAL_S = 1.25
 ATTEMPTS = 3
 TIMEOUT_S = 40.0
 REPO_ROOT = Path(__file__).resolve().parents[1]
-STATE_DIR = Path(os.environ.get("FINNHUB_STATE_DIR") or Path.home() / ".cache" / "twstock_api" / "finnhub")
+STATE_DIR = local_dir(CACHES / "finnhub", "FINNHUB_STATE_DIR")
 CLEAR_BLOCK = "python tools/finnhub_update.py clear-block"
 REFUSED = (401, 403, 429)
 

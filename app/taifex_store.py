@@ -18,7 +18,9 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Optional
 
-STORE_DIR = Path(os.environ.get("TAIFEX_STORE_DIR") or Path.home() / ".local" / "share" / "twstock_api" / "taifex")
+from .local_dirs import STORES, local_dir
+
+STORE_DIR = local_dir(STORES / "taifex", "TAIFEX_STORE_DIR")
 COOLDOWN_S = 6 * 3600
 
 

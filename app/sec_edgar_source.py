@@ -23,7 +23,6 @@ import asyncio
 import csv
 import gzip
 import json
-import os
 import re
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
@@ -34,6 +33,7 @@ from typing import Any, Iterable, Optional
 from . import sec_client
 from .errors import UpstreamFetchError
 from .factory_registry_source import _write_new
+from .local_dirs import STORES, local_dir
 from .pit import sec_available_at
 from .request_deadline import run_with_deadline, shared
 from .sec_client import SecNotFound
@@ -43,7 +43,7 @@ SUBMISSIONS_URL = "https://data.sec.gov/submissions/"
 FACTS_URL = "https://data.sec.gov/api/xbrl/companyfacts/"
 TICKERS_URL = "https://www.sec.gov/files/company_tickers_exchange.json"
 ARCHIVES_URL = "https://www.sec.gov/Archives/edgar/data"
-STORE_DIR = Path(os.environ.get("SEC_EDGAR_DIR") or Path.home() / ".local" / "share" / "twstock_api" / "sec_edgar")
+STORE_DIR = local_dir(STORES / "sec_edgar", "SEC_EDGAR_DIR")
 SCOPE_FILE = Path(__file__).with_name("sec_companies.csv")
 TOTAL_BUDGET_S = 35.0                 # below Postgres' 45 s http.timeout_msec
 FRESH_S = 6 * 3600.0

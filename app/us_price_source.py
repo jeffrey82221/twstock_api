@@ -34,7 +34,6 @@ from __future__ import annotations
 import csv
 import json
 import math
-import os
 import sqlite3
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
@@ -46,10 +45,11 @@ from zoneinfo import ZoneInfo
 
 from . import sec_edgar_source
 from .errors import UpstreamFetchError
+from .local_dirs import STORES, local_dir
 from .pit import us_close_available_date
 
 SOURCE = "Yahoo Finance (through yfinance), personal research only, not for redistribution"
-STORE_DIR = Path(os.environ.get("US_PRICE_DIR") or Path.home() / ".local" / "share" / "twstock_api" / "us_price")
+STORE_DIR = local_dir(STORES / "us_price", "US_PRICE_DIR")
 EVENTS_FILE = Path(__file__).with_name("us_price_events.csv")
 ETFS = ("SPY", "QQQ", "XLK", "XLF", "XLE", "XLV", "XLI", "XLY", "XLP", "XLU", "XLB", "XLRE", "XLC", "SMH")
 EARLIEST = date(1962, 1, 2)
