@@ -46,6 +46,12 @@ def test_four_quarters_and_year_to_date_give_the_same():
     assert (found["net_income_ttm"], found["net_income_method"]) == (44e6, "quarters")
 
 
+def test_trailing_twelve_months_of_a_10q_are_used_as_they_are():
+    quarter = report(5, "2020-05-01", ("2020-01-01", "2020-03-31"), net_income=14e6, revenue=110e6, diluted_shares=1e6)
+    twelve = [{**r, "period_type": "trailing_12m"} for r in report(5, "2020-05-01", ("2019-04-01", "2020-03-31"), net_income=45e6)]
+    assert val.bases(year() + quarter + twelve)[-1]["net_income_ttm"] == 45e6
+
+
 @pytest.mark.parametrize("ex_date, shares, cap", [("2020-02-20", 4e6, 200e6), ("2020-02-05", 1e6, 50e6), ("2020-03-20", 1e6, 50e6)])
 def test_split_after_the_filing_moves_the_shares(ex_date, shares, cap):
     """4-for-1: after the filing, before it (the report already has the new shares), and after the day itself."""

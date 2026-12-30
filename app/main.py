@@ -997,7 +997,7 @@ async def api_sec_financials(
     company: str = _SecCompanyId,
     as_of: date | None = Query(None, description="查詢日（`YYYY-MM-DD`，台北時間），預設今天。"),
     metric: list[Literal[tuple(sec_edgar_source.METRICS)]] | None = Query(None, description="只看這些科目，可重複。"),
-    period_type: list[Literal["quarter", "ytd_6m", "ytd_9m", "annual", "instant", "other"]] | None = Query(
+    period_type: list[Literal["quarter", "ytd_6m", "ytd_9m", "annual", "trailing_12m", "instant", "other"]] | None = Query(
         None, description="只看這些期間類型，可重複。"),
     start: date | None = Query(None, description="只看這天以後結束的期間。"),
 ):
