@@ -39,6 +39,7 @@ import re
 import unicodedata
 from collections import defaultdict
 from datetime import date, datetime, timedelta, timezone
+from itertools import groupby
 from typing import Any, Optional
 
 from . import openfun_client
@@ -69,6 +70,7 @@ SCALARS = {
 }
 COMPARED = (*SCALARS, "business_item_codes", "board")
 _EMPTY = ("", None, [])
+TYPO_FACTOR = 8                  # a share count this many times its neighbours, and above the capital, is a typo
 
 
 # ----------------------------------------------------------------------------- one state
@@ -101,11 +103,12 @@ def _date(value: Any) -> Optional[str]:
 
 def _seat(number: int, row: dict[str, Any]) -> dict[str, Any]:
     title = re.sub(r"\s+", "", str(row.get("職稱") or ""))
+    title = "" if "請選擇" in title else title          # the prompt of an unfilled drop-down list
     entity = row.get("所代表法人") or None     # "" or [tax id or 0, name]
     if isinstance(entity, list):
         entity = _text(entity[1]) if len(entity) > 1 else None
     name = re.sub(r"\s+", "", str(row.get("姓名") or ""))
-    return {"seat_no": number, "title": title, "is_independent": "獨立董事" in title, "represented_entity": _entity(entity),
+    return {"seat_no": number, "title": title or None, "is_independent": "獨立董事" in title, "represented_entity": _entity(entity),
             "shares": _amount(row.get("出資額")), "is_vacant": not name or "缺額" in name}
 
 
@@ -117,7 +120,8 @@ def parse_state(columns: dict[str, Any]) -> dict[str, Any]:
         # 2015-10 to 2019-09 the source cut many science-park addresses down to the name of the park: a missing value
         "address": None if (address := _text(raw["address"])) and address.endswith("園區") else address,
         "status": re.sub(r"\s*[(（].*", "", _text(raw["status"]) or "") or None,      # 解散 (date and number of the order)
-        **{field: _amount(raw[field]) for field in ("authorized_capital", "paid_in_capital")},
+        "authorized_capital": _amount(raw["authorized_capital"]) or None,       # 0: no par value, so there is none
+        "paid_in_capital": _amount(raw["paid_in_capital"]),
         **{field: _date(raw[field]) for field in ("setup_date", "approval_date")},
         "business_item_codes": sorted({str(item[0]).strip() for item in columns.get("所營事業資料") or [] if item and item[0]}),
         "board": [_seat(n, row) for n, row in enumerate(columns.get("董監事名單") or [], 1)],
@@ -203,7 +207,38 @@ def build_versions(data: dict[str, Any]) -> dict[str, Any]:
             **state,
         })
         previous, people = state, now
+    _drop_impossible_amounts(versions)
     return {"versions": versions, "format_only_count": format_only, "chain_breaks": breaks}
+
+
+def _drop_impossible_amounts(versions: list[dict[str, Any]]) -> None:
+    """Blank amounts that cannot be true. The right number is not guessed.
+
+    * The registry sometimes holds two share counts typed as one (6448695 and 6286695 as 64,486,956,286,695) or extra
+      zeros. Such a seat has more shares than the largest capital the company ever had in NT$, and at least TYPO_FACTOR
+      times what the same seat has in the versions before and after. The largest capital, because in one version the
+      capital itself may be the wrong number. Both conditions, because shares may have a par value below NT$1.
+    * A company without par value has no authorized capital: the field turns empty, or 0. `_carry` then keeps the old
+      amount, which the paid-in capital outgrows.
+    """
+    capital = max((v["paid_in_capital"] or 0 for v in versions), default=0)
+    seats = defaultdict(list)
+    for version in versions:
+        for seat in version["board"]:
+            if seat["shares"]:
+                seats[seat["title"], seat["represented_entity"] or seat["seat_no"]].append(seat)
+        if version["authorized_capital"] is not None and version["authorized_capital"] < (version["paid_in_capital"] or 0):
+            version["authorized_capital"] = None
+    if not capital:
+        return
+    for same in seats.values():
+        # versions in which the list did not change repeat the same number, so compare runs of equal numbers
+        runs = [(shares, list(run)) for shares, run in groupby(same, key=lambda seat: seat["shares"])]
+        for n, (shares, run) in enumerate(runs):
+            around = [value for value, _ in runs[max(n - 1, 0):n] + runs[n + 1:n + 2]]
+            if around and shares > capital and shares >= TYPO_FACTOR * max(around):
+                for seat in run:
+                    seat["shares"] = None
 
 
 def _carry(state: dict[str, Any], previous: dict[str, Any]) -> dict[str, Any]:

@@ -1456,11 +1456,11 @@ class CompanyBoardSeat(BaseModel):
     """董監事名單的一個席次（不含姓名）。"""
 
     seat_no: int = Field(..., description="名單上的順序，從 1 起。")
-    title: str = Field(..., description="職稱，例如 `董事長`、`獨立董事`、`監察人`。")
+    title: str | None = Field(None, description="職稱，例如 `董事長`、`獨立董事`、`監察人`；登記時沒有填寫為 null。")
     is_independent: bool = Field(..., description="是否為獨立董事。")
     is_vacant: bool = Field(..., description="是否缺額。")
     represented_entity: str | None = Field(None, description="席次所代表的法人名稱；自然人席次為 null。")
-    shares: int | None = Field(None, description="登記的持有股份數（股份有限公司）；登記當時的數字，不是最新持股。")
+    shares: int | None = Field(None, description="登記的持有股份數（股份有限公司）；登記當時的數字，不是最新持股。登記原文明顯打錯（兩個數字相連、多幾個 0）時為 null。")
 
 
 class CompanyRegistrationVersion(BaseModel):
@@ -1480,7 +1480,7 @@ class CompanyRegistrationVersion(BaseModel):
     board_members_changed: bool = Field(..., description="董監事成員是否變更。")
     company_name: str = Field(..., description="公司登記名稱（當時）。")
     status: str | None = Field(None, description="登記現況，例如 `核准設立`、`解散`。")
-    authorized_capital: int | None = Field(None, description="資本總額（新台幣元）。無面額股的公司（6969、7812）登記的是 0 或股數，不是金額，會小於實收資本額。")
+    authorized_capital: int | None = Field(None, description="資本總額（新台幣元）。無面額股的公司（例如 6969、7812）沒有資本總額，為 null。")
     paid_in_capital: int | None = Field(None, description="實收資本額（新台幣元）。")
     address: str | None = Field(None, description="公司登記地址。")
     registry_office: str | None = Field(None, description="登記機關。")
