@@ -4,7 +4,7 @@ title: 重建衍生表時先刪舊表，上游失敗的列存成空值，中途�
 severity: S2                 # 空值看起來和「沒有資料」一樣
 dimension: 完整性
 layer: L6（`pipeline.py` 的 `update_mat_views`、`db/setting.sql`）
-status: diagnosed
+status: closed
 pop_tables: [raw_company_info, raw_sbl_history, sbl_history]
 seeds: []
 found_by: [Q164（第 157 輪，已知限制）]
@@ -26,3 +26,5 @@ found_by: [Q164（第 157 輪，已知限制）]
 ## 重爬與驗證
 
 修復分支見 [PR #134](https://github.com/jeffrey82221/twstock_api/pull/134)。在拋棄式容器用真正的 pg_ivm 與合成資料驗證過。上線只要更新程式和 `db/setting.sql`，不必重爬。
+
+**2026-12-30 部署**（`0e13374`，5002 跑 `871da80`）：更新 5002 的程式，`Pipeline()` 套用 `db/setting.sql`（`custom.prefetch` 已存在）。沒有在共用資料庫重建任何表；失敗時保留舊表的行為是在拋棄式容器驗證的 → **closed**。

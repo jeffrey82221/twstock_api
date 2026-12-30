@@ -13,7 +13,7 @@ crawl:
     since: 2026-12-26
     budget: 5
 issues: []
-last_run: 2026-12-29
+last_run: 2026-12-30
 ---
 
 ## 決策情境
@@ -91,3 +91,4 @@ GROUP BY 1, 2, 3 HAVING count(DISTINCT period_end) > 1
 | --- | --- | --- | --- |
 | 2026-12-26 | 試跑 C1–C4 全部 0 違規 | — | 拋棄式 Postgres（pg_ivm）加分支 API，220 個 CIK 共 327,933 列；共用資料庫部署後再正式跑 |
 | 2026-12-29 | 4／4 PASS | [run](../runs/2026-12-29_Q137_r150.md) | 第 150 輪第一次正式執行 |
+| 2026-12-30 | 4／4 PASS | 部署後回歸，I065～I073 |

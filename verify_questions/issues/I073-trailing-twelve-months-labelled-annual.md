@@ -4,7 +4,7 @@ title: Amazon 的滾動 12 個月標成會計年度，連帶會計季幾乎全�
 severity: S1                 # 依會計季或年度取數會取到別的期間；金額本身正確
 dimension: 一致性、準確性
 layer: L1（`app/sec_edgar_source.py`）
-status: diagnosed
+status: closed
 pop_tables: [sec_financial]
 seeds: [sec_update_list]
 found_by: [Q169（第 158 輪，出題時）]
@@ -43,3 +43,5 @@ WHERE cik = 1018724 AND period_type IN ('quarter', 'instant') GROUP BY 1, 2 ORDE
 ## 重爬與驗證
 
 修復分支見 [PR #135](https://github.com/jeffrey82221/twstock_api/pull/135)。上線後重載 6 家公司的 `sec_update_list` 列（只讀本機檔案），重跑 Q169。
+
+**2026-12-30 部署**（`d32c7f4`，5002 跑 `871da80`）：刪除並重載 6 家的 `sec_update_list`（只讀本機檔案）。AMZN 173 列由 `annual` 改為 `trailing_12m`；6 家合計 10,177 → 10,176 列，少的 1 列是 EMR 的單季推算值，來自 I066。Q169 8／8 → **closed**。

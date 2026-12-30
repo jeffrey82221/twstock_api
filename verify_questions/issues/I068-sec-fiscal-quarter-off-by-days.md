@@ -4,7 +4,7 @@ title: 會計年度起點差幾天時，年底的財報被當成下一個會計�
 severity: S3                 # 標籤錯，數值、期間、可得日都對；沒有其他表使用這兩欄
 dimension: 一致性
 layer: L1（`app/sec_edgar_source.py` 的 `_fiscal`）
-status: diagnosed
+status: closed
 pop_tables: [sec_financial]
 seeds: [sec_update_list]
 found_by: [Q158（第 155 輪，第一次執行）]
@@ -41,3 +41,5 @@ BBY 2012 年把會計年度結束從 2 月改到 1 月，申報裡有兩套年�
 ## 重爬與驗證
 
 修復分支見 [PR #128](https://github.com/jeffrey82221/twstock_api/pull/128)。上線後重載 22 家的 `sec_update_list`，重跑 Q158。
+
+**2026-12-30 部署**（`421762b`，5002 跑 `871da80`）：刪除並重載 22 家的 `sec_update_list`；重載後 338,816 列，和試算相同。Q158 8／8、Q169 8／8 → **closed**。

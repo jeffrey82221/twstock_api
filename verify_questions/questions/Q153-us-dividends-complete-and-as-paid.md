@@ -2,13 +2,13 @@
 id: Q153
 title: 用含息報酬比較美股時，每一次配息都有算到、金額也是當時實際發的嗎？
 strategy: dividend            # §5.1 股利
-status: failing
+status: passing
 stocks: []
 window: {since: 2009-07-01}
 pop_tables: [us_stock_daily]
 crawl: []                    # 唯讀：只檢查已載入的列
 issues: [I067]
-last_run:
+last_run: 2026-12-30
 ---
 
 ## 決策情境
@@ -85,3 +85,4 @@ SELECT symbol, trade_date, obtained_date, available_date FROM pop.us_stock_daily
 | 日期 | 結果 | run | 備註 |
 | --- | --- | --- | --- |
 | 2026-12-29 | 2／5 PASS，C1、C2、C3 FAIL | [run](../runs/2026-12-29_Q153_r154.md) | 第 154 輪：新題第一次執行。C1～C3 是同一批配息錯誤 → 開 [I067](../issues/I067-us-dividends-inflated-missing-or-doubled.md)。 |
+| 2026-12-30 | 5／5 PASS | 部署後回歸，I065～I073 |

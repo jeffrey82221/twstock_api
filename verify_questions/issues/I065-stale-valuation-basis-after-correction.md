@@ -4,7 +4,7 @@ title: 財報更正後，估值基礎表留下一列已不存在的舊基礎 →
 severity: S4                 # 每日估值是對的；只有直接讀基礎表才會看到
 dimension: 合理性
 layer: L1（`app/us_valuation.py` `compute` 只寫新增與改變的列）
-status: diagnosed
+status: closed
 pop_tables: [us_stock_valuation_basis]
 seeds: [us_stock_update_list]
 found_by: [Q150（第 152 輪，I064 部署後回歸）]
@@ -41,3 +41,5 @@ WHERE symbol = 'ETN' AND basis_date BETWEEN '2013-08-01' AND '2013-11-30' ORDER 
 ## 重爬與驗證
 
 修復分支見 [PR #123](https://github.com/jeffrey82221/twstock_api/pull/123)。上線後重跑 Q150 C2。
+
+**2026-12-30 部署**（`799c47d`，5002 跑 `871da80`）：重啟 5002，重算 ETN，載入新列。Q150 6／6 → **closed**。

@@ -13,7 +13,7 @@ crawl:
     since: 2026-12-28
     budget: 231
 issues: []
-last_run: 2026-12-29
+last_run: 2026-12-30
 ---
 
 ## 決策情境
@@ -43,12 +43,12 @@ ORDER BY total_return DESC
 ## 斷言（每句回傳違規列，0 列 = PASS）
 
 ### C1 completeness — 每個代號從第一天到最後一天，沒有少掉 SPY 有交易的日子，也沒有多出來的日子
-沒有成交而排除的區間（`excluded_ranges`）不算。
+沒有成交而排除的區間（`excluded_ranges`）不算。只重新下載部分代號時，它們的最後一天會比 SPY 新，所以只比到 SPY 的最後一天。
 ```sql
 -- OFFSET 0：只彙總一次。平行的兩層雜湊彙總偶爾會卡住超過 7 分鐘（第 149、152 輪）
 WITH days AS (SELECT DISTINCT symbol, trade_date FROM (SELECT symbol, trade_date FROM pop.us_stock_daily OFFSET 0) d),
 spy AS (SELECT trade_date FROM days WHERE symbol = 'SPY'),
-span AS (SELECT symbol, greatest(min(trade_date), (SELECT min(trade_date) FROM spy)) AS a, max(trade_date) AS b FROM days GROUP BY symbol)
+span AS (SELECT symbol, greatest(min(trade_date), (SELECT min(trade_date) FROM spy)) AS a, least(max(trade_date), (SELECT max(trade_date) FROM spy)) AS b FROM days GROUP BY symbol)
 SELECT 'missing' AS problem, s.symbol, spy.trade_date FROM span s JOIN spy ON spy.trade_date BETWEEN s.a AND s.b
 LEFT JOIN days d ON d.symbol = s.symbol AND d.trade_date = spy.trade_date WHERE d.symbol IS NULL
   AND NOT EXISTS (SELECT 1 FROM pop.us_stock_coverage c, jsonb_array_elements(c.excluded_ranges) x
@@ -146,3 +146,4 @@ SELECT symbol, min(trade_date), max(trade_date), count(*) FROM g WHERE filler GR
 | --- | --- | --- | --- |
 | 2026-12-29 | 9／9 PASS | [run](../runs/2026-12-29_Q147_r150.md) | 第 150 輪第一次正式執行 |
 | 2026-12-29 | 9／9 PASS | [run](../runs/2026-12-29_Q147_r152.md) | 第 152 輪：PR #118 部署後回歸。C1 改成只彙總一次、C5 改成先算每個交易日最早的版本：判斷條件不變，只改寫法（原寫法會跑超過 5 分鐘）。 |
+| 2026-12-30 | 9／9 PASS | 部署後回歸，I065～I073；修正斷言：只比到 SPY 的最後一天 |

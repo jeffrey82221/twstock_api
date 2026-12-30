@@ -2,7 +2,7 @@
 id: Q166
 title: 公司登記、工廠名錄與重大訊息，有沒有缺漏、延遲，或殘留網頁字元碼？
 strategy: risk              # §5.1 風險
-status: failing
+status: passing
 stocks: []
 window: {}
 pop_tables: [openfun_company, openfun_company_version, openfun_material_info, openfun_material_info_day, material_info, listed_company_factory, finnhub_news, us_trade_hs4_monthly, sec_filing, sec_event, sec_subsidiary, taifex_derivatives_daily]
@@ -84,3 +84,4 @@ SELECT * FROM m WHERE median >= 50 AND item_count < 0.2 * median AND EXISTS (SEL
 | 日期 | 結果 | 紀錄 |
 | --- | --- | --- |
 | 2026-12-30 | 7／8 PASS，C6 FAIL | [run](../runs/2026-12-30_Q166_r157.md) | 第 157 輪：新題第一次執行。C6 是新聞標題與工廠名稱殘留網頁字元碼 → [I071](../issues/I071-html-escapes-and-float-noise.md)。 |
+| 2026-12-30 | 8／8 PASS | 部署後回歸，I065～I073 |

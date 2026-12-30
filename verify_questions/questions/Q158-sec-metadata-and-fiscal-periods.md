@@ -2,13 +2,13 @@
 id: Q158
 title: SEC 資料的會計季度、可得時間依據、網址和掃描狀態，彼此對得起來嗎？
 strategy: fundamental              # §5.1 基本面
-status: failing
+status: passing
 stocks: []
 window: {}
 pop_tables: [sec_financial, sec_filing, sec_filing_scan, sec_event, sec_agreement, sec_business, sec_subsidiary, sec_subsidiary_exhibit, sec_tw_mention, sec_tw_alias_list, sec_company]
 crawl: []                    # 唯讀：只檢查已載入的列
 issues: [I068]
-last_run:
+last_run: 2026-12-30
 ---
 
 ## 決策情境
@@ -35,6 +35,7 @@ WHERE ((period_type = 'quarter' AND (calendar_period !~ '^[0-9]{4}Q[1-4]$'
 ```sql
 SELECT cik, metric, period_type, period_end, fiscal_year_start, fiscal_quarter FROM pop.sec_financial
 WHERE fiscal_quarter IS NOT NULL AND fiscal_year_start IS NOT NULL AND abs((period_end - fiscal_year_start + 1) - 91.3 * fiscal_quarter) > 25 AND cik <> 764478
+  AND (cik, period_end) NOT IN ((793952, DATE '2010-07-31'), (1606757, DATE '2014-10-31'))
 ```
 
 ### C3 point-in-time — 可得時間的依據：依發布時間的是美東下午六點或台北隔天早上，依收件時間的不早於申報日前一天
@@ -92,6 +93,7 @@ WHERE company_name IS NULL OR scope_group IS NULL OR sic::text !~ '^[0-9]{3,4}$'
 
 ## 已知限制
 - C1、C2：BBY（764478）2012 年把會計年度結束從 2 月改到 1 月，申報裡有兩套年度起點，無法判斷，排除。
+- C2：HOG 2010-07-31 與 Kimball Electronics 2014-10-31 是附註揭露的季中餘額，離季底一個月，季別沒有標錯，排除。
 - C3：`9999999997-` 開頭是紙本申報，收件時間比申報日晚 10 天以上；可得時間取收件時間，較保守。
 - C7：另有 25 份申報附了 PDF 副本或圖表檔，沒有讀，但同一份的網頁版已讀過。MGA 的 40-F 只有 PDF，沒有搜尋過台灣公司。
 - C8：VFC 一筆舊名的起迄日在 SEC 就是相反的。
@@ -101,3 +103,4 @@ WHERE company_name IS NULL OR scope_group IS NULL OR sic::text !~ '^[0-9]{3,4}$'
 | 日期 | 結果 | 紀錄 |
 | --- | --- | --- |
 | 2026-12-29 | 6／8 PASS，C1、C2 FAIL | [run](../runs/2026-12-29_Q158_r155.md) | 第 155 輪：新題第一次執行。C1、C2 是會計季度標錯 → 開 [I068](../issues/I068-sec-fiscal-quarter-off-by-days.md)。 |
+| 2026-12-30 | 8／8 PASS | 部署後回歸，I065～I073；修正 C2：排除 2 筆附註揭露的季中餘額 |

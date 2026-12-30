@@ -2,7 +2,7 @@
 id: Q167
 title: 美股價格、估值基礎與貿易額，有沒有缺月份、更新太慢，或數字在入庫時走樣？
 strategy: value              # §5.1 價值
-status: failing
+status: passing
 stocks: []
 window: {}
 pop_tables: [us_stock_daily, us_stock_coverage, us_stock_valuation_basis, us_trade_hs4_monthly, comtrade_trade, finnhub_news_day]
@@ -75,3 +75,4 @@ SELECT a.reporter_code, a.flow, a.y, a.value_usd, b.value_usd AS before FROM t a
 | 日期 | 結果 | 紀錄 |
 | --- | --- | --- |
 | 2026-12-30 | 7／8 PASS，C6 FAIL | [run](../runs/2026-12-30_Q167_r157.md) | 第 157 輪：新題第一次執行。C6 是推算的淨利帶浮點雜訊 → [I071](../issues/I071-html-escapes-and-float-noise.md)。 |
+| 2026-12-30 | 8／8 PASS | 部署後回歸，I065～I073 |

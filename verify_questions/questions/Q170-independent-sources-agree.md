@@ -82,3 +82,4 @@ SELECT count(*) AS n, count(*) FILTER (WHERE available_date IS NULL) AS no_day, 
 | 日期 | 結果 | 紀錄 |
 | --- | --- | --- |
 | 2026-12-30 | 8／8 PASS | [run](../runs/2026-12-30_Q170_r158.md) | 第 158 輪：新題第一次執行。 |
+| 2026-12-30 | 8／8 PASS | 部署後回歸，I065～I073 |

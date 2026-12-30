@@ -8,7 +8,7 @@ window: {}
 pop_tables: [us_stock_daily, us_stock_valuation_daily, us_stock_valuation_basis, us_stock_coverage]
 crawl: []                    # 唯讀：只檢查已載入的列
 issues: []
-last_run:
+last_run: 2026-12-30
 ---
 
 ## 決策情境
@@ -103,3 +103,4 @@ UNION ALL SELECT symbol, trade_date FROM pop.us_stock_valuation_daily WHERE mark
 | 日期 | 結果 | 紀錄 |
 | --- | --- | --- |
 | 2026-12-29 | 9／9 PASS | [run](../runs/2026-12-29_Q161_r156.md) | 第 156 輪：新題第一次執行。 |
+| 2026-12-30 | 9／9 PASS | 部署後回歸，I065～I073 |
