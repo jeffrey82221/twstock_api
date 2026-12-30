@@ -56,8 +56,8 @@ UNION ALL SELECT 'comtrade_change_list', '', obtained_date FROM pop.comtrade_cha
 
 ### C5 consistency — internal — 日線的交易日數，等於最近一次下載記錄的天數
 ```sql
-SELECT c.symbol, c.day_count, d.n FROM (SELECT DISTINCT ON (symbol) symbol, day_count FROM pop.us_stock_coverage ORDER BY symbol, obtained_date DESC) c
-LEFT JOIN (SELECT symbol, count(*) AS n FROM (SELECT DISTINCT symbol, trade_date FROM pop.us_stock_daily) x GROUP BY 1) d USING (symbol) WHERE d.n IS DISTINCT FROM c.day_count
+WITH d AS MATERIALIZED (SELECT symbol, count(DISTINCT trade_date) AS n FROM pop.us_stock_daily GROUP BY 1), c AS MATERIALIZED (SELECT DISTINCT ON (symbol) symbol, day_count FROM pop.us_stock_coverage ORDER BY symbol, obtained_date DESC)
+SELECT c.symbol, c.day_count, d.n FROM c LEFT JOIN d USING (symbol) WHERE d.n IS DISTINCT FROM c.day_count
 ```
 
 ### C6 completeness — 每次下載在清單、涵蓋表都有一列；日線的每個取得日都對得到一次下載
@@ -74,6 +74,6 @@ UNION ALL SELECT 'daily only', symbol, obtained_date FROM (SELECT DISTINCT symbo
 
 ## 歷次結果
 
-| 日期 | 結果 | 紀錄 |
-| --- | --- | --- |
+| 日期 | 結果 | 紀錄 | 說明 |
+| --- | --- | --- | --- |
 | 2026-12-30 | 6／6 PASS | [run](../runs/2026-12-30_Q171_r159.md) | 第 159 輪：新題第一次執行。混進假資料時 C1～C4 會 FAIL |

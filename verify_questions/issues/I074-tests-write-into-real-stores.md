@@ -4,7 +4,7 @@ title: 測試檔單獨執行時，會把虛構的資料寫進真實的本機資�
 severity: S1                 # 錯的股價與估值看起來和真的一樣
 dimension: 準確性
 layer: L1（各來源模組的保存位置）
-status: diagnosed
+status: closed
 pop_tables: [us_stock_daily, us_stock_coverage, us_stock_valuation_daily]
 seeds: [us_stock_update_list]
 found_by: [2026-12-30 部署時人工核對列數]
@@ -27,3 +27,5 @@ found_by: [2026-12-30 部署時人工核對列數]
 ## 重爬與驗證
 
 修復分支見 [PR #139](https://github.com/jeffrey82221/twstock_api/pull/139)。資料不變，不必重爬；上線要更新 5002 的程式並重啟。
+
+2026-12-30：PR #139 已合併，5002 更新到 `d250d7b` 並重啟；Q171 重跑 6／6，關閉。
