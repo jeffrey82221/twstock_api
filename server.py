@@ -818,6 +818,7 @@ def pop_update_mat_views(
       欄位有變動時拒絕執行（需刪資料，rule 18）。
     - IMMV：DROP + pgivm.create_immv 重建，會對現有 seed rows 重新跑一次查詢
       （每列一次 API 呼叫，http_cache 內的會直接命中），被 CASCADE 掉的 hidden view 會補回。
+      先讀完全部回應才換表：有請求失敗時舊表保持原樣，result 是 error，failed_requests 列出網址（I072）。
     dry_run 的結果中 recreate_immv 會列出 seed_upstreams，可用 crawl_status 的
     pop_rows 估計要重打的 API 次數。執行前建議先暫停相關 crawl 排程。
     """

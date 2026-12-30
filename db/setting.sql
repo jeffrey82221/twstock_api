@@ -288,7 +288,9 @@ BEGIN
     IF v_ttl_s > 0 THEN
         SELECT * INTO v_cached FROM job_control.http_cache
          WHERE url = p_url
-           AND fetched_at > clock_timestamp() - make_interval(secs => v_ttl_s);
+           AND fetched_at > LEAST(clock_timestamp() - make_interval(secs => v_ttl_s),
+                                  -- a rebuild reads what it fetched first, however long ago that was
+                                  NULLIF(current_setting('twstock_http.cache_since', true), '')::timestamptz);
         IF FOUND THEN
             v_json := CASE WHEN v_cached.status_code BETWEEN 200 AND 299
                            THEN v_cached.content END;
@@ -392,6 +394,41 @@ AS $$
   SELECT custom.http_get_content_logged(p_url)
 $$;
 
+
+-- Read one URL into the cache (its own transaction per call). NULL when the answer is there, else what went wrong.
+-- Pipeline.update_mat_views does this for every row before it replaces an IMMV (I072).
+CREATE OR REPLACE FUNCTION custom.prefetch(p_url text, p_accept_partial boolean DEFAULT false)
+RETURNS text
+LANGUAGE plpgsql
+VOLATILE
+AS $$
+DECLARE
+    v_json   jsonb;
+    v_state  text;
+    v_error  text;
+    v_status text;
+BEGIN
+    PERFORM set_config('twstock_http.strict', 'on', true);
+    PERFORM set_config('twstock_http.accept_partial', CASE WHEN p_accept_partial THEN 'on' ELSE 'off' END, true);
+    v_json := custom.http_get_content_logged(p_url);
+    IF p_accept_partial AND v_json ? 'source_errors' THEN      -- http_get_content_logged never caches these
+        INSERT INTO job_control.http_cache (url, status_code, content, fetched_at)
+        VALUES (p_url, 200, v_json, clock_timestamp())
+        ON CONFLICT (url) DO UPDATE SET status_code = 200, content = EXCLUDED.content, fetched_at = EXCLUDED.fetched_at;
+    END IF;
+    RETURN NULL;
+EXCEPTION WHEN OTHERS THEN
+    GET STACKED DIAGNOSTICS v_state = RETURNED_SQLSTATE, v_error = MESSAGE_TEXT, v_status = PG_EXCEPTION_HINT;
+    IF v_error ~* '(failed to|could ?n.t|could not) (connect|resolve)' THEN      -- the API is not running
+        RAISE;
+    END IF;
+    IF v_state = 'TW001' THEN
+        INSERT INTO job_control.http_log (url, started_at, finished_at, success, status_code, error_message)
+        VALUES (p_url, clock_timestamp(), clock_timestamp(), false, v_status::int, left(v_error, 1000));
+    END IF;
+    RETURN v_error;
+END;
+$$;
 
 -- ============================================================
 -- Filling a seed table: a row goes in with all its data, or not at all

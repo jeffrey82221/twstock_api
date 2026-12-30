@@ -116,7 +116,7 @@ uvicorn app.main:app --host 0.0.0.0 --port 5002
 
 驗證：`curl -s -o /dev/null -w '%{http_code}\n' http://localhost:5002/api/health` 回 `200`。
 
-`poc` view 的 SELECT、`pop` seed 的 insert（含刪除，見 [`verify_questions/README.md` §10.3](verify_questions/README.md#103-重爬工具與實測2026-11-25指令-0)）都會從 container 內打 `http://host.docker.internal:5002`。API 沒啟動時這些操作會失敗，不會寫入。上游失敗（5xx、逾時）的 seed 列也不會寫入，會記在 `job_control.seed_failure` 稍後自動重試；例外是重建 IMMV（`pop_update_mat_views`），它遇到失敗仍會存成 NULL，做完要跑步驟 (12)。
+`poc` view 的 SELECT、`pop` seed 的 insert（含刪除，見 [`verify_questions/README.md` §10.3](verify_questions/README.md#103-重爬工具與實測2026-11-25指令-0)）都會從 container 內打 `http://host.docker.internal:5002`。API 沒啟動時這些操作會失敗，不會寫入。上游失敗（5xx、逾時）的 seed 列也不會寫入，會記在 `job_control.seed_failure` 稍後自動重試；重建 IMMV（`pop_update_mat_views`）會先讀完全部回應才換表，有失敗就保留舊表並列出網址。
 
 ## (6) 建立 Postgres MCP
 
@@ -355,7 +355,7 @@ It must include columns ['open', 'high', 'low', 'close']. volume and amount are 
 docker exec postgres-db psql -U postgres -d app_db -c "SELECT seed, count(*) AS waiting, max(attempts) AS attempts, max(left(error, 80)) AS error FROM job_control.seed_failure GROUP BY 1 ORDER BY 2 DESC"
 ```
 
-有沒有失敗被存成空值（只有重建 IMMV 或舊版的 cron 會造成；有的話依 [`verify_questions/README.md` §10.5](verify_questions/README.md#105-上游失敗被凍結retry_failedpy) 重爬）：
+有沒有失敗被存成空值（只有舊版的 cron 或手動 `refresh_immv` 會造成；有的話依 [`verify_questions/README.md` §10.5](verify_questions/README.md#105-上游失敗被凍結retry_failedpy) 重爬）：
 
 ```bash
 python verify_questions/retry_failed.py
