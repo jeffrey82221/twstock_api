@@ -36,13 +36,14 @@ from zoneinfo import ZoneInfo
 import httpx
 
 from .errors import UpstreamFetchError
+from .local_dirs import CACHES, local_dir
 from .mops_tls import MOPS_SSL_CONTEXT
 
 logger = logging.getLogger("twstock_api.mopsov")
 
 MIN_REQUEST_INTERVAL_S = 3.0
 EST_PAGE_S = 1.0             # typical download time (0.2–0.6 s per page on 2026-12-25), for estimates only
-CACHE_DIR = Path(os.environ.get("MOPSOV_CACHE_DIR") or Path.home() / ".cache" / "twstock_api" / "mopsov")
+CACHE_DIR = local_dir(CACHES / "mopsov", "MOPSOV_CACHE_DIR")
 STATE_DIR = CACHE_DIR / "state"
 RECENT_TTL_S = 6 * 3600      # pages of a period that is not final yet are read again after this long
 HOSTS = frozenset({"mopsov.twse.com.tw", "mops.twse.com.tw"})

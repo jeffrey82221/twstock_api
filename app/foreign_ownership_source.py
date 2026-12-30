@@ -14,6 +14,7 @@ from zoneinfo import ZoneInfo
 import httpx
 
 from .delisted_source import delisted_on
+from .local_dirs import TMP, local_dir
 from .sources import (
     SourceError,
     UpstreamFetchError,
@@ -31,7 +32,7 @@ REQUEST_DELAY_SECONDS = 3.0
 # as_of 當日無資料時最多往前回溯幾天。31 天對齊 PoC seed「每月 5 日取樣一次」的間隔；
 # 原本無上限（一路回溯到 MIN_DATE），seed 第一列落在掛牌前時一列可打上千次 MI_QFIIS。
 MAX_LOOKBACK_DAYS = 31
-CACHE_ROOT = Path("/tmp/foreign_ownership_cache")
+CACHE_ROOT = local_dir(TMP / "foreign_ownership_cache")
 
 # 上櫃（I006）：TPEx 櫃檯買賣股票僑外資及陸資持股比例（每日全上櫃 JSON），實測最早有資料日 2007-05-02。
 TPEX_QFII_URL = "https://www.tpex.org.tw/www/zh-tw/insti/qfii"

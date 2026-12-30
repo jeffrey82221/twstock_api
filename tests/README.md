@@ -44,3 +44,8 @@ pytest tests/sql/test_sql_view_creation.py -v
 第一次執行時 `pgserver` 會在暫存目錄初始化一份 Postgres data 目錄，之後同一
 個 pytest session 內的所有測試共用同一個 instance（session-scoped fixture），
 測試結束後自動清除。
+
+## 測試不會碰到真實的資料夾
+
+`app/local_dirs.py` 決定每個來源的保存位置與快取。在 pytest 裡執行時，預設位置一律換成暫存資料夾，結束後刪除；單獨複製一個測試檔、沒有帶
+`conftest.py` 也一樣（I074）。用環境變數指定的資料夾照用。新的來源要用 `local_dir(...)`，`tests/source/test_local_dirs.py` 會檢查。

@@ -39,10 +39,10 @@ import re
 import unicodedata
 from collections import defaultdict
 from datetime import date, datetime, timedelta, timezone
-from pathlib import Path
 from typing import Any, Optional
 
 from . import openfun_client
+from .local_dirs import CACHES, local_dir
 from .sources import (
     SourceError, UpstreamBudgetExceeded, UpstreamFetchError, _record_source_error, load_basic_table, run_within_budget,
 )
@@ -51,7 +51,7 @@ SHOW_URL = "https://twcompany.openfun.app/api/show/{}"
 SOURCE = f"{openfun_client.ATTRIBUTION}台灣公司資料；原始來源：經濟部商業發展署 公司登記（政府資料開放授權條款第 1 版）"
 MIN_DATE = date(2013, 2, 1)
 INITIAL_AVAILABLE_DATE = MIN_DATE
-CACHE_DIR = Path.home() / ".cache" / "twstock_api" / "openfun" / "company" / "v1"
+CACHE_DIR = local_dir(CACHES / "openfun" / "company" / "v1")
 CACHE_TTL = timedelta(days=1)
 TAIPEI = timezone(timedelta(hours=8))
 NO_TAX_ID = "00000000"           # what the official list gives for depositary receipts

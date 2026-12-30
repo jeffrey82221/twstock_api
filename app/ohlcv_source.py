@@ -43,6 +43,7 @@ from typing import Any, Awaitable, Callable, Optional
 import httpx
 
 from .delisted_source import delisted_on, loading_source
+from .local_dirs import TMP, local_dir
 from .request_deadline import run_with_deadline, shared
 from .sources import (
     SourceError,
@@ -61,7 +62,7 @@ from .sources import (
 
 logger = logging.getLogger("twstock_api.ohlcv")
 
-CACHE_ROOT = Path("/tmp/ohlcv_cache")
+CACHE_ROOT = local_dir(TMP / "ohlcv_cache")
 SMART_SWITCH_DAY_THRESHOLD = 7  # ≤7 天走 per-day 全市場，>7 天走 per-stock-per-month
 MAX_RANGE_DAYS = 366  # endpoint 對外契約：一次最多 366 天
 

@@ -373,8 +373,15 @@ def test_factory_registry_zip_contract():
     import io
 
     from app import factory_registry_source as source
+    from app.errors import is_cloudflare_block_page
+    from tests.upstream_block import skip_not_verified
 
-    response = live_retry.get(source.ZIP_URL, timeout=45.0, follow_redirects=True)
+    try:
+        response = live_retry.get(source.ZIP_URL, timeout=45.0, follow_redirects=True)
+    except httpx.HTTPStatusError as exc:
+        if is_cloudflare_block_page(exc.response):
+            skip_not_verified(str(exc), "block")
+        raise
     filename, content = source.unzip_csv(response.content)
     assert source.data_month(filename), f"{source.ZIP_URL}: file name changed: {filename}"
     header, *rows = csv.reader(io.StringIO(content.decode("utf-8-sig"), newline=""))
