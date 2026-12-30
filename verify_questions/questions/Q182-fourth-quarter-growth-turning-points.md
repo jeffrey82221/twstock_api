@@ -8,7 +8,7 @@ window: {}
 pop_tables: [sec_financial, sec_filing]
 crawl: []                    # 唯讀：只用已載入的列
 issues: [I076]
-last_run: 2026-12-30
+last_run: 2026-12-31
 ---
 
 ## 決策情境
@@ -52,8 +52,16 @@ SELECT metric, count(*) AS years, count(*) FILTER (WHERE q.period_end IS NULL) A
 SELECT f.cik, f.metric, f.period_end FROM pop.sec_financial f JOIN (SELECT DISTINCT cik, accession_number, available_at FROM pop.sec_filing) s ON s.cik = f.cik AND s.accession_number = f.derived_from_accession WHERE f.is_derived AND f.available_at < s.available_at
 ```
 
+### C6 consistency — 同一欄的兩種數字，不會一起變成次年同期的（全年、累計、單季都看，含每股盈餘與股數）
+```sql
+WITH q AS MATERIALIZED (SELECT cik, metric, CASE WHEN metric LIKE 'eps%' OR metric LIKE 'net_income%' THEN 'net_income' ELSE metric END AS family, unit, period_type, period_start, period_end, value, previous_value, accession_number FROM pop.sec_financial WHERE period_start IS NOT NULL AND value <> 0 AND NOT is_derived),
+m AS (SELECT a.* FROM q a WHERE a.previous_value IS NOT NULL AND a.value <> a.previous_value AND EXISTS (SELECT 1 FROM q b WHERE b.cik = a.cik AND b.metric = a.metric AND b.unit = a.unit AND b.period_type = a.period_type AND b.value = a.value AND b.period_end BETWEEN a.period_end + 354 AND a.period_end + 374))
+SELECT cik, accession_number, period_start, period_end, count(DISTINCT family) AS families FROM m GROUP BY 1, 2, 3, 4 HAVING count(DISTINCT family) >= 2
+```
+
 ## 已知限制
 - Alphabet 第四季營收：[2020](https://abc.xyz/investor/static/pdf/2020Q4_alphabet_earnings_release.pdf) 56,898、[2021](https://abc.xyz/investor/static/pdf/2021Q4_alphabet_earnings_release.pdf) 75,325 百萬美元。
+- C6 把淨利、含少數股權的淨利與每股盈餘算成一種：它們一起變動，剛好相同不算證據。
 - C1 不看淨利：前三季合計接近 0 時，第四季淨利可以等於全年（例如 GameStop 2024 年）。
 
 ## 歷次結果
@@ -62,3 +70,4 @@ SELECT f.cik, f.metric, f.period_end FROM pop.sec_financial f JOIN (SELECT DISTI
 | --- | --- | --- | --- |
 | 2026-12-30 | 2／5 PASS | [run](../runs/2026-12-30_Q182_r160.md) | 第 160 輪：新題第一次執行。C1、C2、C3 FAIL |
 | 2026-12-30 | 4／5 PASS | [run](../runs/2026-12-30_Q182_r160_deploy.md) | I075、I076 部署並重載後。C2 FAIL（110 → 12 列）；C2 加強後（同日）是 29 列 |
+| 2026-12-31 | 4／6 PASS | [run](../runs/2026-12-31_Q182_r160_column.md) | 新增 C6。C2（29 列）、C6（22 列）FAIL，等 I076 的後續修復部署 |
