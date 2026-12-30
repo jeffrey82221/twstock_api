@@ -1,0 +1,62 @@
+---
+id: Q182
+title: 美股第四季的單季營收是加速還是轉弱？每一季的數字是那一季的嗎？
+strategy: quality
+status: failing
+stocks: []
+window: {}
+pop_tables: [sec_financial, sec_filing]
+crawl: []                    # 唯讀：只用已載入的列
+issues: [I075, I076]
+last_run: 2026-12-30
+---
+
+## 決策情境
+決策時點 T：任一交易日。
+
+**決策規則**：第四季單季營收年增率高於第三季就視為加速。年報常只給全年數字；單季標成全年或標錯年份時，成長率會差好幾倍，不判斷。
+
+## 決策 SQL
+```sql
+SELECT cik, period_end, value / 1e6 AS revenue_million, is_derived, derivation FROM pop.sec_financial WHERE metric = 'revenue' AND period_type = 'quarter' AND cik IN (1652044, 1045810, 1341439) ORDER BY period_end DESC LIMIT 12
+```
+
+## 斷言（每句回傳違規列，0 列 = PASS）
+
+### C1 internal — 單季的營收與成本，不等於同一份申報、同一期末的全年金額
+```sql
+SELECT q.cik, q.metric, q.period_end, q.accession_number FROM pop.sec_financial q JOIN pop.sec_financial a USING (cik, metric, unit, period_end, accession_number)
+WHERE q.period_type = 'quarter' AND a.period_type = 'annual' AND q.metric IN ('revenue', 'cost_of_revenue') AND q.value = a.value AND abs(q.value) >= 1e6
+```
+
+### C2 temporal — 更正過的單季金額，不會剛好變成次年同季的金額（和原值差 2% 以上時）
+```sql
+WITH q AS (SELECT DISTINCT cik, metric, unit, period_end, value, previous_value, change_type, accession_number FROM pop.sec_financial WHERE period_type = 'quarter' AND metric IN ('revenue', 'gross_profit', 'net_income', 'operating_income', 'capital_expenditure', 'operating_cash_flow'))
+SELECT a.cik, a.metric, a.period_end, a.accession_number FROM q a WHERE a.previous_value IS NOT NULL AND abs(a.value - a.previous_value) > 0.02 * abs(a.previous_value) AND a.value <> 0 AND EXISTS (SELECT 1 FROM q b WHERE b.cik = a.cik AND b.metric = a.metric AND b.unit = a.unit AND b.value = a.value AND b.period_end BETWEEN a.period_end + 354 AND a.period_end + 374)
+```
+
+### C3 accuracy — Alphabet 2020、2021 年第四季營收和公司公布的相同
+```sql
+SELECT g.d, g.v FROM (VALUES ('2020-12-31'::date, 56898), ('2021-12-31', 75325)) AS g(d, v) WHERE NOT EXISTS (SELECT 1 FROM pop.sec_financial f WHERE f.cik = 1652044 AND f.metric = 'revenue' AND f.period_type = 'quarter' AND f.period_end = g.d AND round(f.value / 1e6) = g.v)
+```
+
+### C4 completeness — 同時有前三季累計與全年數字的年度，97% 以上有第四季
+```sql
+WITH y AS (SELECT DISTINCT cik, metric, period_start, period_end FROM pop.sec_financial WHERE period_type = 'annual' AND metric IN ('revenue', 'net_income') AND period_end >= '2012-01-01'), n AS (SELECT DISTINCT cik, metric, period_start FROM pop.sec_financial WHERE period_type = 'ytd_9m'), q AS (SELECT DISTINCT cik, metric, period_end FROM pop.sec_financial WHERE period_type = 'quarter')
+SELECT metric, count(*) AS years, count(*) FILTER (WHERE q.period_end IS NULL) AS missing FROM y JOIN n USING (cik, metric, period_start) LEFT JOIN q USING (cik, metric, period_end) GROUP BY 1 HAVING count(*) FILTER (WHERE q.period_end IS NULL) > 0.03 * count(*)
+```
+
+### C5 point-in-time — 相減推算的單季，不早於被減的那份申報公開
+```sql
+SELECT f.cik, f.metric, f.period_end FROM pop.sec_financial f JOIN (SELECT DISTINCT cik, accession_number, available_at FROM pop.sec_filing) s ON s.cik = f.cik AND s.accession_number = f.derived_from_accession WHERE f.is_derived AND f.available_at < s.available_at
+```
+
+## 已知限制
+- Alphabet 第四季營收：[2020](https://abc.xyz/investor/static/pdf/2020Q4_alphabet_earnings_release.pdf) 56,898、[2021](https://abc.xyz/investor/static/pdf/2021Q4_alphabet_earnings_release.pdf) 75,325 百萬美元。
+- C1 不看淨利：前三季合計接近 0 時，第四季淨利可以等於全年（例如 GameStop 2024 年）。
+
+## 歷次結果
+
+| 日期 | 結果 | 紀錄 | 說明 |
+| --- | --- | --- | --- |
+| 2026-12-30 | 2／5 PASS | [run](../runs/2026-12-30_Q182_r160.md) | 第 160 輪：新題第一次執行。C1、C2、C3 FAIL |

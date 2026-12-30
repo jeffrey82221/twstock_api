@@ -17,6 +17,7 @@ import argparse
 import glob
 import json
 import os
+import re
 import sys
 
 import sqlglot
@@ -111,7 +112,8 @@ def _holder(select: exp.Select) -> exp.Expression | None:
 
 def used_columns(sql: str, schema: dict[str, list[str]]) -> set[tuple[str, str]]:
     """斷言檢查到的 (pop 表, 欄位)。"""
-    tree = sqlglot.parse_one(sql, read="postgres")
+    # 這一版 sqlglot 不認得 AS MATERIALIZED；它只影響執行方式，不影響用到的欄位
+    tree = sqlglot.parse_one(re.sub(r"\bAS\s+(NOT\s+)?MATERIALIZED\b", "AS", sql, flags=re.I), read="postgres")
     display = _display(tree)
     used: set[tuple[str, str]] = set()
     cache: dict[int, dict] = {}

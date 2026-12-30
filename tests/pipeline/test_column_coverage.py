@@ -27,6 +27,10 @@ class UsedColumnsTest(unittest.TestCase):
         self.check("SELECT 1 FROM pop.a WHERE x NOT IN (SELECT z FROM pop.b)", "a.x", "b.z")
         self.check("SELECT 1 FROM pop.a m WHERE NOT EXISTS (SELECT 1 FROM pop.b WHERE b.id = m.id)", "a.id", "b.id")
 
+    def test_materialized_does_not_matter(self):
+        for how in ("AS MATERIALIZED", "AS NOT MATERIALIZED", "AS"):
+            self.check(f"WITH t {how} (SELECT id, label, y AS v FROM pop.a) SELECT id FROM t WHERE v > 1", "a.y")
+
     def test_whole_row_counts_every_column(self):
         self.check("SELECT 1 FROM pop.a t WHERE to_jsonb(t) IS NULL", "a.id", "a.x", "a.y", "a.label")
 
