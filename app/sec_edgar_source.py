@@ -23,6 +23,7 @@ import asyncio
 import csv
 import gzip
 import json
+import math
 import re
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
@@ -119,8 +120,15 @@ CUMULATIVE = {"ytd_6m": "6M", "ytd_9m": "9M", "annual": "FY"}
 RECAST_TOLERANCE = 0.005
 SAME_RECAST_TOLERANCE = 0.02
 IDENTITY_TOLERANCE = 0.002
-MIN_ERROR = 0.02                        # a smaller change is a restatement that happens to meet next year's number (Intel, 2018)
+REST_TOLERANCE = 0.02                   # a fourth quarter against the year less nine months
+CHANCE = 100                            # see _wrong_dates
+FAR_CHANCE = 5000                       # the same for a number of two to MAX_YEARS_OFF years away: many more to meet by chance
+MAX_YEARS_OFF = 4                       # the table of five years in a 10-K
+MIN_EPS_CHANGE = 0.1                    # less meets another year's by chance (Globalstar, 2020-02)
+SPLITS = (5 / 4, 4 / 3, 3 / 2, 5 / 3, *range(2, 11), 15, 20, 25, 50, *(1 / n for n in (2, 3, 4, 5, 6, 7, 8, 10, 12, 15, 20, 25, 30, 40, 50)))
+YEAR_TOLERANCE = 0.005                  # four quarters against their year
 MAX_PART = 10                          # a total may be this many times the part of it filed as `Revenues`; more is a wrong scale
+MIN_WHOLE = 2                           # see _whole_sales
 MAX_STEP = 4                           # quarter / average quarter before it, for a derivation across two concepts
 MAX_OTHER_REVENUE = 1.15               # Snap-on's financing income adds up to 9%; Diodes' sales between its segments 28%
 
@@ -516,6 +524,7 @@ def _choose(values: dict[tuple, dict[str, float]]) -> dict[tuple, tuple[str, boo
     `Revenues` and a little larger (a total with, say, financing income that is not in the gross profit). A cost for which that does not hold is a part of the cost: left out."""
     chosen: dict[tuple, str] = {}
     newest: dict[tuple, tuple[str, str]] = {}
+    whole = _whole_sales(values)
     for key, found in values.items():
         metric, unit, start, end = key
         # A zero gives way to a number: Eaton's 10-Ks for 2013-2016 tag its parent company's `Revenues` of 0 next to the sales
@@ -535,38 +544,179 @@ def _choose(values: dict[tuple, dict[str, float]]) -> dict[tuple, tuple[str, boo
                     continue
                 best = fits[0]
         if metric == "revenue" and best == "us-gaap:Revenues" and gross is None:
-            whole = max((c for c in METRICS[metric] if c in found), key=lambda c: found[c])
-            if MAX_OTHER_REVENUE * found[best] < found[whole] < MAX_PART * found[best]:
-                best = whole                # Teledyne's 10-K for 2013 tags a part of its sales as `Revenues`
+            best = whole if whole in found else best
         chosen[key] = best
         if end > newest.get((metric, unit), ("", ""))[0]:
             newest[metric, unit] = (end, best)
     return {key: (concept, newest[key[0], key[1]][1] == concept) for key, concept in chosen.items()}
 
 
-def _wrong_dates(values: dict[tuple, dict[str, float]], chosen: dict[tuple, tuple[str, bool]], latest: dict[tuple, dict]) -> set[tuple]:
-    """The quarters of a filing that carry the number of another period: the whole year filed under its last quarter
-    (Oracle's 10-Ks for 2019-2022), or the quarters of this year filed again as those of last year (Amazon's for 2012)."""
-    given: dict[tuple, dict[tuple[str, str], float]] = {}
-    for (metric, unit, start, end), (concept, _) in chosen.items():
-        if start and metric in FLOWS:
-            given.setdefault((metric, unit), {})[start, end] = values[metric, unit, start, end][concept]
+def _whole_sales(values: dict[tuple, dict[str, float]]) -> Optional[str]:
+    """The concept of the sales in a filing that tags a part of them as `Revenues` (Teledyne's 10-K for 2013), else None.
+    That holds for every period of the filing. In a single one `Revenues` is the smaller total after a loss on investments or
+    hedges (Markel, 2020-04; below zero for Northern Oil, 2022-05), in Murphy Oil's 10-Qs for 2022 in two: sales to customers
+    must be MIN_WHOLE times as much. A third concept with the number of `Revenues` confirms it (AST SpaceMobile, 2025-03)."""
+    pairs = [found for (metric, _, start, _), found in values.items() if metric == "revenue" and start and found.get("us-gaap:Revenues")]
+    for concept in METRICS["revenue"][1:]:
+        both = [found[concept] / found["us-gaap:Revenues"] for found in pairs if concept in found]
+        confirmed = any(1 / MAX_OTHER_REVENUE <= found[c] / found["us-gaap:Revenues"] <= MAX_OTHER_REVENUE
+                        for found in pairs if concept in found for c in found if c not in (concept, "us-gaap:Revenues"))
+        if both and not confirmed and MAX_PART > min(both) > (MIN_WHOLE if "Contract" in concept else MAX_OTHER_REVENUE) and max(both) < MAX_PART:
+            return concept
+    return None
+
+
+def _last_digit(value: float) -> int:
+    """5_100_000 -> 100_000: what the last digit of a number counts."""
+    digits = f"{abs(value):.0f}"
+    return 10 ** (len(digits) - len(digits.rstrip("0"))) if value else 1
+
+
+def _is_changed(value: float, known: Optional[float]) -> bool:
+    """False too for the known number with fewer digits (DXP: -5.112, later -5.1 million)."""
+    return known is not None and value != known and (not value or abs(value - known) >= min(_last_digit(value), 10**6))
+
+
+def _wrong_dates(values: dict[tuple, dict[str, float]], chosen: dict[tuple, tuple[str, bool]], latest: dict[tuple, dict],
+                 annual_report: bool) -> set[tuple]:
+    """The numbers of a filing that belong to another period: the whole year filed under its last quarter (Oracle's 10-Ks for
+    2019-2022), a column filed as that of the year before (AT&T's quarters for 2019, Qualys's year 2016), or as that of the
+    year after (Amazon's 10-K for 2012 has both; then a first number that is last year's is wrong too).
+    A restated number may meet that of another year by chance (Intel, 2018; International Flavors, 2026): about one in as
+    many as the steps it moved, a step being the last digit of that metric (Ford gives its research in 100 millions). The steps
+    of all such numbers of a filing, multiplied, must reach CHANCE. Those that move together count once: net income with and
+    without minorities, a quarter and the year to date (XPLR Infrastructure, 2015). The number may also be from two to four
+    years away, in the table of five years (Universal Display, 2020-02; Onto, 2023-02): FAR_CHANCE."""
+    given = {key: values[key][concept] for key, (concept, _) in chosen.items() if key[2] and key[0] in FLOWS | NOT_ADDITIVE}
+    kinds = {key: period_type(date.fromisoformat(key[2]), date.fromisoformat(key[3])) for key in given}
+    known: dict[tuple, list[tuple[date, float, Optional[tuple]]]] = {}
+    for key, value in given.items():
+        known.setdefault((*key[:2], kinds[key]), []).append((date.fromisoformat(key[3]), value, key))
+    for key, row in latest.items():
+        if key[2] and (kind := (*key[:2], row["period_type"])) in known:
+            known[kind].append((date.fromisoformat(key[3]), row["value"], None))
+
+    def moved(key: tuple) -> float:
+        before = latest[key]["value"] if key in latest else given[key]
+        return abs(given[key] - before) / max(abs(before), 1)
+
+    def of_year(key: tuple, years: int) -> bool:
+        """Not when the filing moves the other period to this number too, and by more: that one is wrong (Joint, 2025-08)."""
+        end = date.fromisoformat(key[3])
+        return any(v == given[key] and _years_apart(end, last) == years and not (other and moved(other) > moved(key) > 0)
+                   for last, v, other in known[(*key[:2], kinds[key])])
+
+    def step_of(item: tuple, kind: str) -> int:
+        here = min(_last_digit(v) for key, v in given.items() if key[:2] == item and v)
+        return min(here, max(10**6, min(_last_digit(v) for _, v, _ in known[(*item, kind)] if v)))    # a filing in millions with 90 and 90
+
+    def proven(keys: set[tuple], chance: int = CHANCE) -> bool:
+        steps: dict[tuple, float] = {}
+        for key in keys:
+            cell = (key[0].removesuffix("_including_nci"), key[3])
+            steps[cell] = max(steps.get(cell, 1), abs(given[key] - latest[key]["value"]) / step_of(key[:2], kinds[key]))
+        return math.prod(steps.values()) >= chance
+
+    flows = [key for key, value in given.items() if key[0] in FLOWS and value]
+    changed = [key for key in flows if key in latest and _is_changed(given[key], latest[key]["value"])]
+    # GameStop's fourth quarter of 2024 did earn as much as the year: only what is never below zero can tell, and only when
+    # the company had some before that quarter. Insmed's first product came in the last quarter of 2018, VICI began in it.
+    sold = set(flows) | {key for key, row in latest.items() if key[2] and row["value"]}
+    out = {key for key in flows if kinds[key] == "quarter" and key[0] in NOT_NEGATIVE and any(
+        kinds[year] == "annual" and year[:2] == key[:2] and year[3] == key[3] and given[key] == given[year]
+        and any(k[:2] == key[:2] and year[2] <= k[2] and k[3] < key[3] for k in sold) for year in flows)}
+    next_year = {key for key in changed if of_year(key, 1)}
+    if not proven(next_year):
+        next_year = set()
+    last_year: set[tuple] = set()
+    if annual_report:
+        found = {key for key in changed if of_year(key, -1)}
+        for item in {key[:2] for key in found}:
+            same = {key for key in found if key[:2] == item}
+            if len({given[key] for key in same}) >= 2 and proven(same):
+                last_year |= {key for key in flows if key[:2] == item and (key in found or key not in latest and of_year(key, -1))}
+    shifts = [(next_year, 1), (last_year, -1)]
+    for years in (n * sign for n in range(2, MAX_YEARS_OFF + 1) for sign in (1, -1)):
+        found = {key for key in changed if of_year(key, years)}
+        shifts.append((found if proven(found, FAR_CHANCE) else set(), years))
+    for wrong, years in shifts:
+        columns = {key[2:] for key in wrong}
+        out |= wrong | {key for key in given if key[0] in NOT_ADDITIVE and key[2:] in columns and of_year(key, years)}
+    return out
+
+
+def _years_apart(end: date, other: date) -> int:
+    """4 for a period that ends four years later, 0 when it is no whole number of years."""
+    years = round((other - end).days / 365.25)
+    return years if abs((other - end).days - 365.25 * years) <= 10 else 0
+
+
+def _same_eps(value: float, other: float, tolerance: float = 0.0) -> bool:
+    """Whether two earnings per share are the same up to a split and rounding."""
+    return any(abs(value * split - other) <= 0.01 * split + 0.005 + tolerance * abs(other) for split in (1, *SPLITS))
+
+
+def _wrong_eps(values: dict[tuple, dict[str, float]], chosen: dict[tuple, tuple[str, bool]], latest: dict[tuple, dict]) -> set[tuple]:
+    """Changed earnings per share that are those of another year, where they are net income / shares, and are not so for
+    their own period, while the known ones are (Mercury Systems, 2020-08). They have too few digits to tell by the number
+    alone. A restated net income, a split, or a new way to count (Cogent Biosciences, 2025-02) may lead to the same number."""
+    given = {key: values[key][concept] for key, (concept, _) in chosen.items() if key[2]}
+    now = {key: row["value"] for key, row in latest.items() if key[2]} | given
+
+    def income_per_share(key: tuple) -> Optional[float]:
+        income, shares = now.get(("net_income", key[1].removesuffix("/shares"), *key[2:])), now.get(("diluted_shares", "shares", *key[2:]))
+        return income / shares if income and shares else None
+
     out = set()
-    for (metric, unit), periods in given.items():
-        kinds = {p: period_type(date.fromisoformat(p[0]), date.fromisoformat(p[1])) for p in periods}
-        years = {(p[1], v) for p, v in periods.items() if kinds[p] == "annual"}
-        quarters = [(date.fromisoformat(p[1]), v) for p, v in periods.items() if kinds[p] == "quarter"]
-        quarters += [(date.fromisoformat(k[3]), r["value"]) for k, r in latest.items()
-                     if k[:2] == (metric, unit) and r["period_type"] == "quarter"]
-        for p, value in periods.items():
-            if kinds[p] != "quarter" or not value:
-                continue
-            before = latest.get((metric, unit, *p))
-            next_year = date.fromisoformat(p[1]) + timedelta(days=364)
-            # GameStop's fourth quarter of 2024 did earn as much as the year: only what is never below zero can tell
-            if metric in NOT_NEGATIVE and (p[1], value) in years or before and abs(value - before["value"]) > MIN_ERROR * abs(before["value"]) and any(
-                    v == value and abs((end - next_year).days) <= 10 for end, v in quarters):
-                out.add((metric, unit, *p))
+    for key, value in given.items():
+        before = key[0] in ("eps_basic", "eps_diluted") and key in latest and latest[key]["value"]
+        if not before or not value or abs(value - before) < MIN_EPS_CHANGE or _same_eps(value, before):
+            continue
+        own = income_per_share(key)
+        if own is None or abs(before - own) > 0.01 + 0.05 * abs(own) or abs(value - own) <= 0.02 + 0.15 * abs(own):
+            continue
+        end, length = date.fromisoformat(key[3]), date.fromisoformat(key[3]) - date.fromisoformat(key[2])
+        for other, v in now.items():
+            if other[:2] == key[:2] and v == value and 0 < abs(_years_apart(end, last := date.fromisoformat(other[3]))) <= MAX_YEARS_OFF \
+                    and abs((last - date.fromisoformat(other[2]) - length).days) <= 10 and (its := income_per_share(other)) and _same_eps(value, its, 0.01):
+                out.add(key)
+                break
+    return out
+
+
+def _per_share_of(wrong: set[tuple], values: dict[tuple, dict[str, float]]) -> set[tuple]:
+    """What a filing gives per share, and the shares, for the periods whose net income is `wrong`."""
+    columns = {key[2:] for key in wrong if key[0] == "net_income"}
+    return {key for key in values if key[0] in NOT_ADDITIVE and key[2:] in columns}
+
+
+def _breaks_year(values: dict[tuple, dict[str, float]], chosen: dict[tuple, tuple[str, bool]], latest: dict[tuple, dict]) -> set[tuple]:
+    """The quarters of an annual report that replace known ones which add up to their year, when the new ones do not add up
+    to the year it gives with them: numbers of another period again, where that period is not in the filing (Stanley Black &
+    Decker, 2017-02). Three or more, or the last one when it is what the next year has left for its own last quarter; else
+    it may be a restatement that later filings repeat. Without the year a new definition may have changed both (Zimmer
+    Biomet, 2016-02)."""
+    given = {key: values[key][concept] for key, (concept, _) in chosen.items() if key[2] and key[0] in FLOWS}
+    known = {key: row["value"] for key, row in latest.items() if key[2] and key[0] in FLOWS}
+    kinds = {key: period_type(date.fromisoformat(key[2]), date.fromisoformat(key[3])) for key in given}
+    kinds |= {key: latest[key]["period_type"] for key in known}     # four quarters up to a 10-Q are no year (Seneca, 2018-06)
+    changed = {key for key, value in given.items() if kinds[key] == "quarter" and _is_changed(value, known.get(key))
+               and latest[key]["concept"] == chosen[key][0]}
+    out = set()
+    for year in {k for k in given if kinds[k] == "annual" and any(k[:2] == c[:2] and k[2] <= c[2] and c[3] <= k[3] for c in changed)}:
+        total = given[year]
+        quarters = [k for k in known if k[:2] == year[:2] and kinds[k] == "quarter" and year[2] <= k[2] and k[3] <= year[3]]
+        was, now = sum(known[k] for k in quarters), sum(given.get(k, known[k]) for k in quarters)
+        if len(quarters) != 4 or not abs(was - total) <= YEAR_TOLERANCE * abs(total) < abs(now - total):
+            continue
+        wrong = changed & set(quarters)
+        if len(wrong) >= 3:
+            out |= wrong
+            continue
+        following = (date.fromisoformat(year[3]) + timedelta(days=1)).isoformat()
+        left = [given[k] - known[n] for k in given if k[:3] == (*year[:2], following) and kinds[k] == "annual"
+                for n in known if n[:3] == k[:3] and kinds[n] == "ytd_9m"]
+        out |= {k for k in wrong if k[3] == year[3] and any(abs(given[k] - v) <= REST_TOLERANCE * abs(v) for v in left)}
     return out
 
 
@@ -652,8 +802,14 @@ def build_versions(facts: dict, filings: list[dict]) -> list[dict]:
                 year_starts.add(following)
         changed = []
         chosen = _choose(values)
-        for key in _wrong_dates(values, chosen, latest):
-            del chosen[key]
+        wrong = _wrong_dates(values, chosen, latest, filing["form"].startswith("10-K"))
+        chosen = {key: v for key, v in chosen.items() if key not in wrong}
+        wrong = _wrong_eps(values, chosen, latest)
+        chosen = {key: v for key, v in chosen.items() if key not in wrong}
+        if filing["form"] == "10-K":        # a later 10-Q may restate one quarter before the year is filed again, a 10-K/A all
+            wrong = _breaks_year(values, chosen, latest)
+            wrong |= _per_share_of(wrong, values)
+            chosen = {key: v for key, v in chosen.items() if key not in wrong}
         flipped = _flipped_metrics(values, chosen, latest)
         for key in sorted(chosen, key=lambda k: (k[0], k[1], k[3], k[2] or "")):
             metric, unit, start, end = key

@@ -212,9 +212,9 @@ def test_taifex_finmind_quotes_give_the_published_put_call_ratio():
     from app import taifex_finmind, taifex_source
 
     day = date(2024, 12, 18)
-    futures = taifex_source.parse_futures(asyncio.run(taifex_finmind.fetch("futures", date(2024, 12, 1), date(2024, 12, 31))))
+    futures = taifex_source.parse_futures(live_retry.call(lambda: asyncio.run(taifex_finmind.fetch("futures", date(2024, 12, 1), date(2024, 12, 31)))))
     assert len(futures) == 22
-    quotes = taifex_source.parse_options(asyncio.run(taifex_finmind.fetch("options", day, day)))[day.isoformat()]
+    quotes = taifex_source.parse_options(live_retry.call(lambda: asyncio.run(taifex_finmind.fetch("options", day, day))))[day.isoformat()]
     summary = taifex_source.summarize_options(quotes, day, set(futures))
     assert summary["expiring"] == ["202412"]
     assert (summary["put_open_interest"], summary["call_open_interest"]) == (51755, 66304)
@@ -228,8 +228,8 @@ def test_taiwan_vix_estimate_is_near_the_published_index():
     from app import taifex_finmind, taifex_source, taiwan_vix_estimate
 
     day = date(2024, 1, 23)
-    options = taifex_source.parse_txo_settlements(asyncio.run(taifex_finmind.fetch("options", day, day)))[day.isoformat()]
-    futures = taifex_source.parse_tx_closes(asyncio.run(taifex_finmind.fetch("futures", day, day)))[day.isoformat()]
+    options = taifex_source.parse_txo_settlements(live_retry.call(lambda: asyncio.run(taifex_finmind.fetch("options", day, day))))[day.isoformat()]
+    futures = taifex_source.parse_tx_closes(live_retry.call(lambda: asyncio.run(taifex_finmind.fetch("futures", day, day))))[day.isoformat()]
     prices = {m: {float(k): dict(zip(("call", "put"), pair)) for k, pair in strikes.items()} for m, strikes in options.items()}
     result = taiwan_vix_estimate.estimate(day, prices, futures)
     assert abs(result["vix_estimate"] - 13.06) < 0.5, result
@@ -242,8 +242,8 @@ def test_taifex_finmind_institutional_contract():
     from app import taifex_finmind, taifex_source
 
     day = date(2024, 12, 2)
-    futures = taifex_source.parse_inst_futures(asyncio.run(taifex_finmind.fetch("inst_futures", day, day)))["2024-12-02"]
-    options = taifex_source.parse_inst_options(asyncio.run(taifex_finmind.fetch("inst_options", day, day)))["2024-12-02"]
+    futures = taifex_source.parse_inst_futures(live_retry.call(lambda: asyncio.run(taifex_finmind.fetch("inst_futures", day, day))))["2024-12-02"]
+    options = taifex_source.parse_inst_options(live_retry.call(lambda: asyncio.run(taifex_finmind.fetch("inst_options", day, day))))["2024-12-02"]
     assert {r["identity_en"]: r["net_open_interest"] for r in futures}["foreign"] == -37509   # official
     assert len(futures) == 3 and len(options) == 6
 
