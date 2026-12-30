@@ -254,6 +254,25 @@ def test_quarters_that_no_longer_add_up_to_their_year(upstream, changed, kept):
         assert found[LAST_QUARTERS[n][1]] == (value if kept else LAST_QUARTERS[n][2])
 
 
+@pytest.mark.parametrize("later, before, kept", [
+    ([(0, 101_000)], 100_000, True),                    # one small change may meet the number of the next year by chance (Intel, 2018)
+    ([(0, 101_000), (1, 131_000)], 100_000, False),         # two do not (Stanley Black & Decker, 2017-02)
+    ([(0, 100_123)], 100_000, False),               # nor do six digits (Itron, 2017-03)
+])
+def test_a_small_change_to_the_numbers_of_the_next_year(upstream, later, before, kept):
+    """The 10-K of this year gives the quarters of last year the numbers of this year, up to 1% above the known ones."""
+    this_year = [(d.S, "2025-04-27"), ("2025-04-28", "2025-07-27")]
+    known = [before, 130_000]
+    upstream.submissions = d.submissions([LAST_10K, *d.FILINGS])
+    upstream.facts = d.company_facts(Revenues=[
+        *(d.fact(*LAST_QUARTERS[n][:2], known[n], LAST, "2025-02-26", "10-K") for n in range(2)),
+        *(d.fact(*this_year[n], value, d.Q2, "2025-08-27") for n, value in later),
+        *(d.fact(*LAST_QUARTERS[n][:2], value, d.FY, "2026-02-25", "10-K") for n, value in later)])
+    found = {i["period_end"]: i["value"] for i in get(period_types=["quarter"])}
+    for n, value in later:
+        assert found[LAST_QUARTERS[n][1]] == (value if kept else known[n])
+
+
 def test_quarters_restated_together_with_their_year_stay(upstream):
     found = two_years(upstream, (*PRIOR, 480), *((a, b, v + 20) for a, b, v in LAST_QUARTERS))
     assert [found[b] for _, b, _ in LAST_QUARTERS] == [110, 115, 125, 130]

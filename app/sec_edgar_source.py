@@ -550,12 +550,13 @@ def _wrong_dates(values: dict[tuple, dict[str, float]], chosen: dict[tuple, tupl
     """The quarters of a filing that carry the number of another period: the whole year filed under its last quarter
     (Oracle's 10-Ks for 2019-2022), or the quarters of this year filed as those of last year (AT&T's for 2019) or the other way
     round (Amazon's 10-K for 2012 has both). The latter takes two quarters of a 10-K, since one may be a restatement that later
-    filings repeat (Charter, 2014); a first number in it that is last year's is wrong too."""
+    filings repeat (Charter, 2014); a first number in it that is last year's is wrong too. A change below MIN_ERROR can meet the
+    number of the next year by chance (Intel, 2018), but not twice in a 10-K, nor with five digits (Itron's for 2016)."""
     given: dict[tuple, dict[tuple[str, str], float]] = {}
     for (metric, unit, start, end), (concept, _) in chosen.items():
         if start and metric in FLOWS:
             given.setdefault((metric, unit), {})[start, end] = values[metric, unit, start, end][concept]
-    out, from_last_year, maybe = set(), set(), set()
+    out, from_last_year, maybe, small = set(), set(), set(), set()
     for (metric, unit), periods in given.items():
         kinds = {p: period_type(date.fromisoformat(p[0]), date.fromisoformat(p[1])) for p in periods}
         years = {(p[1], v) for p, v in periods.items() if kinds[p] == "annual"}
@@ -573,6 +574,10 @@ def _wrong_dates(values: dict[tuple, dict[str, float]], chosen: dict[tuple, tupl
             # GameStop's fourth quarter of 2024 did earn as much as the year: only what is never below zero can tell
             if metric in NOT_NEGATIVE and (p[1], value) in years or changed and any(abs(days - 364) <= 10 for days in same):
                 out.add((metric, unit, *p))
+            elif before and value != before["value"] and any(abs(days - 364) <= 10 for days in same):
+                small.add((metric, unit, *p))
+    if annual_report:
+        out |= {key for key in small if len(small) + len(out) >= 2 or len(f"{abs(given[key[:2]][key[2:]]):.0f}".rstrip("0")) >= 5}
     swapped = {item for item in given if annual_report and sum(key[:2] == item for key in from_last_year) >= 2}
     return out | {key for key in from_last_year if key[:2] in swapped} | {key for key in maybe if key[:2] in swapped}
 
