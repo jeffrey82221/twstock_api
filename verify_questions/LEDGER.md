@@ -543,7 +543,7 @@
 - **PIT 稽核（指令 9）**：exit 0。
 - **待修 issue（依 §7.4）**：[I076](issues/I076-sec-numbers-filed-under-the-wrong-period.md)、[I075](issues/I075-sec-quarters-missing-after-a-rename.md)，等使用者同意合併與部署。
 - **已知限制**：台股日線、估值與籌碼只有抽樣的公司與日期，還不能出全市場選股題。
-- **矩陣缺列**：`delisted_company_list`、`finmind_news_daily`、`listed_company_list`、`ohlcv_daily_current`、`openfun_company_board_seat`、`sec_tw_alias_list` 有斷言，但還沒有列入維度矩陣，所以表覆蓋沒有算到；下一輪補上。
+- **矩陣缺列**：`delisted_company_list`、`finmind_news_daily`、`listed_company_list`、`ohlcv_daily_current`、`openfun_company_board_seat`、`sec_tw_alias_list` 在維度矩陣沒有自己的列（部分併在相近的表，例如 `finmind_news_daily` 併在 `finmind_news`）。`openfun_company_board_seat` 完全沒有列到，表覆蓋沒有算到 Q178；下一輪逐表確認並補上。
 - **下一輪**：台股的投資題（營收公布後反應、減資與財報惡化、籌碼與股價背離），以及能用現有資料回測的跨市場題。
 - **挑題時跳過**：Q005、Q029、Q069（使用者保留的 FAIL）。
 
