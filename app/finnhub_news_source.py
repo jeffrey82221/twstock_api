@@ -35,11 +35,12 @@ from typing import Any, Callable, Iterator, Optional
 
 from . import finnhub_client
 from .errors import UpstreamFetchError
+from .local_dirs import STORES, local_dir
 from .pit import finnhub_published_at
 
 SOURCE = "Finnhub (https://finnhub.io), personal use only, not for redistribution"
 NEWS_PATH = "company-news"
-STORE_DIR = Path(os.environ.get("FINNHUB_NEWS_DIR") or Path.home() / ".local" / "share" / "twstock_api" / "finnhub_news")
+STORE_DIR = local_dir(STORES / "finnhub_news", "FINNHUB_NEWS_DIR")
 SCOPE_FILE = Path(os.environ.get("FINNHUB_COMPANIES_FILE") or Path(__file__).with_name("finnhub_companies.csv"))
 
 CAP = 250                       # articles per answer, before those with the same headline are reduced

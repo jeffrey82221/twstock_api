@@ -32,6 +32,7 @@ import httpx
 
 from .errors import UpstreamFetchError
 from .factory_registry_source import _write_new
+from .local_dirs import CACHES, local_dir
 from .sources import SourceError, _record_source_error
 
 logger = logging.getLogger("twstock_api.sec")
@@ -44,7 +45,7 @@ ATTEMPTS = 3
 TIMEOUT_S = 15.0
 MAX_BYTES = 200_000_000
 REQUEST_LIMIT = "SEC_MAX_REQUESTS"       # optional: the most requests, retries included, that may ever be sent from this CACHE_DIR
-CACHE_DIR = Path(os.environ.get("SEC_CACHE_DIR") or Path.home() / ".cache" / "twstock_api" / "sec")
+CACHE_DIR = local_dir(CACHES / "sec", "SEC_CACHE_DIR")
 CLEAR_BLOCK = "python tools/sec_update.py clear-block"
 
 _now = time.time
