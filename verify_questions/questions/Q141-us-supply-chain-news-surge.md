@@ -13,7 +13,7 @@ crawl:
     since: 2026-12-26
     budget: 700
 issues: []
-last_run: 2026-12-29
+last_run: 2026-12-30
 ---
 
 ## 決策情境
@@ -82,3 +82,4 @@ UNION ALL SELECT 'raw failed', symbol, news_month::text FROM pop.raw_finnhub_new
 | --- | --- | --- | --- |
 | 2026-12-27 | 試跑 C1–C4 全部 0 違規；C1 抓到一次「下載途中就補 seed」造成的缺日，照 db/poc/README.md 的步驟修復後通過 | — | 拋棄式 Postgres（pg_ivm）加分支 API，部分公司、約 1 年；共用資料庫部署後再正式跑 |
 | 2026-12-29 | 4／4 PASS | [run](../runs/2026-12-29_Q141_r150.md) | 第 150 輪第一次正式執行 |
+| 2026-12-30 | 4／4 PASS | 部署後回歸，I065～I073 |

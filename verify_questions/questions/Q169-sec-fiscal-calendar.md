@@ -2,7 +2,7 @@
 id: Q169
 title: 美股財報的會計年度與會計季標對了嗎？
 strategy: growth              # §5.1 成長
-status: failing
+status: passing
 stocks: []
 window: {}
 pop_tables: [sec_financial, sec_company, sec_filing]
@@ -88,3 +88,4 @@ SELECT f.cik, f.accession_number, f.obtained_date, s.obtained_date AS filing_obt
 | 日期 | 結果 | 紀錄 |
 | --- | --- | --- |
 | 2026-12-30 | 5／8 PASS，C1、C2、C4 FAIL | [run](../runs/2026-12-30_Q169_r158.md) | 第 158 輪：新題第一次執行。C1、C2 全部是 AMZN → [I073](../issues/I073-trailing-twelve-months-labelled-annual.md)；C4 的 295 列是 [I068](../issues/I068-sec-fiscal-quarter-off-by-days.md)，已合併、待部署，用現在的程式重算是 0 列。 |
+| 2026-12-30 | 8／8 PASS | 部署後回歸，I065～I073 |

@@ -141,40 +141,40 @@
 | [Q131](questions/Q131-comtrade-trade-shifting-to-us.md) | 總經 | 美國的伺服器與電腦進口從中國轉到台灣、墨西哥、越南了嗎？雙邊貿易資料夠完整、正確，可以用來判斷轉單嗎？ | passing | 2026-12-29 | — |
 | [Q132](questions/Q132-comtrade-point-in-time.md) | 總經 | 用各國進出口回測台股時，會不會用到當時還沒釋出的月份，或把缺報當成 0？ | passing | 2026-12-29 | — |
 | [Q135](questions/Q135-openfun-announcements-vs-official.md) | 事件 | 要用歐噴公告歷史庫（2013 年起）做事件研究，它和 MOPS 官方逐日頁差多少？哪些日子不能把「查不到」當成「沒有公告」？ | passing | 2026-12-29 | [I063](issues/I063-openfun-keeps-withdrawn-announcements.md) |
-| [Q136](questions/Q136-openfun-buyback-event-days.md) | 事件 | 2020 年 3 月暴跌期間（以 3-20、3-24 為例），哪些上市櫃公司公告決定買回庫藏股？依公告時間，最早哪一天能反應？ | passing | 2026-12-29 | — |
-| [Q137](questions/Q137-us-cloud-capex-point-in-time.md) | 總經 | 在決策日 T，四大雲端公司最近幾季的資本支出是加速還是減速？NVIDIA 的營收是否跟上？ | passing | 2026-12-29 | — |
-| [Q138](questions/Q138-sec-financials-validity.md) | 基本面 | 用美國公司財報回測時，會不會用到當時還沒申報的數字、被重編蓋掉的原始值，或口徑不同的推算值？ | passing | 2026-12-29 | — |
+| [Q136](questions/Q136-openfun-buyback-event-days.md) | 事件 | 2020 年 3 月暴跌期間（以 3-20、3-24 為例），哪些上市櫃公司公告決定買回庫藏股？依公告時間，最早哪一天能反應？ | passing | 2026-12-30 | — |
+| [Q137](questions/Q137-us-cloud-capex-point-in-time.md) | 總經 | 在決策日 T，四大雲端公司最近幾季的資本支出是加速還是減速？NVIDIA 的營收是否跟上？ | passing | 2026-12-30 | — |
+| [Q138](questions/Q138-sec-financials-validity.md) | 基本面 | 用美國公司財報回測時，會不會用到當時還沒申報的數字、被重編蓋掉的原始值，或口徑不同的推算值？ | passing | 2026-12-30 | — |
 | [Q139](questions/Q139-us-filings-name-taiwan-suppliers.md) | 基本面 | 在決策日 T，哪些美國公司的申報把這家台灣公司寫成供應商、客戶或競爭者？「只是提到」有沒有被當成供應關係？ | passing | 2026-12-29 | — |
 | [Q140](questions/Q140-us-8k-material-agreements.md) | 事件 | 在決策日 T，供應鏈相關的美國公司簽了哪些重大合約？8-K 事件是否由 Item 代碼判斷、沒有漏件？ | passing | 2026-12-29 | — |
-| [Q141](questions/Q141-us-supply-chain-news-surge.md) | 事件 | 在決策日 T，哪些台灣供應鏈相關美股最近 5 天的公司新聞量明顯高於平常？ | passing | 2026-12-29 | — |
-| [Q142](questions/Q142-finnhub-news-point-in-time.md) | 事件 | 用美股新聞判斷隔天台股時，會不會用到開盤前其實還沒發布的新聞？ | passing | 2026-12-29 | — |
+| [Q141](questions/Q141-us-supply-chain-news-surge.md) | 事件 | 在決策日 T，哪些台灣供應鏈相關美股最近 5 天的公司新聞量明顯高於平常？ | passing | 2026-12-30 | — |
+| [Q142](questions/Q142-finnhub-news-point-in-time.md) | 事件 | 用美股新聞判斷隔天台股時，會不會用到開盤前其實還沒發布的新聞？ | passing | 2026-12-30 | — |
 | [Q143](questions/Q143-company-registration-point-in-time.md) | 事件 | 公司登記歷史在 T 日看得到哪個版本；每家上市櫃公司都有載入 | passing | 2026-12-29 | [I062](issues/I062-listed-population-keeps-delisted-company.md) |
 | [Q144](questions/Q144-capital-reduction-events.md) | 事件 | 2020 年以來，哪些上市櫃公司的登記實收資本額一次減少一成以上？依公司登記，最早哪一天能用？ | passing | 2026-12-29 | — |
 | [Q145](questions/Q145-us-companies-taiwan-subsidiaries.md) | 事件 | 在決策日 T，哪些美國供應鏈公司在台灣設有子公司或分公司？查不到時，是「名單裡沒有」還是「沒有附名單」？ | passing | 2026-12-29 | — |
 | [Q146](questions/Q146-us-10k-business-description.md) | 價值 | 在決策日 T，能讀到的最新 10-K 業務說明（Item 1）是哪一份？沒切出來的有沒有標明原因？ | passing | 2026-12-29 | — |
-| [Q147](questions/Q147-us-stock-three-prices.md) | 動能 | 比較美股過去一年的報酬時，用的是當時看得到的價格，還是被之後的分割和配息改寫過的價格？ | passing | 2026-12-29 | — |
-| [Q148](questions/Q148-us-stock-valuation-point-in-time.md) | 估值 | 用本益比挑美股時，用到的財報在那一天真的已經公布了嗎？分割前後的市值對得上嗎？ | passing | 2026-12-29 | — |
+| [Q147](questions/Q147-us-stock-three-prices.md) | 動能 | 比較美股過去一年的報酬時，用的是當時看得到的價格，還是被之後的分割和配息改寫過的價格？ | passing | 2026-12-30 | — |
+| [Q148](questions/Q148-us-stock-valuation-point-in-time.md) | 估值 | 用本益比挑美股時，用到的財報在那一天真的已經公布了嗎？分割前後的市值對得上嗎？ | passing | 2026-12-30 | — |
 | [Q149](questions/Q149-new-source-keys-and-availability.md) | 事件 | 用新資料來源（美股、SEC、歐噴、貿易、總經）計數或加總時，會不會有事實被算兩次？查不到時是真的沒有，還是當初抓取失敗？ | passing | 2026-12-29 | — |
-| [Q150](questions/Q150-us-valuation-extreme-multiples.md) | 價值 | 用美股本益比、市銷率挑便宜股時，極端的倍數是真的便宜，還是申報的數字填錯單位？ | failing | 2026-12-29 | [I064](issues/I064-sec-scale-errors-in-valuation.md)、[I065](issues/I065-stale-valuation-basis-after-correction.md) |
+| [Q150](questions/Q150-us-valuation-extreme-multiples.md) | 價值 | 用美股本益比、市銷率挑便宜股時，極端的倍數是真的便宜，還是申報的數字填錯單位？ | passing | 2026-12-30 | [I064](issues/I064-sec-scale-errors-in-valuation.md)、[I065](issues/I065-stale-valuation-basis-after-correction.md) |
 | [Q151](questions/Q151-new-sources-fresh-and-consistent.md) | 總經 | 今天要用美股、總經、貿易與 SEC 資料做判斷時，每個來源都夠新、彼此對得起來嗎？ | passing | 2026-12-29 | — |
-| [Q152](questions/Q152-sec-signs-and-revenue-basis.md) | 成長 | 用 SEC 財報比較各公司的成長與獲利時，數字的正負號和營收口徑是對的嗎？ | failing | 2026-12-29 | [I066](issues/I066-sec-sign-errors-and-revenue-before-eliminations.md) |
-| [Q153](questions/Q153-us-dividends-complete-and-as-paid.md) | 股利 | 用含息報酬比較美股時，每一次配息都有算到、金額也是當時實際發的嗎？ | failing | 2026-12-29 | [I067](issues/I067-us-dividends-inflated-missing-or-doubled.md) |
-| [Q154](questions/Q154-us-valuation-inputs.md) | 價值 | 美股估值用的淨利、營收、權益和股數，來源、日期和狀態都說得通嗎？ | passing | 2026-12-29 | — |
+| [Q152](questions/Q152-sec-signs-and-revenue-basis.md) | 成長 | 用 SEC 財報比較各公司的成長與獲利時，數字的正負號和營收口徑是對的嗎？ | passing | 2026-12-30 | [I066](issues/I066-sec-sign-errors-and-revenue-before-eliminations.md) |
+| [Q153](questions/Q153-us-dividends-complete-and-as-paid.md) | 股利 | 用含息報酬比較美股時，每一次配息都有算到、金額也是當時實際發的嗎？ | passing | 2026-12-30 | [I067](issues/I067-us-dividends-inflated-missing-or-doubled.md) |
+| [Q154](questions/Q154-us-valuation-inputs.md) | 價值 | 美股估值用的淨利、營收、權益和股數，來源、日期和狀態都說得通嗎？ | passing | 2026-12-30 | — |
 | [Q155](questions/Q155-taiwan-vix-recomputed-from-inputs.md) | 總經 | 臺指 VIX 試算值，能用同一列的近月、次近月數字重算出來嗎？ | passing | 2026-12-29 | — |
 | [Q156](questions/Q156-taifex-positions-and-market-multiples.md) | 總經 | 期貨漲跌、Put/Call 比、三大法人部位和大盤本益比，用同一列的數字重算得出來嗎？ | passing | 2026-12-29 | — |
 | [Q157](questions/Q157-taiwan-derived-ratios-and-names.md) | 基本面 | 台股財報的年增率、查核比對和公司名稱，跟它們的來源欄位一致嗎？ | passing | 2026-12-29 | — |
-| [Q158](questions/Q158-sec-metadata-and-fiscal-periods.md) | 成長 | SEC 資料的會計季度、可得時間依據、網址和掃描狀態，彼此對得起來嗎？ | failing | 2026-12-29 | [I068](issues/I068-sec-fiscal-quarter-off-by-days.md) |
+| [Q158](questions/Q158-sec-metadata-and-fiscal-periods.md) | 成長 | SEC 資料的會計季度、可得時間依據、網址和掃描狀態，彼此對得起來嗎？ | passing | 2026-12-30 | [I068](issues/I068-sec-fiscal-quarter-off-by-days.md) |
 | [Q159](questions/Q159-registry-versions-and-trade-labels.md) | 事件 | 公司登記的變更標記、董事會席次，以及貿易資料的名稱與口徑，跟內容一致嗎？ | passing | 2026-12-29 | — |
 | [Q160](questions/Q160-labels-names-and-source-notes.md) | 事件 | 更正註記、產業鏈名稱、公司名稱、來源與取得日這些標籤，跟內容對得上嗎？ | passing | 2026-12-29 | — |
-| [Q161](questions/Q161-us-multiples-and-returns-recomputed.md) | 價值 | 美股每天的本益比、P/B、市銷率與含息報酬，用同一張表的原料重算會得到一樣的數字嗎？ | passing | 2026-12-29 | — |
+| [Q161](questions/Q161-us-multiples-and-returns-recomputed.md) | 價值 | 美股每天的本益比、P/B、市銷率與含息報酬，用同一張表的原料重算會得到一樣的數字嗎？ | passing | 2026-12-30 | — |
 | [Q162](questions/Q162-taiwan-ratios-and-registry-recomputed.md) | 基本面 | 台股的 ROE、週轉率、三大法人合計、產品營收與公司基本資料，互相驗算對得起來嗎？ | passing | 2026-12-29 | — |
-| [Q163](questions/Q163-sec-and-trade-tables-agree.md) | 成長 | SEC 各子表的申報日、網址、文件數與貿易額的 FOB、CIF，跨表驗算對得起來嗎？ | failing | 2026-12-29 | [I069](issues/I069-sec-agreement-heading-remnants.md) |
-| [Q164](questions/Q164-no-upstream-failure-stored-as-data.md) | 風險 | 爬取時上游失敗的列，有沒有被當成「沒有資料」存進資料庫？ | draft | 2026-12-30 | [I070](issues/I070-upstream-failure-stored-as-null.md) |
+| [Q163](questions/Q163-sec-and-trade-tables-agree.md) | 成長 | SEC 各子表的申報日、網址、文件數與貿易額的 FOB、CIF，跨表驗算對得起來嗎？ | failing | 2026-12-30 | [I069](issues/I069-sec-agreement-heading-remnants.md) |
+| [Q164](questions/Q164-no-upstream-failure-stored-as-data.md) | 風險 | 爬取時上游失敗的列，有沒有被當成「沒有資料」存進資料庫？ | passing | 2026-12-30 | [I070](issues/I070-upstream-failure-stored-as-null.md) |
 | [Q165](questions/Q165-sec-tables-complete-timely-plausible.md) | 風險 | SEC 各表有沒有少掉申報、寫錯可得日，或在解析時截斷內容？ | passing | 2026-12-30 | — |
-| [Q166](questions/Q166-taiwan-registry-and-announcements-clean.md) | 風險 | 公司登記、工廠名錄與重大訊息，有沒有缺漏、延遲，或殘留網頁字元碼？ | failing | 2026-12-30 | [I071](issues/I071-html-escapes-and-float-noise.md) |
-| [Q167](questions/Q167-us-prices-and-trade-precise-complete.md) | 價值 | 美股價格、估值基礎與貿易額，有沒有缺月份、更新太慢，或數字在入庫時走樣？ | failing | 2026-12-30 | [I071](issues/I071-html-escapes-and-float-noise.md) |
+| [Q166](questions/Q166-taiwan-registry-and-announcements-clean.md) | 風險 | 公司登記、工廠名錄與重大訊息，有沒有缺漏、延遲，或殘留網頁字元碼？ | passing | 2026-12-30 | [I071](issues/I071-html-escapes-and-float-noise.md) |
+| [Q167](questions/Q167-us-prices-and-trade-precise-complete.md) | 價值 | 美股價格、估值基礎與貿易額，有沒有缺月份、更新太慢，或數字在入庫時走樣？ | passing | 2026-12-30 | [I071](issues/I071-html-escapes-and-float-noise.md) |
 | [Q168](questions/Q168-required-columns-are-never-empty.md) | 風險 | 每張表必定有值的欄位，有沒有任何一列是空的？ | passing | 2026-12-30 | — |
-| [Q169](questions/Q169-sec-fiscal-calendar.md) | 成長 | 美股財報的會計年度與會計季標對了嗎？ | failing | 2026-12-30 | [I068](issues/I068-sec-fiscal-quarter-off-by-days.md)、[I073](issues/I073-trailing-twelve-months-labelled-annual.md) |
+| [Q169](questions/Q169-sec-fiscal-calendar.md) | 成長 | 美股財報的會計年度與會計季標對了嗎？ | passing | 2026-12-30 | [I068](issues/I068-sec-fiscal-quarter-off-by-days.md)、[I073](issues/I073-trailing-twelve-months-labelled-annual.md) |
 | [Q170](questions/Q170-independent-sources-agree.md) | 風險 | 同一件事有兩個來源時，資料庫裡的兩邊對得上嗎？ | passing | 2026-12-30 | — |
 
 ## Issues
@@ -245,15 +245,15 @@
 | [I062](issues/I062-listed-population-keeps-delisted-company.md) | S4 | 完整性 | L3 | 公司下市後仍留在 `listed_company_list` → 2314 台揚的公司登記是 NULL，月度 seed 之後會多打必定落空的請求 | closed（第 152 輪） | [Q143](questions/Q143-company-registration-point-in-time.md) | — |
 | [I063](issues/I063-openfun-keeps-withdrawn-announcements.md) | S3 | 準確性 | L0 | 歐噴的重大訊息含官方已不列出的重複公告（6901 2024-11-01 多 7 則，都沒有全文） | closed（第 152 輪） | [Q135](questions/Q135-openfun-announcements-vs-official.md) | — |
 | [I064](issues/I064-sec-scale-errors-in-valuation.md) | S2 | 合理性 | L1 | SEC 申報的營收 0、股數或 EPS 差一千倍沒有擋下 → ETN 市銷率、GPC 與 BE 本益比算錯 | closed（第 152 輪） | [Q150](questions/Q150-us-valuation-extreme-multiples.md) | — |
-| [I065](issues/I065-stale-valuation-basis-after-correction.md) | S4 | 合理性 | L1 | 財報更正後，`us_stock_valuation_basis` 留下已不存在的舊基礎 → ETN 2013-09-07 的近四季營收仍是錯的（每日估值不受影響） | diagnosed（方案 A，[PR #123](https://github.com/jeffrey82221/twstock_api/pull/123) 已合併，2026-12-30 或之後部署） | [Q150](questions/Q150-us-valuation-extreme-multiples.md) | — |
-| [I066](issues/I066-sec-sign-errors-and-revenue-before-eliminations.md) | S2 | 一致性 | L1 | SEC 申報的正負號填反、營收標成未消除部門間銷售的合計，系統照收 → 營收年增率算錯，LULU、DIOD 部分期間沒有市銷率 | diagnosed（方案 A，[PR #124](https://github.com/jeffrey82221/twstock_api/pull/124) 待合併與部署） | [Q152](questions/Q152-sec-signs-and-revenue-basis.md) | — |
-| [I067](issues/I067-us-dividends-inflated-missing-or-doubled.md) | S1 | 準確性 | L0＋L1 | 美股配息：AT&T 分拆前每次多算 32%，另有 12 次漏列、5 筆金額錯、2 筆其實沒配 → 含息報酬與殖利率錯 | diagnosed（方案 A，[PR #126](https://github.com/jeffrey82221/twstock_api/pull/126) 待合併與部署） | [Q153](questions/Q153-us-dividends-complete-and-as-paid.md) | — |
-| [I068](issues/I068-sec-fiscal-quarter-off-by-days.md) | S3 | 一致性 | L1 | 會計年度起點差幾天時，年底的財報被標成下一年度的第一季 → `sec_financial` 22 家、295 列的 `fiscal_quarter`、`fiscal_year_start` 錯，數值與估值不受影響 | diagnosed（方案 A，[PR #128](https://github.com/jeffrey82221/twstock_api/pull/128) 待合併與部署） | [Q158](questions/Q158-sec-metadata-and-fiscal-periods.md)（第 155 輪） | — |
+| [I065](issues/I065-stale-valuation-basis-after-correction.md) | S4 | 合理性 | L1 | 財報更正後，`us_stock_valuation_basis` 留下已不存在的舊基礎 → ETN 2013-09-07 的近四季營收仍是錯的（每日估值不受影響） | closed（2026-12-30 部署） | [Q150](questions/Q150-us-valuation-extreme-multiples.md) | — |
+| [I066](issues/I066-sec-sign-errors-and-revenue-before-eliminations.md) | S2 | 一致性 | L1 | SEC 申報的正負號填反、營收標成未消除部門間銷售的合計，系統照收 → 營收年增率算錯，LULU、DIOD 部分期間沒有市銷率 | closed（2026-12-30 部署） | [Q152](questions/Q152-sec-signs-and-revenue-basis.md) | — |
+| [I067](issues/I067-us-dividends-inflated-missing-or-doubled.md) | S1 | 準確性 | L0＋L1 | 美股配息：AT&T 分拆前每次多算 32%，另有 12 次漏列、5 筆金額錯、2 筆其實沒配 → 含息報酬與殖利率錯 | closed（2026-12-30 部署） | [Q153](questions/Q153-us-dividends-complete-and-as-paid.md) | — |
+| [I068](issues/I068-sec-fiscal-quarter-off-by-days.md) | S3 | 一致性 | L1 | 會計年度起點差幾天時，年底的財報被標成下一年度的第一季 → `sec_financial` 22 家、295 列的 `fiscal_quarter`、`fiscal_year_start` 錯，數值與估值不受影響 | closed（2026-12-30 部署） | [Q158](questions/Q158-sec-metadata-and-fiscal-periods.md)（第 155 輪） | — |
 | [I069](issues/I069-sec-agreement-heading-remnants.md) | S4 | 合理性 | L1 | 8-K 的 1.01 標題後多了標點、and 或寫法不同時，殘字被當成合約內文 → `sec_agreement` 5 份標成 extracted 卻沒有內容 | diagnosed（方案 A，[PR #130](https://github.com/jeffrey82221/twstock_api/pull/130) 待合併與部署） | [Q163](questions/Q163-sec-and-trade-tables-agree.md)（第 156 輪） | — |
-| [I070](issues/I070-upstream-failure-stored-as-null.md) | S2 | 完整性 | L6 | 爬取當下上游回 5xx，那一列就永久存成空值、不會重試 → 從零建庫會有缺值 | diagnosed（方案 A，[PR #132](https://github.com/jeffrey82221/twstock_api/pull/132)） |
-| [I071](issues/I071-html-escapes-and-float-noise.md) | S3 | 精確性 | L1 | 新聞標題、工廠名稱殘留網頁字元碼，估值基礎的推算淨利帶浮點雜訊 | diagnosed（方案 A，[PR #132](https://github.com/jeffrey82221/twstock_api/pull/132)） |
-| [I072](issues/I072-rebuild-drops-table-before-answers.md) | S2 | 完整性 | L6 | 重建衍生表先刪舊表，上游失敗的列存成空值 | diagnosed（方案 A，[PR #134](https://github.com/jeffrey82221/twstock_api/pull/134)） |
-| [I073](issues/I073-trailing-twelve-months-labelled-annual.md) | S1 | 一致性、準確性 | L1 | Amazon 的滾動 12 個月標成會計年度，會計季幾乎全錯；另 5 家少量 | diagnosed（方案 A，[PR #135](https://github.com/jeffrey82221/twstock_api/pull/135)） |
+| [I070](issues/I070-upstream-failure-stored-as-null.md) | S2 | 完整性 | L6 | 爬取當下上游回 5xx，那一列就永久存成空值、不會重試 → 從零建庫會有缺值 | closed（2026-12-30 部署） |
+| [I071](issues/I071-html-escapes-and-float-noise.md) | S3 | 精確性 | L1 | 新聞標題、工廠名稱殘留網頁字元碼，估值基礎的推算淨利帶浮點雜訊 | closed（2026-12-30 部署） |
+| [I072](issues/I072-rebuild-drops-table-before-answers.md) | S2 | 完整性 | L6 | 重建衍生表先刪舊表，上游失敗的列存成空值 | closed（2026-12-30 部署） |
+| [I073](issues/I073-trailing-twelve-months-labelled-annual.md) | S1 | 一致性、準確性 | L1 | Amazon 的滾動 12 個月標成會計年度，會計季幾乎全錯；另 5 家少量 | closed（2026-12-30 部署） |
 
 ## 維度矩陣（pop 表 × DAMA 維度）
 
@@ -285,12 +285,12 @@
 | `material_info` | 事件 | Q122-C1 ✓（7 天含週末）；Q123-C1 ✓；Q135-C7 ✓；Q168-C3 ✓ | Q122-C4 ✓（全表） | — | Q122-C3 ✓（全表）；Q123-C3 ✓ | Q122-C6 ✓（全表） | Q122-C2 ✓（MOPS 新版網站 13 則）；Q135-C5 ✓；Q135-C6 ✓ | Q122-C5 ✓（更正與原公告並存）；Q123-C2 ✓；Q135-C4 ✓；Q135-C8 ✓；Q136-C2 ✓；Q160-C1 ✓ | N/A | Q149-C5 ✓（raw） | Q166-C7 ✓ |
 | `comtrade_dataset` | 總經 | Q131-C1 ✓；Q131-C2 ✓；Q132-C6 ✓；Q168-C2 ✓ | Q149-C3 ✓ | Q151-C1 ✓ | Q132-C1 ✓；Q132-C2 ✓；Q132-C3 ✓；Q132-C4 ✓；Q132-C5 ✓ | — | — | Q132-C8 ✓；Q159-C7 ✓ | — | Q149-C5 ✓（raw） | — |
 | `comtrade_trade` | 總經 | Q131-C2 ✓；Q168-C2 ✓ | Q131-C3 ✓；Q149-C3 ✓ | Q167-C2 ✓ | Q132-C4 ✓ | Q131-C4 ✓；Q131-C5 ✓ | Q131-C8 ✓；Q159-C6 ✓；Q163-C6 ✓；Q170-C4 ✓ | Q131-C6 ✓；Q131-C7 ✓；Q132-C8 ✓；Q159-C7 ✓ | Q167-C4 ✓ | Q149-C5 ✓（raw） | Q167-C8 ✓ |
-| `finnhub_news` | 事件 | Q141-C2 ✓；Q168-C2 ✓ | Q149-C1 ✓ | Q166-C4 ✓ | Q142-C1 ✓；Q142-C3 ✓；Q142-C5 ✓ | Q141-C4 ✓；Q142-C4 ✓ | Q142-C2 ✓ | — | Q166-C6 ✗（[I071](issues/I071-html-escapes-and-float-noise.md)） | Q149-C5 ✓（raw） | — |
+| `finnhub_news` | 事件 | Q141-C2 ✓；Q168-C2 ✓ | Q149-C1 ✓ | Q166-C4 ✓ | Q142-C1 ✓；Q142-C3 ✓；Q142-C5 ✓ | Q141-C4 ✓；Q142-C4 ✓ | Q142-C2 ✓ | — | Q166-C6 ✓ | Q149-C5 ✓（raw） | — |
 | `finnhub_news_day` | 事件 | Q141-C1 ✓；Q141-C2 ✓；Q168-C2 ✓ | Q149-C1 ✓ | Q151-C1 ✓ | — | Q141-C3 ✓ | — | Q160-C7 ✓；Q168-C6 ✓ | — | Q149-C5 ✓（raw） | Q167-C7 ✓ |
-| `listed_company_factory` | 橫斷面 | Q124-C1 ✓；Q163-C8 ✓；Q168-C3 ✓ | Q124-C3 ✓；Q149-C3 ✓ | Q151-C1 ✓ | Q125-C1 ✓ | Q124-C4 ✓；Q125-C3 ✓；Q168-C7 ✓ | Q124-C2 ✓ | Q151-C2 ✓（跨來源）；Q159-C8 ✓ | Q166-C5 ✓；Q166-C6 ✗（[I071](issues/I071-html-escapes-and-float-noise.md)） | Q149-C5 ✓（raw） | — |
+| `listed_company_factory` | 橫斷面 | Q124-C1 ✓；Q163-C8 ✓；Q168-C3 ✓ | Q124-C3 ✓；Q149-C3 ✓ | Q151-C1 ✓ | Q125-C1 ✓ | Q124-C4 ✓；Q125-C3 ✓；Q168-C7 ✓ | Q124-C2 ✓ | Q151-C2 ✓（跨來源）；Q159-C8 ✓ | Q166-C5 ✓；Q166-C6 ✓ | Q149-C5 ✓（raw） | — |
 | `openfun_company` | 事件 | Q144-C1 ✓；Q168-C3 ✓ | Q149-C3 ✓ | Q151-C1 ✓ | Q160-C5 ✓ | Q159-C3 ✓ | — | Q151-C2 ✓（跨來源）；Q170-C3 ✓ | Q166-C5 ✓ | — | — |
-| `openfun_company_version` | 事件 | Q144-C1 ✓；Q159-C9 ✓；Q168-C3 ✓；Q170-C8 ✓ | Q149-C3 ✓ | Q166-C2 ✓ | — | Q144-C2 ✓；Q144-C4 ✓；Q159-C3 ✓；Q159-C4 ✓ | Q159-C2 ✓；Q170-C1 ✓；Q170-C2 ✓ | Q144-C3 ✓；Q152-C8 ✓（跨來源）；Q159-C1 ✓；Q162-C7 ✓；Q170-C7 ✓ | Q166-C5 ✓；Q166-C6 ✗（[I071](issues/I071-html-escapes-and-float-noise.md)） | — | Q152-C7 ✓；Q159-C5 ✓ |
-| `openfun_material_info` | 事件 | Q135-C1 ✓；Q135-C7 ✓；Q136-C4 ✓；Q168-C3 ✓ | Q135-C2 ✓；Q149-C3 ✓ | Q166-C3 ✓ | Q136-C3 ✓ | Q135-C3 ✓ | Q135-C5 ✓；Q135-C6 ✓ | Q135-C4 ✓；Q135-C8 ✓；Q136-C2 ✓；Q160-C1 ✓；Q160-C2 ✓ | Q166-C6 ✗（[I071](issues/I071-html-escapes-and-float-noise.md)） | Q149-C5 ✓（raw） | Q166-C7 ✓ |
+| `openfun_company_version` | 事件 | Q144-C1 ✓；Q159-C9 ✓；Q168-C3 ✓；Q170-C8 ✓ | Q149-C3 ✓ | Q166-C2 ✓ | — | Q144-C2 ✓；Q144-C4 ✓；Q159-C3 ✓；Q159-C4 ✓ | Q159-C2 ✓；Q170-C1 ✓；Q170-C2 ✓ | Q144-C3 ✓；Q152-C8 ✓（跨來源）；Q159-C1 ✓；Q162-C7 ✓；Q170-C7 ✓ | Q166-C5 ✓；Q166-C6 ✓ | — | Q152-C7 ✓；Q159-C5 ✓ |
+| `openfun_material_info` | 事件 | Q135-C1 ✓；Q135-C7 ✓；Q136-C4 ✓；Q168-C3 ✓ | Q135-C2 ✓；Q149-C3 ✓ | Q166-C3 ✓ | Q136-C3 ✓ | Q135-C3 ✓ | Q135-C5 ✓；Q135-C6 ✓ | Q135-C4 ✓；Q135-C8 ✓；Q136-C2 ✓；Q160-C1 ✓；Q160-C2 ✓ | Q166-C6 ✓ | Q149-C5 ✓（raw） | Q166-C7 ✓ |
 | `openfun_material_info_day` | 事件 | Q135-C1 ✓；Q135-C7 ✓；Q136-C1 ✓；Q166-C1 ✓；Q168-C3 ✓ | Q149-C3 ✓ | Q151-C1 ✓ | — | Q168-C7 ✓ | — | Q135-C4 ✓；Q160-C2 ✓；Q168-C6 ✓ | — | Q149-C5 ✓（raw） | Q166-C8 ✓ |
 | `sec_agreement` | 事件 | Q140-C1 ✓；Q140-C7 ✓；Q168-C1 ✓ | Q140-C3 ✓；Q149-C2 ✓ | Q165-C2 ✓；Q165-C3 ✓ | Q140-C5 ✓ | Q140-C6 ✓；Q158-C6 ✓；Q160-C6 ✓；Q163-C2 ✓ | Q140-C8 ✓ | Q151-C3 ✓；Q158-C4 ✓；Q163-C1 ✓ | Q165-C6 ✓ | Q149-C5 ✓（raw） | Q163-C5 ✗（[I069](issues/I069-sec-agreement-heading-remnants.md)） |
 | `sec_business` | 價值 | Q146-C1 ✓；Q146-C6 ✓；Q168-C1 ✓ | Q146-C3 ✓；Q149-C2 ✓ | Q165-C2 ✓；Q165-C3 ✓ | Q146-C4 ✓；Q146-C7 ✓ | Q146-C2 ✓；Q146-C5 ✓；Q158-C6 ✓；Q160-C6 ✓；Q163-C2 ✓ | — | Q151-C3 ✓；Q158-C4 ✓；Q163-C1 ✓；Q168-C5 ✓ | Q165-C6 ✓ | Q149-C5 ✓（raw） | Q165-C8 ✓；Q168-C8 ✓ |
@@ -298,15 +298,15 @@
 | `sec_event` | 事件 | Q140-C1 ✓；Q140-C2 ✓；Q168-C1 ✓ | Q140-C3 ✓；Q149-C2 ✓ | Q165-C2 ✓；Q165-C3 ✓；Q165-C4 ✓ | Q140-C5 ✓ | Q140-C4 ✓；Q152-C6 ✓；Q158-C6 ✓；Q163-C2 ✓；Q168-C7 ✓ | — | Q151-C3 ✓；Q158-C4 ✓；Q158-C5 ✓；Q168-C5 ✓ | Q166-C5 ✓ | Q149-C5 ✓（raw） | — |
 | `sec_filing` | 基本面 | Q138-C9 ✓；Q139-C5 ✓；Q140-C2 ✓；Q145-C1 ✓；Q146-C1 ✓；Q152-C1 ✓；Q163-C8 ✓；Q165-C1 ✓；Q168-C1 ✓ | Q138-C5 ✓；Q149-C2 ✓ | Q151-C1 ✓；Q163-C4 ✓；Q165-C2 ✓；Q165-C3 ✓；Q169-C8 ✓ | Q138-C2 ✓；Q138-C3 ✓；Q139-C1 ✓；Q140-C5 ✓；Q145-C4 ✓；Q146-C4 ✓；Q146-C7 ✓；Q148-C2 ✓；Q158-C3 ✓ | Q158-C6 ✓；Q158-C8 ✓；Q160-C6 ✓；Q163-C2 ✓ | Q148-C4 ✓；Q170-C5 ✓ | Q151-C3 ✓；Q154-C6 ✓；Q158-C4 ✓；Q158-C5 ✓；Q163-C1 ✓；Q169-C1 ✓ | — | Q149-C5 ✓（raw） | Q165-C7 ✓ |
 | `sec_filing_scan` | 基本面 | Q139-C5 ✓；Q158-C7 ✓；Q168-C1 ✓ | Q149-C2 ✓ | Q165-C2 ✓；Q165-C3 ✓ | — | Q160-C6 ✓ | — | Q139-C6 ✓；Q151-C3 ✓；Q158-C4 ✓；Q163-C1 ✓ | — | Q149-C5 ✓（raw） | Q163-C5 ✗（[I069](issues/I069-sec-agreement-heading-remnants.md)） |
-| `sec_financial` | 總經 | Q137-C1 ✓；Q138-C9 ✓；Q152-C1 ✓；Q168-C1 ✓；Q169-C3 ✓ | Q138-C4 ✓；Q149-C2 ✓ | Q165-C2 ✓；Q165-C3 ✓；Q169-C8 ✓ | Q138-C1 ✓；Q138-C2 ✓；Q138-C3 ✓ | Q138-C7 ✓；Q138-C8 ✓；Q160-C6 ✓；Q169-C4 ✗（[I068](issues/I068-sec-fiscal-quarter-off-by-days.md)）；Q169-C7 ✓ | Q137-C2 ✓；Q137-C3 ✓；Q138-C10 ✓；Q138-C12 ✓；Q148-C4 ✓；Q154-C2 ✓；Q154-C3 ✓；Q169-C2 ✗（[I073](issues/I073-trailing-twelve-months-labelled-annual.md)）；Q170-C5 ✓ | Q137-C4 ✓；Q138-C6 ✓；Q138-C11 ✓；Q150-C3 ✓；Q152-C3 ✗（[I066](issues/I066-sec-sign-errors-and-revenue-before-eliminations.md)）；Q152-C4 ✗（[I066](issues/I066-sec-sign-errors-and-revenue-before-eliminations.md)）；Q152-C5 ✗（[I066](issues/I066-sec-sign-errors-and-revenue-before-eliminations.md)）；Q158-C1 ✗（[I068](issues/I068-sec-fiscal-quarter-off-by-days.md)）；Q158-C2 ✗（[I068](issues/I068-sec-fiscal-quarter-off-by-days.md)）；Q169-C1 ✗（[I073](issues/I073-trailing-twelve-months-labelled-annual.md)）；Q169-C6 ✓ | Q165-C5 ✓ | Q149-C5 ✓（raw） | Q152-C2 ✗（[I066](issues/I066-sec-sign-errors-and-revenue-before-eliminations.md)）；Q169-C5 ✓ |
-| `sec_subsidiary` | 事件 | Q168-C1 ✓ | Q145-C3 ✓；Q149-C2 ✓ | Q165-C2 ✓；Q165-C3 ✓ | — | Q145-C2 ✓；Q145-C5 ✓；Q145-C7 ✓；Q160-C6 ✓ | Q145-C8 ✓ | Q151-C3 ✓；Q158-C4 ✓ | Q166-C6 ✗（[I071](issues/I071-html-escapes-and-float-noise.md)） | Q149-C5 ✓（raw） | Q165-C8 ✓ |
+| `sec_financial` | 總經 | Q137-C1 ✓；Q138-C9 ✓；Q152-C1 ✓；Q168-C1 ✓；Q169-C3 ✓ | Q138-C4 ✓；Q149-C2 ✓ | Q165-C2 ✓；Q165-C3 ✓；Q169-C8 ✓ | Q138-C1 ✓；Q138-C2 ✓；Q138-C3 ✓ | Q138-C7 ✓；Q138-C8 ✓；Q160-C6 ✓；Q169-C4 ✓；Q169-C7 ✓ | Q137-C2 ✓；Q137-C3 ✓；Q138-C10 ✓；Q138-C12 ✓；Q148-C4 ✓；Q154-C2 ✓；Q154-C3 ✓；Q169-C2 ✓；Q170-C5 ✓ | Q137-C4 ✓；Q138-C6 ✓；Q138-C11 ✓；Q150-C3 ✓；Q152-C3 ✓；Q152-C4 ✓；Q152-C5 ✓；Q158-C1 ✓；Q158-C2 ✓；Q169-C1 ✓；Q169-C6 ✓ | Q165-C5 ✓ | Q149-C5 ✓（raw） | Q152-C2 ✓；Q169-C5 ✓ |
+| `sec_subsidiary` | 事件 | Q168-C1 ✓ | Q145-C3 ✓；Q149-C2 ✓ | Q165-C2 ✓；Q165-C3 ✓ | — | Q145-C2 ✓；Q145-C5 ✓；Q145-C7 ✓；Q160-C6 ✓ | Q145-C8 ✓ | Q151-C3 ✓；Q158-C4 ✓ | Q166-C6 ✓ | Q149-C5 ✓（raw） | Q165-C8 ✓ |
 | `sec_subsidiary_exhibit` | 事件 | Q145-C1 ✓；Q145-C6 ✓；Q160-C8 ✓；Q168-C1 ✓ | Q149-C2 ✓ | Q165-C2 ✓；Q165-C3 ✓ | Q145-C4 ✓ | Q145-C2 ✓；Q160-C6 ✓；Q163-C2 ✓ | — | Q151-C3 ✓；Q158-C4 ✓；Q168-C5 ✓ | — | Q149-C5 ✓（raw） | Q165-C8 ✓ |
 | `sec_tw_mention` | 基本面 | Q168-C1 ✓ | Q139-C2 ✓；Q149-C2 ✓ | Q165-C2 ✓；Q165-C3 ✓ | Q139-C1 ✓；Q139-C11 ✓；Q139-C12 ✓ | Q139-C3 ✓；Q139-C4 ✓；Q139-C7 ✓；Q139-C8 ✓；Q160-C6 ✓；Q163-C2 ✓ | Q139-C9 ✓；Q139-C10 ✓；Q139-C13 ✓ | Q139-C6 ✓；Q151-C3 ✓；Q158-C4 ✓；Q160-C4 ✓；Q163-C1 ✓；Q163-C3 ✓ | — | Q149-C5 ✓（raw） | — |
 | `taiwan_vix_estimate` | 市場 | Q128-C1 ✓；Q155-C7 ✓ | Q149-C3 ✓ | Q128-C3 ✓；Q151-C1 ✓ | — | Q128-C2 ✓；Q155-C6 ✓ | Q128-C4 ✓；Q155-C1 ✓ | Q128-C5 ✓；Q155-C2 ✓；Q155-C3 ✓；Q155-C4 ✓ | Q151-C7 ✓ | Q149-C7 ✓（raw） | Q128-C6 ✓；Q151-C6 ✓；Q155-C5 ✓ |
 | `us_macro_daily` | 總經 | Q126-C1 ✓；Q126-C2 ✓；Q126-C3 ✓；Q127-C7 ✓；Q168-C2 ✓ | Q126-C8 ✓；Q149-C3 ✓ | Q151-C1 ✓ | Q127-C1 ✓；Q127-C2 ✓；Q127-C3 ✓；Q127-C4 ✓；Q127-C5 ✓ | Q126-C4 ✓ | Q126-C5 ✓ | Q126-C6 ✓；Q126-C7 ✓；Q127-C6 ✓；Q160-C7 ✓ | Q151-C7 ✓ | Q149-C5 ✓（raw） | Q151-C4 ✓ |
 | `us_stock_coverage` | 動能 | Q147-C1 ✓；Q147-C2 ✓；Q161-C9 ✓ | Q149-C1 ✓ | Q167-C3 ✓ | — | — | — | Q154-C8 ✓ | — | Q149-C5 ✓（raw） | — |
-| `us_stock_daily` | 動能 | Q147-C1 ✓；Q147-C7 ✓；Q147-C9 ✓；Q148-C1 ✓；Q151-C8 ✓；Q153-C2 ✗（[I067](issues/I067-us-dividends-inflated-missing-or-doubled.md)）；Q168-C2 ✓ | Q149-C1 ✓；Q153-C4 ✓ | Q150-C6 ✓；Q151-C1 ✓ | Q147-C5 ✓；Q147-C6 ✓；Q153-C5 ✓ | Q147-C3 ✓；Q161-C8 ✓ | Q147-C4 ✓；Q147-C8 ✓；Q148-C3 ✓；Q148-C6 ✓；Q153-C1 ✗（[I067](issues/I067-us-dividends-inflated-missing-or-doubled.md)）；Q161-C2 ✓；Q161-C4 ✓ | Q153-C3 ✗（[I067](issues/I067-us-dividends-inflated-missing-or-doubled.md)）；Q154-C7 ✓；Q154-C9 ✓；Q161-C5 ✓ | Q167-C5 ✓ | Q149-C5 ✓（raw） | Q161-C6 ✓ |
-| `us_stock_valuation_basis` | 估值 | Q148-C1 ✓；Q154-C10 ✓；Q168-C2 ✓ | Q149-C1 ✓ | Q167-C3 ✓ | Q148-C2 ✓；Q148-C9 ✓；Q154-C4 ✓ | Q148-C7 ✓；Q154-C1 ✓；Q161-C8 ✓ | Q148-C3 ✓；Q148-C4 ✓；Q154-C2 ✓；Q154-C3 ✓；Q161-C1 ✓；Q161-C2 ✓ | Q150-C3 ✓；Q154-C6 ✓；Q154-C7 ✓；Q161-C7 ✓ | Q167-C6 ✗（[I071](issues/I071-html-escapes-and-float-noise.md)） | Q149-C5 ✓（raw） | Q150-C1 ✓；Q150-C2 ✗（[I065](issues/I065-stale-valuation-basis-after-correction.md)）；Q150-C4 ✓；Q154-C5 ✓ |
+| `us_stock_daily` | 動能 | Q147-C1 ✓；Q147-C7 ✓；Q147-C9 ✓；Q148-C1 ✓；Q151-C8 ✓；Q153-C2 ✓；Q168-C2 ✓ | Q149-C1 ✓；Q153-C4 ✓ | Q150-C6 ✓；Q151-C1 ✓ | Q147-C5 ✓；Q147-C6 ✓；Q153-C5 ✓ | Q147-C3 ✓；Q161-C8 ✓ | Q147-C4 ✓；Q147-C8 ✓；Q148-C3 ✓；Q148-C6 ✓；Q153-C1 ✓；Q161-C2 ✓；Q161-C4 ✓ | Q153-C3 ✓；Q154-C7 ✓；Q154-C9 ✓；Q161-C5 ✓ | Q167-C5 ✓ | Q149-C5 ✓（raw） | Q161-C6 ✓ |
+| `us_stock_valuation_basis` | 估值 | Q148-C1 ✓；Q154-C10 ✓；Q168-C2 ✓ | Q149-C1 ✓ | Q167-C3 ✓ | Q148-C2 ✓；Q148-C9 ✓；Q154-C4 ✓ | Q148-C7 ✓；Q154-C1 ✓；Q161-C8 ✓ | Q148-C3 ✓；Q148-C4 ✓；Q154-C2 ✓；Q154-C3 ✓；Q161-C1 ✓；Q161-C2 ✓ | Q150-C3 ✓；Q154-C6 ✓；Q154-C7 ✓；Q161-C7 ✓ | Q167-C6 ✓ | Q149-C5 ✓（raw） | Q150-C1 ✓；Q150-C2 ✓；Q150-C4 ✓；Q154-C5 ✓ |
 | `us_stock_valuation_daily` | 估值 | Q148-C1 ✓；Q148-C8 ✓；Q150-C5 ✓；Q151-C8 ✓；Q154-C10 ✓；Q161-C9 ✓；Q168-C2 ✓ | Q149-C1 ✓ | Q150-C6 ✓；Q151-C1 ✓ | Q148-C2 ✓；Q148-C9 ✓ | Q148-C5 ✓；Q148-C7 ✓；Q161-C8 ✓ | Q148-C3 ✓；Q148-C6 ✓；Q161-C1 ✓；Q161-C2 ✓ | Q154-C7 ✓ | Q151-C7 ✓ | Q149-C5 ✓（raw） | Q161-C3 ✓ |
 | `us_trade_hs4_monthly` | 總經 | Q129-C1 ✓；Q129-C2 ✓；Q129-C3 ✓；Q167-C1 ✓；Q168-C2 ✓ | Q129-C8 ✓；Q149-C3 ✓ | Q151-C1 ✓ | Q130-C1 ✓；Q130-C2 ✓；Q130-C3 ✓；Q130-C4 ✓；Q130-C5 ✓；Q130-C6 ✓ | Q129-C4 ✓；Q129-C5 ✓；Q168-C7 ✓ | Q170-C4 ✓ | Q129-C6 ✓；Q129-C7 ✓；Q159-C7 ✓；Q160-C7 ✓；Q163-C7 ✓ | Q151-C7 ✓；Q166-C5 ✓；Q167-C4 ✓ | Q149-C5 ✓（raw） | Q151-C5 ✓ |
 
@@ -511,6 +511,7 @@
 | 2026-12-29（第 156 輪出題） | 97.5 | 同第 149 輪 | 5 | 398（同第 149 輪） | Q161～Q163：24／25；變異測試抓到率 68% → 73%（數字 82% → 91%）；開 I069（S4）；未結 5 |
 | 2026-12-30（第 157 輪出題） | 97.5 | 同第 149 輪 | 5 | 398（同第 149 輪） | Q164～Q168：35／37（Q164 在測試資料庫）；變異測試（8 張表）67% → 89%；開 I070（S2）、I071（S3）；未結 7 |
 | 2026-12-30（第 158 輪出題） | 97.5 | 同第 149 輪 | 2 | 398（同第 149 輪） | Q169～Q170：13／16；開 I072（S2）、I073（S1）；未結 9 |
+| 2026-12-30（I065～I073 部署後回歸，快照 `2026-12-30_0933.json`） | 97.5 | 同第 149 輪 | 2 | 398（同第 149 輪） | 21 題：20 題全過，Q163 7／8（C5 待 I069 重載）；PIT 稽核 exit 0；關 I065～I068、I070～I073；未結 1（I069）。部署中曾把 10 列測試用的假股價（1,797 筆，2026-12-29 驗證者手動執行測試時漏帶隔離設定，寫進本機股價檔）載入 `us_stock_update_list`，同日從本機與共用資料庫移除，之後兩邊逐檔比對差異 0 |
 
 ## 最新盤點發現（2026-12-30 第 158 輪，出題，沿用 `snapshots/2026-12-30_0046.json`）
 

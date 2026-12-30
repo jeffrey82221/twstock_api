@@ -2,7 +2,7 @@
 id: Q164
 title: 爬取時上游失敗的列，有沒有被當成「沒有資料」存進資料庫？
 strategy: risk              # §5.1 風險
-status: draft
+status: passing
 stocks: []
 window: {}
 pop_tables: [raw_company_info, raw_company_valuation, raw_market_valuation_summary, raw_ohlcv_monthly, raw_institutional_net_buy_sell, raw_foreign_ownership, raw_sbl_history, raw_monthly_revenue_twse, raw_financial_analysis, raw_dividend]
@@ -97,3 +97,4 @@ SELECT seed, key, attempts, last_failed_at, next_retry_at FROM job_control.seed_
 | 日期 | 結果 | 紀錄 |
 | --- | --- | --- |
 | 2026-12-30 | 5／5 PASS | [run](../runs/2026-12-30_Q164_r157.md) | 第 157 輪：新題第一次執行，在用修復分支新建的測試資料庫上（四分之一請求回 502），不是共用資料庫。上線後才在共用資料庫執行 → [I070](../issues/I070-upstream-failure-stored-as-null.md)。 |
+| 2026-12-30 | 5／5 PASS | 部署後回歸，I065～I073 |

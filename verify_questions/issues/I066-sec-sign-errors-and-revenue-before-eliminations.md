@@ -4,7 +4,7 @@ title: 公司在 SEC XBRL 把正負號填反，或營收標了未消除部門間
 severity: S2                 # 錯值會讓營收年增率變成 -200% 或多 28%；每日估值只有空白，沒有錯值
 dimension: 一致性
 layer: L1（`app/sec_edgar_source.py` 沒有正負號核對；`_choose` 對較大的 `Revenues` 沒有上限）
-status: diagnosed
+status: closed
 pop_tables: [sec_financial, us_stock_valuation_basis, us_stock_valuation_daily]
 seeds: [sec_update_list, us_stock_update_list]
 found_by: [Q152（第 153 輪，第一次執行）]
@@ -43,3 +43,5 @@ WHERE cik = 1397187 AND filing_date = '2012-09-07' AND value < 0
 ## 重爬與驗證
 
 修復分支見 [PR #124](https://github.com/jeffrey82221/twstock_api/pull/124)。用修正後的版本離線模擬，C2～C5 都是 0 筆。上線後重跑 Q152。
+
+**2026-12-30 部署**（`ba204e1`，5002 跑 `871da80`）：重算 LULU、DIOD（市銷率補回或更正，272 個公司日，和試算相同），刪除並重載 18 家的 `sec_update_list`。Q152 8／8、Q136 4／4、Q137 4／4、Q138 12／12、Q148 9／9、Q150 6／6 → **closed**。

@@ -96,3 +96,4 @@ UNION ALL SELECT 'name', accession_number, subsidiary_number, length(subsidiary_
 | 日期 | 結果 | 紀錄 |
 | --- | --- | --- |
 | 2026-12-30 | 8／8 PASS | [run](../runs/2026-12-30_Q165_r157.md) | 第 157 輪：新題第一次執行。 |
+| 2026-12-30 | 8／8 PASS | 部署後回歸，I065～I073 |

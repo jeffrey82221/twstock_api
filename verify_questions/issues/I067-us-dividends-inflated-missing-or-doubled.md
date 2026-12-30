@@ -4,7 +4,7 @@ title: 美股配息：AT&T 分拆前每次多算 32%，另有 12 次漏列、5 �
 severity: S1                 # 看起來正常的錯值，會直接影響含息報酬排序
 dimension: 準確性
 layer: L0（Yahoo 漏列、金額錯、分拆只套在股價）＋L1（`app/us_price_source.py` 還原股利時一律乘上分拆比率）
-status: diagnosed
+status: closed
 pop_tables: [us_stock_daily]
 seeds: [us_stock_update_list]
 found_by: [Q153（第 154 輪，第一次執行）]
@@ -46,3 +46,5 @@ AT&T 的 10-K 寫 2020 年共 $2.08（每次 $0.52），資料庫的合計多 32
 ## 重爬與驗證
 
 修復見 [PR #126](https://github.com/jeffrey82221/twstock_api/pull/126)。上線後重新下載 14 檔，重跑 Q153、Q147、Q148。
+
+**2026-12-30 部署**（`ca2980e`，5002 跑 `871da80`）：重新下載 14 檔（沒有被限流），只有股利與含息還原欄位改變；股價、成交量、分割和既有交易日的估值都沒有變。Q153 5／5、Q147 9／9、Q148 9／9 → **closed**。

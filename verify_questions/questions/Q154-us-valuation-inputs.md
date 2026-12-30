@@ -8,7 +8,7 @@ window: {}
 pop_tables: [us_stock_valuation_basis, us_stock_valuation_daily, us_stock_coverage, us_stock_daily, sec_financial, sec_filing]
 crawl: []                    # 唯讀：只檢查已載入的列
 issues: []
-last_run:
+last_run: 2026-12-30
 ---
 
 ## 決策情境
@@ -107,7 +107,7 @@ WHERE c.obtained_date = (SELECT max(obtained_date) FROM pop.us_stock_coverage m 
 ### C9 consistency — internal — 分割與報酬狀態：累積分割因子只在分割日改變；標為報酬不可用的日子一定有事件，價格檢查沒有失敗
 ```sql
 SELECT * FROM (SELECT symbol, trade_date, split_ratio, split_factor, lag(split_factor) OVER w AS p_split, total_return_factor, lag(total_return_factor) OVER w AS p_total, dividend, event_kind, return_status, price_check, available_basis
-  FROM pop.us_stock_daily WHERE change_type = 'first' AND trade_date >= '2015-01-01' WINDOW w AS (PARTITION BY symbol ORDER BY trade_date)) x
+  FROM (SELECT DISTINCT ON (symbol, trade_date) * FROM pop.us_stock_daily WHERE trade_date >= '2015-01-01' ORDER BY symbol, trade_date, obtained_date DESC) d WINDOW w AS (PARTITION BY symbol ORDER BY trade_date)) x
 WHERE (p_split IS NOT NULL AND (split_factor <> p_split) <> (coalesce(split_ratio, 1) <> 1)) OR split_factor <= 0 OR total_return_factor <= 0
    OR (p_total IS NOT NULL AND total_return_factor < p_total * 0.9999 AND coalesce(split_ratio, 1) >= 1) OR (return_status <> 'ok' AND coalesce(dividend, 0) = 0 AND event_kind IS NULL) OR price_check NOT IN ('cents', 'not_testable')
 ```
@@ -130,3 +130,4 @@ UNION ALL SELECT DISTINCT b.symbol, NULL::date, 'no prices' FROM pop.us_stock_va
 | 日期 | 結果 | 紀錄 |
 | --- | --- | --- |
 | 2026-12-29 | 10／10 PASS | [run](../runs/2026-12-29_Q154_r155.md) | 第 155 輪：新題第一次執行。 |
+| 2026-12-30 | 10／10 PASS | 部署後回歸，I065～I073；修正 C9：每天取最新版本再比 |

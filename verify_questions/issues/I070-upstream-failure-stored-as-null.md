@@ -4,7 +4,7 @@ title: 爬取當下上游回 5xx，那一列就永久存成空值，不會重試
 severity: S2                 # 空值看起來和「沒有資料」一樣；本機的已用手動工具補完
 dimension: 完整性
 layer: L6（`db/setting.sql`、`pipeline.py` 的 seed 寫入）
-status: diagnosed
+status: closed
 pop_tables: [raw_company_info, raw_company_valuation, raw_market_valuation_summary, raw_ohlcv_monthly, raw_dividend]
 seeds: [company_list, market_valuation_date_list, ohlcv_monthly_list]
 found_by: [Q164（第 157 輪，出題時）]
@@ -39,3 +39,5 @@ IMMV 只在 seed 列 insert 的當下計算一次。5xx 回 NULL，seed 列卻�
 ## 重爬與驗證
 
 修復分支見 [PR #132](https://github.com/jeffrey82221/twstock_api/pull/132)。上線後在共用資料庫跑 Q164。既有資料不必重爬。
+
+**2026-12-30 部署**（`eab6a4c`，5002 跑 `871da80`）：更新 5002 的程式，`Pipeline()` 套用 `db/setting.sql`。`cron.job` 原本就是空的，沒有執行 `setup_schedules()`（執行會啟動自動爬取，使用者沒有同意）。Q164 第一次在共用資料庫執行 5／5 → **closed**。

@@ -13,7 +13,7 @@ crawl:
     since: 2026-12-26
     budget: 700
 issues: []
-last_run: 2026-12-29
+last_run: 2026-12-30
 ---
 
 ## 決策情境
@@ -80,3 +80,4 @@ WHERE change_type = 'first' AND ((published_at < obtained_date - 3 AND NOT is_ba
 | --- | --- | --- | --- |
 | 2026-12-27 | 試跑 C1–C5 全部 0 違規 | — | 拋棄式 Postgres（pg_ivm）加分支 API，部分公司、約 1 年；共用資料庫部署後再正式跑 |
 | 2026-12-29 | 5／5 PASS | [run](../runs/2026-12-29_Q142_r150.md) | 第 150 輪第一次正式執行 |
+| 2026-12-30 | 5／5 PASS | 部署後回歸，I065～I073 |

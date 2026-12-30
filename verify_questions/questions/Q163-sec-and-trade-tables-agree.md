@@ -8,7 +8,7 @@ window: {}
 pop_tables: [sec_filing, sec_filing_scan, sec_tw_mention, sec_agreement, sec_business, sec_event, sec_subsidiary, sec_subsidiary_exhibit, sec_company, sec_financial, comtrade_trade, comtrade_dataset, us_trade_hs4_monthly, listed_company_factory]
 crawl: []                    # 唯讀：只檢查已載入的列
 issues: [I069]
-last_run:
+last_run: 2026-12-30
 ---
 
 ## 決策情境
@@ -86,3 +86,4 @@ UNION ALL SELECT 'company', cik::text FROM pop.sec_company WHERE company_name IS
 | 日期 | 結果 | 紀錄 |
 | --- | --- | --- |
 | 2026-12-29 | 7／8 PASS，C5 FAIL | [run](../runs/2026-12-29_Q163_r156.md) | 第 156 輪：新題第一次執行。C5 是合約摘錄只有標題殘字 → 開 [I069](../issues/I069-sec-agreement-heading-remnants.md)。 |
+| 2026-12-30 | 7／8 PASS | 部署後回歸，I065～I073；C5 待 I069 重載 |

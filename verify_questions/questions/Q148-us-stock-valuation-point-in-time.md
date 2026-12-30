@@ -13,7 +13,7 @@ crawl:
     since: 2026-12-28
     budget: 231
 issues: []
-last_run: 2026-12-29
+last_run: 2026-12-30
 ---
 
 ## 決策情境
@@ -135,3 +135,4 @@ WHERE v.report_frequency <> b.report_frequency OR (b.currency = 'USD' AND v.fx_r
 | --- | --- | --- | --- |
 | 2026-12-29 | 9／9 PASS | [run](../runs/2026-12-29_Q148_r150.md) | 第 150 輪第一次正式執行 |
 | 2026-12-29 | 9／9 PASS | [run](../runs/2026-12-29_Q148_r152.md) | 第 152 輪：PR #118、#121 部署後回歸。 |
+| 2026-12-30 | 9／9 PASS | 部署後回歸，I065～I073 |
