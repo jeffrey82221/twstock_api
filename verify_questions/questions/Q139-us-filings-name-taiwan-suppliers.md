@@ -23,7 +23,7 @@ crawl:
     since: 2026-12-26
     budget: 5000
 issues: []
-last_run: 2026-12-29
+last_run: 2026-12-30
 ---
 
 ## 決策情境
@@ -156,3 +156,4 @@ WHERE stock_id = '6770' AND (filing_date < DATE '2019-01-01' OR matched_text !~*
 | --- | --- | --- | --- |
 | 2026-12-27 | C1–C13 皆 0 列（PASS） | — | 拋棄式 Postgres（pg_ivm）加分支 API；共用資料庫部署後再正式跑 |
 | 2026-12-29 | 13／13 PASS | [run](../runs/2026-12-29_Q139_r150.md) | 第 150 輪第一次正式執行 |
+| 2026-12-30 | 13／13 PASS | I069 重載後回歸 |

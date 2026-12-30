@@ -18,7 +18,7 @@ crawl:
     since: 2026-12-26
     budget: 220
 issues: []
-last_run: 2026-12-29
+last_run: 2026-12-30
 ---
 
 ## 決策情境
@@ -105,3 +105,4 @@ WHERE NOT EXISTS (SELECT 1 FROM pop.sec_agreement a
 | --- | --- | --- | --- |
 | 2026-12-27 | C1–C8 皆 0 列（PASS） | — | 拋棄式 Postgres（pg_ivm）加分支 API；共用資料庫部署後再正式跑 |
 | 2026-12-29 | 8／8 PASS | [run](../runs/2026-12-29_Q140_r150.md) | 第 150 輪第一次正式執行 |
+| 2026-12-30 | 8／8 PASS | I069 重載後回歸 |
