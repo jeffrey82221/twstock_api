@@ -214,7 +214,7 @@ def fmt(v):
 
 BLUE, RED = "#1f6feb", "#cf222e"  # 淺色、深色模式都看得清楚（GitHub 的強調色）
 BIG = (680, 250)
-SMALL = (290, 180)
+SMALL = (340, 190)  # 手機的寬度放得下
 
 
 def chart(title, data, ymin, ymax, unit, color=BLUE, size=BIG):
@@ -235,13 +235,9 @@ def chart(title, data, ymin, ymax, unit, color=BLUE, size=BIG):
     )
 
 
-def grid(charts, cols=2):
-    """小圖兩張一列（HTML 表格裡的 mermaid 區塊前後要空一行才會渲染）。"""
-    rows = []
-    for i in range(0, len(charts), cols):
-        cells = "".join(f"<td>\n\n{c}\n</td>" for c in charts[i:i + cols])
-        rows.append(f"<tr>{cells}</tr>")
-    return "<table>" + "".join(rows) + "</table>\n"
+def stack(charts):
+    """小圖一張一段，由上往下排。不放進表格：手機上看不到表格裡的圖（使用者 2026-12-31）。"""
+    return "\n".join(charts)
 
 
 def ceil_to(v, step):
@@ -282,7 +278,7 @@ def figures(points):
         + "、".join(f"{k} {s[0][1]} → {s[-1][1]}" for k, s in growth) + "。\n"
     )
     out.append(f"<details><summary>各維度斷言數（{len(per)} 張，y 軸 0–{cap}；從該維度第一條斷言那輪畫起）</summary>\n")
-    out.append(grid([chart(f"{k} {s[0][1]} → {s[-1][1]}", s, 0, cap, "條", size=SMALL) for k, s in per.items()]))
+    out.append(stack([chart(f"{k} {s[0][1]} → {s[-1][1]}", s, 0, cap, "條", size=SMALL) for k, s in per.items()]))
     out.append("</details>\n")
 
     # 圖 2
@@ -308,7 +304,7 @@ def figures(points):
         return f"{k} {a['cov']}/{a['cov_total']} → {b['cov']}/{b['cov_total']}"
 
     out.append(f"<details><summary>各維度表覆蓋率（{len(cov)} 張，y 軸 0–100%）</summary>\n")
-    out.append(grid([chart(cov_title(k, s), s, 0, 100, "%", size=SMALL) for k, s in cov.items()]))
+    out.append(stack([chart(cov_title(k, s), s, 0, 100, "%", size=SMALL) for k, s in cov.items()]))
     out.append("</details>\n")
 
     # 圖 3
@@ -332,14 +328,14 @@ def figures(points):
             b = end[k]
             small.append(chart(f"{k} 最新 {b['passed']}/{b['passed'] + b['failed']}", s, lo, 100, "%", size=SMALL))
         out.append(f"<details><summary>出現過 FAIL 的維度（{len(failing)} 張）</summary>\n")
-        out.append(grid(small))
+        out.append(stack(small))
         out.append("</details>\n")
 
     # 圖 4
     out.append("### 圖 4：未結 issue 負擔（品質是否真的提升，主要看這張）\n")
     burden = series(points, lambda d: total(d, "burden"))
     opened = series(points, lambda d: total(d, "open"))
-    out.append(grid([
+    out.append(stack([
         chart(f"未結負擔 {burden[0][1]} → {burden[-1][1]}", burden, 0, max(10, ceil_to(max(v for _, v in burden), 10)), "加權分", RED, SMALL),
         chart(f"未結 issue {opened[0][1]} → {opened[-1][1]} 個", opened, 0, max(5, max(v for _, v in opened) + 2), "個", RED, SMALL),
     ]))
