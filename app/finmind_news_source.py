@@ -4,10 +4,13 @@ from __future__ import annotations
 import asyncio
 import os
 from datetime import date, datetime
-from typing import Any
+from typing import Any, Optional
 
 import httpx
 from cachetools import TTLCache
+
+from .errors import UpstreamFetchError, UpstreamQuotaError
+from .sources import SourceError, _classify_http_exc, _record_source_error
 
 API_URL = "https://api.finmindtrade.com/api/v4/data"
 DATASET = "TaiwanStockNews"
@@ -15,6 +18,13 @@ MIN_DATE = date(2019, 1, 1)
 
 _day_cache: TTLCache[tuple[str, date], list[dict[str, Any]]] = TTLCache(maxsize=4096, ttl=21600)
 _cache_lock = asyncio.Lock()
+
+
+def _failure(message: str, stock_id: str, day: date, status: Optional[int] = None, quota: bool = False) -> UpstreamFetchError:
+    """Recorded and answered as 503: a timeout used to be an unlogged 500, which nothing could tell from a bug of ours."""
+    url = f"{API_URL}?dataset={DATASET}&data_id={stock_id}&start_date={day}"
+    _record_source_error(SourceError(source="FinMind", url=url, status_code=status, message=message, is_rate_limited=quota))
+    return (UpstreamQuotaError if quota else UpstreamFetchError)(f"FinMind {DATASET}: {message}")
 
 
 async def _fetch_day(stock_id: str, day: date) -> list[dict[str, Any]]:
@@ -29,12 +39,19 @@ async def _fetch_day(stock_id: str, day: date) -> list[dict[str, Any]]:
     if token:
         headers["Authorization"] = f"Bearer {token}"
     params = {"dataset": DATASET, "data_id": stock_id, "start_date": day.isoformat()}
-    async with httpx.AsyncClient(timeout=30.0, follow_redirects=True) as client:
-        response = await client.get(API_URL, params=params, headers=headers)
-        response.raise_for_status()
-    payload = response.json()
-    if payload.get("status") != 200:
-        raise RuntimeError(payload.get("msg") or "FinMind returned an error")
+    try:
+        async with httpx.AsyncClient(timeout=30.0, follow_redirects=True) as client:
+            response = await client.get(API_URL, params=params, headers=headers)
+            response.raise_for_status()
+        payload = response.json()
+    except httpx.HTTPError as exc:
+        status, message, limited = _classify_http_exc(exc, API_URL)
+        raise _failure(message, stock_id, day, status, quota=limited or status == 402) from exc
+    except ValueError as exc:
+        raise _failure(f"not JSON: {response.text[:100]!r}", stock_id, day, response.status_code) from exc
+    if not isinstance(payload, dict) or payload.get("status") != 200:
+        status, message = (payload.get("status"), payload.get("msg")) if isinstance(payload, dict) else (None, payload)
+        raise _failure(f"unexpected answer: {str(message)[:100]!r}", stock_id, day, status if isinstance(status, int) else None, quota=status == 402)
     rows = payload.get("data") or []
     async with _cache_lock:
         _day_cache[cache_key] = rows

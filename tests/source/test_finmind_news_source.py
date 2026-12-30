@@ -1,8 +1,11 @@
 from datetime import date
 
+import httpx
 import pytest
 
 from app import finmind_news_source
+from app.errors import UpstreamFetchError, UpstreamQuotaError
+from tests import live_retry
 
 
 @pytest.mark.anyio
@@ -62,3 +65,28 @@ async def test_get_news_keeps_one_row_per_link(monkeypatch):
     links = [r["link"] for r in result["items"]]
     assert sorted(links) == ["https://x/a", "https://x/b", "https://x/c"]
     assert next(r for r in result["items"] if r["link"] == "https://x/a")["title"] == "v3"
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("answer, error, asked_again", [
+    (httpx.ReadTimeout("slow"), UpstreamFetchError, True),
+    (httpx.Response(502), UpstreamFetchError, True),
+    (httpx.Response(402, json={"msg": "limit", "status": 402}), UpstreamQuotaError, False),
+    (httpx.Response(200, json={"msg": "limit", "status": 402}), UpstreamQuotaError, False),
+    (httpx.Response(200, text="<html>"), UpstreamFetchError, False),
+    (httpx.Response(200, json={"msg": "bad", "status": 400}), UpstreamFetchError, False),
+])
+async def test_an_upstream_failure_is_recorded(monkeypatch, caplog, answer, error, asked_again):
+    """It is no bug of ours (500), and the live tests ask again after a lost connection only."""
+    def handler(request):
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    client = httpx.AsyncClient
+    monkeypatch.setattr(httpx, "AsyncClient", lambda **kwargs: client(transport=httpx.MockTransport(handler)))
+    with pytest.raises(error) as raised:
+        await finmind_news_source.get_news("0000", date(2024, 1, 9))
+    assert type(raised.value) is error
+    assert "[source-error] source=FinMind" in caplog.text
+    assert bool(live_retry.connection_failure(caplog.text)) is asked_again
