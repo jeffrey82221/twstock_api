@@ -183,6 +183,19 @@ def test_a_quarter_is_derived_across_concepts_that_gave_the_same_number(upstream
     assert [i["value"] for i in get() if (i["period_type"], i["period_end"]) == ("quarter", "2026-01-25")] == expected
 
 
+@pytest.mark.parametrize("again, expected", [(400, [210]), (410, [])])
+def test_an_earlier_10k_can_show_that_two_concepts_are_the_same(upstream, again, expected):
+    """As at NVIDIA: the 10-K a year before used the new concept already. The newest filing that repeats a number counts."""
+    first, before = d.accession(8), ("2023-01-30", "2024-01-28")
+    upstream.submissions = d.submissions([(first, "10-K", "2024-02-26", "2024-01-28", "2024-02-26T21:30:00.000Z", ""), LAST_10K, *d.FILINGS])
+    upstream.facts = d.company_facts(
+        Revenues=[d.fact(*before, 300, first, "2024-02-26", "10-K"), d.fact(*PRIOR, 400, LAST, "2025-02-26", "10-K"),
+                  d.fact(d.S, "2025-10-26", 390, d.Q3, "2025-11-19")],
+        **{CONTRACT: [d.fact(*before, 300, LAST, "2025-02-26", "10-K"), d.fact(*PRIOR, again, d.FY, "2026-02-25", "10-K"),
+                      d.fact(d.S, "2026-01-25", 600, d.FY, "2026-02-25", "10-K")]})
+    assert [i["value"] for i in get() if (i["period_type"], i["period_end"]) == ("quarter", "2026-01-25")] == expected
+
+
 def test_the_whole_year_filed_as_its_last_quarter_is_left_out(upstream):
     upstream.facts["facts"]["us-gaap"]["Revenues"]["units"]["USD"].append(
         d.fact("2025-10-27", "2026-01-25", 600, d.FY, "2026-02-25", "10-K"))

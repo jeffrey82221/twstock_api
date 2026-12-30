@@ -574,8 +574,8 @@ def build_versions(facts: dict, filings: list[dict]) -> list[dict]:
 
     One filing gives one value per metric and period (`_choose`); other concepts that differ are in `alternatives`.
     A quarter that was not reported on its own is the difference of two cumulative values that share a concept
-    (`is_derived`), public when the later of the two was. Two concepts count as one when the later filing gives the
-    earlier periods it repeats under its own concept, with the very numbers known under the other one (`_renamed`)."""
+    (`is_derived`), public when the later of the two was. Two concepts count as one when a filing gives the
+    earlier periods it repeats under the later concept, with the very numbers known under the other one (`_renamed`)."""
     known = {f["accession_number"]: f for f in filings}
     batches = []
     for accession, content in _by_filing(facts).items():
@@ -592,7 +592,7 @@ def build_versions(facts: dict, filings: list[dict]) -> list[dict]:
     steps: dict[tuple, dict] = {}           # (metric, unit, start) -> {end: newest reported value from the same start}
     reported_quarters: set[tuple] = set()   # (metric, unit, end)
     used: dict[tuple, set[str]] = {}        # (accession, key) -> the concepts under which the filing gives that value
-    renamed: dict[tuple, dict[str, bool]] = {}      # see _renamed
+    renamed: dict[tuple, tuple[str, bool]] = {}     # see _renamed
     recasts: dict[tuple, float] = {}        # (accession, metric, unit) -> new / old value of the most restated period
     year_starts: set[date] = set()
     out: list[dict] = []
@@ -695,19 +695,21 @@ def _same_basis(later: float, earlier: float) -> bool:
     return restated and abs(later - earlier) <= SAME_RECAST_TOLERANCE
 
 
-def _renamed(renamed: dict[tuple, dict[str, bool]], accession: str, key: tuple, value: float, before: Optional[dict],
+def _renamed(renamed: dict[tuple, tuple[str, bool]], accession: str, key: tuple, value: float, before: Optional[dict],
              used: dict[tuple, set[str]]) -> None:
-    """Notes in `renamed` (accession, metric, unit) -> {concept of an earlier filing: whether this filing gives the same
-    numbers for the periods it repeats}. One different number is enough for False: then the two are not the same thing."""
+    """Notes in `renamed` (metric, unit, earlier concept, later concept) -> (filing, whether it repeats the numbers of the
+    earlier periods unchanged). The newest filing that repeats any counts, and one different number in it is enough for False."""
     if before is None or before["is_derived"] or not key[2] or not value:
         return
-    seen = renamed.setdefault((accession, *key[:2]), {})
-    for concept in used[before["accession_number"], key]:
-        seen[concept] = seen.get(concept, True) and before["value"] == value
+    for old in used[before["accession_number"], key]:
+        for new in used[accession, key]:
+            pair = (*key[:2], old, new)
+            told, same = renamed.get(pair, ("", True))
+            renamed[pair] = (accession, (same or told != accession) and before["value"] == value)
 
 
 def _derive(key: tuple, steps: dict[tuple, dict], reported_quarters: set[tuple], used: dict[tuple, set[str]],
-            renamed: dict[tuple, dict[str, bool]]) -> Optional[tuple]:
+            renamed: dict[tuple, tuple[str, bool]]) -> Optional[tuple]:
     """(key, value, derivation, the value subtracted) of the quarter that ends the cumulative period `key`."""
     metric, unit, start, end = key
     values = steps.get((metric, unit, start), {})
@@ -717,14 +719,14 @@ def _derive(key: tuple, steps: dict[tuple, dict], reported_quarters: set[tuple],
     earlier, later = values[before], values[end]
     first = date.fromisoformat(before) + timedelta(days=1)
     concepts = used[earlier["accession_number"], (metric, unit, start, before)]
-    same = renamed.get((later["accession_number"], metric, unit), {})
+    now = used[later["accession_number"], key]
     if (period_type(first, date.fromisoformat(end)) != "quarter"
-            or not concepts & used[later["accession_number"], key] and not any(same.get(c) for c in concepts)
+            or not concepts & now and not any(renamed.get((metric, unit, a, b), ("", False))[1] for a in concepts for b in now)
             or earlier["scale_suspect"] or later["scale_suspect"]):
         return None
     if metric in NOT_NEGATIVE and later["value"] < earlier["value"]:
         return None                         # the two cannot be on the same basis
-    if not concepts & used[later["accession_number"], key]:
+    if not concepts & now:
         # A company may also file a part of the total under the new concept (Palo Alto Networks, 2022-02)
         usual = earlier["value"] / ((date.fromisoformat(before) - date.fromisoformat(start)).days / 91)
         if not usual / MAX_STEP < later["value"] - earlier["value"] < usual * MAX_STEP:
