@@ -86,6 +86,8 @@ METRICS: dict[str, tuple[str, ...]] = {
 }
 # Per-share values and average share counts are not sums over quarters: never obtained by subtraction.
 NOT_ADDITIVE = frozenset({"eps_basic", "eps_diluted", "diluted_shares"})
+FLOWS = frozenset({"revenue", "cost_of_revenue", "gross_profit", "research_and_development", "operating_income", "net_income",
+                   "net_income_including_nci", "operating_cash_flow", "capital_expenditure"})
 NOT_NEGATIVE = frozenset({"revenue", "cost_of_revenue", "research_and_development"})
 # Filed below zero, these have the wrong sign. (A difference of two cumulative capital expenditures can be below zero.)
 UNSIGNED = NOT_NEGATIVE | {"capital_expenditure"}
@@ -117,6 +119,9 @@ CUMULATIVE = {"ytd_6m": "6M", "ytd_9m": "9M", "annual": "FY"}
 RECAST_TOLERANCE = 0.005
 SAME_RECAST_TOLERANCE = 0.02
 IDENTITY_TOLERANCE = 0.002
+MIN_ERROR = 0.02                        # a smaller change is a restatement that happens to meet next year's number (Intel, 2018)
+MAX_PART = 10                          # a total may be this many times the part of it filed as `Revenues`; more is a wrong scale
+MAX_STEP = 4                           # quarter / average quarter before it, for a derivation across two concepts
 MAX_OTHER_REVENUE = 1.15               # Snap-on's financing income adds up to 9%; Diodes' sales between its segments 28%
 
 
@@ -529,10 +534,40 @@ def _choose(values: dict[tuple, dict[str, float]]) -> dict[tuple, tuple[str, boo
                 if not fits:
                     continue
                 best = fits[0]
+        if metric == "revenue" and best == "us-gaap:Revenues" and gross is None:
+            whole = max((c for c in METRICS[metric] if c in found), key=lambda c: found[c])
+            if MAX_OTHER_REVENUE * found[best] < found[whole] < MAX_PART * found[best]:
+                best = whole                # Teledyne's 10-K for 2013 tags a part of its sales as `Revenues`
         chosen[key] = best
         if end > newest.get((metric, unit), ("", ""))[0]:
             newest[metric, unit] = (end, best)
     return {key: (concept, newest[key[0], key[1]][1] == concept) for key, concept in chosen.items()}
+
+
+def _wrong_dates(values: dict[tuple, dict[str, float]], chosen: dict[tuple, tuple[str, bool]], latest: dict[tuple, dict]) -> set[tuple]:
+    """The quarters of a filing that carry the number of another period: the whole year filed under its last quarter
+    (Oracle's 10-Ks for 2019-2022), or the quarters of this year filed again as those of last year (Amazon's for 2012)."""
+    given: dict[tuple, dict[tuple[str, str], float]] = {}
+    for (metric, unit, start, end), (concept, _) in chosen.items():
+        if start and metric in FLOWS:
+            given.setdefault((metric, unit), {})[start, end] = values[metric, unit, start, end][concept]
+    out = set()
+    for (metric, unit), periods in given.items():
+        kinds = {p: period_type(date.fromisoformat(p[0]), date.fromisoformat(p[1])) for p in periods}
+        years = {(p[1], v) for p, v in periods.items() if kinds[p] == "annual"}
+        quarters = [(date.fromisoformat(p[1]), v) for p, v in periods.items() if kinds[p] == "quarter"]
+        quarters += [(date.fromisoformat(k[3]), r["value"]) for k, r in latest.items()
+                     if k[:2] == (metric, unit) and r["period_type"] == "quarter"]
+        for p, value in periods.items():
+            if kinds[p] != "quarter" or not value:
+                continue
+            before = latest.get((metric, unit, *p))
+            next_year = date.fromisoformat(p[1]) + timedelta(days=364)
+            # GameStop's fourth quarter of 2024 did earn as much as the year: only what is never below zero can tell
+            if metric in NOT_NEGATIVE and (p[1], value) in years or before and abs(value - before["value"]) > MIN_ERROR * abs(before["value"]) and any(
+                    v == value and abs((end - next_year).days) <= 10 for end, v in quarters):
+                out.add((metric, unit, *p))
+    return out
 
 
 def build_versions(facts: dict, filings: list[dict]) -> list[dict]:
@@ -540,7 +575,8 @@ def build_versions(facts: dict, filings: list[dict]) -> list[dict]:
 
     One filing gives one value per metric and period (`_choose`); other concepts that differ are in `alternatives`.
     A quarter that was not reported on its own is the difference of two cumulative values that share a concept
-    (`is_derived`), public when the later of the two was."""
+    (`is_derived`), public when the later of the two was. Two concepts count as one when a filing gives the
+    earlier periods it repeats under the later concept, with the very numbers known under the other one (`_renamed`)."""
     known = {f["accession_number"]: f for f in filings}
     batches = []
     for accession, content in _by_filing(facts).items():
@@ -557,6 +593,7 @@ def build_versions(facts: dict, filings: list[dict]) -> list[dict]:
     steps: dict[tuple, dict] = {}           # (metric, unit, start) -> {end: newest reported value from the same start}
     reported_quarters: set[tuple] = set()   # (metric, unit, end)
     used: dict[tuple, set[str]] = {}        # (accession, key) -> the concepts under which the filing gives that value
+    renamed: dict[tuple, tuple[str, bool]] = {}     # see _renamed
     recasts: dict[tuple, float] = {}        # (accession, metric, unit) -> new / old value of the most restated period
     year_starts: set[date] = set()
     out: list[dict] = []
@@ -615,6 +652,8 @@ def build_versions(facts: dict, filings: list[dict]) -> list[dict]:
                 year_starts.add(following)
         changed = []
         chosen = _choose(values)
+        for key in _wrong_dates(values, chosen, latest):
+            del chosen[key]
         flipped = _flipped_metrics(values, chosen, latest)
         for key in sorted(chosen, key=lambda k: (k[0], k[1], k[3], k[2] or "")):
             metric, unit, start, end = key
@@ -623,6 +662,7 @@ def build_versions(facts: dict, filings: list[dict]) -> list[dict]:
             used[accession, key] = {c for c, v in values[key].items() if v == value}
             others = {c: v for c, v in values[key].items() if v != value} or None
             before = latest.get(key)
+            _renamed(renamed, accession, key, value, before, used)
             if end > filing["filing_date"]:
                 continue                    # a mistyped year
             if before and not before["is_derived"] and before["concept"] != concept and not is_main:
@@ -638,7 +678,7 @@ def build_versions(facts: dict, filings: list[dict]) -> list[dict]:
                     if abs(ratio - 1) > abs(recasts.get(item, 1) - 1):
                         recasts[item] = ratio
         for key, is_first in changed:
-            derived = _derive(key, steps, reported_quarters, used)
+            derived = _derive(key, steps, reported_quarters, used, renamed)
             if derived and (derived[3]["accession_number"] == accession or is_first and _same_basis(
                     *(recasts.get((a, *key[:2]), 1.0) for a in (accession, derived[3]["accession_number"])))):
                 target, value, name, earlier = derived
@@ -656,7 +696,21 @@ def _same_basis(later: float, earlier: float) -> bool:
     return restated and abs(later - earlier) <= SAME_RECAST_TOLERANCE
 
 
-def _derive(key: tuple, steps: dict[tuple, dict], reported_quarters: set[tuple], used: dict[tuple, set[str]]) -> Optional[tuple]:
+def _renamed(renamed: dict[tuple, tuple[str, bool]], accession: str, key: tuple, value: float, before: Optional[dict],
+             used: dict[tuple, set[str]]) -> None:
+    """Notes in `renamed` (metric, unit, earlier concept, later concept) -> (filing, whether it repeats the numbers of the
+    earlier periods unchanged). The newest filing that repeats any counts, and one different number in it is enough for False."""
+    if before is None or before["is_derived"] or not key[2] or not value:
+        return
+    for old in used[before["accession_number"], key]:
+        for new in used[accession, key]:
+            pair = (*key[:2], old, new)
+            told, same = renamed.get(pair, ("", True))
+            renamed[pair] = (accession, (same or told != accession) and before["value"] == value)
+
+
+def _derive(key: tuple, steps: dict[tuple, dict], reported_quarters: set[tuple], used: dict[tuple, set[str]],
+            renamed: dict[tuple, tuple[str, bool]]) -> Optional[tuple]:
     """(key, value, derivation, the value subtracted) of the quarter that ends the cumulative period `key`."""
     metric, unit, start, end = key
     values = steps.get((metric, unit, start), {})
@@ -665,12 +719,19 @@ def _derive(key: tuple, steps: dict[tuple, dict], reported_quarters: set[tuple],
         return None
     earlier, later = values[before], values[end]
     first = date.fromisoformat(before) + timedelta(days=1)
+    concepts = used[earlier["accession_number"], (metric, unit, start, before)]
+    now = used[later["accession_number"], key]
     if (period_type(first, date.fromisoformat(end)) != "quarter"
-            or not used[earlier["accession_number"], (metric, unit, start, before)] & used[later["accession_number"], key]
+            or not concepts & now and not any(renamed.get((metric, unit, a, b), ("", False))[1] for a in concepts for b in now)
             or earlier["scale_suspect"] or later["scale_suspect"]):
         return None
     if metric in NOT_NEGATIVE and later["value"] < earlier["value"]:
         return None                         # the two cannot be on the same basis
+    if not concepts & now:
+        # A company may also file a part of the total under the new concept (Palo Alto Networks, 2022-02)
+        usual = earlier["value"] / ((date.fromisoformat(before) - date.fromisoformat(start)).days / 91)
+        if not usual / MAX_STEP < later["value"] - earlier["value"] < usual * MAX_STEP:
+            return None
     name = f"{CUMULATIVE[later['period_type']]} - {CUMULATIVE.get(earlier['period_type'], '3M')}"
     return (metric, unit, first.isoformat(), end), later["value"] - earlier["value"], name, earlier
 

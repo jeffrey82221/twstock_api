@@ -2208,7 +2208,7 @@ ESTIMATE_OBSERVE_MINUTES=60 .venv/bin/python db/poc/scripts/estimate_seed_fill_a
 - **科目**：`revenue`、`cost_of_revenue`、`gross_profit`、`research_and_development`、`operating_income`、`net_income`、`net_income_including_nci`、`eps_basic`、`eps_diluted`、`diluted_shares`、`operating_cash_flow`、`capital_expenditure`、`cash`、`receivables`、`inventory`、`current_assets`、`total_assets`、`current_liabilities`、`total_liabilities`、`equity`。對應的 XBRL 科目在 `app/sec_edgar_source.py` 的 `METRICS`，實際採用的寫在 `concept`；沒有對應就沒有列。
 - **科目怎麼選**：依 `METRICS` 的順序；同一份申報有多個候選時，用「營收 − 成本 = 毛利」判斷。候選有 0 也有別的數字時不取 0（Eaton 2013–2016 年的 10-K 另外標了母公司單獨的營收 0）。`Revenues` 比對得上的營收大超過 15% 時不取，那是未消除部門間銷售的合計（Diodes 2014 年第二季）。成本對不上毛利就不收。附註裡的局部數字不會取代已知的總額。
 - **兩種淨利不可混用**：`net_income` 歸屬母公司股東，算 EPS、本益比、ROE 用這個；`net_income_including_nci` 是合併淨利，含子公司少數股權。公司沒申報的那一種沒有列，不互相填補；缺一種不代表兩者相等，不要用 `COALESCE` 合併。公司標錯時，錯的那一種不收：該申報沒有少數股權損益，而兩種淨利每一期都差三成以上，或金額相同、正負相反；哪一種錯由 EPS × 股數判斷。清單中有 6 家，例如 Ciena 2009–2016 年把部門獲利標成合併淨利，SolarEdge 2025 年的 10-K 則是歸屬母公司那一種標錯。
-- **單季**：`is_derived = true` 是累計數相減，只在兩段口徑相同、有共同科目時才推算。年度重編後，第四季保留原來的推算值，不和新的年度數字相加減。
+- **單季**：`is_derived = true` 是累計數相減，只在兩段口徑相同、有共同科目（或後一份申報證明兩個科目金額相同）時才推算。把全年標成第四季、把今年各季再標成去年的金額不收。年度重編後，第四季保留原來的推算值，不和新的年度數字相加減。
 - **跨公司比較**用 `calendar_period`（期間中點所在的曆季）。12／16 週制的公司（例如 Costco）偶爾有兩季落在同一個曆季。
 - **先排除 `scale_suspect = true`**（2026-12-26 共 345 列，多半是股數）：申報的單位可能錯一千倍。股數和 EPS 會拿同一份申報的淨利核對，只申報合併淨利的公司用合併淨利；EPS 錯時標 EPS，不標股數（例如 Bloom Energy 2025 年第三季的 10-Q 把 −0.10 填成 −100）。正負號可能相反的也標：營收、成本、研發費用、資本支出為負；虧損但 EPS 為正；營業利益、營業現金流、權益和前一版互為相反數。最後一種無法判斷哪一版才對，該申報同科目的本期數字也一起標。
 - **不同幣別不可相加**：20-F 公司可能是 TWD、EUR、CNY，部分另有 USD 便利換算。

@@ -165,6 +165,77 @@ def test_a_quarter_is_derived_when_the_year_is_also_given_under_the_earlier_conc
     assert (fourth["value"], fourth["concept"]) == (210, "us-gaap:Revenues")
 
 
+CONTRACT = "RevenueFromContractWithCustomerExcludingAssessedTax"
+LAST = d.accession(0)
+LAST_10K = (LAST, "10-K", "2025-02-26", "2025-01-26", "2025-02-26T21:30:00.000Z", "")
+
+
+@pytest.mark.parametrize("year_before, year, expected", [
+    (400, 600, [210]),          # the 10-K gives last year's number under its own concept, unchanged: the same thing
+    (401, 600, []),             # a different number: not the same thing
+    (400, 391, []),             # the same last year, but the new number is only a part (39.5 of 115 at Palo Alto Networks)
+])
+def test_a_quarter_is_derived_across_concepts_that_gave_the_same_number(upstream, year_before, year, expected):
+    upstream.submissions = d.submissions([LAST_10K, *d.FILINGS])
+    upstream.facts = d.company_facts(
+        Revenues=[d.fact(*PRIOR, 400, LAST, "2025-02-26", "10-K"), d.fact(d.S, "2025-10-26", 390, d.Q3, "2025-11-19")],
+        **{CONTRACT: [d.fact(*PRIOR, year_before, d.FY, "2026-02-25", "10-K"), d.fact(d.S, "2026-01-25", year, d.FY, "2026-02-25", "10-K")]})
+    assert [i["value"] for i in get() if (i["period_type"], i["period_end"]) == ("quarter", "2026-01-25")] == expected
+
+
+@pytest.mark.parametrize("again, expected", [(400, [210]), (410, [])])
+def test_an_earlier_10k_can_show_that_two_concepts_are_the_same(upstream, again, expected):
+    """As at NVIDIA: the 10-K a year before used the new concept already. The newest filing that repeats a number counts."""
+    first, before = d.accession(8), ("2023-01-30", "2024-01-28")
+    upstream.submissions = d.submissions([(first, "10-K", "2024-02-26", "2024-01-28", "2024-02-26T21:30:00.000Z", ""), LAST_10K, *d.FILINGS])
+    upstream.facts = d.company_facts(
+        Revenues=[d.fact(*before, 300, first, "2024-02-26", "10-K"), d.fact(*PRIOR, 400, LAST, "2025-02-26", "10-K"),
+                  d.fact(d.S, "2025-10-26", 390, d.Q3, "2025-11-19")],
+        **{CONTRACT: [d.fact(*before, 300, LAST, "2025-02-26", "10-K"), d.fact(*PRIOR, again, d.FY, "2026-02-25", "10-K"),
+                      d.fact(d.S, "2026-01-25", 600, d.FY, "2026-02-25", "10-K")]})
+    assert [i["value"] for i in get() if (i["period_type"], i["period_end"]) == ("quarter", "2026-01-25")] == expected
+
+
+def test_the_whole_year_filed_as_its_last_quarter_is_left_out(upstream):
+    upstream.facts["facts"]["us-gaap"]["Revenues"]["units"]["USD"].append(
+        d.fact("2025-10-27", "2026-01-25", 600, d.FY, "2026-02-25", "10-K"))
+    fourth = [i for i in get(period_types=["quarter"]) if i["period_end"] == "2026-01-25"]
+    assert rows(fourth, "value", "is_derived") == [(210, True)]
+
+
+def test_a_last_quarter_that_earned_as_much_as_the_year_stays(upstream):
+    upstream.facts = d.company_facts(NetIncomeLoss=[d.fact(d.S, "2026-01-25", 60, d.FY, "2026-02-25", "10-K"),
+                                                    d.fact("2025-10-27", "2026-01-25", 60, d.FY, "2026-02-25", "10-K")])
+    assert rows(get(period_types=["quarter"]), "value", "is_derived") == [(60, False)]
+
+
+@pytest.mark.parametrize("again, expected", [
+    (250, 100),                 # this year's quarter filed as last year's as well
+    (240, 240),                 # a restatement
+])
+def test_a_quarter_filed_under_the_year_before_is_left_out(upstream, again, expected):
+    usd = upstream.facts["facts"]["us-gaap"]["Revenues"]["units"]["USD"]
+    usd[-1] = d.fact(d.S, "2025-04-27", again, d.NEXT, "2026-05-20")
+    first, = [i for i in get(period_types=["quarter"]) if i["period_end"] == "2025-04-27"]
+    assert first["value"] == expected
+
+
+def test_a_small_restatement_that_meets_the_number_of_this_year_stays(upstream):
+    usd = upstream.facts["facts"]["us-gaap"]["Revenues"]["units"]["USD"]
+    usd[-2:] = [d.fact("2026-01-26", "2026-04-26", 101, d.NEXT, "2026-05-20"), d.fact(d.S, "2025-04-27", 101, d.NEXT, "2026-05-20")]
+    first, = [i for i in get(period_types=["quarter"]) if i["period_end"] == "2025-04-27"]
+    assert first["value"] == 101
+
+
+@pytest.mark.parametrize("part, expected", [(270, 600), (0.6, 0.6), (550, 550)])
+def test_a_part_of_the_sales_filed_as_revenues_gives_way(upstream, part, expected):
+    """Without a gross profit to check against. A thousandth is a wrong scale; a few percent apart is other income."""
+    year = (d.S, "2026-01-25")
+    upstream.facts = d.company_facts(Revenues=[d.fact(*year, part, d.FY, "2026-02-25", "10-K")],
+                                     SalesRevenueNet=[d.fact(*year, 600, d.FY, "2026-02-25", "10-K")])
+    assert [i["value"] for i in get()] == [expected]
+
+
 def test_a_fourth_quarter_the_company_reports_wins(upstream):
     upstream.facts["facts"]["us-gaap"]["Revenues"]["units"]["USD"].append(
         d.fact("2025-10-27", "2026-01-25", 211, d.FY, "2026-02-25", "10-K"))
