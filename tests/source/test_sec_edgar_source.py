@@ -203,6 +203,15 @@ def test_the_whole_year_filed_as_its_last_quarter_is_left_out(upstream):
     assert rows(fourth, "value", "is_derived") == [(210, True)]
 
 
+@pytest.mark.parametrize("nine_months", [None, 0])
+def test_a_last_quarter_with_the_first_sales_of_the_year_stays(upstream, nine_months):
+    """Insmed's first product came in the last quarter of 2018; VICI Properties began in that of 2017."""
+    upstream.submissions = d.submissions([LAST_10K])
+    upstream.facts = d.company_facts(Revenues=[d.fact(start, "2025-01-26", 9_835_000, LAST, "2025-02-26", "10-K") for start in ("2024-01-29", "2024-10-28")]
+                                     + ([] if nine_months is None else [d.fact("2024-01-29", "2024-10-27", 0, LAST, "2025-02-26", "10-K")]))
+    assert rows([i for i in get(period_types=["quarter"]) if i["value"]], "value", "is_derived") == [(9_835_000, False)]
+
+
 def test_a_last_quarter_that_earned_as_much_as_the_year_stays(upstream):
     upstream.facts = d.company_facts(NetIncomeLoss=[d.fact(d.S, "2026-01-25", 60, d.FY, "2026-02-25", "10-K"),
                                                     d.fact("2025-10-27", "2026-01-25", 60, d.FY, "2026-02-25", "10-K")])
@@ -805,3 +814,50 @@ def test_a_restated_year_is_not_checked_against_four_quarters_that_are_no_year(u
         *(d.fact(*p[:2], v * 1000, d.FY, "2026-02-25", "10-K") for p, v in zip([*q, this_year], [*again, 104]))])
     found = {i["period_end"]: i["value"] for i in get(period_types=["quarter"])}
     assert [found[p[1]] for p in q] == [v * 1000 for v in again]
+
+
+def company(upstream, *numbers):
+    """`numbers`: (tag, unit, start, end, value, filing). LAST is the first of the filings, d.FY the last."""
+    upstream.submissions = d.submissions([LAST_10K, *d.FILINGS])
+    upstream.facts = d.company_facts(Revenues=[])
+    tags = upstream.facts["facts"]["us-gaap"]
+    form = {LAST: ("2025-02-26", "10-K"), d.FY: ("2026-02-25", "10-K")}
+    for tag, unit, start, end, value, filing in numbers:
+        tags.setdefault(tag, {"units": {}})["units"].setdefault(unit, []).append(d.fact(start, end, value, filing, *form[filing]))
+
+
+@pytest.mark.parametrize("old, new, kept", [
+    (1_910_000, 223_334_000, False),            # Onto, 2023-02: the table of five years gives 2022 as 2019 too
+    (4_208_000_000, 2_478_000_000, True),       # Johnson Controls, 2013-01: restated, met by chance three years later
+])
+def test_a_number_of_three_years_later(upstream, old, new, kept):
+    early, year = ("2023-01-27", "2024-01-28"), (d.S, "2026-01-25")
+    company(upstream, ("NetIncomeLoss", "USD", *early, old, LAST), ("NetIncomeLoss", "USD", *early, new, d.FY), ("NetIncomeLoss", "USD", *year, new, d.FY))
+    found = {i["period_end"]: i["value"] for i in get(period_types=["annual"])}
+    assert found == {early[1]: new if kept else old, year[1]: new}
+
+
+@pytest.mark.parametrize("before, known, again, income, its_income, kept", [
+    (0.38, 18_000_000, 0.16, 18_000_000, 7_500_000, False),     # Mercury Systems, 2020-08
+    (0.38, 18_000_000, 0.16, 7_600_000, 7_500_000, True),       # with a restated net income (Benchmark Electronics, 2019-02)
+    (0.38, 18_000_000, 0.19, 18_000_000, 9_000_000, True),      # after a split of two for one
+    (2.42, 113_700_000, 1.94, 113_700_000, 111_000_000, True),  # a new way to count, for the other year too (Cogent Biosciences, 2025-02)
+])
+def test_earnings_per_share_of_another_year(upstream, before, known, again, income, its_income, kept):
+    first, later = LAST_QUARTERS[0][:2], (d.S, "2025-04-27")
+    shares = "WeightedAverageNumberOfDilutedSharesOutstanding"
+    company(upstream, ("NetIncomeLoss", "USD", *first, known, LAST), (shares, "shares", *first, 47_000_000, LAST),
+            ("EarningsPerShareDiluted", "USD/shares", *first, before, LAST), ("NetIncomeLoss", "USD", *first, income, d.FY),
+            ("EarningsPerShareDiluted", "USD/shares", *first, again, d.FY), ("EarningsPerShareDiluted", "USD/shares", *later, again, d.FY),
+            ("NetIncomeLoss", "USD", *later, its_income, d.FY), (shares, "shares", *later, 47_000_000, d.FY))
+    found = {i["period_end"]: i["value"] for i in get(period_types=["quarter"]) if i["metric"] == "eps_diluted"}
+    assert found == {first[1]: again if kept else before, later[1]: again}
+
+
+def test_the_period_a_wrong_number_was_copied_from_stays(upstream):
+    """Joint, 2025-08: the amended report gives 2024, restated, as 2022 too."""
+    early, year = ("2023-01-30", "2024-01-28"), ("2024-01-29", "2025-01-26")
+    company(upstream, ("NetIncomeLoss", "USD", *early, 627_111, LAST), ("NetIncomeLoss", "USD", *year, -5_530_222, LAST),
+            ("NetIncomeLoss", "USD", *early, -5_797_333, d.FY), ("NetIncomeLoss", "USD", *year, -5_797_333, d.FY))
+    found = {(i["period_end"], i["value"]) for i in get(period_types=["annual"])}
+    assert found == {(early[1], 627_111), (year[1], -5_797_333)}

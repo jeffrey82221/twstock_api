@@ -122,6 +122,10 @@ SAME_RECAST_TOLERANCE = 0.02
 IDENTITY_TOLERANCE = 0.002
 REST_TOLERANCE = 0.02                   # a fourth quarter against the year less nine months
 CHANCE = 100                            # see _wrong_dates
+FAR_CHANCE = 5000                       # the same for a number of two to MAX_YEARS_OFF years away: many more to meet by chance
+MAX_YEARS_OFF = 4                       # the table of five years in a 10-K
+MIN_EPS_CHANGE = 0.1                    # less meets another year's by chance (Globalstar, 2020-02)
+SPLITS = (5 / 4, 4 / 3, 3 / 2, 5 / 3, *range(2, 11), 15, 20, 25, 50, *(1 / n for n in (2, 3, 4, 5, 6, 7, 8, 10, 12, 15, 20, 25, 30, 40, 50)))
 YEAR_TOLERANCE = 0.005                  # four quarters against their year
 MAX_PART = 10                          # a total may be this many times the part of it filed as `Revenues`; more is a wrong scale
 MIN_WHOLE = 2                           # see _whole_sales
@@ -581,49 +585,102 @@ def _wrong_dates(values: dict[tuple, dict[str, float]], chosen: dict[tuple, tupl
     A restated number may meet that of another year by chance (Intel, 2018; International Flavors, 2026): about one in as
     many as the steps it moved, a step being the last digit of that metric (Ford gives its research in 100 millions). The steps
     of all such numbers of a filing, multiplied, must reach CHANCE. Those that move together count once: net income with and
-    without minorities, a quarter and the year to date (XPLR Infrastructure, 2015)."""
+    without minorities, a quarter and the year to date (XPLR Infrastructure, 2015). The number may also be from two to four
+    years away, in the table of five years (Universal Display, 2020-02; Onto, 2023-02): FAR_CHANCE."""
     given = {key: values[key][concept] for key, (concept, _) in chosen.items() if key[2] and key[0] in FLOWS | NOT_ADDITIVE}
     kinds = {key: period_type(date.fromisoformat(key[2]), date.fromisoformat(key[3])) for key in given}
-    known: dict[tuple, list[tuple[date, float]]] = {}
+    known: dict[tuple, list[tuple[date, float, Optional[tuple]]]] = {}
     for key, value in given.items():
-        known.setdefault((*key[:2], kinds[key]), []).append((date.fromisoformat(key[3]), value))
+        known.setdefault((*key[:2], kinds[key]), []).append((date.fromisoformat(key[3]), value, key))
     for key, row in latest.items():
         if key[2] and (kind := (*key[:2], row["period_type"])) in known:
-            known[kind].append((date.fromisoformat(key[3]), row["value"]))
+            known[kind].append((date.fromisoformat(key[3]), row["value"], None))
 
-    def of_year(key: tuple, days: int) -> bool:
+    def moved(key: tuple) -> float:
+        before = latest[key]["value"] if key in latest else given[key]
+        return abs(given[key] - before) / max(abs(before), 1)
+
+    def of_year(key: tuple, years: int) -> bool:
+        """Not when the filing moves the other period to this number too, and by more: that one is wrong (Joint, 2025-08)."""
         end = date.fromisoformat(key[3])
-        return any(v == given[key] and abs((other - end).days - days) <= 10 for other, v in known[(*key[:2], kinds[key])])
+        return any(v == given[key] and _years_apart(end, last) == years and not (other and moved(other) > moved(key) > 0)
+                   for last, v, other in known[(*key[:2], kinds[key])])
 
     def step_of(item: tuple, kind: str) -> int:
         here = min(_last_digit(v) for key, v in given.items() if key[:2] == item and v)
-        return min(here, max(10**6, min(_last_digit(v) for _, v in known[(*item, kind)] if v)))    # a filing in millions with 90 and 90
+        return min(here, max(10**6, min(_last_digit(v) for _, v, _ in known[(*item, kind)] if v)))    # a filing in millions with 90 and 90
 
-    def proven(keys: set[tuple]) -> bool:
+    def proven(keys: set[tuple], chance: int = CHANCE) -> bool:
         steps: dict[tuple, float] = {}
         for key in keys:
             cell = (key[0].removesuffix("_including_nci"), key[3])
             steps[cell] = max(steps.get(cell, 1), abs(given[key] - latest[key]["value"]) / step_of(key[:2], kinds[key]))
-        return math.prod(steps.values()) >= CHANCE
+        return math.prod(steps.values()) >= chance
 
     flows = [key for key, value in given.items() if key[0] in FLOWS and value]
     changed = [key for key in flows if key in latest and _is_changed(given[key], latest[key]["value"])]
-    # GameStop's fourth quarter of 2024 did earn as much as the year: only what is never below zero can tell
+    # GameStop's fourth quarter of 2024 did earn as much as the year: only what is never below zero can tell, and only when
+    # the company had some before that quarter. Insmed's first product came in the last quarter of 2018, VICI began in it.
+    sold = set(flows) | {key for key, row in latest.items() if key[2] and row["value"]}
     out = {key for key in flows if kinds[key] == "quarter" and key[0] in NOT_NEGATIVE and any(
-        kinds[year] == "annual" and year[:2] == key[:2] and year[3] == key[3] and given[key] == given[year] for year in flows)}
-    next_year = {key for key in changed if of_year(key, 364)}
+        kinds[year] == "annual" and year[:2] == key[:2] and year[3] == key[3] and given[key] == given[year]
+        and any(k[:2] == key[:2] and year[2] <= k[2] and k[3] < key[3] for k in sold) for year in flows)}
+    next_year = {key for key in changed if of_year(key, 1)}
     if not proven(next_year):
         next_year = set()
     last_year: set[tuple] = set()
     if annual_report:
-        found = {key for key in changed if of_year(key, -364)}
+        found = {key for key in changed if of_year(key, -1)}
         for item in {key[:2] for key in found}:
             same = {key for key in found if key[:2] == item}
             if len({given[key] for key in same}) >= 2 and proven(same):
-                last_year |= {key for key in flows if key[:2] == item and (key in found or key not in latest and of_year(key, -364))}
-    for wrong, days in ((next_year, 364), (last_year, -364)):
+                last_year |= {key for key in flows if key[:2] == item and (key in found or key not in latest and of_year(key, -1))}
+    shifts = [(next_year, 1), (last_year, -1)]
+    for years in (n * sign for n in range(2, MAX_YEARS_OFF + 1) for sign in (1, -1)):
+        found = {key for key in changed if of_year(key, years)}
+        shifts.append((found if proven(found, FAR_CHANCE) else set(), years))
+    for wrong, years in shifts:
         columns = {key[2:] for key in wrong}
-        out |= wrong | {key for key in given if key[0] in NOT_ADDITIVE and key[2:] in columns and of_year(key, days)}
+        out |= wrong | {key for key in given if key[0] in NOT_ADDITIVE and key[2:] in columns and of_year(key, years)}
+    return out
+
+
+def _years_apart(end: date, other: date) -> int:
+    """4 for a period that ends four years later, 0 when it is no whole number of years."""
+    years = round((other - end).days / 365.25)
+    return years if abs((other - end).days - 365.25 * years) <= 10 else 0
+
+
+def _same_eps(value: float, other: float, tolerance: float = 0.0) -> bool:
+    """Whether two earnings per share are the same up to a split and rounding."""
+    return any(abs(value * split - other) <= 0.01 * split + 0.005 + tolerance * abs(other) for split in (1, *SPLITS))
+
+
+def _wrong_eps(values: dict[tuple, dict[str, float]], chosen: dict[tuple, tuple[str, bool]], latest: dict[tuple, dict]) -> set[tuple]:
+    """Changed earnings per share that are those of another year, where they are net income / shares, and are not so for
+    their own period, while the known ones are (Mercury Systems, 2020-08). They have too few digits to tell by the number
+    alone. A restated net income, a split, or a new way to count (Cogent Biosciences, 2025-02) may lead to the same number."""
+    given = {key: values[key][concept] for key, (concept, _) in chosen.items() if key[2]}
+    now = {key: row["value"] for key, row in latest.items() if key[2]} | given
+
+    def income_per_share(key: tuple) -> Optional[float]:
+        income, shares = now.get(("net_income", key[1].removesuffix("/shares"), *key[2:])), now.get(("diluted_shares", "shares", *key[2:]))
+        return income / shares if income and shares else None
+
+    out = set()
+    for key, value in given.items():
+        before = key[0] in ("eps_basic", "eps_diluted") and key in latest and latest[key]["value"]
+        if not before or not value or abs(value - before) < MIN_EPS_CHANGE or _same_eps(value, before):
+            continue
+        own = income_per_share(key)
+        if own is None or abs(before - own) > 0.01 + 0.05 * abs(own) or abs(value - own) <= 0.02 + 0.15 * abs(own):
+            continue
+        end, length = date.fromisoformat(key[3]), date.fromisoformat(key[3]) - date.fromisoformat(key[2])
+        for other, v in now.items():
+            if other[:2] == key[:2] and v == value and 0 < abs(_years_apart(end, last := date.fromisoformat(other[3]))) <= MAX_YEARS_OFF \
+                    and abs((last - date.fromisoformat(other[2]) - length).days) <= 10 and (its := income_per_share(other)) and _same_eps(value, its, 0.01):
+                out.add(key)
+                break
     return out
 
 
@@ -746,6 +803,8 @@ def build_versions(facts: dict, filings: list[dict]) -> list[dict]:
         changed = []
         chosen = _choose(values)
         wrong = _wrong_dates(values, chosen, latest, filing["form"].startswith("10-K"))
+        chosen = {key: v for key, v in chosen.items() if key not in wrong}
+        wrong = _wrong_eps(values, chosen, latest)
         chosen = {key: v for key, v in chosen.items() if key not in wrong}
         if filing["form"] == "10-K":        # a later 10-Q may restate one quarter before the year is filed again, a 10-K/A all
             wrong = _breaks_year(values, chosen, latest)
