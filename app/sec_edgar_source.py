@@ -962,12 +962,18 @@ def valuation_facts(cik: int) -> list[dict]:
 
 
 # ---------- queries ----------
+def _profile(cik: int, day: str) -> dict:
+    """The stored profile. SEC joins two filer categories with an HTML line break: cleaned here, so files stored earlier too."""
+    profile = _read(_folder(cik) / "profile" / f"{day}.json")
+    return {**profile, "filer_category": re.sub(r"\s*<br\s*/?>\s*", "; ", profile.get("filer_category") or "") or None}
+
+
 def _company(cik: int) -> dict:
     days = profile_dates(cik)
     if not days:
         raise NoData(f"CIK {cik} has not been downloaded (tools/sec_update.py)")
     row = scope().get(cik)
-    return {"cik": cik, **_read(_folder(cik) / "profile" / f"{days[-1]}.json"), "profile_obtained_date": days[-1],
+    return {"cik": cik, **_profile(cik, days[-1]), "profile_obtained_date": days[-1],
             "scope_group": row and row.group, "source": SOURCE}
 
 
@@ -1022,7 +1028,7 @@ def get_update(cik: int, obtained_date: date, kind: str) -> dict:
         raise NoData(f"nothing was obtained for CIK {cik} on {day}")
     if kind == "profile":
         row = scope().get(cik)
-        items = [{**_read(_folder(cik) / "profile" / f"{day}.json"), "scope_ticker": row and row.ticker,
+        items = [{**_profile(cik, day), "scope_ticker": row and row.ticker,
                   "scope_group": row and row.group}] if day in profile_dates(cik) else []
     else:
         items = [r for r in (stored_filings(cik) if kind == "filings" else versions(cik)) if r["obtained_date"] == day]

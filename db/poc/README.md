@@ -2305,7 +2305,7 @@ ESTIMATE_OBSERVE_MINUTES=60 .venv/bin/python db/poc/scripts/estimate_seed_fill_a
   - 不含已下市公司（存活者偏誤），也不含公司登記以外的資料（例如股東名冊）。
   - 歐噴定期讀取，兩次讀取之間核准兩次時，只看得到後一次。
   - **園區公司的地址**：2015-10 至 2019-09，歐噴把 154 家的地址截成只剩園區名稱。這裡當作缺值、沿用前一個地址，所以這段期間搬家的公司會顯示舊地址。
-  - **無面額股的公司**（6969、7812，交易所名單的每股面額是「無面額」）：`authorized_capital` 是 0 或股數，不是金額，所以有 31 個版本的實收資本額大於它。Q144 的 C4 檢查其他公司都沒有這種情形。
+  - **無面額股的公司**（例如 6969、7812）：沒有資本總額，`authorized_capital` 是 NULL。登記把這一欄改成空白或 0，不是漏抓，所以不沿用以前的金額（I080）。
   - **11 檔的第 1 版沒有 `available_date`**（6492、1591、2748、2941、6846、8423、6811、6649、7642、4924、5907）：上游沒有那個狀態的核准日期，無法判斷何時看得到，所以 `as_of` 查詢不會回傳它。第 2 版的可得日之前視為沒有資料。
   - **外國公司的台灣分公司**（約 20 家 -KY）：沒有資本額、地址與董監事。
   - 登記的實收資本額比交易所公布的晚（可轉債、員工認股、庫藏股註銷要等變更登記）。
@@ -2336,16 +2336,17 @@ ESTIMATE_OBSERVE_MINUTES=60 .venv/bin/python db/poc/scripts/estimate_seed_fill_a
 - 主鍵 `(stk_code, version_no, seat_no)`。只有名單（職稱、法人、股數）和前一版不同的版本才有列；某個版本的名單 = 不大於它、有列的最大 `version_no`。
 - 沒有姓名。同一個席次換人而職稱、法人、股數都相同時，這裡沒有新列，看 `openfun_company_version.board_members_changed`。
 - `shares` 是登記時的持股，不會隨買賣更新；要看最新持股請用其他來源。
+- 登記原文偶爾把兩個股數打成一個（或多幾個 0）。一席的股數大於公司歷來最大的實收資本額（元），而且是前後版本的 8 倍以上時，存成 NULL，不猜正確的數字。
 
 | 欄位 | 型別 | 中文描述 | 來源 JSON 路徑 |
 | --- | --- | --- | --- |
 | `stk_code` / `version_no` | TEXT / INTEGER | 同 `openfun_company_version` | `raw_openfun_company` |
 | `seat_no` | INTEGER | 名單順序 | `versions[].board[].seat_no` |
 | `available_date` / `approval_date` | DATE | 同 `openfun_company_version` | `versions[].available_date/approval_date` |
-| `title` | TEXT | 職稱 | `versions[].board[].title` |
+| `title` | TEXT | 職稱；登記時沒有填寫為 NULL | `versions[].board[].title` |
 | `is_independent` / `is_vacant` | BOOLEAN | 獨立董事、缺額 | `versions[].board[].is_independent/is_vacant` |
 | `represented_entity` | TEXT | 所代表的法人；自然人席次為 NULL | `versions[].board[].represented_entity` |
-| `shares` | BIGINT | 登記持有股數 | `versions[].board[].shares` |
+| `shares` | BIGINT | 登記持有股數；登記原文明顯打錯時為 NULL（I077） | `versions[].board[].shares` |
 
 ---
 

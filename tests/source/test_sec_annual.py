@@ -304,3 +304,9 @@ def test_names_tell_which_way_places_on_their_own_lines_are_read():
         ("Alpha Canada Ltd.", "Canada"), ("Beta Canada Ltd.", "Canada"), ("Alpha GmbH", "Germany"), ("Alpha K.K.", "Japan"), ("Beta K.K.", "Japan")]
     wrong = ["Italy", "Alpha GmbH", "France", "Beta K.K.", "Chile", "Gamma Sdn. Bhd.", "Peru", "Delta Oy"]     # neither way fits: no place at all
     assert {place for _, place in names(page("".join(f"<p>{x}</p>" for x in wrong)))} == {None}
+
+
+def test_two_filer_categories_are_joined_as_text_even_in_files_stored_earlier(site):
+    path = edgar._folder(1) / "profile" / "2026-12-26.json"
+    edgar._write(path, {**edgar._read(path), "filer_category": "Accelerated filer<br>Smaller reporting company"})
+    assert edgar.get_update(1, date(2026, 12, 26), "profile")["items"][0]["filer_category"] == "Accelerated filer; Smaller reporting company"
