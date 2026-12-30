@@ -149,7 +149,7 @@
 | [Q141](questions/Q141-us-supply-chain-news-surge.md) | 事件 | 在決策日 T，哪些台灣供應鏈相關美股最近 5 天的公司新聞量明顯高於平常？ | passing | 2026-12-30 | — |
 | [Q142](questions/Q142-finnhub-news-point-in-time.md) | 事件 | 用美股新聞判斷隔天台股時，會不會用到開盤前其實還沒發布的新聞？ | passing | 2026-12-30 | — |
 | [Q143](questions/Q143-company-registration-point-in-time.md) | 事件 | 公司登記歷史在 T 日看得到哪個版本；每家上市櫃公司都有載入 | passing | 2026-12-29 | [I062](issues/I062-listed-population-keeps-delisted-company.md) |
-| [Q144](questions/Q144-capital-reduction-events.md) | 事件 | 2020 年以來，哪些上市櫃公司的登記實收資本額一次減少一成以上？依公司登記，最早哪一天能用？ | passing | 2026-12-29 | — |
+| [Q144](questions/Q144-capital-reduction-events.md) | 事件 | 2020 年以來，哪些上市櫃公司的登記實收資本額一次減少一成以上？依公司登記，最早哪一天能用？ | failing | 2026-12-31 | [I080](issues/I080-authorized-capital-kept-after-it-was-withdrawn.md) |
 | [Q145](questions/Q145-us-companies-taiwan-subsidiaries.md) | 事件 | 在決策日 T，哪些美國供應鏈公司在台灣設有子公司或分公司？查不到時，是「名單裡沒有」還是「沒有附名單」？ | passing | 2026-12-29 | — |
 | [Q146](questions/Q146-us-10k-business-description.md) | 價值 | 在決策日 T，能讀到的最新 10-K 業務說明（Item 1）是哪一份？沒切出來的有沒有標明原因？ | passing | 2026-12-29 | — |
 | [Q147](questions/Q147-us-stock-three-prices.md) | 動能 | 比較美股過去一年的報酬時，用的是當時看得到的價格，還是被之後的分割和配息改寫過的價格？ | passing | 2026-12-30 | — |
@@ -157,7 +157,7 @@
 | [Q149](questions/Q149-new-source-keys-and-availability.md) | 事件 | 用新資料來源（美股、SEC、歐噴、貿易、總經）計數或加總時，會不會有事實被算兩次？查不到時是真的沒有，還是當初抓取失敗？ | passing | 2026-12-29 | — |
 | [Q150](questions/Q150-us-valuation-extreme-multiples.md) | 價值 | 用美股本益比、市銷率挑便宜股時，極端的倍數是真的便宜，還是申報的數字填錯單位？ | passing | 2026-12-30 | [I064](issues/I064-sec-scale-errors-in-valuation.md)、[I065](issues/I065-stale-valuation-basis-after-correction.md) |
 | [Q151](questions/Q151-new-sources-fresh-and-consistent.md) | 總經 | 今天要用美股、總經、貿易與 SEC 資料做判斷時，每個來源都夠新、彼此對得起來嗎？ | passing | 2026-12-29 | — |
-| [Q152](questions/Q152-sec-signs-and-revenue-basis.md) | 成長 | 用 SEC 財報比較各公司的成長與獲利時，數字的正負號和營收口徑是對的嗎？ | passing | 2026-12-30 | [I066](issues/I066-sec-sign-errors-and-revenue-before-eliminations.md) |
+| [Q152](questions/Q152-sec-signs-and-revenue-basis.md) | 成長 | 用 SEC 財報比較各公司的成長與獲利時，數字的正負號和營收口徑是對的嗎？ | failing | 2026-12-31 | [I066](issues/I066-sec-sign-errors-and-revenue-before-eliminations.md)、[I080](issues/I080-authorized-capital-kept-after-it-was-withdrawn.md) |
 | [Q153](questions/Q153-us-dividends-complete-and-as-paid.md) | 股利 | 用含息報酬比較美股時，每一次配息都有算到、金額也是當時實際發的嗎？ | passing | 2026-12-30 | [I067](issues/I067-us-dividends-inflated-missing-or-doubled.md) |
 | [Q154](questions/Q154-us-valuation-inputs.md) | 價值 | 美股估值用的淨利、營收、權益和股數，來源、日期和狀態都說得通嗎？ | passing | 2026-12-30 | — |
 | [Q155](questions/Q155-taiwan-vix-recomputed-from-inputs.md) | 總經 | 臺指 VIX 試算值，能用同一列的近月、次近月數字重算出來嗎？ | passing | 2026-12-29 | — |
@@ -279,9 +279,10 @@
 | [I074](issues/I074-tests-write-into-real-stores.md) | S1 | 準確性 | L1 | 測試檔單獨執行時，虛構的資料會寫進真實的本機資料夾，之後被載入資料庫 | closed（2026-12-30 部署，Q171 6／6） |
 | [I075](issues/I075-sec-quarters-missing-after-a-rename.md) | S2 | 完整性 | L1 | 美股財報換科目名稱後，第四季等單季數字沒有推算（Alphabet、NVIDIA 等 43 季） | closed（2026-12-30 部署並重載，Q179 6／6） |
 | [I076](issues/I076-sec-numbers-filed-under-the-wrong-period.md) | S1 | 準確性、一致性 | L0＋L1 | 申報檔把金額標到錯的期間或科目，蓋掉正確數字（Oracle、Teledyne、Amazon、AT&T 等 15 家） | diagnosed（[PR #141](https://github.com/jeffrey82221/twstock_api/pull/141) 已部署，Q182 C2 剩 12 列，斷言加強後 29 列、新增的 C6 有 22 列、C7 2 列、C8 15 列；第二次修復 [PR #143](https://github.com/jeffrey82221/twstock_api/pull/143) 待合併與部署） |
-| [I077](issues/I077-board-seat-shares-glued-together.md) | S1 | 合理性 | L0＋L1 | 董監持股被登成兩個數字黏在一起，變成幾十兆股（5 家公司 7 席） | diagnosed | [Q189](questions/Q189-directors-with-skin-in-the-game.md) | — |
-| [I078](issues/I078-page-leftovers-in-text-columns.md) | S4 | 有效性 | L1 | 文字欄位殘留網頁標籤和下拉選單的預設字（5 列） | diagnosed | [Q185](questions/Q185-us-overseas-subsidiaries.md), [Q189](questions/Q189-directors-with-skin-in-the-game.md) | — |
+| [I077](issues/I077-board-seat-shares-glued-together.md) | S1 | 合理性 | L0＋L1 | 董監持股被登成兩個數字黏在一起，變成幾十兆股（5 家公司 6 席） | diagnosed（[PR #146](https://github.com/jeffrey82221/twstock_api/pull/146) 待合併與部署） | [Q189](questions/Q189-directors-with-skin-in-the-game.md) | — |
+| [I078](issues/I078-page-leftovers-in-text-columns.md) | S4 | 有效性 | L1 | 文字欄位殘留網頁標籤和下拉選單的預設字（5 列） | diagnosed（[PR #146](https://github.com/jeffrey82221/twstock_api/pull/146) 待合併與部署） | [Q185](questions/Q185-us-overseas-subsidiaries.md), [Q189](questions/Q189-directors-with-skin-in-the-game.md) | — |
 | [I079](issues/I079-listed-company-list-not-refreshed.md) | S3 | 及時性 | L6 | 現行上市櫃名單沒有更新，下市的台揚還在 | diagnosed | [Q191](questions/Q191-delisted-and-current-stock-lists.md) | — |
+| [I080](issues/I080-authorized-capital-kept-after-it-was-withdrawn.md) | S3 | 有效性 | L1 | 無面額股票的公司沿用多年前的資本總額，比實收資本額還小（2 家 33 列） | diagnosed（[PR #146](https://github.com/jeffrey82221/twstock_api/pull/146) 待合併與部署） | [Q144](questions/Q144-capital-reduction-events.md), [Q152](questions/Q152-sec-signs-and-revenue-basis.md) | — |
 
 ## 維度矩陣（pop 表 × DAMA 維度）
 
@@ -317,7 +318,7 @@
 | `finnhub_news_day` | 事件 | Q141-C1 ✓；Q141-C2 ✓；Q168-C2 ✓；Q180-C1 ✓；Q187-C1 ✓ | Q149-C1 ✓ | Q151-C1 ✓ | Q187-C4 ✓ | Q141-C3 ✓ | N/A | Q160-C7 ✓；Q168-C6 ✓ | Q187-C5 ✓ | Q149-C5 ✓（raw） | Q167-C7 ✓；Q180-C2 ✓ |
 | `listed_company_factory` | 橫斷面 | Q124-C1 ✓；Q163-C8 ✓；Q168-C3 ✓ | Q124-C3 ✓；Q149-C3 ✓ | Q151-C1 ✓ | Q125-C1 ✓ | Q124-C4 ✓；Q125-C3 ✓；Q168-C7 ✓ | Q124-C2 ✓ | Q151-C2 ✓（跨來源）；Q159-C8 ✓ | Q166-C5 ✓；Q166-C6 ✓ | Q149-C5 ✓（raw） | Q190-C8 ✓ |
 | `openfun_company` | 事件 | Q144-C1 ✓；Q168-C3 ✓；Q178-C1 ✓ | Q149-C3 ✓ | Q151-C1 ✓ | Q160-C5 ✓ | Q159-C3 ✓ | Q190-C2 ✓ | Q151-C2 ✓（跨來源）；Q170-C3 ✓ | Q166-C5 ✓ | Q190-C1 ✓ | Q190-C3 ✓ |
-| `openfun_company_version` | 事件 | Q144-C1 ✓；Q159-C9 ✓；Q168-C3 ✓；Q170-C8 ✓；Q178-C1 ✓ | Q149-C3 ✓ | Q166-C2 ✓ | Q190-C4 ✓ | Q144-C2 ✓；Q144-C4 ✓；Q159-C3 ✓；Q159-C4 ✓ | Q159-C2 ✓；Q170-C1 ✓；Q170-C2 ✓ | Q144-C3 ✓；Q152-C8 ✓（跨來源）；Q159-C1 ✓；Q162-C7 ✓；Q170-C7 ✓；Q181-C3 ✓ | Q166-C5 ✓；Q166-C6 ✓ | Q190-C5 ✓ | Q152-C7 ✓；Q159-C5 ✓ |
+| `openfun_company_version` | 事件 | Q144-C1 ✓；Q159-C9 ✓；Q168-C3 ✓；Q170-C8 ✓；Q178-C1 ✓ | Q149-C3 ✓ | Q166-C2 ✓ | Q190-C4 ✓ | Q144-C2 ✓；Q144-C4 ✗（[I080](issues/I080-authorized-capital-kept-after-it-was-withdrawn.md)）；Q159-C3 ✓；Q159-C4 ✓ | Q159-C2 ✓；Q170-C1 ✓；Q170-C2 ✓ | Q144-C3 ✓；Q152-C8 ✓（跨來源）；Q159-C1 ✓；Q162-C7 ✓；Q170-C7 ✓；Q181-C3 ✓ | Q166-C5 ✓；Q166-C6 ✓ | Q190-C5 ✓ | Q152-C7 ✗（[I080](issues/I080-authorized-capital-kept-after-it-was-withdrawn.md)）；Q159-C5 ✓ |
 | `openfun_material_info` | 事件 | Q135-C1 ✓；Q135-C7 ✓；Q136-C4 ✓；Q168-C3 ✓；Q181-C1 ✓ | Q135-C2 ✓；Q149-C3 ✓；Q181-C5 ✓ | Q166-C3 ✓ | Q136-C3 ✓；Q181-C4 ✓ | Q135-C3 ✓ | Q135-C5 ✓；Q135-C6 ✓ | Q135-C4 ✓；Q135-C8 ✓；Q136-C2 ✓；Q160-C1 ✓；Q160-C2 ✓；Q181-C3 ✓ | Q166-C6 ✓ | Q149-C5 ✓（raw） | Q166-C7 ✓；Q181-C2 ✓ |
 | `openfun_material_info_day` | 事件 | Q135-C1 ✓；Q135-C7 ✓；Q136-C1 ✓；Q166-C1 ✓；Q168-C3 ✓ | Q149-C3 ✓ | Q151-C1 ✓ | Q190-C6 ✓ | Q168-C7 ✓ | — | Q135-C4 ✓；Q160-C2 ✓；Q168-C6 ✓ | Q190-C7 ✓ | Q149-C5 ✓（raw） | Q166-C8 ✓ |
 | `sec_agreement` | 事件 | Q140-C1 ✓；Q140-C7 ✓；Q168-C1 ✓ | Q140-C3 ✓；Q149-C2 ✓ | Q165-C2 ✓；Q165-C3 ✓ | Q140-C5 ✓ | Q140-C6 ✓；Q158-C6 ✓；Q160-C6 ✓；Q163-C2 ✓ | Q140-C8 ✓ | Q151-C3 ✓；Q158-C4 ✓；Q163-C1 ✓ | Q165-C6 ✓ | Q149-C5 ✓（raw） | Q163-C5 ✓ |
@@ -551,7 +552,7 @@
 | 2026-12-30（第 159 輪出題，快照 `2026-12-30_2201.json`） | 97.5 | 同第 149 輪 | 2 | 398（同第 149 輪） | Q171：6／6；開 I074（S1，資料已清除，修復待合併）；未結 1 |
 | 2026-12-30（第 160 輪出題，快照 `2026-12-30_2308.json`） | 97.5 | 同第 149 輪 | 2 | 398（同第 149 輪） | Q172～Q182：51／55；開 I075（S2）、I076（S1），關 I074；未結 2 |
 | 2026-12-30（I075、I076 部署後回歸） | 97.5 | 同第 149 輪 | 1 | 398（同第 149 輪） | 13 題：12 題全過，Q182 4／5；PIT 稽核 exit 0；關 I075；未結 1（I076） |
-| 2026-12-31（第 161 輪出題，快照 `2026-12-31_0101.json`） | 97.5 | 同第 149 輪 | 4 | 398（同第 149 輪） | Q183～Q192：78／82；矩陣 48 → 54 張表；開 I077（S1）、I078（S4）、I079（S3）；未結 4 |
+| 2026-12-31（第 161 輪出題，快照 `2026-12-31_0101.json`） | 97.5 | 同第 149 輪 | 4 | 398（同第 149 輪） | Q183～Q192：78／82；矩陣 48 → 54 張表；開 I077（S1）、I078（S4）、I079（S3）、I080（S3）；未結 5 |
 
 ## 最新盤點發現（2026-12-31 第 161 輪，出題，`snapshots/2026-12-31_0101.json`）
 
@@ -560,11 +561,12 @@
 - **準確性用管線以外的來源**：SEC 年報與附件 21 原文、台積電 20-F 的董事會與國發基金持股、12 家美股年報寫的上市日、聯合國貿易統計的地區碼對照表、智慧局的統一編號、證交所除權息計算結果表。
 - **發現 I077（S1）**：5 家公司的董監持股，登記原文把新舊兩個數字黏在一起。
 - **I078（S4）**：文字欄位殘留 `<br>` 與「--請選擇--」。**I079（S3）**：現行名單沒有更新。
+- **I080（S3）**：無面額股票的公司沿用多年前的資本總額。以前沒查證就在 Q144、Q152 排除這兩家，這次查登記原文後拿掉例外。
 - **還空著的格子**：`financial_yearly_yfinance`（6 格）與 `finmind_news_daily`（6 格）是 0 列的空表，要先載入資料；`openfun_material_info_day` 的準確性只能對公開資訊觀測站，依規則不為覆蓋率去抓。
 - **新標成 N/A**：純名單（`delisted_company_list`、`listed_company_list`、`sec_tw_alias_list`）沒有數值，精確性不適用；`listed_company_list` 只有現值，時點正確性不適用；`finnhub_news_day` 的篇數只有 Finnhub 自己知道，準確性不適用；`finmind_news_daily` 比照 `finmind_news`。
 - **時間與公司覆蓋率**：台股 10 張表仍是 0%～3% 的「產業 × 成立年代」格子，要補爬才會增加，等使用者決定分層抽樣。
 - **PIT 稽核（指令 9）**：exit 0。**盤點（指令 1）**：24 小時 1,064 次請求、0 次 5xx。
-- **待修 issue（依 §7.4）**：I076（等 PR #143）、I077、I079、I078。
+- **待修 issue（依 §7.4）**：I076（等 PR #143）；I077、I080、I078（等 [PR #146](https://github.com/jeffrey82221/twstock_api/pull/146)）；I079（重新載入名單，等使用者同意）。
 - **下一輪**：台股的投資題（營收公布後反應、減資與財報惡化、籌碼與股價背離）。
 - **挑題時跳過**：Q005、Q029、Q069（使用者保留的 FAIL）。
 

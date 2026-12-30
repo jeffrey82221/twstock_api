@@ -32,4 +32,4 @@ SEC 的回應用 `<br>` 分隔兩個類別，程式照抄。登記原文把下�
 
 ## 重爬與驗證
 
-上線後重載 CMTL、GPRO、TE（只讀本機檔案）與 6498、9949，重跑 Q185、Q189。
+修復見 [PR #146](https://github.com/jeffrey82221/twstock_api/pull/146)。上線後重載 CMTL、GPRO、TE（只讀本機檔案）與 6498、9949，重跑 Q185、Q189。

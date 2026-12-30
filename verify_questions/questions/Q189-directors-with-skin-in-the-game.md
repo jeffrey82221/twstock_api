@@ -45,15 +45,15 @@ SELECT seats, independent, fund FROM b WHERE (seats, independent, fund) IS DISTI
 SELECT count(*) AS comparable FROM pop.openfun_company_board_seat WHERE stk_code = '2330' AND available_date <= DATE '2026-04-16'
 ```
 
-### C4 reasonableness — 沒有一席的持股超過公司實收資本額（元），同時又是同一席前後各版的 8 倍以上
+### C4 reasonableness — 沒有一席的持股超過公司歷來最大的實收資本額（元），同時又是同一席前後各版的 8 倍以上
 ```sql
-WITH s AS (SELECT b.stk_code, b.version_no, b.seat_no, b.title, b.represented_entity, b.shares, v.paid_in_capital, b.available_date, lag(b.shares) OVER w AS before, lead(b.shares) OVER w AS after FROM pop.openfun_company_board_seat b JOIN pop.openfun_company_version v USING (stk_code, version_no) WHERE b.shares > 0 WINDOW w AS (PARTITION BY b.stk_code, b.title, coalesce(b.represented_entity, b.seat_no::text) ORDER BY b.version_no, b.seat_no))
+WITH s AS (SELECT b.stk_code, b.version_no, b.seat_no, b.title, b.represented_entity, b.shares, m.paid_in_capital, b.available_date, lag(b.shares) OVER w AS before, lead(b.shares) OVER w AS after FROM pop.openfun_company_board_seat b JOIN (SELECT stk_code, max(paid_in_capital) AS paid_in_capital FROM pop.openfun_company_version GROUP BY 1) m USING (stk_code) WHERE b.shares > 0 WINDOW w AS (PARTITION BY b.stk_code, b.title, coalesce(b.represented_entity, b.seat_no::text) ORDER BY b.version_no, b.seat_no))
 SELECT stk_code, version_no, seat_no, shares, before, after, paid_in_capital, available_date FROM s WHERE shares > paid_in_capital AND coalesce(before, after) IS NOT NULL AND shares >= 8 * coalesce(before, 0) AND shares >= 8 * coalesce(after, 0)
 ```
 
-### C5 validity — 職稱是登記用的職稱，沒有空白或「請選擇」
+### C5 validity — 職稱是登記用的職稱，不是空字串或「請選擇」（沒填寫的是空值）
 ```sql
-SELECT stk_code, version_no, seat_no, title FROM pop.openfun_company_board_seat WHERE title IS NULL OR title !~ '(董事|監察人)' OR title ~ '請選擇'
+SELECT stk_code, version_no, seat_no, title FROM pop.openfun_company_board_seat WHERE title !~ '(董事|監察人)' OR title ~ '請選擇'
 ```
 
 ### C6 point-in-time — 名單的可用日等於那一版登記的可用日，不早於核准日
@@ -80,6 +80,7 @@ SELECT count(*) AS comparable FROM pop.openfun_company_board_seat WHERE is_indep
 - 持股是登記時（通常是選任時）的股數，之後買賣不會更新，不能當成目前持股。
 - 有 15 份名單同時有新舊兩位董事長（例如台積電 2021-07），是交接時登記原文就這樣寫，下一版恢復一位。
 - 81 席獨立董事（0.1%）在登記原文有代表法人，法規不允許，屬於登記端的錯。
+- C4 和歷來最大的資本額比，不和同一版比：現觀科（6906）2020-06 以前的資本額登成千元，和同一版比會把一席正確的持股當成錯。
 - C4 只抓得到離譜的錯：沛亨 2019-01 的一席比前後版本多一個 0，但沒有超過實收資本額，抓不到。
 - 決策 SQL 的比率假設面額 10 元，面額不同的公司（例如長科 6548）不適用。
 
