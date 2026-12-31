@@ -153,7 +153,7 @@ def _sheet_rows(archive: zipfile.ZipFile, name: str, shared_strings: list[str]):
 
 
 def parse_eia(content: bytes) -> Values:
-    """The sheet whose `Sourcekey` row names RWTC (written rwtc since 2026-12-31); dates are Excel day numbers. A blank price is kept as None."""
+    """The sheet whose `Sourcekey` row names RWTC; dates are Excel day numbers. A blank price is kept as None."""
     spec = SERIES["WTI"]
     out: Values = {spec.series_id: {}}
     try:
@@ -166,7 +166,7 @@ def parse_eia(content: bytes) -> Values:
                 column = None
                 for cells in _sheet_rows(archive, name, strings):
                     if cells.get("A") == "Sourcekey":
-                        column = next((c for c, text in cells.items() if text.upper() == spec.source_series_id), None)
+                        column = next((c for c, text in cells.items() if text == spec.source_series_id), None)
                         if column is None:
                             break
                     elif column and re.fullmatch(r"\d+(\.0+)?", cells.get("A", "")):
