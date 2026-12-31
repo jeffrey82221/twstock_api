@@ -16,7 +16,7 @@ last_run: 2026-12-31
 
 **決策規則**：本益比在 0～15、股價淨值比低於 1.5、殖利率高於 6% → 列入候選。同一個財報季內股數變動超過 20% 的公司先排除，等下一季財報再看。
 
-股票分割後，股價立刻變小，但官方的每股淨值要到下一季財報才更新。這段期間淨值比會低 10 倍，看起來很便宜。
+股數大幅變動前後，官方的每股盈餘、每股淨值、每股股利不會同一天換成新股數。例如寶雅換股後，淨值比有一段時間低了約 10 倍，看起來很便宜。
 
 ## 決策 SQL
 ```sql
@@ -75,7 +75,20 @@ SELECT stk_code, as_of, data_date FROM pop.company_valuation WHERE data_date > a
 SELECT stk_code, data_date FROM pop.foreign_ownership WHERE issued_shares > 0 AND (foreign_investment_shares > issued_shares OR abs(foreign_investment_ratio_pct - 100 * foreign_investment_shares / issued_shares) > 0.011)
 ```
 
+### C9 temporal — 本益比不會單獨一次跳開：和前後兩次取樣（各在 100 天內）都差 5 倍以上，代表每股盈餘和股價的股數基準不同
+```sql
+WITH v AS (SELECT stk_code, data_date, per, lag(per) OVER w AS p0, lead(per) OVER w AS p1, lag(data_date) OVER w AS d0, lead(data_date) OVER w AS d1 FROM pop.company_valuation WINDOW w AS (PARTITION BY stk_code ORDER BY data_date))
+SELECT stk_code, data_date, per, p0, p1 FROM v WHERE per > 0 AND data_date - d0 <= 100 AND d1 - data_date <= 100
+  AND ((per > 5 * p0 AND per > 5 * p1) OR (per < p0 / 5 AND per < p1 / 5))
+```
+可比對列數：
+```sql
+SELECT count(*) FROM (SELECT per, lag(per) OVER w AS p0, lead(per) OVER w AS p1, data_date - lag(data_date) OVER w AS g0, lead(data_date) OVER w - data_date AS g1 FROM pop.company_valuation WINDOW w AS (PARTITION BY stk_code ORDER BY data_date)) t WHERE per > 0 AND p0 > 0 AND p1 > 0 AND g0 <= 100 AND g1 <= 100
+```
+
 ## 已知限制
+- 決策規則只看「同一季的股數變動」，擋不住兩種情況：股數變動前本益比先失真（寶雅 2026-07-29），以及新一季財報後殖利率仍然失真（世紀 2026-12-04）。見 I087。
+- C9 要有下一次取樣才能判斷，是事後檢查，不能當成決策當天的規則。
 - C3 只比同一季裡抽到的日子；整季都在換股之後才抽到的，抓不出來。上櫃 2025 年以前沒有財報季別，不檢查。
 - 官方原表就是這些數字（2026-12-31 對照櫃買三天），所以是來源的限制，不是抓錯。
 
@@ -83,4 +96,4 @@ SELECT stk_code, data_date FROM pop.foreign_ownership WHERE issued_shares > 0 AN
 
 | 日期 | 結果 | 紀錄 | 說明 |
 | --- | --- | --- | --- |
-| 2026-12-31 | 6／8 PASS，C3、C4 FAIL | [run](../runs/2026-12-31_Q195_r164.md) | 第 164 輪：新題第一次執行 |
+| 2026-12-31 | 6／9 PASS，C3、C4、C9 FAIL | [run](../runs/2026-12-31_Q195_r164.md) | 第 164 輪：新題第一次執行 |
