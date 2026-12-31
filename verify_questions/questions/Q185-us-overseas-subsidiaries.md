@@ -2,12 +2,12 @@
 id: Q185
 title: 美國大廠的子公司設在哪些國家？關稅或出口管制時，哪些公司受影響？
 strategy: 事件
-status: failing
+status: passing
 stocks: []
 window: {}
 pop_tables: [sec_subsidiary, sec_subsidiary_exhibit, sec_company]
 crawl: []                    # 唯讀：只用已載入的列
-issues: [I078]
+issues: []
 last_run: 2026-12-31
 ---
 
@@ -80,3 +80,4 @@ SELECT ticker, filer_category, company_name FROM pop.sec_company WHERE concat_ws
 | 日期 | 結果 | 紀錄 | 說明 |
 | --- | --- | --- | --- |
 | 2026-12-31 | 7／8 PASS，C8 FAIL | [run](../runs/2026-12-31_Q185_r161.md) | 第 161 輪：新題第一次執行；I078 |
+| 2026-12-31 | 8／8 PASS | [run](../runs/2026-12-31_Q185_r162.md) | 第 162 輪：I078 部署後通過 |

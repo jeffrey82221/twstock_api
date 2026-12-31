@@ -14,7 +14,7 @@ crawl:
     until: 2026-12-05
     budget: 92               # 第 136 輪：重建後 5 檔 2025-01 起缺 92 列（卡片原寫「已在庫」錯了），本輪先補 30；修復後補齊
 issues: [I055]
-last_run: 2026-12-21
+last_run: 2026-12-31
 ---
 
 ## 決策情境
@@ -61,10 +61,10 @@ WHERE v.stk_code IS NULL OR v.per IS DISTINCT FROM g.per OR v.pbr IS DISTINCT FR
    OR v.dividend_year IS DISTINCT FROM g.dy OR v.financial_report_period IS DISTINCT FROM g.period
 ```
 
-### C4 reasonableness — 全表：財報基準季落後資料日 1 ～ 3 季（不會用到還沒結束的季、也不會舊超過一年）
+### C4 reasonableness — 全表：財報基準季落後資料日 1 ～ 3 季（不會用到還沒結束的季、也不會舊超過一年；沒有本益比也沒有淨值比的列，官方表印的是舊季別，不檢查）
 ```sql
 SELECT DISTINCT stk_code, data_date, financial_report_period FROM pop.company_valuation
-WHERE financial_report_period ~ '^[0-9]{2,3}/[1-4]$'
+WHERE financial_report_period ~ '^[0-9]{2,3}/[1-4]$' AND (per IS NOT NULL OR pbr IS NOT NULL)
   AND ((EXTRACT(YEAR FROM data_date) * 4 + EXTRACT(QUARTER FROM data_date))
        - ((split_part(financial_report_period, '/', 1)::INT + 1911) * 4 + split_part(financial_report_period, '/', 2)::INT)) NOT BETWEEN 1 AND 3
 ```
@@ -79,3 +79,4 @@ WHERE financial_report_period ~ '^[0-9]{2,3}/[1-4]$'
 | 2026-12-21 | 試跑（d） | — | 出題（第 136 輪）：SQL 都可執行、沒有 WARN §5.2；C1 FAIL 28、C3 FAIL 3 |
 | 2026-12-21 | FAIL（C1 57、C3 3） | [r136](../runs/2026-12-21_Q120_r136.md) | 第一次正式執行：上櫃 2025-01-02 起財報基準季全 NULL（[I055](../issues/I055-otc-valuation-drops-tpex-report-period.md)，S3）；補爬 30 列重建後缺的取樣月 |
 | 2026-12-21 | PASS 4／4 | [r137](../runs/2026-12-21_Q120_r137.md) | 修復同步：I055 closed（`1892475`） |
+| 2026-12-31 | 4／4 PASS | [run](../runs/2026-12-31_Q120_r162.md) | 第 162 輪：C4 不檢查沒有本益比也沒有淨值比的列 |

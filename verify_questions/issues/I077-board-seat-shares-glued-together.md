@@ -4,7 +4,7 @@ title: 董監持股被登成兩個數字黏在一起，變成幾十兆股
 severity: S1
 dimension: 合理性、準確性
 layer: L0（經濟部登記原文）；L1 沒有辨識
-status: diagnosed
+status: closed
 pop_tables: [openfun_company_board_seat]
 seeds: [openfun_company_list]
 found_by: [Q189（第 161 輪，出題時）]
@@ -34,3 +34,5 @@ SELECT stk_code, version_no, seat_no, shares, available_date FROM pop.openfun_co
 ## 重爬與驗證
 
 修復見 [PR #146](https://github.com/jeffrey82221/twstock_api/pull/146)。上線後重載這 5 家的 `openfun_company_list`，重跑 Q189、Q159、Q178。
+
+2026-12-31：已部署（5002 更新到 `55d1213`）並重新載入，Q189 8／8 通過，關閉。

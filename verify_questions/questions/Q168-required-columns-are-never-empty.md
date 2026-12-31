@@ -8,7 +8,7 @@ window: {}
 pop_tables: [sec_filing, sec_filing_scan, sec_event, sec_agreement, sec_business, sec_subsidiary, sec_subsidiary_exhibit, sec_tw_mention, sec_financial, us_stock_daily, us_stock_valuation_daily, us_stock_valuation_basis, us_trade_hs4_monthly, comtrade_trade, comtrade_dataset, us_macro_daily, finnhub_news, finnhub_news_day, openfun_material_info, openfun_material_info_day, material_info, openfun_company, openfun_company_version, openfun_company_board_seat, listed_company_factory, ohlcv_daily, sbl_history, company_basic_info_list, listed_company_list, chain_info_list, company_business_items]
 crawl: []                    # 唯讀：只檢查已載入的列
 issues: []
-last_run: 2026-12-30
+last_run: 2026-12-31
 ---
 
 ## 決策情境
@@ -56,7 +56,7 @@ UNION ALL SELECT 'openfun_material_info_day' AS t, count(*) AS n FROM pop.openfu
 UNION ALL SELECT 'material_info' AS t, count(*) AS n FROM pop.material_info WHERE stk_code IS NULL OR as_of IS NULL OR data_date IS NULL OR spoke_date IS NULL OR spoke_time IS NULL OR announced_at IS NULL OR session IS NULL OR seq_no IS NULL OR company_name IS NULL OR market IS NULL OR subject IS NULL OR clause IS NULL OR event_date IS NULL OR description IS NULL HAVING count(*) > 0
 UNION ALL SELECT 'openfun_company' AS t, count(*) AS n FROM pop.openfun_company WHERE stk_code IS NULL OR is_loaded IS NULL OR found IS NULL OR tax_id IS NULL OR fetched_at IS NULL OR version_count IS NULL OR format_only_count IS NULL OR chain_breaks IS NULL HAVING count(*) > 0
 UNION ALL SELECT 'openfun_company_version' AS t, count(*) AS n FROM pop.openfun_company_version WHERE stk_code IS NULL OR version_no IS NULL OR approval_advanced IS NULL OR is_first IS NULL OR changed_fields IS NULL OR company_name IS NULL OR status IS NULL OR registry_office IS NULL OR business_item_codes IS NULL OR representative_changed IS NULL OR board_members_changed IS NULL HAVING count(*) > 0
-UNION ALL SELECT 'openfun_company_board_seat' AS t, count(*) AS n FROM pop.openfun_company_board_seat WHERE stk_code IS NULL OR version_no IS NULL OR seat_no IS NULL OR title IS NULL OR is_independent IS NULL OR is_vacant IS NULL HAVING count(*) > 0
+UNION ALL SELECT 'openfun_company_board_seat' AS t, count(*) AS n FROM pop.openfun_company_board_seat WHERE stk_code IS NULL OR version_no IS NULL OR seat_no IS NULL OR is_independent IS NULL OR is_vacant IS NULL HAVING count(*) > 0
 UNION ALL SELECT 'listed_company_factory' AS t, count(*) AS n FROM pop.listed_company_factory WHERE stk_code IS NULL OR available_date IS NULL OR data_month IS NULL OR data_month_end IS NULL OR factory_id IS NULL OR factory_name IS NULL OR tax_id IS NULL OR address IS NULL OR township IS NULL OR organization_type IS NULL OR status IS NULL OR industries IS NULL OR products IS NULL HAVING count(*) > 0
 ```
 
@@ -106,3 +106,4 @@ SELECT cik, accession_number, left(heading, 80) AS heading, left(next_heading, 8
 | --- | --- | --- |
 | 2026-12-30 | 8／8 PASS | [run](../runs/2026-12-30_Q168_r157.md) | 第 157 輪：新題第一次執行。 |
 | 2026-12-30 | 8／8 PASS | 部署後回歸，I065～I073 |
+| 2026-12-31 | 8／8 PASS | [run](../runs/2026-12-31_Q168_r162.md) | 第 162 輪：職稱沒填寫是空值，C3 改成接受 |

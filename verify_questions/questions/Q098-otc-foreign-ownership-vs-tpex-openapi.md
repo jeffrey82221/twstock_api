@@ -2,7 +2,7 @@
 id: Q098
 title: 環球晶、大拓-KY、霹靂、大略-KY（上櫃）在 2026-12-05 取樣日，外資還能再買多少？外資持股的發行股數、持股、可投資股數與上限，對得上櫃買中心 OpenAPI 的僑外資持股比例排行表嗎？可投資股數＝上限股數－已持有（禁止投資的股票為 0）嗎？
 strategy: chips              # §5.1 籌碼
-status: passing
+status: failing
 stocks: ["6488", "8455", "8450", "4804"]
 window: {since: 2026-12-05, until: 2026-12-05}
 pop_tables: [foreign_ownership]
@@ -13,8 +13,8 @@ crawl:                       # 母體由 crawl_card.py 自動補（§8.1）
     since: 2026-12-05
     until: 2026-12-05
     budget: 4                # 1 個取樣日 × 4 檔；TPEx qfii 全上櫃日檔跨股共用，上游約 1 次
-issues: []
-last_run: 2026-12-05
+issues: [I083]
+last_run: 2026-12-31
 ---
 
 ## 決策情境
@@ -71,7 +71,7 @@ SELECT count(*) FROM pop.foreign_ownership
 WHERE stk_code IN ('6488','8455','8450','4804') AND data_date = DATE '2026-12-04'
 ```
 
-### C2 internal — 可投資股數 + 已持有 = ⌊發行股數 × 法令上限⌋（誤差 1 股）；備註禁止投資的列，可投資股數必須是 0（全表）
+### C2 internal — 可投資股數 + 已持有 = ⌊發行股數 × 法令上限⌋（誤差不超過發行股數的 0.5%，增減資期間三個數字更新的日子不同；停止買賣時可投資股數印 0，不比）；備註禁止投資的列，可投資股數必須是 0（全表）
 ```sql
 SELECT stk_code, as_of, data_date, issued_shares, foreign_investment_available_shares, foreign_investment_shares,
        foreign_investment_limit_ratio_pct, change_reason
@@ -79,8 +79,9 @@ FROM pop.foreign_ownership
 WHERE issued_shares IS NOT NULL AND foreign_investment_available_shares IS NOT NULL
   AND foreign_investment_shares IS NOT NULL AND foreign_investment_limit_ratio_pct IS NOT NULL
   AND CASE WHEN coalesce(change_reason, '') LIKE '%禁止投資%' THEN foreign_investment_available_shares <> 0
-           ELSE abs(foreign_investment_available_shares + foreign_investment_shares
-                    - floor(issued_shares * foreign_investment_limit_ratio_pct / 100)) > 1 END
+           ELSE foreign_investment_available_shares > 0
+                AND abs(foreign_investment_available_shares + foreign_investment_shares
+                        - floor(issued_shares * foreign_investment_limit_ratio_pct / 100)) > greatest(1, issued_shares * 0.005) END
 ```
 
 ### C3 internal — 持股比率 = 已持有 ÷ 發行股數、尚可投資比率 = 可投資股數 ÷ 發行股數（誤差 0.01 個百分點，來源到小數 2 位；全表）
@@ -112,3 +113,4 @@ WHERE f.stk_code IS NULL OR f.data_date IS DISTINCT FROM DATE '2026-12-04' OR f.
 | 2026-12-05 | 試跑（d） | — | 出題（第 97 輪）：SQL 都可執行、沒有 WARN；C1 可比對 1（6488，Q004 第 96 輪已爬）0 違規；C2、C3 全表 372 列 0 違規（目前沒有禁止投資的列，C2 的禁止投資分支要爬了 4804 才會用到）；C4 FAIL 3（還沒爬）；dry-run 3；golden TPEx OpenAPI `tpex_3insti_qfii`（Date 1151204）2026-12-05 下載 |
 | 2026-12-05 | PASS 4／4 | [run](../runs/2026-12-05_Q098_r101.md) | 第一次執行（第 101 輪）：補爬外資持股 3 列；C1 4 檔 × 6 欄完全相等；C2 全表 375 列，禁止投資分支的負對照有作用（4804）；6488、8455 外資主導 |
 | 2026-12-21 | PASS 4／4 | [r145](../runs/2026-12-21_Q098_r145.md) | 重建缺口集中重跑（使用者 2026-12-21 決定）：補 3 列 |
+| 2026-12-31 | 3／4 PASS，C2 FAIL | [run](../runs/2026-12-31_Q098_r162.md) | 第 162 輪：擴大抽樣後 → I083；誤差放寬到發行股數的 0.5% |

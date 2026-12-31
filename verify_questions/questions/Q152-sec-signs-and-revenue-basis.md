@@ -2,13 +2,13 @@
 id: Q152
 title: 用 SEC 財報比較各公司的成長與獲利時，數字的正負號和營收口徑是對的嗎？
 strategy: growth              # §5.1 成長
-status: failing
+status: passing
 stocks: []
 window: {since: 2009-07-01}
 pop_tables: [sec_financial, sec_filing, sec_event, openfun_company_version, company_basic_info_list]
 crawl: []                    # 唯讀：只檢查已載入的列
-issues: [I066, I080]
-last_run: 2026-12-30
+issues: []
+last_run: 2026-12-31
 ---
 
 ## 決策情境
@@ -93,3 +93,4 @@ WHERE abs(b.paid_in_capital::NUMERIC / nullif(v.paid_in_capital, 0) - 1) > 0.2
 | 2026-12-29 | 4／8 PASS，C2、C3、C4、C5 FAIL | [run](../runs/2026-12-29_Q152_r153.md) | 第 153 輪：新題第一次執行。C2～C5 抓到同一類問題 → 開 [I066](../issues/I066-sec-sign-errors-and-revenue-before-eliminations.md)。C1 原版多 1 列（Google Inc. 的舊登記號），排除後 PASS。 |
 | 2026-12-30 | 8／8 PASS | 部署後回歸，I065～I073 |
 | 2026-12-31 | 7／8 PASS，C7 FAIL | [run](../runs/2026-12-31_Q152_r161.md) | 第 161 輪：C7 拿掉 6969、7812 的例外後抓到 33 列 → [I080](../issues/I080-authorized-capital-kept-after-it-was-withdrawn.md) |
+| 2026-12-31 | 8／8 PASS | [run](../runs/2026-12-31_Q152_r162.md) | 第 162 輪：I080 部署後通過 |

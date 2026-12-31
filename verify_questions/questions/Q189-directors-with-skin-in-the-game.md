@@ -2,12 +2,12 @@
 id: Q189
 title: 董事長和大股東持股高的公司值得投資嗎？董監持股的數字可靠嗎？
 strategy: 體質
-status: failing
+status: passing
 stocks: []
 window: {}
 pop_tables: [openfun_company_board_seat, openfun_company_version]
 crawl: []                    # 唯讀：只用已載入的列
-issues: [I077, I078]
+issues: []
 last_run: 2026-12-31
 ---
 
@@ -89,3 +89,4 @@ SELECT count(*) AS comparable FROM pop.openfun_company_board_seat WHERE is_indep
 | 日期 | 結果 | 紀錄 | 說明 |
 | --- | --- | --- | --- |
 | 2026-12-31 | 6／8 PASS，C4、C5 FAIL | [run](../runs/2026-12-31_Q189_r161.md) | 第 161 輪：新題第一次執行；I077、I078 |
+| 2026-12-31 | 8／8 PASS | [run](../runs/2026-12-31_Q189_r162.md) | 第 162 輪：I077、I078 部署後通過 |

@@ -2,12 +2,12 @@
 id: Q182
 title: 美股第四季的單季營收是加速還是轉弱？每一季的數字是那一季的嗎？
 strategy: quality
-status: failing
+status: passing
 stocks: []
 window: {}
 pop_tables: [sec_financial, sec_filing]
 crawl: []                    # 唯讀：只用已載入的列
-issues: [I076]
+issues: []
 last_run: 2026-12-31
 ---
 
@@ -87,3 +87,4 @@ WHERE abs(a.eps - a.before) >= 0.1 AND abs(a.before - a.own) <= 0.01 + 0.05 * ab
 | 2026-12-30 | 4／5 PASS | [run](../runs/2026-12-30_Q182_r160_deploy.md) | I075、I076 部署並重載後。C2 FAIL（110 → 12 列）；C2 加強後（同日）是 29 列 |
 | 2026-12-31 | 4／8 PASS | [run](../runs/2026-12-31_Q182_r160_column.md) | 再加 C7（2 列）、C8（15 列），都 FAIL，等同一個修復 |
 | 2026-12-31 | 4／6 PASS | [run](../runs/2026-12-31_Q182_r160_column.md) | 新增 C6。C2（29 列）、C6（22 列）FAIL，等 I076 的後續修復部署 |
+| 2026-12-31 | 8／8 PASS | [run](../runs/2026-12-31_Q182_r162.md) | 第 162 輪：I076 部署後通過 |

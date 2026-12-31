@@ -7,7 +7,7 @@ stocks: []
 window: {}
 pop_tables: [delisted_company_list, listed_company_list, ohlcv_daily_current, ohlcv_daily, company_basic_info_list]
 crawl: []                    # 唯讀：只用已載入的列
-issues: [I079]
+issues: [I081]
 last_run: 2026-12-31
 ---
 
@@ -105,3 +105,4 @@ SELECT max(l.trade_date) AS wanted, (SELECT max(trade_date) FROM pop.ohlcv_daily
 | 日期 | 結果 | 紀錄 | 說明 |
 | --- | --- | --- | --- |
 | 2026-12-31 | 11／12 PASS，C7 FAIL | [run](../runs/2026-12-31_Q191_r161.md) | 第 161 輪：新題第一次執行；I079 |
+| 2026-12-31 | 11／12 PASS，C6 FAIL | [run](../runs/2026-12-31_Q191_r162.md) | 第 162 輪：C7 通過（I079 關閉）；C6 → I081 |

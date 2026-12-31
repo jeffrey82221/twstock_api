@@ -2,12 +2,12 @@
 id: Q157
 title: 台股財報的年增率、查核比對和公司名稱，跟它們的來源欄位一致嗎？
 strategy: quality              # §5.1 體質
-status: passing
+status: failing
 stocks: []
 window: {}
 pop_tables: [financial_analysis, monthly_revenue, monthly_revenue_twse, mops_quarterly_financials, dividend_yfinance, financial_quarterly_yfinance, company_basic_info_list, company_valuation, foreign_ownership, sbl_history]
 crawl: []                    # 唯讀：只檢查已載入的列
-issues: []
+issues: [I082]
 last_run:
 ---
 
@@ -59,15 +59,15 @@ WHERE lt_fund_to_ppe_ratio <= 0 OR abs(cash_flow_ratio) > 2000 OR abs(cash_flow_
    OR (cash_flow_ratio < 0 AND cash_reinvestment_ratio > 0.5) OR (interest_coverage < 0 AND pretax_profit_to_capital_ratio > 1)
 ```
 
-### C6 consistency — internal — 每張表的股票名稱和市場別，跟公司基本資料相同（改過名的公司除外）
+### C6 consistency — internal — 每張表的股票名稱和市場別，跟公司基本資料相同（名稱只比最近 180 天的列，之前可能是舊名）
 ```sql
 WITH n AS (
   SELECT 'financial_analysis' AS t, stk_code, company_name AS name, market FROM pop.financial_analysis WHERE company_name IS NOT NULL
   UNION SELECT 'mops_quarterly_financials', stk_code, company_name, market FROM pop.mops_quarterly_financials WHERE company_name IS NOT NULL
-  UNION SELECT 'company_valuation', stk_code, stock_name, NULL FROM pop.company_valuation WHERE stock_name IS NOT NULL
-  UNION SELECT 'foreign_ownership', stk_code, stock_name, NULL FROM pop.foreign_ownership WHERE stock_name IS NOT NULL
-  UNION SELECT 'institutional_net_buy_sell', stk_code, stock_name, NULL FROM pop.institutional_net_buy_sell WHERE stock_name IS NOT NULL
-  UNION SELECT 'sbl_history', stk_code, stock_name, NULL FROM pop.sbl_history WHERE stock_name IS NOT NULL)
+  UNION SELECT 'company_valuation', stk_code, stock_name, NULL FROM pop.company_valuation WHERE stock_name IS NOT NULL AND as_of > CURRENT_DATE - 180
+  UNION SELECT 'foreign_ownership', stk_code, stock_name, NULL FROM pop.foreign_ownership WHERE stock_name IS NOT NULL AND as_of > CURRENT_DATE - 180
+  UNION SELECT 'institutional_net_buy_sell', stk_code, stock_name, NULL FROM pop.institutional_net_buy_sell WHERE stock_name IS NOT NULL AND as_of > CURRENT_DATE - 180
+  UNION SELECT 'sbl_history', stk_code, stock_name, NULL FROM pop.sbl_history WHERE stock_name IS NOT NULL AND as_of > CURRENT_DATE - 180)
 SELECT n.*, b.short_name, b.market AS basic_market FROM n JOIN pop.company_basic_info_list b USING (stk_code)
 WHERE (translate(n.name, ' *　', '') <> translate(b.short_name, ' *　', '') AND strpos(b.company_name, translate(n.name, ' *　', '')) = 0)
    OR (n.market IN ('sii', '上市') AND b.market <> '上市') OR (n.market IN ('otc', '上櫃') AND b.market <> '上櫃')
@@ -103,3 +103,4 @@ UNION ALL SELECT stk_code, as_of::text FROM pop.company_valuation WHERE pbr > 0 
 | 日期 | 結果 | 紀錄 |
 | --- | --- | --- |
 | 2026-12-29 | 9／9 PASS | [run](../runs/2026-12-29_Q157_r155.md) | 第 155 輪：新題第一次執行。 |
+| 2026-12-31 | 8／9 PASS，C6 FAIL | [run](../runs/2026-12-31_Q157_r162.md) | 第 162 輪：擴大抽樣後 1 列亂碼 → I082；名稱只比最近 180 天 |

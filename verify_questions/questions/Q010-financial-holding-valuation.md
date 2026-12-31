@@ -29,7 +29,7 @@ crawl:                       # 2026-12-05 起寫成「從空資料庫也能跑�
     since: 2022-01-01
     budget: 60               # 約 19 季 × 3 檔（MOPS 上限 60）
 issues: []
-last_run: 2026-12-21
+last_run: 2026-12-31
 ---
 
 ## 決策情境
@@ -177,10 +177,10 @@ WHERE stk_code IN ('2882','2891','2886') AND as_of >= DATE '2023-11-05'
 SELECT stk_code, as_of FROM pop.raw_foreign_ownership WHERE foreign_ownership IS NULL
 ```
 
-### C7 timeliness — 外資持股的資料日不晚於 as_of、落後不超過 12 天（全表；春節最長休市約 9 個交易日，同 Q001 C5 門檻；I037 修後當天未公布會回溯到前一交易日）
+### C7 timeliness — 外資持股的資料日不晚於 as_of、落後不超過 12 天（全表；春節最長休市約 9 個交易日，同 Q001 C5 門檻；I037 修後當天未公布會回溯到前一交易日；剛掛牌 62 天內官方表還沒列的除外）
 ```sql
-SELECT stk_code, as_of, data_date FROM pop.foreign_ownership
-WHERE data_date IS NULL OR data_date > as_of OR as_of - data_date > 12
+SELECT stk_code, as_of, data_date FROM pop.foreign_ownership f
+WHERE (data_date IS NULL AND NOT EXISTS (SELECT 1 FROM pop.company_basic_info_list b WHERE b.stk_code = f.stk_code AND f.as_of - b.listing_date BETWEEN 0 AND 62)) OR data_date > as_of OR as_of - data_date > 12
 ```
 
 ## 已知限制
@@ -195,3 +195,4 @@ WHERE data_date IS NULL OR data_date > as_of OR as_of - data_date > 12
 | 2026-12-05 | PASS 5／5 | [run](../runs/2026-12-05_Q010.md) | 資料庫清空後第一次執行；C2 可比對 74、不可判定 40；2891 PER 128% 中位數 → 不追價；補爬發現 [I037](../issues/I037-mi-qfiis-today-empty-body-frozen.md) |
 | 2026-12-05 | PASS 7／7 | [run](../runs/2026-12-05_Q010_r84.md) | 第 84 輪修復同步：I037 修後重跑並關單；新增 C6（外資持股 raw NULL，全表）、C7（資料日落後 ≤ 12 天，全表）；C2 可比對 77、不可判定 37 |
 | 2026-12-21 | PASS 7／7 | [r138](../runs/2026-12-21_Q010_r138.md) | 輪替重跑（重建後）：補 319 列重建缺口；2891 → 不追價 |
+| 2026-12-31 | 7／7 PASS | [run](../runs/2026-12-31_Q010_r162.md) | 第 162 輪：C7 接受剛掛牌、官方表還沒列的公司 |
