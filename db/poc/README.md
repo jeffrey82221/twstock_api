@@ -745,6 +745,14 @@ ESTIMATE_OBSERVE_MINUTES=60 .venv/bin/python db/poc/scripts/estimate_seed_fill_a
 | `close_price` … `dps` | NUMERIC | `MarketValuationConstituent` 其餘反推數值欄位 | `company_valuation.constituent.*` |
 | `financial_report_period` | TEXT | BWIBBU「財報年/季」（民國，例 `115/2`）：PER／PBR 用的財報基準；上櫃（TPEx peQryDate）2025-01-02 起才有，`115Q3` 正規化成 `115/3`，之前為 NULL（I025、I055） | `company_valuation.constituent.financial_report_period` |
 | `dividend_year` | TEXT | 「股利年度」：殖利率用的股利年度（I025） | `company_valuation.constituent.dividend_year` |
+| `basis_reference_date` | DATE | 比較基準日：財報季底或之前最近的交易日；沒有財報年/季時為 NULL（I087） | `company_valuation.constituent.basis_reference_date` |
+| `shares_change_ratio` | NUMERIC | 當天發行股數 ÷ 基準日發行股數 | `company_valuation.constituent.shares_change_ratio` |
+| `shares_status` | TEXT | `ok`、`changed`（差 20% 以上）、`suspect`（官方股數很可能多打或少打一位，市值不可用）、`unknown` | `company_valuation.constituent.shares_status` |
+| `per_basis_status` | TEXT | 本益比：`ok`、`shares_changed`、`eps_moved_5x`、`unknown`、`no_value` | `company_valuation.constituent.per_basis_status` |
+| `pbr_basis_status` | TEXT | 淨值比：`ok`、`shares_changed`、`unknown`、`no_value` | `company_valuation.constituent.pbr_basis_status` |
+| `dividend_yield_basis_status` | TEXT | 殖利率：`ok`、`shares_changed`、`dividend_exceeds_price`、`unknown`、`no_value` | `company_valuation.constituent.dividend_yield_basis_status` |
+
+- **選股前先看 `*_basis_status`（I087）**：公司股數大幅變動後，官方的每股盈餘、每股淨值、每股股利不會同一天換成新股數，比率可能差好幾倍。官方原值不改，`ok` 以外都要先查證。上櫃 2025 年以前沒有財報年/季，一律是 `unknown`。
 
 - **`eps_ttm` 不一定等於公司公告的 EPS（verify_questions I020）**：`eps_ttm` = 收盤價 ÷ TWSE PER。TWSE 的 PER 分母是「近四季稅後淨利（未扣特別股股利）÷（普通股＋特別股股數，即實收資本額 ÷ 10）」，公告的基本 EPS 是「扣掉特別股股利 ÷ 普通股」。沒有特別股的公司兩者相同（2330、2886 比值 1.000），有特別股的金控偏低（2882 0.930–0.948、2881 0.926–0.936、2891 0.979–0.981）。比對 MOPS EPS 時，比值的下限是普通股 ÷（實收資本額 ÷ 10），見 Q010 C2。
 

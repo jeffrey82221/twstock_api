@@ -54,6 +54,7 @@ import calendar
 import gzip
 import json
 import logging
+import math
 import re
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -414,6 +415,66 @@ def derive_per_share(
 
 
 # =============================================================================
+# 三個比率的每股基準能不能用（I087）
+# =============================================================================
+
+# 官方的每股盈餘、每股淨值、每股股利各自在不同時間換成新股數。增資、配股後通常等到下一季財報才更新，減資多半立刻調整，
+# 所以不能只看股數有沒有變，要同時看每股值有沒有跟著變。門檻用 2017–2026 全市場日檔驗證，見 fixes/I087.md。
+SHARES_CHANGED = 1.2            # 股數和財報季底差 20% 以上才算變動
+SHARES_SUSPECT = 5.0            # 股數差 5 倍以上、股價卻沒有反向變動：官方股數多一位或少一位
+EPS_MOVED = 5.0                 # 股數沒變、每股盈餘卻差 5 倍以上：多半是真的盈餘變動，少數是換股前先換成新股數
+_ADJUSTED_WITHIN = 1.5          # 每股值 × 股數的變動在 1.5 倍以內 = 官方已換成新股數
+
+
+def report_quarter_end(period: Optional[str]) -> Optional[date]:
+    """「財報年/季」`115/2` → 2026-06-30；空值或認不得的格式回 None。"""
+    m = re.fullmatch(r"(\d{2,3})/([1-4])", (period or "").strip())
+    if not m:
+        return None
+    month = int(m.group(2)) * 3
+    year = int(m.group(1)) + 1911
+    return date(year, month, calendar.monthrange(year, month)[1])
+
+
+def _follows_shares(value_ratio: float, shares_ratio: float) -> bool:
+    """每股值的變動比較接近「股數變幾倍就除以幾倍」，而不是「沒有動」。"""
+    off = abs(math.log(value_ratio * shares_ratio))
+    return off < abs(math.log(value_ratio)) and off <= max(math.log(_ADJUSTED_WITHIN), abs(math.log(shares_ratio)) / 2)
+
+
+def basis_status(now: dict, reference: Optional[dict], shares_ratio: Optional[float]) -> dict[str, Optional[str]]:
+    """四個標示：股數，以及本益比、淨值比、殖利率的每股基準。官方原值不改。
+
+    `now`、`reference`（財報季底那個交易日）是 `build_constituent_row` 的列。
+    """
+    keys = {"per_basis_status": "eps_ttm", "pbr_basis_status": "bvps", "dividend_yield_basis_status": "dps"}
+    changed = shares_ratio is not None and abs(math.log(shares_ratio)) >= math.log(SHARES_CHANGED)
+    shares = "unknown" if shares_ratio is None else "changed" if changed else "ok"
+    if changed and reference is not None and abs(math.log(shares_ratio)) >= math.log(SHARES_SUSPECT):
+        price_ratio = now["close_price"] / reference["close_price"]
+        if abs(math.log(price_ratio * shares_ratio)) > abs(math.log(price_ratio)):
+            shares, changed = "suspect", False
+    out: dict[str, Optional[str]] = {"shares_status": shares}
+    for status, key in keys.items():
+        value, before = now[key], (reference or {}).get(key)
+        if value is None:
+            out[status] = "no_value"
+        elif key == "dps" and value > now["close_price"]:
+            out[status] = "dividend_exceeds_price"
+        elif shares == "unknown":
+            out[status] = "unknown"
+        elif key == "eps_ttm" and not changed and before and abs(math.log(value / before)) >= math.log(EPS_MOVED):
+            out[status] = "eps_moved_5x"
+        elif not changed or value == 0:
+            out[status] = "ok"
+        elif not before:
+            out[status] = "unknown"
+        else:
+            out[status] = "ok" if _follows_shares(value / before, shares_ratio) else "shares_changed"
+    return out
+
+
+# =============================================================================
 # 單股層級：反推每股資料 + 估市值 → constituent row
 # =============================================================================
 
@@ -653,6 +714,44 @@ async def _basic_with_shares_on(code: str, row: Optional[dict], d: date, market:
     return {**(row or {}), "paid_in_capital": shares * PAR_VALUE}, True
 
 
+async def _shares_on_or_before(d: date, market: str) -> tuple[Optional[date], dict[str, dict]]:
+    """d 或之前最近一個交易日的發行股數日檔。非交易日的日檔是空的，往前找；上游失敗直接傳遞。"""
+    from . import foreign_ownership_source as fo
+    otc = market == "上櫃"
+    fetch, source, what = ((fo._fetch_tpex_day, "TPEx", "qfii") if otc else (fo._fetch_day, "TWSE", "MI_QFIIS"))
+    floor = max(fo.TPEX_MIN_DATE if otc else fo.MIN_DATE, d - timedelta(days=MAX_LOOKBACK_DAYS))
+    while d >= floor:
+        rows = await attempt_within(source, f"{what} {d.isoformat()}", lambda day=d: fetch(day),
+                                    timeout_s=ATTEMPT_TIMEOUT_S, attempts=2)
+        if rows:
+            return d, rows
+        d -= timedelta(days=1)
+    return None, {}
+
+
+async def _with_basis_status(c: dict, data_date: date, market: str, shares_from_date: bool) -> dict:
+    """加上 I087 的欄位。每季只多讀一次財報季底的股數與估值日檔（全市場共用磁碟 cache）。"""
+    quarter_end = report_quarter_end(c["financial_report_period"])
+    ref_date = shares_ratio = reference = None
+    if quarter_end is not None and quarter_end <= data_date and shares_from_date:
+        ref_date, day = await _shares_on_or_before(quarter_end, market)
+        before = (day.get(c["stk_code"]) or {}).get("issued_shares")
+        if before:
+            shares_ratio = c["estimated_shares"] / before
+            fetch = _fetch_tpex_pe_day if market == "上櫃" else _fetch_twse_bwibbu_day
+            payload = await fetch(ref_date)
+            if payload is None:
+                raise UpstreamFetchError(f"valuation table for {ref_date.isoformat()} failed")
+            reference, _ = build_constituent_row(
+                c["stk_code"], payload.get(c["stk_code"]) or {}, {"paid_in_capital": before * PAR_VALUE})
+    return {
+        **c,
+        "basis_reference_date": ref_date.isoformat() if ref_date else None,
+        "shares_change_ratio": round(shares_ratio, 4) if shares_ratio else None,
+        **basis_status(c, reference, shares_ratio),
+    }
+
+
 async def get_market_valuation_summary(d: date, sample_size: int = 5) -> dict:
     """取得 d 當日（或之前最近交易日）全市場 PER / 殖利率 / 股價淨值比彙總。
 
@@ -800,7 +899,7 @@ async def _company_valuation(code: str, d: date) -> dict:
         c, reason = build_constituent_row(code, prev_payload[code], shares_basic)
     if c is None:
         return _result(False, reason, data_date)
-    return _result(True, None, data_date, c)
+    return _result(True, None, data_date, await _with_basis_status(c, data_date, market, shares_from_date))
 
 
 # =============================================================================

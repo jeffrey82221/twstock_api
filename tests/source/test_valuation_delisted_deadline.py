@@ -135,16 +135,17 @@ def test_hanging_upstream_fails_within_budget_and_is_named(upstream, caplog, tmp
 
 @pytest.mark.parametrize("call, name, source", CASES)
 def test_one_timeout_then_success_returns_the_same_result(upstream, monkeypatch, tmp_path, call, name, source):
-    upstream()
+    normal = upstream()
     expected, _ = run(call)
     assert expected["found"] and "error" not in expected
+    asked = normal.count(name)          # 有財報年/季時會多讀一次季底的日檔（I087）
     for module in (vs, fo, ohlcv):
         monkeypatch.setattr(module, "CACHE_ROOT", tmp_path / "again" / module.__name__)
     calls = upstream(**{name: ["hang", "ok"]})
     calls.clear()
     out, elapsed = run(call)
     assert out == expected
-    assert calls.count(name) == 2 and elapsed <= 11
+    assert calls.count(name) == asked + 1 and elapsed <= 11
 
 
 def test_slow_but_normal_otc_download_survives_one_timeout(upstream):
