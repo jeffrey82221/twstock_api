@@ -4,7 +4,7 @@ title: 公司上市或改名後，基本資料還是舊的
 severity: S3
 dimension: 及時性、可取得性
 layer: L6（母體種子只新增，不更新）
-status: diagnosed
+status: closed
 pop_tables: [raw_company_info, company_basic_info_list, listed_company_list]
 seeds: [company_list, listed_company_list]
 found_by: [Q191（第 162 輪，更新現行名單後）]
@@ -36,3 +36,5 @@ SELECT l.stk_code, l.company_name, r.basic->>'found' AS found FROM pop.listed_co
 ## 重爬與驗證
 
 重載 `company_list` 的 3708、6599、6870、7762、7881，新增 7874；重跑 Q066、Q162、Q191。等使用者同意。
+
+2026-12-31：重載 6 家；`company_list` 與 `company_basic_info_list` 兩層都要換，只換第一層不會更新。Q066、Q162、Q191 全部通過；維護工具見 PR #149，關閉。

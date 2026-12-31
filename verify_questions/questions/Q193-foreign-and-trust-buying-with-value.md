@@ -2,12 +2,12 @@
 id: Q193
 title: 外資與投信同一天買超、股價淨值比又低的公司，可以買嗎？
 strategy: 籌碼
-status: failing
+status: passing
 stocks: []
 window: {since: 2004-02-11, until: 2026-12-31}
 pop_tables: [institutional_net_buy_sell, institutional_monthly_list, foreign_ownership, company_valuation, ohlcv_daily, company_basic_info_list]
 crawl: []                    # 第 162 輪的分層抽樣（425 家 × 4 個月），唯讀
-issues: [I082, I084]
+issues: []
 last_run: 2026-12-31
 ---
 
@@ -80,3 +80,4 @@ UNION ALL SELECT 'company_valuation', stk_code, stock_name, data_date FROM pop.c
 | 日期 | 結果 | 紀錄 | 說明 |
 | --- | --- | --- | --- |
 | 2026-12-31 | 4／6 PASS，C1、C6 FAIL | [run](../runs/2026-12-31_Q193_r162.md) | 第 162 輪：新題第一次執行 |
+| 2026-12-31 | 6／6 PASS | [run](../runs/2026-12-31_Q193_r163.md) | 第 163 輪：I082、I084 修復後通過 |

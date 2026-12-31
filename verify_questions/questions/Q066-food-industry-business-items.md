@@ -2,7 +2,7 @@
 id: Q066
 title: 上市食品工業公司中，營業項目登記食品什貨零售（F203010）的比例是否過半？母體對得上 TWSE ISIN、基本資料都拿得到、營業項目沒有互相矛盾的重複嗎？
 strategy: industry           # §5.1 產業
-status: failing
+status: passing
 stocks: []                   # 母體題：上市食品工業（industry_code 02），2026-12-05 TWSE ISIN 24 家
 window: {since: 2026-12-05, until: 2026-12-05}
 pop_tables: [company_basic_info_list, company_business_items, raw_company_info]
@@ -13,7 +13,7 @@ crawl:                       # 自足（README §10.7 第 6 步）：不等全�
   - seed: company_basic_info_list
     filters: {stk_code: ["1201", "1203", "1210", "1213", "1215", "1216", "1217", "1218", "1219", "1220", "1225", "1227", "1229", "1231", "1232", "1233", "1234", "1235", "1236", "1256", "1702", "1737", "7780", "7791"]}
     budget: 24               # 經濟部商工登記＋TWSE 基本資料；連帶 company_business_items
-issues: [I081]
+issues: []
 last_run: 2026-12-31
 ---
 
@@ -116,3 +116,4 @@ WHERE code !~ '^[A-Z][A-Z0-9][0-9]{5}$'
 | 2026-12-05 | PASS 5／5 | [run](../runs/2026-12-05_Q066.md) | 第一次執行；crawl 改成自足（24 家）；17／24 = 70.8% → 列入通路比較組；C1 可比對 24、C2 1,988 |
 | 2026-12-21 | PASS 5／5 | [r144](../runs/2026-12-21_Q066_r144.md) | 重建缺口集中重跑（使用者 2026-12-21 決定）：補 0 列 |
 | 2026-12-31 | 4／5 PASS，C2 FAIL | [run](../runs/2026-12-31_Q066_r162.md) | 第 162 輪：更新名單後 3 家新上櫃公司查無 → I081 |
+| 2026-12-31 | 5／5 PASS | [run](../runs/2026-12-31_Q066_r163.md) | 第 163 輪：I081 更新後通過 |

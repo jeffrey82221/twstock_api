@@ -4,7 +4,7 @@ title: 外資持股表的公司名稱有亂碼
 severity: S4
 dimension: 有效性
 layer: L1（`app/foreign_ownership_source.py`、`app/sources.py`）
-status: diagnosed
+status: closed
 pop_tables: [foreign_ownership]
 seeds: [foreign_ownership_monthly_list]
 found_by: [Q157（第 162 輪，擴大抽樣後）]
@@ -35,3 +35,5 @@ SELECT stk_code, stock_name, data_date FROM pop.foreign_ownership WHERE strpos(s
 ## 重爬與驗證
 
 修復見 [PR #147](https://github.com/jeffrey82221/twstock_api/pull/147)。上線後重載名稱有亂碼的 5 列，重跑 Q157、Q193。
+
+2026-12-31：已部署（5002 更新到 `456ddb9`）並處理資料。Q157、Q193 C6 通過，關閉。

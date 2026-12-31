@@ -2,12 +2,12 @@
 id: Q157
 title: 台股財報的年增率、查核比對和公司名稱，跟它們的來源欄位一致嗎？
 strategy: quality              # §5.1 體質
-status: failing
+status: passing
 stocks: []
 window: {}
 pop_tables: [financial_analysis, monthly_revenue, monthly_revenue_twse, mops_quarterly_financials, dividend_yfinance, financial_quarterly_yfinance, company_basic_info_list, company_valuation, foreign_ownership, sbl_history]
 crawl: []                    # 唯讀：只檢查已載入的列
-issues: [I082]
+issues: []
 last_run:
 ---
 
@@ -104,3 +104,4 @@ UNION ALL SELECT stk_code, as_of::text FROM pop.company_valuation WHERE pbr > 0 
 | --- | --- | --- |
 | 2026-12-29 | 9／9 PASS | [run](../runs/2026-12-29_Q157_r155.md) | 第 155 輪：新題第一次執行。 |
 | 2026-12-31 | 8／9 PASS，C6 FAIL | [run](../runs/2026-12-31_Q157_r162.md) | 第 162 輪：擴大抽樣後 1 列亂碼 → I082；名稱只比最近 180 天 |
+| 2026-12-31 | 9／9 PASS | [run](../runs/2026-12-31_Q157_r163.md) | 第 163 輪：I082 重載後通過 |
