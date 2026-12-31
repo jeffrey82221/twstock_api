@@ -2422,7 +2422,7 @@ class UsHistoryBar(BaseModel):
     split_factor: float = Field(..., description="從第一個交易日累乘到當天的 `split_ratio`，定義同 `us_stock_daily`。")
     total_return_factor: float = Field(..., description="同上，再加上股利再投入。兩天的 `close × total_return_factor` 相除就是含息報酬。")
     return_status: Literal["ok", "value_missing", "dividend_gap", "dividend_doubtful", "unclassified"] = Field(
-        ..., description="當天的報酬能不能用。`value_missing`：分拆的價值不明；`dividend_gap`：按季配息的公司，這天前後應該有一筆股利但上游沒有（推估，沒有補值；事後才看得出來）；"
+        ..., description="當天的報酬能不能用。`value_missing`：分拆的價值不明；`dividend_gap`：按季配息的公司，這天前後 10 個交易日內應該有一筆股利但上游沒有（日期是推估的，沒有補值；事後才看得出來）；"
                          "`dividend_doubtful`：股利大於股價，沒有計入；`unclassified`：換成另一種股份，前後不可比較。")
     price_check: Literal["ok", "stale_close", "bad_range"] = Field(
         ..., description="`stale_close`：上游把前一天的收盤價當成今天的，收盤價不可用；`bad_range`：開盤或收盤超出最高最低價。")
