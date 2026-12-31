@@ -306,6 +306,14 @@ ESTIMATE_OBSERVE_MINUTES=60 .venv/bin/python db/poc/scripts/estimate_seed_fill_a
 125. [us_stock_coverage](#us_stock_coverage)
 126. [us_stock_valuation_daily](#us_stock_valuation_daily)
 127. [us_stock_valuation_basis](#us_stock_valuation_basis)
+128. [us_history_update_list](#us_history_update_list)
+129. [raw_us_history_price](#raw_us_history_price)
+130. [us_history_daily](#us_history_daily)
+131. [us_history_security](#us_history_security)
+132. [sp500_update_list](#sp500_update_list)
+133. [raw_sp500](#raw_sp500)
+134. [sp500_membership](#sp500_membership)
+135. [sp500_change](#sp500_change)
 
 ---
 
@@ -2933,3 +2941,157 @@ ESTIMATE_OBSERVE_MINUTES=60 .venv/bin/python db/poc/scripts/estimate_seed_fill_a
 | `newest_accession` / `newest_form` | TEXT | 當時最新一份申報 | `bases[].newest_accession/newest_form` |
 | `net_income_status` / `revenue_status` / `equity_status` / `diluted_shares_status` | TEXT | 各數字的狀態 | `bases[].*_status` |
 | `change_type` / `available_date` / `obtained_date` | TEXT / DATE / DATE | 版本、台灣可得日、計算日 | `bases[].change_type/available_date` |
+
+---
+
+## us_history_update_list
+
+- **上游 SQL**：無（DAG 根節點 seed，rule 2 例外，同 `us_stock_update_list`）
+- **HTTP API endpoint**：[`/api/us-history/updates`](../../app/main.py)（`app/us_history_source.py`；只讀 API 主機上已建立的資料，不打上游）
+- **用途**：沒有存活者偏差的美股研究。`us_stock_daily` 只有現在還在的 231 個代號，這裡包含已下市的公司。兩者來源不同，互不覆蓋。
+- **來源與授權**：
+  - 日線、分割、股利：DoltHub [`post-no-preference/stocks`](https://www.dolthub.com/repositories/post-no-preference/stocks)，**CC BY-SA 4.0**（要標明出處，衍生資料用相同方式分享）。日線取自 Hugging Face 上的副本 [`siddharthmb/stocks-ohlcv`](https://huggingface.co/datasets/siddharthmb/stocks-ohlcv)，那一頁沒有寫授權，所以檔案只存本機，repo 不放任何一列。
+  - 成分股：GitHub [`fja05680/sp500`](https://github.com/fja05680/sp500)，MIT。
+- **範圍**：2018 年以後曾是 S&P 500 成分股的公司，加 `us_stock_daily` 的代號，共 781 家；2018-01-02 到 2026-01-28（副本的最後一天）。要擴大到全市場，改 `us_history_source.in_scope` 與 `scope` 即可，檔案已經是全市場。
+- **不排程**（`pipeline.MANUAL_SEEDS`）。更新順序：
+  1. `python tools/us_history_update.py download`：版本固定在 `app/us_history_files.py`。日線 1.21 GB 一次；分割、股利、代號約 25 分鐘的小查詢。被拒絕就全部停止。
+  2. `python tools/us_history_update.py build`：約 30 秒，不連線。看輸出的「reason unknown」與「no price confirms」，查證後補進 `app/us_history_endings.csv`、`us_history_events.csv`、`us_history_renames.csv` 再執行一次。
+  3. 當天全部完成後才補 `sp500_update_list`（1 列）與本表，每次 20 列（`filters: {}`）。
+
+| 欄位 | 型別 | 中文描述 | 來源 |
+| --- | --- | --- | --- |
+| `security_id` | TEXT | 證券：第一個代號加第一個交易日，例 `FB-20180102` | `updates[].security_id` |
+| `obtained_date` | DATE | 本系統取得日（台北時間） | `updates[].obtained_date` |
+
+---
+
+## raw_us_history_price
+
+- **上游 SQL**：[us_history_update_list](#us_history_update_list)
+- **HTTP API endpoint**：`GET http://host.docker.internal:5002/api/us-history/updates/{security_id}/prices?obtained_date={obtained_date}`（只讀本機資料）
+
+| 欄位 | 型別 | 中文描述 | 來源 |
+| --- | --- | --- | --- |
+| `security_id` / `obtained_date` | TEXT / DATE | 同 seed | `us_history_update_list` |
+| `us_history_price` | JSONB | endpoint 回傳整包 JSON（`items[]`、`coverage[]`） | `custom.http_get_content(url)` |
+
+---
+
+## us_history_daily
+
+- **上游 SQL**：[raw_us_history_price](#raw_us_history_price)
+- **HTTP API endpoint**：無（純 JSON 攤平）
+- 主鍵 `(security_id, trade_date, obtained_date)`；取每個 `(security_id, trade_date)` 中 `obtained_date` 最大的一列。
+- **代號不是公司**：用 `security_id` 串接歷史。FB 改名 META 後 `security_id` 不變；COHR、IR、CZR 換給另一家公司後不同。改名清單在 [`app/us_history_renames.csv`](../../app/us_history_renames.csv)。
+- **報酬**：兩天的 `close × total_return_factor` 相除。因子定義同 `us_stock_daily`，從第一天的 1 開始，只含當天以前的事件。
+- **不可直接用的列**：
+  - `price_check = 'stale_close'`：2018-11-01、2018-11-06、2018-12-27、2019-02-14 上游把前一天的收盤價當成當天的，最高最低價是對的。
+  - `return_status`：`value_missing` 分拆的價值不明，跌幅不是真的虧損；`dividend_gap` 按季配息的公司這天前後應該有一筆股利但上游沒有，沒有補值；`unclassified` 換成另一種股份，前後不可比較。
+  - `days_since_previous > 1`：中間缺資料，這天的報酬是好幾天的。整個市場缺 8 天：2019-08-23、2019-09-17、2021-05-03、2021-05-14、2021-07-07、2021-07-08、2023-06-30、2024-03-25。
+- **股利漏失**：和 `us_stock_daily` 比對，約 2% 的股利沒有列出，其中約九成有 `dividend_gap` 標記。2020 年暫停配息又恢復的公司也會被標（誤報），所以它是懷疑，不是結論。
+- **破產**：停牌後的損失不在價格裡（SIVB 停在 2023-03-09）。回測要自己決定歸零的方式。
+- **分割**：上游的日期常是基準日或公告日，這裡放在價格實際反映的那天；價格沒有反映的不採用（`us_history_security.rejected_splits`）。
+- **成交量**：和 `us_stock_daily` 常差幾個百分點，不可混用。
+- **PIT**：`available_date` = 交易日的隔天（台北）；更正的版本從取得日起算。`dividend_gap` 是事後才看得出來的標記，不可當訊號。
+
+| 欄位 | 型別 | 中文描述 | 來源 JSON 路徑 |
+| --- | --- | --- | --- |
+| `security_id` / `trade_date` / `symbol` | TEXT / DATE / TEXT | 證券、交易日（美東）、當天的代號 | `items[].security_id/trade_date/symbol` |
+| `open` / `high` / `low` / `close` | NUMERIC | 當天實際成交價，美元；最低價上游是 0 時留空 | `items[].open/high/low/close` |
+| `volume` | BIGINT | 成交股數 | `items[].volume` |
+| `dividend` | NUMERIC | 除息日的每股股利 | `items[].dividend` |
+| `split_ratio` / `event_kind` | NUMERIC / TEXT | 分割比率；`share_split`、`spin_off`、`different_security` | `items[].split_ratio/event_kind` |
+| `split_factor` / `total_return_factor` | DOUBLE PRECISION | 累乘因子 | `items[].split_factor/total_return_factor` |
+| `return_status` / `price_check` | TEXT | 報酬、價格能不能用 | `items[].return_status/price_check` |
+| `days_since_previous` | INTEGER | 距離前一筆價格幾個交易日 | `items[].days_since_previous` |
+| `change_type` / `available_date` / `available_basis` | TEXT / DATE / TEXT | 版本與可得日 | `items[].change_type/available_date/available_basis` |
+| `obtained_date` | DATE | 本系統取得日 | `raw_us_history_price.obtained_date` |
+
+---
+
+## us_history_security
+
+- **上游 SQL**：[raw_us_history_price](#raw_us_history_price)
+- **HTTP API endpoint**：無（純 JSON 攤平）
+- 主鍵 `(security_id, obtained_date)`；取 `obtained_date` 最大的一列。
+- **用途**：分辨「下市或被併購」和「資料缺漏」。`end_status = 'ended_unknown'` 代表原因不明。
+- **`last_trade_date`** 只在有公司或交易所公告時才有值（[`app/us_history_endings.csv`](../../app/us_history_endings.csv)）。晚於 `last_date` 代表上游缺最後幾天（LLL）；早於代表最後幾筆不是交易所的成交（CHK、SBNY）。
+- **PIT**：整列都是取得日才知道的事，回測的決策不可使用。
+
+| 欄位 | 型別 | 中文描述 | 來源 JSON 路徑 |
+| --- | --- | --- | --- |
+| `security_id` / `name` / `symbols` | TEXT / TEXT / JSONB | 證券、公司名稱、用過的代號 | `coverage[].security_id/name/symbols` |
+| `sp500_member` | BOOLEAN | 是否曾是成分股 | `coverage[].sp500_member` |
+| `first_date` / `last_date` / `day_count` | DATE / DATE / INTEGER | 價格範圍與天數 | `coverage[].first_date/last_date/day_count` |
+| `end_status` | TEXT | `trading`、`acquired`、`bankruptcy`、`symbol_changed`、`ended_unknown` | `coverage[].end_status` |
+| `last_trade_date` / `end_index_date` / `end_source` | DATE / DATE / TEXT | 查證過的最後交易日、移出 S&P 500 的日子、來源網址 | `coverage[].last_trade_date/end_index_date/end_source` |
+| `missing_days` / `stale_close_days` | JSONB / INTEGER | 中間缺少的交易日、收盤價是前一天的天數 | `coverage[].missing_days/stale_close_days` |
+| `dividend_gap_days` / `rejected_splits` | JSONB | 推估漏了股利的日子、沒有採用的分割 | `coverage[].dividend_gap_days/rejected_splits` |
+| `obtained_date` | DATE | 本系統取得日 | `raw_us_history_price.obtained_date` |
+
+---
+
+## sp500_update_list
+
+- **上游 SQL**：無（DAG 根節點 seed，rule 2 例外，同上）
+- **HTTP API endpoint**：[`/api/us-history/updates`](../../app/main.py) 的 `sp500_updates`
+- 每一列是一份 1996 年起的完整清單。不排程，更新方式見 [us_history_update_list](#us_history_update_list)。
+
+| 欄位 | 型別 | 中文描述 | 來源 |
+| --- | --- | --- | --- |
+| `obtained_date` | DATE | 本系統取得日（台北時間） | `sp500_updates[].obtained_date` |
+
+---
+
+## raw_sp500
+
+- **上游 SQL**：[sp500_update_list](#sp500_update_list)
+- **HTTP API endpoint**：`GET http://host.docker.internal:5002/api/us-history/sp500/updates/{obtained_date}`（只讀本機資料）
+
+| 欄位 | 型別 | 中文描述 | 來源 |
+| --- | --- | --- | --- |
+| `obtained_date` | DATE | 同 seed | `sp500_update_list` |
+| `sp500` | JSONB | endpoint 回傳整包 JSON（`membership[]`、`changes[]`） | `custom.http_get_content(url)` |
+
+---
+
+## sp500_membership
+
+- **上游 SQL**：[raw_sp500](#raw_sp500)
+- **HTTP API endpoint**：無（純 JSON 攤平）
+- 主鍵 `(symbol, start_date, obtained_date)`；只用 `obtained_date` 最大的那一批。
+- **某日 D 的成分股與股價**：
+
+```sql
+SELECT m.symbol, m.company, p.close, p.return_status, p.price_check
+FROM pop.sp500_membership m
+LEFT JOIN pop.us_history_daily p ON p.security_id = m.security_id AND p.trade_date = DATE '2022-06-08'
+WHERE m.start_date <= DATE '2022-06-08' AND (m.end_date IS NULL OR m.end_date > DATE '2022-06-08')
+  AND m.obtained_date = (SELECT MAX(obtained_date) FROM pop.sp500_membership);
+```
+
+- 價格有多個版本時，再取 `available_date` 不晚於決策日、`obtained_date` 最大的一列。
+- **涵蓋**：2019 年起每年初的成分股都有價格；2018 年 1 月是 470／505，因為上游有些公司從 2018 年 4 月或 9 月才開始。
+- **PIT**：`available_date` = 生效日。公告通常早幾天，來源沒有全部列出。`end_date` 在那天以前還不知道；`security_id`、`price_days` 是事後整理。
+
+| 欄位 | 型別 | 中文描述 | 來源 JSON 路徑 |
+| --- | --- | --- | --- |
+| `symbol` / `company` | TEXT | 清單上的代號、公司名稱 | `membership[].symbol/company` |
+| `start_date` / `end_date` | DATE | 生效日；移除的生效日（當天已不是成分股），空白代表仍是 | `membership[].start_date/end_date` |
+| `security_id` / `price_days` | TEXT / INTEGER | 對應的證券、這段期間有價格的天數 | `membership[].security_id/price_days` |
+| `available_date` / `obtained_date` | DATE | 可得日、本系統取得日 | `membership[].available_date`、`raw_sp500.obtained_date` |
+
+---
+
+## sp500_change
+
+- **上游 SQL**：[raw_sp500](#raw_sp500)
+- **HTTP API endpoint**：無（純 JSON 攤平）
+- 主鍵 `(change_date, action, symbol, obtained_date)`；只用 `obtained_date` 最大的那一批。
+
+| 欄位 | 型別 | 中文描述 | 來源 JSON 路徑 |
+| --- | --- | --- | --- |
+| `change_date` / `action` | DATE / TEXT | 生效日；`add` 或 `remove` | `changes[].change_date/action` |
+| `symbol` / `company` / `related_symbol` | TEXT | 代號、公司、同一次異動的另一檔 | `changes[].symbol/company/related_symbol` |
+| `reason` / `note` / `source_url` | TEXT | 原因、說明、公告網址（較早的多半沒有） | `changes[].reason/note/source_url` |
+| `available_date` / `obtained_date` | DATE | 等於 `change_date`；本系統取得日 | `changes[].available_date`、`raw_sp500.obtained_date` |

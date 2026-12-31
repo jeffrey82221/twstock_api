@@ -104,6 +104,8 @@ RAW = {
                          {"symbol": "symbol", "news_month": "news_month", "obtained_date": "obtained_date"}),
     "raw_us_stock_price": ("us_stock_price", "us_stock_update_list", {"symbol": "symbol", "obtained_date": "obtained_date"}),
     "raw_us_stock_valuation": ("us_stock_valuation", "us_stock_update_list", {"symbol": "symbol", "obtained_date": "obtained_date"}),
+    "raw_us_history_price": ("us_history_price", "us_history_update_list", {"security_id": "security_id", "obtained_date": "obtained_date"}),
+    "raw_sp500": ("sp500", "sp500_update_list", {"obtained_date": "obtained_date"}),
     "raw_factory_registry": ("factory_registry", "factory_registry_snapshot_list", {"available_date": "available_date"}),
     "raw_market_material_info": ("material_info", "market_material_info_day_list", {"spoke_date": "spoke_date"}),
     # 同上：NULL 是沒有 Token、被限流或上游失敗（503）。

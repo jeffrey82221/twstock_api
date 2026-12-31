@@ -208,6 +208,17 @@ PIT_REGISTRY: dict[str, dict] = {
         rule="available_date＝交易日的隔天（美股收盤是台灣隔天凌晨，app/pit.py us_close_available_date）；上游更正的版本從取得日起算。"
              "open…close 是當天實際成交價；split_factor、total_return_factor 只含當天以前的事件，不隨之後的分割改變",
         raw="raw_us_stock_price", endpoint="/us-stock/updates"),
+    "us_history_daily": dict(kind="event_key", event="trade_date", known="available_date", known_src="column",
+        rule="同 us_stock_daily：available_date＝交易日的隔天，更正的版本從取得日起算；兩個因子只含當天以前的事件。"
+             "return_status = dividend_gap 是事後才看得出來的品質標記，不可當訊號",
+        raw="raw_us_history_price", endpoint="/us-history/updates"),
+    "us_history_security": dict(kind="event_key", event="last_date", known="obtained_date", known_src="column",
+        rule="整列是取得日才知道的事（哪天下市、原因），回測的決策不可使用", raw="raw_us_history_price", endpoint="/us-history/updates"),
+    "sp500_membership": dict(kind="event_key", event="start_date", known="available_date", known_src="column",
+        rule="available_date＝生效日（公告通常早幾天，來源沒有全部列出）。end_date 在那天以前還不知道；security_id、price_days 是事後整理",
+        raw="raw_sp500", endpoint="/us-history/updates"),
+    "sp500_change": dict(kind="event_key", event="change_date", known="available_date", known_src="column",
+        rule="available_date＝生效日", raw="raw_sp500", endpoint="/us-history/updates"),
     "us_stock_coverage": dict(kind="event_key", event="last_date", known="obtained_date", known_src="column",
         rule="下載狀況（資料品質標記，不是市場資訊），從取得日起有效", raw="raw_us_stock_price", endpoint="/us-stock/updates"),
     "us_stock_valuation_daily": dict(kind="event_key", event="trade_date", known="available_date", known_src="column",

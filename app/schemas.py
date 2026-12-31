@@ -14,6 +14,7 @@ from typing import Any, Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from .us_history_source import END_STATUSES as US_HISTORY_END_STATUSES
 from .us_valuation import STATUSES as US_VALUATION_STATUSES
 
 
@@ -2402,6 +2403,157 @@ class UsStockUpdatePricesResponse(BaseModel):
     coverage: list[UsStockCoverage] = Field(..., description="這次下載後的涵蓋範圍，固定一筆。")
     items: list[UsStockBar] = Field(..., description="這次新增或更正的交易日。")
     source: str = Field(..., description="資料來源與使用限制。")
+
+
+class UsHistoryBar(BaseModel):
+    """一家公司的一個交易日。`open`…`close` 是當天實際成交價，沒有還原。"""
+
+    security_id: str = Field(..., description="證券：第一個代號加第一個交易日，例 `FB-20180102`。改名後不變；代號換給別家公司時不同。")
+    trade_date: date = Field(..., description="交易日（美東）。")
+    symbol: str = Field(..., description="當天使用的代號。")
+    open: float = Field(..., description="開盤價，美元。")
+    high: float = Field(..., description="最高價。")
+    low: float | None = Field(None, description="最低價。上游是 0 時留空。")
+    close: float = Field(..., description="收盤價。")
+    volume: int = Field(..., description="成交股數。上游的成交量和 `us_stock_daily` 常有幾個百分點的差異。")
+    dividend: float | None = Field(None, description="除息日當天的每股股利（當天的股數基準，美元）。")
+    split_ratio: float | None = Field(None, description="分割比率，10 代表一拆十。放在價格實際反映的那一天。")
+    event_kind: Literal["share_split", "spin_off", "different_security"] | None = Field(None, description="事件種類。`different_security`：同一個代號在這天換成另一種股份。")
+    split_factor: float = Field(..., description="從第一個交易日累乘到當天的 `split_ratio`，定義同 `us_stock_daily`。")
+    total_return_factor: float = Field(..., description="同上，再加上股利再投入。兩天的 `close × total_return_factor` 相除就是含息報酬。")
+    return_status: Literal["ok", "value_missing", "dividend_gap", "dividend_doubtful", "unclassified"] = Field(
+        ..., description="當天的報酬能不能用。`value_missing`：分拆的價值不明；`dividend_gap`：按季配息的公司，這天前後應該有一筆股利但上游沒有（推估，沒有補值；事後才看得出來）；"
+                         "`dividend_doubtful`：股利大於股價，沒有計入；`unclassified`：換成另一種股份，前後不可比較。")
+    price_check: Literal["ok", "stale_close", "bad_range"] = Field(
+        ..., description="`stale_close`：上游把前一天的收盤價當成今天的，收盤價不可用；`bad_range`：開盤或收盤超出最高最低價。")
+    days_since_previous: int | None = Field(None, description="距離前一筆價格幾個交易日。大於 1 代表中間缺資料，這天的報酬是好幾天的。")
+    change_type: Literal["first", "revised"] = Field(..., description="`revised`：後來更正，從取得日起算。")
+    available_date: date = Field(..., description="台灣可以使用的第一天：交易日的隔天，同 `us_stock_daily`。")
+    available_basis: Literal["us_close", "obtained"] = Field(..., description="`us_close` 交易日的隔天；`obtained` 更正的版本，取得日。")
+    obtained_date: date = Field(..., description="本系統取得日。")
+
+
+class UsHistoryAdjustedBar(UsHistoryBar):
+    split_adjusted_close: float = Field(..., description="以 `data_date` 為基準的分割調整收盤價，只用到 `as_of` 已知的事件。")
+    total_return_close: float = Field(..., description="同上，再還原股利。")
+
+
+class UsHistorySecurity(BaseModel):
+    """一家公司的價格範圍，以及為什麼停止。整列都是取得日才知道的事，不可用在回測的決策。"""
+
+    security_id: str = Field(..., description="證券。")
+    obtained_date: date = Field(..., description="本系統取得日。")
+    name: str | None = Field(None, description="公司名稱。")
+    symbols: list[str] = Field(..., description="用過的代號，由舊到新。")
+    sp500_member: bool = Field(..., description="1996 年以後是否曾是 S&P 500 成分股。")
+    first_date: date = Field(..., description="第一筆價格。")
+    last_date: date = Field(..., description="最後一筆價格。")
+    day_count: int = Field(..., description="有價格的交易日數。")
+    end_status: Literal[tuple(US_HISTORY_END_STATUSES)] = Field(
+        ..., description="`trading`：到檔案結束都有價格；`acquired` 被併購或下市；`bankruptcy` 破產或被接管；`symbol_changed` 改用我們沒有收錄的代號；`ended_unknown`：價格停止但原因不明，可能是資料缺漏。")
+    last_trade_date: date | None = Field(None, description="公告或交易所證實的最後交易日。空白代表沒有逐日查證。晚於 `last_date` 代表上游缺最後幾天；早於代表最後幾筆不是交易所的成交。")
+    end_index_date: date | None = Field(None, description="因為這件事從 S&P 500 移除的日子。")
+    end_source: str | None = Field(None, description="原因的來源網址。")
+    missing_days: list[date] = Field(..., description="第一筆到最後一筆之間缺少的交易日。")
+    stale_close_days: int = Field(..., description="收盤價是前一天的天數。")
+    dividend_gap_days: list[date] = Field(..., description="推估漏了股利的日子。")
+    rejected_splits: list[date] = Field(..., description="上游列出、但價格沒有反映的分割，沒有採用。")
+
+
+class UsHistoryPricesResponse(BaseModel):
+    """`GET /api/us-history/securities/{symbol}/prices` 回應。"""
+
+    security_id: str = Field(..., description="證券。")
+    symbol: str = Field(..., description="`data_date` 當天的代號。")
+    as_of: date = Field(..., description="查詢日（台北）。")
+    data_date: date = Field(..., description="`as_of` 當天可得的最後一個交易日。公司下市後會停在最後一筆。")
+    count: int = Field(..., description="筆數。")
+    items: list[UsHistoryAdjustedBar] = Field(..., description="由新到舊。")
+    source: str = Field(..., description="資料來源與授權。")
+
+
+class Sp500Member(BaseModel):
+    """當天的一檔成分股。"""
+
+    symbol: str = Field(..., description="成分股清單上的代號。")
+    company: str = Field(..., description="公司名稱。")
+    start_date: date = Field(..., description="這段期間的生效日。1996-01-02 是清單的起點。")
+    security_id: str | None = Field(None, description="對應的證券。空白代表沒有它的價格。")
+    price: UsHistoryBar | None = Field(None, description="`as_of` 當天可得的最後一筆價格；超過十天以前的不列。")
+
+
+class Sp500Response(BaseModel):
+    """`GET /api/us-history/sp500` 回應。"""
+
+    as_of: date = Field(..., description="查詢日（台北）。")
+    count: int = Field(..., description="成分股數（約 500 檔，同一家公司可以有兩種股份）。")
+    with_price: int = Field(..., description="有價格的檔數。")
+    items: list[Sp500Member] = Field(..., description="成分股。")
+    source: str = Field(..., description="資料來源與授權。")
+
+
+class Sp500Membership(BaseModel):
+    """一檔成分股的一段期間，生效日當天算在內，`end_date` 當天已不是成分股。"""
+
+    symbol: str = Field(..., description="代號。改名時前一段結束、後一段開始。")
+    company: str = Field(..., description="公司名稱。")
+    start_date: date = Field(..., description="生效日。")
+    end_date: date | None = Field(None, description="移除的生效日；空白代表仍是成分股。這天以前還不知道。")
+    security_id: str | None = Field(None, description="對應 `us_history_daily` 的證券。空白代表沒有價格。")
+    price_days: int = Field(..., description="這段期間有價格的天數（只收 2018 年以後）。")
+    available_date: date = Field(..., description="等於 `start_date`。實際公告通常早幾天，來源沒有全部列出公告日。")
+
+
+class Sp500Change(BaseModel):
+    """一次加入或移除。"""
+
+    change_date: date = Field(..., description="生效日。")
+    action: Literal["add", "remove"] = Field(..., description="加入或移除。")
+    symbol: str = Field(..., description="代號。")
+    company: str = Field(..., description="公司名稱。")
+    reason: str = Field(..., description="原因：`acquired`、`bankruptcy`、`rename`、`replacement`、`market cap`、`spin-off`、`domicile`。")
+    related_symbol: str | None = Field(None, description="同一次異動的另一檔，或改名前後的代號。")
+    note: str | None = Field(None, description="說明。")
+    source_url: str | None = Field(None, description="公告的網址；較早的多半沒有。")
+    available_date: date = Field(..., description="等於 `change_date`。")
+
+
+class UsHistoryUpdate(BaseModel):
+    security_id: str = Field(..., description="證券。")
+    obtained_date: date = Field(..., description="取得日（台北）。")
+
+
+class Sp500Update(BaseModel):
+    obtained_date: date = Field(..., description="取得日（台北）。")
+
+
+class UsHistoryUpdateListResponse(BaseModel):
+    """`GET /api/us-history/updates` 回應。"""
+
+    count: int = Field(..., description="股價更新的筆數。")
+    updates: list[UsHistoryUpdate] = Field(..., description="哪家公司在哪一天有新內容。")
+    sp500_updates: list[Sp500Update] = Field(..., description="成分股清單在哪一天有新內容。")
+    source: str = Field(..., description="資料來源與授權。")
+
+
+class UsHistoryUpdatePricesResponse(BaseModel):
+    """`GET /api/us-history/updates/{security_id}/prices` 回應。"""
+
+    security_id: str = Field(..., description="證券。")
+    obtained_date: date = Field(..., description="取得日。")
+    count: int = Field(..., description="筆數。")
+    coverage: list[UsHistorySecurity] = Field(..., description="涵蓋範圍，固定一筆。")
+    items: list[UsHistoryBar] = Field(..., description="這次新增或更正的交易日。")
+    source: str = Field(..., description="資料來源與授權。")
+
+
+class Sp500UpdateResponse(BaseModel):
+    """`GET /api/us-history/sp500/updates/{obtained_date}` 回應。"""
+
+    obtained_date: date = Field(..., description="取得日。")
+    membership: list[Sp500Membership] = Field(..., description="1996 年起的全部期間。")
+    changes: list[Sp500Change] = Field(..., description="1996 年起的全部異動。")
+    source: str = Field(..., description="資料來源與授權。")
 
 
 UsValuationStatus = Literal[tuple(US_VALUATION_STATUSES)]

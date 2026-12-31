@@ -651,6 +651,8 @@ seed 的 INSERT 要求**所有欄位 NOT NULL**（[`pipeline.py` `_build_seed_in
 | `sec_tw_alias_list` | `stock_id` | `obtained_date` | —（seed 本身就是資料） | 經濟部出進口廠商登記資料、MOPS（只讀本機） |
 | `finnhub_news_update_list` | `symbol` | `obtained_date`、`news_month` | `raw_finnhub_news`、`finnhub_news`、`finnhub_news_day` | Finnhub（只讀本機已下載的資料；補爬不打 Finnhub）。**紀錄只寫通過／失敗與違規列數，不寫新聞內容、公司則數或衍生結果**（條款） |
 | `us_stock_update_list` | `symbol` | `obtained_date` | `raw_us_stock_price`、`raw_us_stock_valuation`、`us_stock_daily`、`us_stock_coverage`、`us_stock_valuation_daily`、`us_stock_valuation_basis` | Yahoo Finance（只讀本機已下載的資料；補爬不打 Yahoo）。**紀錄只寫通過／失敗與違規列數，不寫股價與估值** |
+| `us_history_update_list` | `security_id` | `obtained_date` | `raw_us_history_price`、`us_history_daily`、`us_history_security` | DoltHub 美股日線，含下市公司（只讀本機已建立的資料；補爬不打上游） |
+| `sp500_update_list` | —（一份清單一列，`filters: {}`） | `obtained_date` | `raw_sp500`、`sp500_membership`、`sp500_change` | S&P 500 歷年成分股（同上） |
 
 ### 8.3 預算與護欄
 

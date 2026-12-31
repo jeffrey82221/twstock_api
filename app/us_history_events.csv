@@ -1,0 +1,66 @@
+symbol,ex_date,kind,share_ratio,note
+EW,2020-06-01,share_split,3,"3-for-1, missing upstream"
+TECH,2022-11-30,share_split,4,"4-for-1, missing upstream"
+ROL,2020-12-11,share_split,1.5,"3-for-2, missing upstream"
+WRB,2024-07-11,share_split,1.5,"3-for-2, missing upstream"
+TJX,2018-11-07,share_split,2,"2-for-1, missing upstream"
+POWI,2020-08-19,share_split,2,"2-for-1, missing upstream"
+TSLA,2020-08-31,share_split,5,5-for-1; upstream says 4
+AMOT,2021-05-03,share_split,1.5,"3-for-2, missing upstream"
+SGH,2022-02-02,share_split,2,"2-for-1, missing upstream"
+PNR,2018-05-01,spin_off,,nVent
+DOV,2018-05-09,spin_off,,Apergy
+DXC,2018-06-01,spin_off,,Perspecta
+WYN,2018-06-01,spin_off,,Wyndham Hotels
+HON,2018-10-01,spin_off,,Garrett Motion
+HON,2018-10-29,spin_off,,Resideo
+EQT,2018-11-13,spin_off,,Equitrans
+HSIC,2019-02-08,spin_off,,Covetrus
+FMC,2019-03-04,spin_off,,Livent
+DWDP,2019-04-02,spin_off,,Dow
+VFC,2019-05-23,spin_off,,Kontoor
+DD,2019-06-03,spin_off,0.3333333333,Corteva and a 1-for-3 consolidation on one day
+JEF,2019-10-11,spin_off,,Spectrum Brands
+TT,2020-03-02,spin_off,,Ingersoll Rand Industrial
+HWM,2020-04-01,spin_off,,Arconic Corporation
+RTX,2020-04-03,spin_off,,Carrier and Otis
+MTCH,2020-07-01,different_security,,"the old Match Group merged into IAC, which took its name"
+IAC,2020-07-01,different_security,,"the new IAC, without Match"
+FTV,2020-10-09,spin_off,,Vontier
+PFE,2020-11-17,spin_off,,"Upjohn, now part of Viatris"
+SNX,2020-12-01,spin_off,,Concentrix
+AIV,2020-12-15,spin_off,,Apartment Income REIT
+MRK,2021-06-03,spin_off,,Organon
+DTE,2021-07-01,spin_off,,DT Midstream
+BBWI,2021-08-03,spin_off,,Victoria's Secret
+IP,2021-10-01,spin_off,,Sylvamo
+DELL,2021-11-02,spin_off,,VMware
+IBM,2021-11-04,spin_off,,Kyndryl
+O,2021-11-15,spin_off,,Orion Office
+EXC,2022-02-02,spin_off,,Constellation Energy
+ZBH,2022-03-01,spin_off,,ZimVie
+BDX,2022-04-01,spin_off,,Embecta
+T,2022-04-11,spin_off,,WarnerMedia
+FBIN,2022-12-15,spin_off,,MasterBrand
+GE,2023-01-04,spin_off,,GE HealthCare
+JEF,2023-01-17,spin_off,,Vitesse Energy
+LH,2023-07-03,spin_off,,Fortrea
+BWA,2023-07-05,spin_off,,Phinia
+DHR,2023-10-02,spin_off,,Veralto
+K,2023-10-02,spin_off,,WK Kellogg
+FLEX,2024-01-03,spin_off,,Nextracker
+MMM,2024-04-01,spin_off,,Solventum
+GE,2024-04-02,spin_off,,GE Vernova
+J,2024-09-30,spin_off,,Amentum
+LEN,2025-02-07,spin_off,,Millrose Properties
+WDC,2025-02-24,spin_off,,Sandisk
+FTV,2025-06-30,spin_off,,Ralliant
+HON,2025-10-30,spin_off,,Solstice Advanced Materials
+DD,2025-11-03,spin_off,,Qnity Electronics
+CMCSA,2026-01-05,spin_off,,Versant
+ALV,2018-07-02,spin_off,,Veoneer
+NTGR,2019-01-02,spin_off,,Arlo
+WOLF,2025-09-29,different_security,,new shares after bankruptcy
+CHK,2021-02-10,different_security,,new shares after bankruptcy
+ASX,2018-04-30,different_security,,holding company exchange
+GME,2025-10-03,spin_off,,warrants (one for ten shares)

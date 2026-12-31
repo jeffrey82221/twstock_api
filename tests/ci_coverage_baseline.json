@@ -19,8 +19,9 @@
   },
   "upstream": {
     "covered": 34,
-    "total": 49,
+    "total": 52,
     "untested": [
+      "https://huggingface.co/datasets/siddharthmb/stocks-ohlcv/resolve",
       "https://mops.twse.com.tw/mops/api/redirectToOld",
       "https://mopsov.twse.com.tw",
       "https://mopsov.twse.com.tw/mops/web/ajax_t05st02",
@@ -32,6 +33,8 @@
       "https://mopsov.twse.com.tw/mops/web/t51sb02",
       "https://mopsov.twse.com.tw/nas/t21",
       "https://openapi.twse.com.tw/v1/company/suspendListingCsvAndHtml",
+      "https://raw.githubusercontent.com/fja05680/sp500",
+      "https://www.dolthub.com/api/v1alpha1/post-no-preference/stocks/master",
       "https://www.tpex.org.tw/www/zh-tw/afterTrading/peQryDate",
       "https://www.tpex.org.tw/www/zh-tw/company/deListed",
       "https://www.tpex.org.tw/www/zh-tw/insti/qfii",

@@ -52,9 +52,10 @@ TABLES = {
     "sec_event": ("cik", "filing_date", 2004),
     "us_stock_daily": ("symbol", "trade_date", 1980),
     "us_stock_valuation_daily": ("symbol", "trade_date", 2009),
+    "us_history_daily": ("symbol", "trade_date", 2018),
     "finnhub_news": ("symbol", "news_day", 2025),
 }
-US = {"sec_financial", "sec_filing", "sec_event", "us_stock_daily", "us_stock_valuation_daily", "finnhub_news"}
+US = {"sec_financial", "sec_filing", "sec_event", "us_stock_daily", "us_stock_valuation_daily", "us_history_daily", "finnhub_news"}
 SIC = ((1000, 1499, "礦業石油"), (1500, 1799, "營建"), (2833, 2836, "製藥生技"), (3570, 3579, "電腦硬體"), (3660, 3679, "電子半導體"),
        (2000, 3999, "其他製造"), (4000, 4899, "運輸電信"), (4900, 4999, "公用事業"), (5000, 5999, "貿易零售"), (6000, 6199, "銀行"),
        (6798, 6798, "REIT"), (6200, 6799, "其他金融"), (7370, 7379, "軟體網路"), (7000, 8999, "其他服務"))
