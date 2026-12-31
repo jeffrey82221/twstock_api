@@ -25,5 +25,12 @@ SELECT
     (company_valuation->'constituent'->>'bvps')::NUMERIC AS bvps,
     (company_valuation->'constituent'->>'dps')::NUMERIC AS dps,
     company_valuation->'constituent'->>'financial_report_period' AS financial_report_period,
-    company_valuation->'constituent'->>'dividend_year' AS dividend_year
+    company_valuation->'constituent'->>'dividend_year' AS dividend_year,
+    -- I087：三個比率的每股基準能不能用；'ok' 以外都要先查證（官方原值不改）
+    (company_valuation->'constituent'->>'basis_reference_date')::DATE AS basis_reference_date,
+    (company_valuation->'constituent'->>'shares_change_ratio')::NUMERIC AS shares_change_ratio,
+    company_valuation->'constituent'->>'shares_status' AS shares_status,
+    company_valuation->'constituent'->>'per_basis_status' AS per_basis_status,
+    company_valuation->'constituent'->>'pbr_basis_status' AS pbr_basis_status,
+    company_valuation->'constituent'->>'dividend_yield_basis_status' AS dividend_yield_basis_status
 FROM {{ schema }}.raw_company_valuation

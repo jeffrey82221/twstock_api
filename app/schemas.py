@@ -1867,6 +1867,16 @@ class MarketValuationConstituent(BaseModel):
     dividend_year: Optional[str] = Field(None, description="BWIBBU_d／peQryDate「股利年度」（民國）：殖利率用的股利年度（I025）。")
 
 
+class CompanyValuationConstituent(MarketValuationConstituent):
+    """單股明細，加上三個比率的每股基準能不能用（I087）。官方原值不改。"""
+    basis_reference_date: Optional[str] = Field(None, description="比較基準日：財報季底（`financial_report_period`）或之前最近的交易日。沒有財報年/季（上櫃 2025 年以前、上市 2017-04 以前）時為 null。")
+    shares_change_ratio: Optional[float] = Field(None, description="data_date 的發行股數 ÷ 基準日的發行股數；1 = 沒有變。基準日還沒掛牌或沒有資料時為 null。")
+    shares_status: Literal["ok", "changed", "suspect", "unknown"] = Field(..., description="`changed`：股數變動 20% 以上。`suspect`：官方股數差 5 倍以上，股價卻沒有反向變動，很可能是官方多打或少打一位數；`estimated_shares`、`market_cap` 不可用。`unknown`：沒有基準日可比。")
+    per_basis_status: Literal["ok", "shares_changed", "eps_moved_5x", "unknown", "no_value"] = Field(..., description="本益比：`shares_changed` = 股數變動 20% 以上，而每股盈餘沒有跟著換。`eps_moved_5x` = 股數沒變，但每股盈餘和基準日差 5 倍以上：多半是真的盈餘變動，少數是換股前先換成新股數（寶雅 2026-07-29），當天無法分辨，要自己查證。")
+    pbr_basis_status: Literal["ok", "shares_changed", "unknown", "no_value"] = Field(..., description="股價淨值比：`shares_changed` = 股數變動 20% 以上，而每股淨值還是舊股數，要等下一季財報。")
+    dividend_yield_basis_status: Literal["ok", "shares_changed", "dividend_exceeds_price", "unknown", "no_value"] = Field(..., description="殖利率：`shares_changed` = 每股股利還是舊股數；`dividend_exceeds_price` = 殖利率超過 100%，股利比股價還高。")
+
+
 class MarketValuationSummary(BaseModel):
     """全市場加總與指標。所有金額單位為新台幣元；市值 / 純益 / 淨值 / 股利加總均為估算值。"""
     model_config = ConfigDict(extra="allow")
@@ -1967,7 +1977,7 @@ class CompanyValuationResponse(BaseModel):
     )
     calculation_method: str = Field(..., description="計算方法標記，與 `/api/market-valuation-summary` 一致。")
     source: str = Field(..., description="資料來源註記。")
-    constituent: Optional[MarketValuationConstituent] = Field(
+    constituent: Optional[CompanyValuationConstituent] = Field(
         None,
         description="單一公司單股明細（與 `/api/market-valuation-summary` 內的 `sample_constituents` 結構一致）；查無資料時為 null。",
     )

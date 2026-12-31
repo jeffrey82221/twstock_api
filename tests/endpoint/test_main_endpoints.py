@@ -131,7 +131,8 @@ def test_market_data_endpoint_family(client, monkeypatch):
         return {"found": True, "date": "2024-01-05", "market_scope": "TWSE", "calculation_method": "test", "source": "test-source"}
 
     async def fake_company_valuation(*args, **kwargs):
-        return {"found": True, "date": "2024-01-05", "stock_id": "2330", "calculation_method": "test", "source": "test-source", "constituent": {"stk_code": "2330", "included_in_per": True, "included_in_pbr": True, "included_in_yield": True}}
+        return {"found": True, "date": "2024-01-05", "stock_id": "2330", "calculation_method": "test", "source": "test-source", "constituent": {"stk_code": "2330", "included_in_per": True, "included_in_pbr": True, "included_in_yield": True,
+            "shares_status": "ok", "per_basis_status": "ok", "pbr_basis_status": "ok", "dividend_yield_basis_status": "ok"}}
 
     async def fake_analysis(*args, **kwargs):
         return {"found": True, "year": 2024, "stock_id": "2330", "source": "test-source"}
