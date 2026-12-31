@@ -47,3 +47,13 @@ def test_daily_seed_and_registry_leave_delisted_companies_out(pipeline, schema):
         tool.execute_query(pipeline._get_view_create_sql(schema, f"{seed}.sql", target_schema=schema))
     assert {r[0] for r in tool.fetch_all(f"SELECT DISTINCT stk_code FROM {schema}.ohlcv_current_day_list;")} == {"LIVE", "REUSED"}
     assert [r[0] for r in tool.fetch_all(f"SELECT stk_code FROM {schema}.openfun_company_list;")] == ["LIVE"]
+
+
+def test_institutional_seed_starts_when_each_market_publishes(pipeline, schema):
+    """I084: TPEx has nothing before 2014-12-01, TWSE starts on 2012-05-02."""
+    tool = pipeline._db_tool
+    for code, market, listed in (("OLD1", "上市", "1990-01-01"), ("OLD2", "上櫃", "1990-01-01"), ("NEW2", "上櫃", "2016-03-20")):
+        tool.execute_query(f"INSERT INTO {schema}.company_basic_info_list VALUES (%s, %s, %s);", (code, listed, market))
+    tool.execute_query(pipeline._get_view_create_sql(schema, "institutional_monthly_list.sql", target_schema=schema))
+    first = {code: day for code, day in tool.fetch_all(f"SELECT stk_code, min(month_start_date) FROM {schema}.institutional_monthly_list GROUP BY 1;")}
+    assert (first["OLD1"], first["OLD2"], first["NEW2"]) == (date(2012, 5, 5), date(2014, 12, 5), date(2016, 3, 5))
