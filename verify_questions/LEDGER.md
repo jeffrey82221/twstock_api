@@ -351,7 +351,7 @@
 | `delisted_company_list` | 市場 | Q191-C1 ✓ | Q191-C2 ✓ | Q192-C5 ✓ | Q191-C5 ✓ | Q191-C8 ✓ | Q191-C3 ✓ | Q192-C6 ✓ | N/A | Q192-C3 ✓ | Q192-C4 ✓ |
 | `listed_company_list` | 市場 | Q192-C1 ✓ | Q191-C2 ✓ | Q191-C7 ✓ | N/A | Q191-C8 ✓ | Q192-C2 ✓ | Q191-C6 ✓ | N/A | Q192-C3 ✓ | Q192-C4 ✓ |
 | `ohlcv_daily_current` | 技術 | Q192-C7 ✓ | Q191-C2 ✓ | Q191-C12 ✓ | Q192-C8 ✓ | Q191-C8 ✓ | Q191-C4 ✓ | Q192-C9 ✓ | Q191-C10 ✓ | Q191-C11 ✓ | Q191-C9 ✓ |
-| `finmind_news_daily` | 事件 | Q194-C1 ✗（[I086](issues/I086-no-news-before-2021-stored-as-no-news.md)）；Q194-C3 ✓ | Q194-C4 ✓ | Q194-C8 ✓ | Q194-C5 ✓ | Q194-C6 ✓ | N/A | N/A | N/A | Q194-C2 ✓ | N/A |
+| `finmind_news_daily` | 事件 | Q194-C1 ✗（[I086](issues/I086-no-news-before-2021-stored-as-no-news.md)） | Q194-C4 ✓ | Q194-C8 ✓ | Q194-C5 ✓ | Q194-C6 ✓ | N/A | Q194-C3 ✓ | N/A | Q194-C2 ✓ | Q194-C7 ✓ |
 
 其他範圍的觀察（不計入斷言通過率）：`raw_yearly_financials` 全表 2 列 TTM 季度不連續（[I027](issues/I027-ttm-without-contiguity-check.md)）已在 2026-11-30 修好，Q035-C6 改成全表守住；`dividend_yfinance` 上櫃 TPEx 抽查有 2 筆錯（[I026](issues/I026-yfinance-otc-dividend-wrong-and-missing.md)）。`monthly_revenue_twse` 的 3 組重複（[I023](issues/I023-mops-revenue-page-truncated.md)）已在 2026-11-30 重爬歸零；`finmind_news` 的重複（[I018](issues/I018-finmind-news-duplicates-single-day.md)）見下方剖析基線。其他通過的官網抽查見 [Q008](questions/Q008-product-revenue-concentration.md)、[Q009](questions/Q009-sbl-fee-pressure.md)、[Q011](questions/Q011-technical-ma60-volatility.md)、[Q013](questions/Q013-monthly-revenue-two-sources.md)、[Q017](questions/Q017-basic-info-capital-listing.md)、[Q019](questions/Q019-liquidity-ratios-internal.md) 的 run。
 
