@@ -14,7 +14,9 @@ from .sources import SourceError, _classify_http_exc, _record_source_error
 
 API_URL = "https://api.finmindtrade.com/api/v4/data"
 DATASET = "TaiwanStockNews"
-MIN_DATE = date(2019, 1, 1)
+# FinMind has next to no news before this month: 2026-12-31, 423 companies on one day each and TSMC and Hon Hai on 26 more
+# days (I086). An empty day before it means "not collected", not "no news".
+MIN_DATE = date(2021, 2, 1)
 
 _day_cache: TTLCache[tuple[str, date], list[dict[str, Any]]] = TTLCache(maxsize=4096, ttl=21600)
 _cache_lock = asyncio.Lock()

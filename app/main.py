@@ -576,7 +576,7 @@ async def api_company_financials(
         "**官方 API**：`GET https://api.finmindtrade.com/api/v4/data`，參數為 "
         "`dataset=TaiwanStockNews`, `data_id={stock_id}`, `start_date=YYYY-MM-DD`。"
         "此 dataset 一次只能查單日，不能使用 `end_date`。\n\n"
-        f"**最早 as_of**：`{finmind_news_source.MIN_DATE.isoformat()}`（卡片研究與實際 API 探索的資料源下限；不同股票首筆日期可能不同）。\n\n"
+        f"**最早 as_of**：`{finmind_news_source.MIN_DATE.isoformat()}`（FinMind 從這個月起才有完整的新聞；更早的日子連台積電都幾乎是空的，所以不提供，回 HTTP 400）。\n\n"
         "**日期行為**：新聞是事件／文字資料，不做數值 interpolation；只查詢 `as_of` 當日。"
         "若當日沒有新聞，回傳 HTTP 404，不會改回傳其他日期；成功回應的 `data_date` 等於 `as_of`。\n\n"
         "**限制**：FinMind 免費方案卡片記載每小時 600 次；每個股票／日期快取 6 小時。"
