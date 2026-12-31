@@ -322,6 +322,87 @@ def delete_seed_rows(
         raise
 
 
+# A company is out of date when the live list has it but the stored basics do not, or carry another short name.
+_OUTDATED_SQL = """
+    SELECT l.stk_code, l.company_name, b.short_name
+    FROM pop.listed_company_list l LEFT JOIN pop.company_basic_info_list b USING (stk_code)
+    WHERE b.stk_code IS NULL OR b.short_name IS DISTINCT FROM l.company_name
+    ORDER BY 1
+"""
+
+
+def refresh_companies(conn, pipeline, dry_run: bool = True, max_companies: int = 50, timeout_seconds: int = 300,
+                      delete: Callable[..., Dict[str, Any]] = delete_seed_rows) -> Dict[str, Any]:
+    """Bring the listed companies up to date (verify_questions I081).
+
+    Seeds are insert-only, so a company first met before it was listed keeps its "not found" basics, and a renamed one
+    its old name, for good. This compares the live list with pop, then reloads only the companies that differ:
+
+    1. ``listed_company_list``: remove rows the live list no longer has (delisted, or the old name), add the new ones.
+    2. ``company_basic_info_list`` and ``company_list``: delete and insert again the companies whose basics are missing
+       or carry another name. The basics are a seed of their own, so reloading ``company_list`` alone changes nothing.
+
+    Safe to rerun: a company whose reload failed is still missing, so the next run picks it up.
+    """
+    def rows(sql: str, params: tuple = ()) -> List[tuple]:
+        with conn.cursor() as cur:
+            cur.execute(f"SET LOCAL statement_timeout = '{int(timeout_seconds)}s'")
+            cur.execute(sql, params)
+            return cur.fetchall()
+
+    def insert(table: str, codes: List[str]) -> Dict[str, Any]:
+        # retry_now: this run was asked for, so an earlier failure does not have to wait.
+        sql = pipeline._build_seed_tick_sql(table, row_cnt=len(codes), filters={"stk_code": codes}, retry_now=True)[-1]
+        inserted, failed, error = rows(sql)[0][:3]
+        conn.commit()
+        return {"table": table, "inserted": inserted, "failed": failed, "last_error": error}
+
+    try:
+        live = set(rows("SELECT stk_code, company_name FROM hidden.listed_company_list"))
+        stored = set(rows("SELECT stk_code, company_name FROM pop.listed_company_list"))
+        if not live or len(live) < 0.9 * len(stored):
+            raise ValueError(f"the live list has {len(live)} companies and pop has {len(stored)}; nothing was changed.")
+        gone, new = sorted(stored - live), sorted(live - stored)
+        basics = dict(rows("SELECT stk_code, short_name FROM pop.company_basic_info_list"))
+        outdated = [{"stk_code": c, "listed_name": n, "stored_name": basics.get(c)}
+                    for c, n in sorted(live) if c not in basics or basics[c] != n]
+        conn.rollback()
+        result: Dict[str, Any] = {"dry_run": dry_run, "removed_from_list": gone, "added_to_list": new, "outdated": outdated}
+        if max(len(gone), len(new), len(outdated)) > max_companies:
+            raise ValueError(f"{len(gone)} to remove, {len(new)} to add, {len(outdated)} outdated: above the limit of "
+                             f"{max_companies}. A database that is still being filled does not need this; let the seeds load first.")
+        if dry_run:
+            result["result"] = "dry_run"
+            return result
+
+        steps: List[Dict[str, Any]] = []
+
+        def remove(table: str, filters: Dict[str, Any]) -> None:
+            r = delete(conn, pipeline, table, filters, dry_run=False, timeout_seconds=timeout_seconds)
+            if r["result"] not in ("deleted", "nothing_to_delete"):
+                raise RuntimeError(f"pop.{table}: {r['result']}, {r.get('reason')}")
+            steps.append({"table": table, "deleted": r.get("deleted", 0)})
+
+        for code, name in gone:
+            remove("listed_company_list", {"stk_code": code, "company_name": name})
+        if new:
+            steps.append(insert("listed_company_list", [c for c, _ in new]))
+        codes = [o["stk_code"] for o in outdated]
+        if codes:
+            remove("company_basic_info_list", {"stk_code": codes})
+            remove("company_list", {"stk_code": codes})
+            steps.append(insert("company_list", codes))
+            steps.append(insert("company_basic_info_list", codes))
+        result["steps"] = steps
+        result["still_outdated"] = [r[0] for r in rows(_OUTDATED_SQL)]
+        conn.rollback()
+        result["result"] = "done" if not result["still_outdated"] else "incomplete"
+        return result
+    except Exception:
+        conn.rollback()
+        raise
+
+
 def _public(result: Dict[str, Any]) -> Dict[str, Any]:
     for s in result.get("downstream_immvs", []):
         s.pop("_clause", None)

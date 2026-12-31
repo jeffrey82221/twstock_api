@@ -18,7 +18,7 @@ Two groups of tools:
 
 Tools that write: ``crawl_set_schedule``, ``crawl_pause``,
 ``poc_rebuild_views``, and -- with ``dry_run=false`` -- ``crawl_insert_filtered``,
-``crawl_delete_rows``, ``http_cache_evict`` and ``pop_update_mat_views``.
+``crawl_delete_rows``, ``company_refresh``, ``http_cache_evict`` and ``pop_update_mat_views``.
 The re-crawl helpers behind ``crawl_delete_rows`` / ``http_cache_evict`` live in
 ``pop_maintenance.py``.
 
@@ -667,6 +667,33 @@ def crawl_delete_rows(
             return pop_maintenance.delete_seed_rows(
                 conn, p, table, filters, dry_run=dry_run, timeout_seconds=timeout_seconds,
                 pin_responses=pin_responses, allow_unverified=allow_unverified)
+    finally:
+        conn.close()
+
+
+@mcp.tool()
+def company_refresh(
+    dry_run: Annotated[
+        bool, Field(description="true（預設）只列出要移除、新增與重新載入的公司；確認後再以 false 執行")
+    ] = True,
+    max_companies: Annotated[int, Field(ge=1, le=500, description="任何一類超過這個家數就不執行")] = 50,
+    timeout_seconds: Annotated[int, Field(ge=1, le=600)] = 300,
+) -> dict[str, Any]:
+    """更新上市櫃公司名單與基本資料（dry_run=false 時為寫入操作）。
+
+    seed 只新增、不更新：公司在上市前就進了 company_list 的話，基本資料會一直是「查無」，選股時整家消失；
+    改名的公司會一直是舊名稱。本 tool 比對即時名單，移除已下市與舊名稱的列、加入新公司，
+    再重新載入基本資料缺少或名稱不同的公司。建議每月，或在新公司上市後執行一次。
+    中途失敗可以直接重跑。
+    """
+    import pop_maintenance
+
+    p = _get_pipeline()
+    conn = _db.get_conn()
+    try:
+        with _stdout_to_stderr():
+            return pop_maintenance.refresh_companies(
+                conn, p, dry_run=dry_run, max_companies=max_companies, timeout_seconds=timeout_seconds)
     finally:
         conn.close()
 

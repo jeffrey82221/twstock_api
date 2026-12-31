@@ -392,6 +392,16 @@ def _api_log_since(offset: int) -> str:
         return f.read().decode("utf-8", errors="replace")
 
 
+_YAHOO_YEAR_VIEWS = {"financial_year_yfinance_list", "raw_yearly_financials_yfinance", "financial_yearly_yfinance"}
+
+
+def yahoo_year_in_season(today: date) -> bool:
+    """I085: Yahoo keeps about five quarters, so a full year can be asked for from its 03-31 deadline until 08-12. In
+    the other months the seed is empty on purpose; the quarterly views check the same endpoint all year."""
+    deadline = date(today.year if today >= date(today.year, 3, 31) else today.year - 1, 3, 31)
+    return (today - deadline).days < 135
+
+
 def _skip_if_taifex_blocked(view: str, log_offset: int) -> None:
     """Skip as NOT VERIFIED when TAIFEX's challenge page is the only reason this view has no data. The view only
     sees NULL, so the reason comes from what the API logged since `log_offset`; no log = no skip = the test fails."""
@@ -953,6 +963,12 @@ def test_view_select_one_row_succeeds(live_app_server, live_poc_schema, live_gro
             pytrace=False,
         )
 
+    if view in _YAHOO_YEAR_VIEWS:
+        with psycopg.connect(live_poc_schema._db_tool._dsn) as conn:
+            today = conn.execute("SELECT CURRENT_DATE").fetchone()[0]
+        if not yahoo_year_in_season(today):
+            assert row is None, f"poc.{view} 在 Yahoo 答得出來的月份以外仍有列"
+            return
     if row is None:
         _skip_if_factory_blocked(view, log_offset)
     assert row is not None, (

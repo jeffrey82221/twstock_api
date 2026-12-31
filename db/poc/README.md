@@ -682,6 +682,8 @@ ESTIMATE_OBSERVE_MINUTES=60 .venv/bin/python db/poc/scripts/estimate_seed_fill_a
   FinMind 系（營收、股利）對下市股不完整，yfinance 沒有下市股——都不為已下市公司產生列。
 - **限制**：上游沒有上市日與產業別；代號會重複使用（現行公司優先）。endpoint 任一市場筆數低於下限（上市 200、上櫃 300）回 503。
 - **設計理念（rule 6 / 7）**：`stk_code` 唯一，與 `company_basic_info_list` 不重疊（endpoint 排除現行上市櫃）。
+- **現行名單的更新（I081）**：seed 只新增、不更新。公司上市、改名或下市後，用 MCP tool `company_refresh`（先 dry run）更新 `listed_company_list`，
+  並重新載入基本資料缺少或名稱不同的公司（`company_list` 與 `company_basic_info_list` 兩層都要）。建議每月一次。
 
 | 欄位 | 型別 | 中文描述 | 來源 |
 | --- | --- | --- | --- |
@@ -1054,7 +1056,7 @@ ESTIMATE_OBSERVE_MINUTES=60 .venv/bin/python db/poc/scripts/estimate_seed_fill_a
 
 - **上游 SQL**：[company_basic_info_list](#company_basic_info_list)
 - **HTTP API endpoint**：無（純 SQL）
-- **邊界（rule 13，verify_questions I016 方案 A）**：最近已過的年報期限（隔年 3/31），每家公司 1 列；那天要的 4 季就是上一個會計年度。舊版取「今年 1/1」，往前在 Yahoo 窗口內只有 1 季，769 列 TTM 全部 NULL。3/31 之後約 5 個月內爬才在 Yahoo 窗口內；之後爬會得到 `found=false`（`outside_yahoo_window`），不是假的空結果（方案 B）。
+- **邊界（rule 13，verify_questions I016 方案 A）**：最近已過的年報期限（隔年 3/31），每家公司 1 列；那天要的 4 季就是上一個會計年度。舊版取「今年 1/1」，往前在 Yahoo 窗口內只有 1 季，769 列 TTM 全部 NULL。只在 3/31 到 8/12 產生（I085）：第二季財報 8 月中公布後，Yahoo 就沒有全年要的第一季，之後爬只會永久存下 `found=false`（`outside_yahoo_window`）。其他月份 0 列是正常的。
 - **設計理念（rule 20）**：結構同 `financial_year_list`，拆兩張是為了分流爬取（FinMind 與 yfinance 限流不同）。
 
 | 欄位 | 型別 | 中文描述 | 來源 |
