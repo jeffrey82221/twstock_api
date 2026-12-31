@@ -2,12 +2,12 @@
 id: Q194
 title: 公司出現新聞的那天，成交量有沒有放大？值得追嗎？
 strategy: 事件
-status: failing
+status: passing
 stocks: []
 window: {since: 2019-01-02, until: 2026-12-30}
 pop_tables: [finmind_news_daily, finmind_news_daily_list, raw_finmind_news_daily, ohlcv_daily, company_basic_info_list]
 crawl: []                    # 第 163 輪抽樣 423 家，每家 1 天，對齊已有行情的月份
-issues: [I086]
+issues: []
 last_run: 2026-12-31
 ---
 
@@ -83,3 +83,4 @@ SELECT s.stk_code, s.news_date, b.listing_date FROM pop.finmind_news_daily_list 
 | 日期 | 結果 | 紀錄 | 說明 |
 | --- | --- | --- | --- |
 | 2026-12-31 | 7／8 PASS，C1 FAIL | [run](../runs/2026-12-31_Q194_r163.md) | 第 163 輪：新題第一次執行 |
+| 2026-12-31 | 8／8 PASS | [run](../runs/2026-12-31_Q194_r164.md) | 第 164 輪：I086 部署後通過 |

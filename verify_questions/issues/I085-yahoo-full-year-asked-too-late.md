@@ -4,7 +4,7 @@ title: Yahoo 年度財報的種子，一年有七個多月只能產生永久的�
 severity: S3
 dimension: 完整性、及時性
 layer: L3（`db/poc/financial_year_yfinance_list.sql`）
-status: diagnosed
+status: closed
 pop_tables: [raw_yearly_financials_yfinance, financial_yearly_yfinance]
 seeds: [financial_year_yfinance_list]
 found_by: [第 163 輪載入前的試抓]
@@ -33,3 +33,5 @@ Yahoo 只留最近約 5 季，第二季財報 8 月中公布後，上一年度�
 ## 重爬與驗證
 
 修復見 [PR #149](https://github.com/jeffrey82221/twstock_api/pull/149)（已合併，`f8fad0d`，待部署）。上線後確認其他月份是 0 列；2027-03-31 起再載入。
+
+2026-12-31：已部署（5002 更新到 `d49d4e3`）。2026-12-31 種子 0 列，表仍是空的；2027-03-31 起載入，關閉。

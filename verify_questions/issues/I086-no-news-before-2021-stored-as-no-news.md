@@ -4,7 +4,7 @@ title: 2021-02 以前的新聞是「沒有收錄」，卻存成「沒有新聞�
 severity: S3
 dimension: 完整性、有效性
 layer: L0＋L3（`app/finmind_news_source.py`、`db/poc/finmind_news_daily_list.sql`、`finmind_news_monthly_list.sql`）
-status: diagnosed
+status: closed
 pop_tables: [raw_finmind_news_daily, finmind_news_daily, raw_finmind_news, finmind_news]
 seeds: [finmind_news_daily_list, finmind_news_monthly_list]
 found_by: [Q194（第 163 輪，423 家抽樣後）]
@@ -34,3 +34,5 @@ FinMind 的 `TaiwanStockNews` 從 2021-02 才有完整新聞。直接查台積�
 ## 重爬與驗證
 
 修復見 [PR #150](https://github.com/jeffrey82221/twstock_api/pull/150)。上線後刪除早於 2021-02 的 111 列，不重新載入，重跑 Q194。
+
+2026-12-31：已部署（5002 更新到 `d49d4e3`）。Q194 8／8；刪除 111 列，關閉。
