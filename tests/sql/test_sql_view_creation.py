@@ -15,7 +15,12 @@ sanitized form.
 
 from __future__ import annotations
 
+import re
+from pathlib import Path
+
 import pytest
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
 
 
 @pytest.fixture(scope="module")
@@ -294,3 +299,14 @@ def test_product_revenue_filer_scope_stops_at_last_month_past_deadline(pipeline)
             assert lo == f"{start.year - 1911:03d}{start.month:02d}"
     finally:
         pipeline._db_tool.execute_query(f"DROP SCHEMA IF EXISTS {schema} CASCADE;")
+
+
+def test_no_incremental_table_casts_json_text_to_a_date(sql_path):
+    """pg_ivm 拒絕非 IMMUTABLE 的運算，文字直接轉 DATE／TIMESTAMP 就是其中一種；測試用的 Postgres 沒有 pg_ivm，
+    建 view 會成功，部署時才失敗（I087）。種子（*_list）不是增量更新表，不受限。日期一律用 custom.parse_iso_date()。"""
+    if sql_path.endswith("_list.sql"):
+        pytest.skip("seed table")
+    code = "\n".join(line.split("--")[0] for line in
+                     (REPO_ROOT / "db" / "poc" / sql_path).read_text(encoding="utf-8").splitlines())
+    casts = re.findall(r"[^\n]*>>\s*'[^']*'\s*\)*\s*::\s*(?:DATE|TIMESTAMP|TIMESTAMPTZ|TIME|INTERVAL)\b", code, re.I)
+    assert not casts, casts
