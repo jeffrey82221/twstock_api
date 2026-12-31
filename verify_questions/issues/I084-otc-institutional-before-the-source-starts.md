@@ -4,7 +4,7 @@ title: 上櫃三大法人在櫃買開始提供之前，存進一堆空列
 severity: S3
 dimension: 完整性、可取得性
 layer: L2（`db/poc/institutional_monthly_list.sql`）、L1（`app/institutional_source.py`）
-status: diagnosed
+status: closed
 pop_tables: [institutional_net_buy_sell, institutional_monthly_list]
 seeds: [institutional_monthly_list]
 found_by: [Q193（第 162 輪，擴大抽樣後）]
@@ -34,3 +34,5 @@ SELECT count(*) FROM pop.institutional_net_buy_sell WHERE market = '上櫃' AND 
 ## 重爬與驗證
 
 修復見 [PR #147](https://github.com/jeffrey82221/twstock_api/pull/147)。上線後刪除這 115 列，不重新載入，重跑 Q193。
+
+2026-12-31：已部署（5002 更新到 `456ddb9`）並處理資料。Q193 C1 通過，關閉。

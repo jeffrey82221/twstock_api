@@ -2,12 +2,12 @@
 id: Q191
 title: 回測的股票池有沒有包含後來下市的公司？今天的名單和行情是最新的嗎？
 strategy: 市場
-status: failing
+status: passing
 stocks: []
 window: {}
 pop_tables: [delisted_company_list, listed_company_list, ohlcv_daily_current, ohlcv_daily, company_basic_info_list]
 crawl: []                    # 唯讀：只用已載入的列
-issues: [I081]
+issues: []
 last_run: 2026-12-31
 ---
 
@@ -64,7 +64,7 @@ SELECT d.stk_code, d.delisting_date, max(o.trade_date) AS last_trade FROM pop.de
 
 ### C6 cross-source — 現行名單的每家公司在公司基本資料都查得到，名稱相同
 ```sql
-SELECT l.stk_code, l.company_name, b.company_name AS basic FROM pop.listed_company_list l LEFT JOIN pop.company_basic_info_list b USING (stk_code) WHERE b.stk_code IS NULL OR b.company_name <> l.company_name
+SELECT l.stk_code, l.company_name, b.short_name AS basic FROM pop.listed_company_list l LEFT JOIN pop.company_basic_info_list b USING (stk_code) WHERE b.stk_code IS NULL OR b.short_name <> l.company_name
 ```
 
 ### C7 timeliness — 下市超過 7 天的公司已經從現行名單移除
@@ -106,3 +106,4 @@ SELECT max(l.trade_date) AS wanted, (SELECT max(trade_date) FROM pop.ohlcv_daily
 | --- | --- | --- | --- |
 | 2026-12-31 | 11／12 PASS，C7 FAIL | [run](../runs/2026-12-31_Q191_r161.md) | 第 161 輪：新題第一次執行；I079 |
 | 2026-12-31 | 11／12 PASS，C6 FAIL | [run](../runs/2026-12-31_Q191_r162.md) | 第 162 輪：C7 通過（I079 關閉）；C6 → I081 |
+| 2026-12-31 | 12／12 PASS | [run](../runs/2026-12-31_Q191_r163.md) | 第 163 輪：I081 更新後通過；C6 改比官方簡稱 |

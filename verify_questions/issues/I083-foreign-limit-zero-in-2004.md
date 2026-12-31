@@ -4,7 +4,7 @@ title: 2004 年 7 月以前的外資投資上限存成 0%
 severity: S3
 dimension: 合理性、一致性
 layer: L0＋L1（`app/foreign_ownership_source.py`）
-status: diagnosed
+status: closed
 pop_tables: [foreign_ownership]
 seeds: [foreign_ownership_monthly_list]
 found_by: [Q070（第 162 輪，擴大抽樣後）]
@@ -33,3 +33,5 @@ SELECT data_date, count(*) FROM pop.foreign_ownership WHERE foreign_investment_l
 ## 重爬與驗證
 
 修復見 [PR #147](https://github.com/jeffrey82221/twstock_api/pull/147)。上線後重載 2004-08 以前的 21 列，重跑 Q070、Q098。
+
+2026-12-31：已部署（5002 更新到 `456ddb9`）並處理資料。Q070、Q098 通過，關閉。
