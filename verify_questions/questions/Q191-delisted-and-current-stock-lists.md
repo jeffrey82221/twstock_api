@@ -64,7 +64,7 @@ SELECT d.stk_code, d.delisting_date, max(o.trade_date) AS last_trade FROM pop.de
 
 ### C6 cross-source — 現行名單的每家公司在公司基本資料都查得到，名稱相同
 ```sql
-SELECT l.stk_code, l.company_name, b.company_name AS basic FROM pop.listed_company_list l LEFT JOIN pop.company_basic_info_list b USING (stk_code) WHERE b.stk_code IS NULL OR b.company_name <> l.company_name
+SELECT l.stk_code, l.company_name, b.short_name AS basic FROM pop.listed_company_list l LEFT JOIN pop.company_basic_info_list b USING (stk_code) WHERE b.stk_code IS NULL OR b.short_name <> l.company_name
 ```
 
 ### C7 timeliness — 下市超過 7 天的公司已經從現行名單移除
