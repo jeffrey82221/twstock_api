@@ -859,6 +859,7 @@ seed 列一旦 insert，下游 IMMV 的那一列就固定了，修好 API 後舊
 | Tool | 行為 | 護欄 |
 | --- | --- | --- |
 | `crawl_delete_rows(table, filters, dry_run=true, pin_responses=true, allow_unverified=false)` | 在一個交易內：鎖住 seed → pin 回應 → `DELETE` → 驗證 IMMV → 移除 pin → commit | 必須是 seed table；`filters` 不可為空；單次上限 500 列；驗證失敗整批 rollback |
+| `company_refresh(dry_run=true, max_companies=50)` | 比對即時的上市櫃名單，移除下市與舊名稱的列，重新載入基本資料缺少或名稱不同的公司（I081） | 任一類超過 `max_companies` 或即時名單太短就不執行；可重跑 |
 | `http_cache_evict(url_like, dry_run=true)` | `DELETE FROM job_control.http_cache WHERE url LIKE <url_like>` | `url_like` 必須含 `/api/` 與 4 位以上數字（股票代號或日期）；單次上限 5000 筆 |
 
 **為什麼刪除這麼麻煩**：在真實 DB 實測（pg_ivm 1.17，每個實驗都在交易內 rollback）得到四個事實：
