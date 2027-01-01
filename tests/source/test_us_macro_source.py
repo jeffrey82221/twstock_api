@@ -56,6 +56,10 @@ def test_parse_h15_reads_three_series_and_keeps_nd_as_none():
     assert out["US10Y"][D("2026-12-25")] is None
 
 
+def test_parse_eia_takes_the_key_in_lower_case():
+    assert src.parse_eia(make_eia(eia_days(_2026_12_23=70.5), key="rwtc")) == src.parse_eia(make_eia(eia_days(_2026_12_23=70.5)))
+
+
 @pytest.mark.parametrize("shared", [False, True])
 def test_parse_eia_reads_the_wti_column(shared):
     out = src.parse_eia(make_eia(eia_days(_2020_04_20=-12.34, _2026_12_23=70.10000000000001, _2026_11_26=None), shared=shared))
