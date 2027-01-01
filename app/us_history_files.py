@@ -87,6 +87,7 @@ def download_prices(client: httpx.Client, sleep: Callable[[float], None] = time.
         while block := handle.read(1 << 22):
             digest.update(block)
     if digest.hexdigest() != PRICES_SHA256:
+        part.unlink()                               # a later run would continue the damaged file for ever
         raise UpstreamFetchError("Hugging Face: the file is not the expected one (SHA-256)")
     part.rename(target)
     return target

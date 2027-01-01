@@ -199,3 +199,131 @@ def test_wrong_price_file_is_not_used():
 def test_symbols_cannot_carry_sql():
     with pytest.raises(ValueError):
         files.download_dolt(client(lambda request: httpx.Response(500)), ["A' OR 1=1 --"], lambda s: None)
+
+
+def test_damaged_download_starts_again():
+    asked = []
+
+    def answer(request):
+        asked.append(request.headers.get("range"))
+        return httpx.Response(200, content=b"damaged")
+    for _ in range(2):
+        with pytest.raises(files.UpstreamFetchError, match="SHA-256"):
+            files.download_prices(client(answer), lambda s: None)
+    assert asked == [None, None]
+
+
+# ---------- a later build that knows more, or less ----------
+def edit_prices(change):
+    with open(files.prices_file(), newline="") as handle:
+        header, *rows = csv.reader(handle)
+    with open(files.prices_file(), "w", newline="") as out:
+        csv.writer(out).writerows([header, *sorted(change(rows), key=lambda r: (r[0], r[1]))])
+
+
+def test_company_keeps_its_id_when_earlier_prices_are_added(built):
+    edit_prices(lambda rows: rows + [["2020-12-31", "TWTR", 50, 51, 49, 50, 300000], ["2020-12-31", "FB", 200, 201, 199, 200, 300000]])
+    again = src.build(data.EXTRA, date(2026, 2, 2))
+    assert {r["security"]["security_id"] for r in again["results"]} == set(built[1]) and again["saved"]["bars"] < 20
+    assert "removed" not in again["saved"] and src.get_update("TWTR-20210104", date(2026, 2, 2))["items"][0]["trade_date"] == "2020-12-31"
+
+
+def test_company_keeps_its_id_when_an_earlier_symbol_becomes_known(built, monkeypatch):
+    known = src.renames()
+    edit_prices(lambda rows: [[r[0], "OLDT", *r[2:]] if r[1] == "TWTR" and r[0] < "2021-06-01" else r for r in rows])
+    monkeypatch.setattr(src, "renames", lambda: known + [{"old_symbol": "OLDT", "new_symbol": "TWTR", "change_date": "2021-06-01"}])
+    again = src.build(data.EXTRA, date(2026, 2, 2))
+    assert {r["security"]["security_id"] for r in again["results"]} == set(built[1])
+    assert src.get_prices("OLDT", date(2021, 5, 20))["security_id"] == src.get_prices("TWTR", date(2022, 5, 20))["security_id"] == "TWTR-20210104"
+
+
+def test_two_stored_halves_that_turn_out_to_be_one_company(monkeypatch):
+    known = src.renames()
+    data.make_files()
+    edit_prices(lambda rows: [[r[0], "OLDQ", *r[2:]] if r[1] == "QQQQ" and r[0] < "2021-06-01" else r for r in rows])
+    extra = {*data.EXTRA, "OLDQ"}
+    src.build(extra, date(2026, 1, 2))
+    monkeypatch.setattr(src, "renames", lambda: known + [{"old_symbol": "OLDQ", "new_symbol": "QQQQ", "change_date": "2021-06-01"}])
+    assert src.build(extra, date(2026, 2, 2))["saved"]["removed"] == 1
+    assert src.get_prices("OLDQ", date(2021, 5, 20))["security_id"] == src.get_prices("QQQQ", date(2022, 1, 20))["security_id"] == "QQQQ-20210601"
+    gone = src.get_update("OLDQ-20210104", date(2026, 2, 2))
+    assert gone["coverage"][0]["end_status"] == "removed" and {i["change_type"] for i in gone["items"]} == {"removed"}
+    assert len(src.get_prices("OLDQ-20210104", date(2026, 2, 1))["items"]) > 1
+    with pytest.raises(src.NoData):
+        src.get_prices("OLDQ-20210104", date(2026, 2, 2))
+
+
+def test_price_that_the_source_takes_back(built):
+    edit_prices(lambda rows: [r for r in rows if r[:2] != ["2022-06-15", "TWTR"]])
+    src.build(data.EXTRA, date(2026, 2, 2))
+    update = src.get_update("TWTR-20210104", date(2026, 2, 2))
+    gone = next(i for i in update["items"] if i["trade_date"] == "2022-06-15")
+    assert gone["change_type"] == "removed" and gone["close"] is None and gone["symbol"] == "TWTR" and gone["available_date"] == "2026-02-02"
+    assert "2022-06-15" in update["coverage"][0]["missing_days"]
+
+    def days(as_of):
+        return {i["trade_date"] for i in src.get_prices("TWTR", as_of, 500)["items"]}
+    assert days(date(2026, 2, 1)) - days(date(2026, 2, 2)) == {"2022-06-15"}
+    assert "removed" not in src.build(data.EXTRA, date(2026, 3, 2))["saved"]
+    with pytest.raises(src.NoData):                 # it is taken back once, not at every build
+        src.get_update("TWTR-20210104", date(2026, 3, 2))
+
+
+def test_symbol_belongs_to_the_new_company_before_its_first_price():
+    data.make_files()
+    edit_prices(lambda rows: [r for r in rows if not (r[1] == "META" and data.RENAMED <= r[0] < "2022-06-20")])
+    src.build(data.EXTRA, date(2026, 1, 2))
+    seen = {d: src.get_prices("META", date.fromisoformat(d)) for d in ("2022-06-08", data.RENAMED, "2022-06-15", "2022-07-01")}
+    assert [x["security_id"] for x in seen.values()] == ["META-20210706", *["FB-20210104"] * 3]
+    assert seen["2022-06-15"]["data_date"] == "2022-06-08"
+
+
+# ---------- events ----------
+def test_events_filed_under_another_symbol_of_the_company():
+    """Filed under META before Facebook had it. While the other holder of META had prices, a dividend is its own."""
+    data.make_files()
+    path = files.dolt_file("dividend")
+    path.write_text(path.read_text() + "META,2021-03-10,0.3\nMETA,2021-09-10,0.4\nMETA,2022-04-12,0.5\nFB,2022-04-13,0.5\nFB,2022-09-12,0.6\n")
+    found = {r["security"]["security_id"]: r for r in src.build(data.EXTRA, date(2026, 1, 2))["results"]}
+    paid = {b["trade_date"]: b["dividend"] for b in found["FB-20210104"]["bars"] if b["dividend"]}
+    assert paid == {"2021-03-10": 0.3, "2022-04-13": 0.5, "2022-09-12": 0.6}
+    assert {b["trade_date"] for b in found["META-20210706"]["bars"] if b["dividend"]} == {"2021-09-10"}
+
+
+def security(*days_and_closes):
+    rows = [("AAA", "AAA", (d, c, c, c, c, 1000)) for d, c in days_and_closes]
+    return {"chain": [("AAA", "", "9999")], "rows": rows}
+
+
+def computed(table, dividends=None, by_hand=None):
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(src, "events", lambda: {"AAA": {d: {"kind": "share_split", "share_ratio": k} for d, k in (by_hand or {}).items()}})
+        days = src.trading_days(date(2021, 1, 4), date(2021, 1, 29))
+        return src.compute(table, {}, {"AAA": dividends or {}}, set(), days)["bars"]
+
+
+def test_events_that_meet_after_a_gap():
+    bars = computed(security(("2021-01-04", 60.0), ("2021-01-07", 10.0)), {"2021-01-06": 0.1, "2021-01-07": 0.2}, {"2021-01-05": 2.0, "2021-01-06": 3.0})
+    assert bars[1]["split_ratio"] == bars[1]["split_factor"] == 6 and bars[1]["dividend"] == pytest.approx(0.3)
+    assert bars[1]["total_return_factor"] == pytest.approx(6 / (1 - 0.3 / 10))
+
+
+def test_events_of_the_first_day_are_shown_and_change_no_factor():
+    first = computed(security(("2021-01-04", 60.0), ("2021-01-05", 60.0)), {"2021-01-04": 0.5}, {"2021-01-04": 2.0})[0]
+    assert (first["dividend"], first["split_ratio"], first["split_factor"], first["total_return_factor"]) == (0.5, 2, 1, 1)
+
+
+def test_doubtful_dividend_keeps_its_amount():
+    bar = computed(security(("2021-01-04", 10.0), ("2021-01-05", 10.0)), {"2021-01-05": 12.0})[1]
+    assert (bar["return_status"], bar["dividend"], bar["total_return_factor"]) == ("dividend_doubtful", 12, 1)
+
+
+@pytest.mark.parametrize("symbol,last,file_end,status", [
+    ("META", "2022-01-28", "2022-01-31", "symbol_changed"),     # looked up: us_history_endings.csv
+    ("GONE", "2022-01-28", "2022-01-31", "acquired"),
+    ("GONE", "2022-01-31", "2022-01-31", "trading"),            # it still had a price
+    ("ELSE", "2022-01-28", "2022-01-31", "trading"),
+])
+def test_known_reason_comes_before_the_days_of_tolerance(symbol, last, file_end, status):
+    changes = [{"date": "2022-02-01", "action": "remove", "ticker": "GONE", "reason": "acquired", "source": ""}]
+    assert src.ending({"chain": [(symbol, "", "9999")]}, last, file_end, changes)["end_status"] == status

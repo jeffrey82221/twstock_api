@@ -2,6 +2,7 @@
 and one query gives the members of a day with their prices."""
 import json
 from datetime import date
+from pathlib import Path
 
 import pytest
 
@@ -66,3 +67,28 @@ def test_members_of_a_day_with_prices_in_one_query(schema):
     assert members("2022-06-08") == [("FB", "FB", True), ("TWTR", "TWTR", True)]
     assert members(data.RENAMED) == [("META", "META", True), ("TWTR", "TWTR", True)]
     assert members("2022-11-01") == [("META", "META", True)]
+
+
+def test_query_of_the_documents_takes_the_version_known_on_the_day_of_the_decision(schema):
+    """A corrected and then removed price: one row a member, and only what was known. Rolled back by deleting the added versions."""
+    name, tool, _, _, answers = schema
+    text = (Path(__file__).parents[2] / "db/poc/README.md").read_text(encoding="utf-8")
+    query = text.split("## sp500_membership\n", 1)[1].split("```sql\n", 1)[1].split("```", 1)[0].strip().rstrip(";").replace("pop.", f"{name}.")
+    sid, day = "TWTR-20210104", "2022-06-08"
+    answer = next(a for a in answers["price"] if a["security_id"] == sid)
+    bar = next(i for i in answer["items"] if i["trade_date"] == day)
+    versions = {"2026-02-02": bar | {"change_type": "revised", "close": 1.5, "available_date": "2026-02-02"},
+                "2026-03-02": {k: None for k in bar} | {"security_id": sid, "trade_date": day, "symbol": "TWTR", "change_type": "removed",
+                                                       "available_date": "2026-03-02"}}
+    for obtained, item in versions.items():
+        body = json.dumps({"items": [item], "coverage": []})
+        tool.execute_query(f"INSERT INTO {name}.raw_us_history_price VALUES ('{sid}', DATE '{obtained}', '{body}');")
+    try:
+        def close(decision):
+            rows = tool.fetch_all(query.replace("<= DATE '2022-06-09'", f"<= DATE '{decision}'"))
+            assert [r[0] for r in sorted(rows)] == ["FB", "TWTR"]
+            return next(r[2] for r in rows if r[0] == "TWTR")
+        assert float(close("2022-06-09")) == float(close("2026-02-01")) == bar["close"]
+        assert float(close("2026-02-02")) == 1.5 and close("2026-03-02") is None
+    finally:
+        tool.execute_query(f"DELETE FROM {name}.raw_us_history_price WHERE obtained_date > DATE '2026-01-03';")

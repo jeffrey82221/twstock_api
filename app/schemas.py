@@ -2406,30 +2406,30 @@ class UsStockUpdatePricesResponse(BaseModel):
 
 
 class UsHistoryBar(BaseModel):
-    """一家公司的一個交易日。`open`…`close` 是當天實際成交價，沒有還原。"""
+    """一家公司的一個交易日。`open`…`close` 是當天實際成交價，沒有還原。`change_type` 是 `removed` 時，除了代號與日期都是空的。"""
 
     security_id: str = Field(..., description="證券：第一個代號加第一個交易日，例 `FB-20180102`。改名後不變；代號換給別家公司時不同。")
     trade_date: date = Field(..., description="交易日（美東）。")
     symbol: str = Field(..., description="當天使用的代號。")
-    open: float = Field(..., description="開盤價，美元。")
-    high: float = Field(..., description="最高價。")
+    open: float | None = Field(None, description="開盤價，美元。")
+    high: float | None = Field(None, description="最高價。")
     low: float | None = Field(None, description="最低價。上游是 0 時留空。")
-    close: float = Field(..., description="收盤價。")
-    volume: int = Field(..., description="成交股數。上游的成交量和 `us_stock_daily` 常有幾個百分點的差異。")
+    close: float | None = Field(None, description="收盤價。")
+    volume: int | None = Field(None, description="成交股數。上游的成交量和 `us_stock_daily` 常有幾個百分點的差異。")
     dividend: float | None = Field(None, description="除息日當天的每股股利（當天的股數基準，美元）。")
     split_ratio: float | None = Field(None, description="分割比率，10 代表一拆十。放在價格實際反映的那一天。")
     event_kind: Literal["share_split", "spin_off", "different_security"] | None = Field(None, description="事件種類。`different_security`：同一個代號在這天換成另一種股份。")
-    split_factor: float = Field(..., description="從第一個交易日累乘到當天的 `split_ratio`，定義同 `us_stock_daily`。")
-    total_return_factor: float = Field(..., description="同上，再加上股利再投入。兩天的 `close × total_return_factor` 相除就是含息報酬。")
-    return_status: Literal["ok", "value_missing", "dividend_gap", "dividend_doubtful", "unclassified"] = Field(
-        ..., description="當天的報酬能不能用。`value_missing`：分拆的價值不明；`dividend_gap`：按季配息的公司，這天前後 10 個交易日內應該有一筆股利但上游沒有（日期是推估的，沒有補值；事後才看得出來）；"
-                         "`dividend_doubtful`：股利大於股價，沒有計入；`unclassified`：換成另一種股份，前後不可比較。")
-    price_check: Literal["ok", "stale_close", "bad_range"] = Field(
-        ..., description="`stale_close`：上游把前一天的收盤價當成今天的，收盤價不可用；`bad_range`：開盤或收盤超出最高最低價。")
+    split_factor: float | None = Field(None, description="從第一個交易日累乘到當天的 `split_ratio`，定義同 `us_stock_daily`。")
+    total_return_factor: float | None = Field(None, description="同上，再加上股利再投入。兩天的 `close × total_return_factor` 相除就是含息報酬。")
+    return_status: Literal["ok", "value_missing", "dividend_gap", "dividend_doubtful", "unclassified"] | None = Field(
+        None, description="當天的報酬能不能用。`value_missing`：分拆的價值不明；`dividend_gap`：按季配息的公司，這天前後 10 個交易日內應該有一筆股利但上游沒有（日期是推估的，沒有補值；事後才看得出來）；"
+                         "`dividend_doubtful`：股利大於股價，金額照列但沒有計入因子；`unclassified`：換成另一種股份，前後不可比較。")
+    price_check: Literal["ok", "stale_close", "bad_range"] | None = Field(
+        None, description="`stale_close`：上游把前一天的收盤價當成今天的，收盤價不可用；`bad_range`：開盤或收盤超出最高最低價。")
     days_since_previous: int | None = Field(None, description="距離前一筆價格幾個交易日。大於 1 代表中間缺資料，這天的報酬是好幾天的。")
-    change_type: Literal["first", "revised"] = Field(..., description="`revised`：後來更正，從取得日起算。")
+    change_type: Literal["first", "revised", "removed"] = Field(..., description="`revised`：後來更正；`removed`：這天的價格後來從來源移除，沒有值。兩者都從取得日起算。")
     available_date: date = Field(..., description="台灣可以使用的第一天：交易日的隔天，同 `us_stock_daily`。")
-    available_basis: Literal["us_close", "obtained"] = Field(..., description="`us_close` 交易日的隔天；`obtained` 更正的版本，取得日。")
+    available_basis: Literal["us_close", "obtained"] = Field(..., description="`us_close` 交易日的隔天；`obtained` 更正或移除的版本，取得日。")
     obtained_date: date = Field(..., description="本系統取得日。")
 
 
@@ -2450,7 +2450,7 @@ class UsHistorySecurity(BaseModel):
     last_date: date = Field(..., description="最後一筆價格。")
     day_count: int = Field(..., description="有價格的交易日數。")
     end_status: Literal[tuple(US_HISTORY_END_STATUSES)] = Field(
-        ..., description="`trading`：到檔案結束都有價格；`acquired` 被併購或下市；`bankruptcy` 破產或被接管；`symbol_changed` 改用我們沒有收錄的代號；`ended_unknown`：價格停止但原因不明，可能是資料缺漏。")
+        ..., description="`trading`：到檔案結束都有價格；`acquired` 被併購或下市；`bankruptcy` 破產或被接管；`symbol_changed` 改用我們沒有收錄的代號；`ended_unknown`：價格停止但原因不明，可能是資料缺漏；`removed`：重新建立後不再有這個證券（例如併入另一個 `security_id`）。")
     last_trade_date: date | None = Field(None, description="公告或交易所證實的最後交易日。空白代表沒有逐日查證。晚於 `last_date` 代表上游缺最後幾天；早於代表最後幾筆不是交易所的成交。")
     end_index_date: date | None = Field(None, description="因為這件事從 S&P 500 移除的日子。")
     end_source: str | None = Field(None, description="原因的來源網址。")

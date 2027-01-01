@@ -34,9 +34,10 @@ from collections import Counter, defaultdict
 from contextlib import contextmanager
 from datetime import date, datetime, timedelta, timezone
 from functools import lru_cache
+from operator import add, mul
 from pathlib import Path
 from statistics import median
-from typing import Any, Iterable, Iterator, Optional
+from typing import Any, Callable, Iterable, Iterator, Optional
 
 from . import us_history_files as files
 from .pit import us_close_available_date
@@ -47,7 +48,7 @@ RENAMES_FILE = Path(__file__).with_name("us_history_renames.csv")
 EVENTS_FILE = Path(__file__).with_name("us_history_events.csv")
 ENDINGS_FILE = Path(__file__).with_name("us_history_endings.csv")
 LOAD_SINCE = date(2018, 1, 1)
-END_STATUSES = ("trading", "acquired", "bankruptcy", "symbol_changed", "ended_unknown")
+END_STATUSES = ("trading", "acquired", "bankruptcy", "symbol_changed", "ended_unknown", "removed")
 GAP_DAYS = 30                   # trading days without a price: what comes after is another security unless a rename joins them
 MIN_ROWS = 21                   # a shorter part is a leftover of the days filled in later
 STALE_SHARE = 0.08              # of the closes of `LIQUID` symbols equal to the day before: the file repeats the old closes
@@ -57,6 +58,7 @@ SPLIT_FIT, WIDE_FIT = 0.12, 0.40        # how near the price move must be to the
 SPLIT_BEFORE, SPLIT_AFTER = 3, 28       # trading days around the listed day in which the price may show the split
 FILLED_LATER = ("2018-11-02", "2018-11-05", "2019-06-13", "2022-08-15")
 FILLED_UNTIL = "2018-09-07"     # before this day a symbol may be one the company took only later
+NEAR = 10                       # calendar days: two entries that close are one event; prices that close are of the holder of the symbol
 NYSE_EXTRA_CLOSED = ("2018-12-05", "2025-01-09")
 
 _TAIPEI = timezone(timedelta(hours=8))
@@ -262,6 +264,13 @@ def _parts(rows: list[tuple[str, str, Bar]], position: dict[str, int]) -> list[l
     return [p for p in out if len(p) >= MIN_ROWS]
 
 
+def _periods(chain: list[tuple[str, str, str]], rows: list[tuple[str, str, Bar]], is_first: bool, is_last: bool) -> list[list[str]]:
+    """[[symbol, first day on which it means this company]] for the part `rows`. The day of a change counts even if the first price
+    under the new symbol comes later, or never."""
+    first, last = rows[0][2][0], rows[-1][2][0]
+    return [[s, a if a and (is_first or a > first) else first] for s, a, b in chain if b > first and (is_last or a <= last)]
+
+
 def securities(bars: dict[str, list[Bar]], splits: dict[str, dict[str, float]], position: dict[str, int],
                extra: Iterable[str] = (), same: Iterable[str] = ("SMCI",)) -> list[dict[str, Any]]:
     """The companies that were members since LOAD_SINCE or had a symbol of `extra`: {"chain", "rows"}. Other companies that once had
@@ -276,7 +285,7 @@ def securities(bars: dict[str, list[Bar]], splits: dict[str, dict[str, float]], 
         for symbol, first, end in chain:            # also the rows that were not used: they are no other company's
             taken[symbol] |= {b[0] for b in bars.get(symbol, ()) if first <= b[0] < end}
         parts = _parts(rows, position)
-        out += [{"chain": chain, "rows": p} for p in parts]
+        out += [{"chain": chain, "rows": p, "periods": _periods(chain, p, p is parts[0], p is parts[-1])} for p in parts]
     for symbol in sorted(bars):
         rows = [(symbol, symbol, b) for b in bars[symbol] if b[0] not in taken[symbol]]
         kept: list[tuple[str, str, Bar]] = []
@@ -293,7 +302,7 @@ def securities(bars: dict[str, list[Bar]], splits: dict[str, dict[str, float]], 
         parts = [p for g in groups.values() for p in _parts(g, position)]
         if symbol in same and len(parts) > 1:
             parts = [[r for p in parts for r in p]]
-        out += [{"chain": [(symbol, "", "9999")], "rows": p} for p in parts]
+        out += [{"chain": [(symbol, "", "9999")], "rows": p, "periods": [[symbol, p[0][2][0]]]} for p in parts]
     wanted, since = set(extra), LOAD_SINCE.isoformat()
     spans = [(r["ticker"], r["start_date"], r["end_date"] or "9999") for r in member_intervals() if (r["end_date"] or "9999") >= since]
 
@@ -321,13 +330,27 @@ def events() -> dict[str, dict[str, dict[str, Any]]]:
     return out
 
 
-def _for_security(table: dict[str, dict[str, Any]], security: dict[str, Any]) -> dict[str, Any]:
-    """What a table says about the company: under each symbol the days on which it had that symbol. Upstream files some of
-    them under the symbol of a later or earlier time, so a day that no row has under the right symbol is taken from the others."""
+def _for_security(table: dict[str, dict[str, Any]], security: dict[str, Any], bars: Optional[dict[str, list[Bar]]] = None) -> dict[str, Any]:
+    """What a table says about the company: under each symbol the days on which it had that symbol. With `bars` also what is filed under
+    its symbol of a later or earlier time, unless the right symbol has an entry within `NEAR` days (the same event) or another
+    company had prices under that symbol around the day (its event)."""
     first, last = security["rows"][0][2][0], security["rows"][-1][2][0]
     out: dict[str, Any] = {}
     for symbol, a, b in security["chain"]:
         out |= {d: v for d, v in table.get(symbol, {}).items() if a <= d < b and first <= d <= last}
+    if bars is None or len(security["chain"]) == 1:
+        return out
+
+    def close_by(days: list[str], day: str) -> bool:
+        i = bisect_left(days, (date.fromisoformat(day) - timedelta(NEAR)).isoformat())
+        return i < len(days) and days[i] <= (date.fromisoformat(day) + timedelta(NEAR)).isoformat()
+
+    own = {(r[0], r[2][0]) for r in security["rows"]}
+    for symbol, a, b in security["chain"]:
+        elsewhere = {d: v for d, v in table.get(symbol, {}).items() if not a <= d < b and first <= d <= last}
+        if elsewhere:
+            others, right = [x[0] for x in bars.get(symbol, ()) if (symbol, x[0]) not in own], sorted(out)
+            out |= {d: v for d, v in elsewhere.items() if not close_by(others, d) and not close_by(right, d)}
     return out
 
 
@@ -366,7 +389,7 @@ def dividend_gaps(paid: dict[str, float], last: str) -> list[str]:
 
 
 def compute(security: dict[str, Any], splits: dict[str, dict[str, float]], dividends: dict[str, dict[str, float]],
-            stale: set[str], calendar: list[str]) -> dict[str, Any]:
+            stale: set[str], calendar: list[str], bars: Optional[dict[str, list[Bar]]] = None) -> dict[str, Any]:
     """The rows of `us_history_daily` and the row of `us_history_security`. Factors as in `us_price_source.rebuild`: they start at 1
     on the first day and grow only with events up to the day itself."""
     raw = security["rows"]
@@ -374,36 +397,37 @@ def compute(security: dict[str, Any], splits: dict[str, dict[str, float]], divid
     days = [r[0] for r in rows]
     known = _for_security(events(), security)
     by_hand = {d: e["share_ratio"] for d, e in known.items() if e["kind"] == "share_split"}
-    listed = {d: k for d, k in _for_security(splits, security).items()
+    listed = {d: k for d, k in _for_security(splits, security, bars).items()
               if not any(abs((date.fromisoformat(d) - date.fromisoformat(h)).days) <= 10 for h in by_hand)}
     placed, rejected = place_splits(rows, listed)
     ratios = placed | by_hand | {d: e["share_ratio"] for d, e in known.items() if e["kind"] == "spin_off" and e["share_ratio"]}
 
-    def on_or_after(table: dict[str, Any]) -> dict[str, Any]:       # an event of a day that is missing counts on the next one
+    def on_or_after(table: dict[str, Any], both: Callable[[Any, Any], Any] = lambda a, b: b) -> dict[str, Any]:
+        """An event of a day that is missing counts on the next one; `both` joins two that meet there."""
         out: dict[str, Any] = {}
         for d, v in sorted(table.items()):
             i = bisect_left(days, d)
-            if 0 < i < len(days):
-                out[days[i]] = v if days[i] not in out else out[days[i]] + v if isinstance(v, float) else v
+            if i < len(days):
+                out[days[i]] = both(out[days[i]], v) if days[i] in out else v
         return out
 
-    ratio_on, event_on = on_or_after(ratios), on_or_after(known)
-    paid = _for_security(dividends, security)
-    cash_on, gap_on = on_or_after(paid), on_or_after(dict.fromkeys(dividend_gaps(paid, days[-1]), "gap"))
+    ratio_on, event_on = on_or_after(ratios, mul), on_or_after(known)
+    paid = _for_security(dividends, security, bars)
+    cash_on, gap_on = on_or_after(paid, add), on_or_after(dict.fromkeys(dividend_gaps(paid, days[-1]), "gap"))
     at = {d: i for i, d in enumerate(calendar)}
     out, split_factor, return_factor, before = [], 1.0, 1.0, None
     for (_, symbol, bar) in raw:
         day, o, h, low, c, volume = bar
         ratio, event, cash = ratio_on.get(day, 1.0), event_on.get(day), cash_on.get(day, 0.0)
-        split_factor *= ratio
         kind = event["kind"] if event else "share_split" if ratio != 1 else None
         status = "value_missing" if kind == "spin_off" else "unclassified" if kind == "different_security" else \
             "dividend_gap" if day in gap_on else "ok"
-        if before:
+        if before:                          # on the first day there is nothing to compare with: events are shown, factors stay 1
             previous = before[4] / ratio
             if cash >= previous:
-                status, cash = "dividend_doubtful", 0.0
-            return_factor *= ratio / (1 - cash / previous)
+                status = "dividend_doubtful"
+            split_factor *= ratio
+            return_factor *= ratio / (1 - (0 if cash >= previous else cash) / previous)
         repeats = before is not None and c == before[4]
         check = "stale_close" if day in stale and (repeats or not low <= c <= h) else \
             "bad_range" if low <= 0 or not low - 1e-6 <= min(o, c) <= max(o, c) <= h + 1e-6 else "ok"
@@ -428,8 +452,6 @@ def ending(security: dict[str, Any], last_date: str, file_end: str, changes: lis
     def answer(status: str, source: Optional[str] = None, index_date: Optional[str] = None, traded: Optional[str] = None) -> dict[str, Any]:
         return {"end_status": status, "end_index_date": index_date, "last_trade_date": traded, "end_source": source or None}
 
-    if (date.fromisoformat(file_end) - date.fromisoformat(last_date)).days <= 5:
-        return answer("trading")
     symbols = {s for s, _, _ in security["chain"]}
     removed = [c for c in changes if c["action"] == "remove" and c["ticker"] in symbols and c["reason"] in ("acquired", "bankruptcy")
                and abs((date.fromisoformat(c["date"]) - date.fromisoformat(last_date)).days) <= 25]
@@ -437,6 +459,9 @@ def ending(security: dict[str, Any], last_date: str, file_end: str, changes: lis
     for r in _rows(ENDINGS_FILE):
         if r["symbol"] in symbols and r["last_price_date"] == last_date:
             return answer(r["status"], r["source"], index_date, r["last_trade_date"] or None)
+    # a removal from the index is no proof that a company with a price on the last day of the file had stopped
+    if last_date == file_end or not removed and (date.fromisoformat(file_end) - date.fromisoformat(last_date)).days <= 5:
+        return answer("trading")
     return answer(removed[-1]["reason"], removed[-1]["source"], index_date) if removed else answer("ended_unknown")
 
 
@@ -505,25 +530,89 @@ def store(write: bool = False) -> Iterator[sqlite3.Connection]:
         db.close()
 
 
-def save(results: list[dict[str, Any]], members: list[dict[str, Any]], changes: list[dict[str, Any]], today: date) -> dict[str, int]:
-    """Only what is new or differs from the newest version is stored, as `first` or `revised`. A second build on one day replaces
-    the rows of the first, so do not build again after the database was filled on that day."""
+def _newest_stored(db: sqlite3.Connection, sid: str, before: str) -> dict[str, Any]:
+    """{trade date: newest row obtained before that day}, removed days included."""
+    return {row["trade_date"]: row for row in
+            db.execute("SELECT * FROM bar WHERE security_id = ? AND obtained_date < ? ORDER BY obtained_date", (sid, before))}
+
+
+def keep_ids(found: list[dict[str, Any]], today: date) -> None:
+    """A company keeps the `security_id` it was first stored with, also when earlier prices or an earlier change of symbol are added later.
+    It is the same company if most days agree: the same symbol, or the same close and volume."""
+    day = today.isoformat()
+    if not store_path().exists():
+        return
+    with store(write=True) as db:
+        stored = {r["security_id"]: json.loads(r["content"]) for r in
+                  db.execute("SELECT * FROM run WHERE obtained_date < ? ORDER BY obtained_date", (day,))}
+        by_symbol = defaultdict(set)
+        for sid, content in stored.items():
+            if content["end_status"] != "removed":
+                for symbol in content["symbols"]:
+                    by_symbol[symbol].add(sid)
+        cache: dict[str, dict[str, Any]] = {}
+        pairs = []
+        for n, s in enumerate(found):
+            for sid in set().union(*(by_symbol[x] for x in {symbol for symbol, _, _ in s["chain"]})):
+                if sid not in cache:
+                    cache[sid] = {d: r for d, r in _newest_stored(db, sid, day).items() if r["change_type"] != "removed"}
+                old = cache[sid]
+                same = sum(1 for _, symbol, b in s["rows"] if (r := old.get(b[0])) and (r["symbol"] == symbol or (r["close"], r["volume"]) == (b[4], b[5])))
+                if same * 2 > min(len(old), len(s["rows"])):
+                    pairs.append((same, sid, n))
+    used, done = set(), set()
+    for _, sid, n in sorted(pairs, reverse=True):
+        if sid not in used and n not in done:
+            found[n]["security_id"] = sid
+            used.add(sid)
+            done.add(n)
+    for n, s in enumerate(found):                   # a new company must not get the id of a stored one
+        if n not in done:
+            name, count = s["security_id"], 2
+            while s["security_id"] in used or s["security_id"] in stored:
+                s["security_id"] = f"{name}-{count}"
+                count += 1
+            used.add(s["security_id"])
+
+
+def save(results: list[dict[str, Any]], members: list[dict[str, Any]], changes: list[dict[str, Any]], today: date,
+         read: Iterable[str] = ()) -> dict[str, int]:
+    """Only what is new or differs from the newest version is stored, as `first` or `revised`. A day that is no longer there gets a version
+    `removed` without values, so an earlier `as_of` still sees what it saw. `read`: the symbols that were read; a stored company with one of
+    them that was not found again is removed as a whole. A second build on one day replaces the rows of the first, so do not
+    build again after the database was filled on that day."""
     day, count = today.isoformat(), Counter()
     with store(write=True) as db:
         db.execute("DELETE FROM bar WHERE obtained_date = ?", (day,))
         db.execute("DELETE FROM run WHERE obtained_date = ?", (day,))
+        insert = f"INSERT INTO bar VALUES ({','.join('?' * (4 + len(BAR_COLUMNS)))})"
+
+        def remove(sid: str, stored: dict[str, Any], still: set[str]) -> list[tuple]:
+            return [(sid, d, day, "removed", *(row["symbol"] if k == "symbol" else None for k in BAR_COLUMNS))
+                    for d, row in stored.items() if d not in still and row["change_type"] != "removed"]
+
+        found, read = {r["security"]["security_id"] for r in results}, set(read)
+        newest = {r["security_id"]: json.loads(r["content"]) for r in db.execute("SELECT * FROM run ORDER BY obtained_date")}
+        for sid, content in newest.items():
+            if sid not in found and content["end_status"] != "removed" and read & set(content["symbols"]):
+                gone = remove(sid, _newest_stored(db, sid, day), set())
+                db.executemany(insert, gone)
+                count["bars"] += len(gone)
+                db.execute("INSERT INTO run VALUES (?, ?, ?)", (sid, day, json.dumps(content | {
+                    "end_status": "removed", "day_count": 0, "missing_days": [], "stale_close_days": 0, "dividend_gap_days": [], "rejected_splits": [],
+                    "last_trade_date": None, "end_index_date": None, "end_source": None, "sp500_member": False})))
+                count["removed"] += 1
         for result in results:
             sid = result["security"]["security_id"]
-            old: dict[str, tuple] = {}
-            for row in db.execute("SELECT * FROM bar WHERE security_id = ? ORDER BY obtained_date", (sid,)):
-                old[row["trade_date"]] = tuple(row[k] for k in BAR_COLUMNS)
-            new = []
+            stored = _newest_stored(db, sid, day)
+            old = {d: tuple(row[k] for k in BAR_COLUMNS) for d, row in stored.items()}
+            new = remove(sid, stored, {bar["trade_date"] for bar in result["bars"]})
             for bar in result["bars"]:
                 values = tuple(bar[k] for k in BAR_COLUMNS)
                 before = old.get(bar["trade_date"])
                 if before != values:
                     new.append((sid, bar["trade_date"], day, "revised" if before else "first", *values))
-            db.executemany(f"INSERT INTO bar VALUES ({','.join('?' * (4 + len(BAR_COLUMNS)))})", new)
+            db.executemany(insert, new)
             count["bars"] += len(new)
             content = json.dumps(result["coverage"])
             last = db.execute("SELECT content FROM run WHERE security_id = ? ORDER BY obtained_date DESC LIMIT 1", (sid,)).fetchone()
@@ -542,10 +631,12 @@ def save(results: list[dict[str, Any]], members: list[dict[str, Any]], changes: 
 def build(extra: Iterable[str], today: Optional[date] = None) -> dict[str, Any]:
     """Files to store. `extra`: symbols to include besides the members."""
     extra = set(extra)
-    bars, stale = read_prices(scope(extra))
+    today, read = today or taipei_today(), scope(extra)
+    bars, stale = read_prices(read)
     file_end = max(b[-1][0] for b in bars.values())
     calendar = trading_days(LOAD_SINCE, date.fromisoformat(file_end))
     found = securities(bars, read_splits(), {d: i for i, d in enumerate(calendar)}, extra)
+    keep_ids(found, today)
     splits, dividends, changes = read_splits(), read_dividends(), index_changes()
     members = membership(found)
     member_ids = {m["security_id"] for m in members}
@@ -553,7 +644,7 @@ def build(extra: Iterable[str], today: Optional[date] = None) -> dict[str, Any]:
     now_named = {r["act_symbol"]: r["security_name"] for r in _rows(files.dolt_file("symbol"))}
     results = []
     for security in found:
-        result = compute(security, splits, dividends, stale, calendar)
+        result = compute(security, splits, dividends, stale, calendar, bars)
         sid = security["security_id"]
         end = ending(security, result["last_date"], file_end, changes)
         # the list of names knows only the company that has the symbol now
@@ -561,26 +652,27 @@ def build(extra: Iterable[str], today: Optional[date] = None) -> dict[str, Any]:
         result["security"] = security
         result["coverage"] = {k: result[k] for k in ("first_date", "last_date", "day_count", "missing_days", "stale_close_days",
                                                      "dividend_gap_days", "rejected_splits", "symbols")} | \
-            {"name": name, **end, "sp500_member": sid in member_ids}
+            {"name": name, **end, "sp500_member": sid in member_ids, "periods": security["periods"]}
         results.append(result)
     changes = [{"change_date": c["date"], "action": c["action"], "symbol": c["ticker"], "company": c["company"], "reason": c["reason"],
                 "related_symbol": c["related"] or None, "note": c["note"] or None, "source_url": c["source"] or None, "available_date": c["date"]}
                for c in changes]
-    saved = save(results, members, changes, today or taipei_today())
+    saved = save(results, members, changes, today, read)
     return {"saved": saved, "results": results, "members": members, "stale": sorted(stale), "calendar": calendar, "file_end": file_end}
 
 
 # ---------- reading ----------
 def _bar(row: Any) -> dict[str, Any]:
     normal = us_close_available_date(date.fromisoformat(row["trade_date"])).isoformat()
-    revised = row["change_type"] == "revised"
+    revised = row["change_type"] != "first"
     return {"security_id": row["security_id"], "trade_date": row["trade_date"], **{k: row[k] for k in BAR_COLUMNS},
             "change_type": row["change_type"], "obtained_date": row["obtained_date"],
             "available_date": max(normal, row["obtained_date"]) if revised else normal, "available_basis": "obtained" if revised else "us_close"}
 
 
 def _coverage(row: Any) -> dict[str, Any]:
-    return {"security_id": row["security_id"], "obtained_date": row["obtained_date"], **json.loads(row["content"])}
+    content = {k: v for k, v in json.loads(row["content"]).items() if k != "periods"}          # only `find_security` needs them
+    return {"security_id": row["security_id"], "obtained_date": row["obtained_date"], **content}
 
 
 def list_updates() -> dict[str, Any]:
@@ -613,25 +705,26 @@ def get_sp500_update(obtained_date: date) -> dict[str, Any]:
 
 
 def _newest(rows: Iterable[Any], as_of: str) -> dict[tuple[str, str], dict[str, Any]]:
-    """Of every (security, day) the newest version that was available on `as_of`."""
+    """Of every (security, day) the newest version that was available on `as_of`; days that were removed by then are left out."""
     out: dict[tuple[str, str], dict[str, Any]] = {}
     for row in rows:
         bar = _bar(row)
         if bar["available_date"] <= as_of:
             out[bar["security_id"], bar["trade_date"]] = bar
-    return out
+    return {k: bar for k, bar in out.items() if bar["change_type"] != "removed"}
 
 
 def find_security(db: sqlite3.Connection, symbol: str, as_of: str) -> str:
-    """The company that had the symbol on `as_of`, or the last one that had it before; a security_id is taken as it is."""
+    """The company that had the symbol on `as_of`, or the last one that had it before; a security_id is taken as it is. The day of a change
+    of symbol decides, not the prices: the first ones under a new symbol may be missing."""
     if db.execute("SELECT 1 FROM run WHERE security_id = ?", (symbol,)).fetchone():
         return symbol
-    held = {r["security_id"] for r in db.execute("SELECT * FROM run") if symbol in json.loads(r["content"])["symbols"]}
-    newest = [(r[0], sid) for sid in held
-              if (r := db.execute("SELECT max(trade_date) FROM bar WHERE security_id = ? AND symbol = ? AND trade_date < ?", (sid, symbol, as_of)).fetchone())[0]]
-    if not newest:
-        raise NoData(f"no company with the symbol {symbol} had a price before {as_of}")
-    return max(newest)[1]
+    newest = {r["security_id"]: json.loads(r["content"]) for r in db.execute("SELECT * FROM run ORDER BY obtained_date")}
+    held = [(start, sid) for sid, content in newest.items() if content["end_status"] != "removed"
+            for name, start in content["periods"] if name == symbol and start <= as_of]
+    if not held:
+        raise NoData(f"no company had the symbol {symbol} by {as_of}")
+    return max(held)[1]
 
 
 def get_prices(symbol: str, as_of: date, days: int = 30) -> dict[str, Any]:

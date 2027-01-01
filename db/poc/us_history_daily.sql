@@ -7,6 +7,7 @@
 -- 報酬：兩天的 close × total_return_factor 相除。期間含 return_status <> 'ok' 或 price_check = 'stale_close' 的日子不可用；
 --   days_since_previous > 1 代表中間缺資料，這天的報酬是好幾天的。
 -- PIT：決策日 T（台北）只取 available_date <= T，再取每個 (security_id, trade_date) 中 obtained_date 最大的一列。
+--   change_type = 'removed'：來源後來拿掉這天，價格與因子是 NULL；取完最新版本之後才可排除。
 --   return_status = 'dividend_gap' 是事後才看得出來的品質標記，不可當訊號。
 -- 設計理念（rule 13）：不做 WHERE。設計理念（rule 16）：CROSS JOIN LATERAL + COALESCE；raw 為 NULL 時攤平 0 列。
 SELECT
