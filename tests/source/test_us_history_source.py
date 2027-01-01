@@ -228,6 +228,13 @@ def test_company_keeps_its_id_when_earlier_prices_are_added(built):
     assert "removed" not in again["saved"] and src.get_update("TWTR-20210104", date(2026, 2, 2))["items"][0]["trade_date"] == "2020-12-31"
 
 
+def test_second_build_of_a_day_keeps_the_ids_of_the_first(built):
+    edit_prices(lambda rows: rows + [["2020-12-31", s, p, p + 1, p - 1, p, 300000] for s, p in (("TWTR", 50), ("FB", 200))])
+    again = src.build(data.EXTRA, date(2026, 1, 2))
+    assert {r["security"]["security_id"] for r in again["results"]} == set(built[1])
+    assert src.get_update("FB-20210104", date(2026, 1, 2))["items"][0]["trade_date"] == "2020-12-31"
+
+
 def test_company_keeps_its_id_when_an_earlier_symbol_becomes_known(built, monkeypatch):
     known = src.renames()
     edit_prices(lambda rows: [[r[0], "OLDT", *r[2:]] if r[1] == "TWTR" and r[0] < "2021-06-01" else r for r in rows])
@@ -278,6 +285,17 @@ def test_symbol_belongs_to_the_new_company_before_its_first_price():
     assert seen["2022-06-15"]["data_date"] == "2022-06-08"
 
 
+def test_symbol_of_a_removed_company_still_works_for_an_earlier_day(built):
+    edit_prices(lambda rows: [r for r in rows if r[1] != "QQQQ"] + [r for r in rows if r[1] == "QQQQ"][:3])
+    assert src.build(data.EXTRA, date(2026, 2, 2))["saved"]["removed"] == 1
+    assert src.get_prices("QQQQ", date(2026, 2, 1))["data_date"] == "2022-03-01"
+    with pytest.raises(src.NoData):
+        src.get_prices("QQQQ", date(2026, 2, 2))
+    data.make_files()                                       # and back again: the same company
+    assert "QQQQ-20210104" in {r["security"]["security_id"] for r in src.build(data.EXTRA, date(2026, 3, 2))["results"]}
+    assert src.get_prices("QQQQ", date(2026, 3, 2))["data_date"] == "2022-03-01"
+
+
 # ---------- events ----------
 def test_events_filed_under_another_symbol_of_the_company():
     """Filed under META before Facebook had it. While the other holder of META had prices, a dividend is its own."""
@@ -295,17 +313,39 @@ def security(*days_and_closes):
     return {"chain": [("AAA", "", "9999")], "rows": rows}
 
 
-def computed(table, dividends=None, by_hand=None):
+def computed(table, dividends=None, by_hand=None, splits=None, bars=None):
+    """`by_hand`: {day: ratio of a share split, or (kind, ratio)}."""
+    known = {d: k if isinstance(k, tuple) else ("share_split", k) for d, k in (by_hand or {}).items()}
     with pytest.MonkeyPatch.context() as patch:
-        patch.setattr(src, "events", lambda: {"AAA": {d: {"kind": "share_split", "share_ratio": k} for d, k in (by_hand or {}).items()}})
+        patch.setattr(src, "events", lambda: {"AAA": {d: {"kind": kind, "share_ratio": k} for d, (kind, k) in known.items()}})
         days = src.trading_days(date(2021, 1, 4), date(2021, 1, 29))
-        return src.compute(table, {}, {"AAA": dividends or {}}, set(), days)["bars"]
+        return src.compute(table, {"AAA": splits or {}}, {"AAA": dividends or {}}, set(), days, bars or {})["bars"]
 
 
 def test_events_that_meet_after_a_gap():
     bars = computed(security(("2021-01-04", 60.0), ("2021-01-07", 10.0)), {"2021-01-06": 0.1, "2021-01-07": 0.2}, {"2021-01-05": 2.0, "2021-01-06": 3.0})
     assert bars[1]["split_ratio"] == bars[1]["split_factor"] == 6 and bars[1]["dividend"] == pytest.approx(0.3)
     assert bars[1]["total_return_factor"] == pytest.approx(6 / (1 - 0.3 / 10))
+
+
+@pytest.mark.parametrize("other", ["spin_off", "different_security"])
+@pytest.mark.parametrize("other_day,split_day", [("2021-01-05", "2021-01-06"), ("2021-01-06", "2021-01-05")])
+def test_split_does_not_hide_an_event_without_a_value(other, other_day, split_day):
+    bar = computed(security(("2021-01-04", 60.0), ("2021-01-07", 20.0)), by_hand={other_day: (other, None), split_day: 2.0})[1]
+    assert (bar["event_kind"], bar["split_ratio"]) == (other, 2)
+    assert bar["return_status"] == {"spin_off": "value_missing", "different_security": "unclassified"}[other]
+
+
+def test_split_listed_before_the_first_price():
+    prices = security(("2021-01-04", 100.0), ("2021-01-05", 50.0), ("2021-01-06", 50.0))
+    bars = computed(prices, splits={"2020-12-31": 2.0})
+    assert [b["split_factor"] for b in bars] == [1, 2, 2] and bars[1]["total_return_factor"] == 2
+    assert computed(prices, splits={"2020-10-01": 2.0})[-1]["split_factor"] == 1          # too long ago to be this one
+    earlier = {"AAA": [("2020-12-30", 9, 9, 9, 9, 1000)]}                                 # the split of whoever had the symbol before
+    assert computed(prices, splits={"2020-12-31": 2.0}, bars=earlier)[-1]["split_factor"] == 1
+    flat = src.compute(security(("2021-01-04", 50.0), ("2021-01-05", 50.0)), {"AAA": {"2020-12-31": 2.0}}, {}, set(),
+                       src.trading_days(date(2021, 1, 4), date(2021, 1, 29)), {})
+    assert flat["rejected_splits"] == [] and flat["bars"][1]["split_factor"] == 1
 
 
 def test_events_of_the_first_day_are_shown_and_change_no_factor():

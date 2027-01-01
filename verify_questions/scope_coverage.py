@@ -5,7 +5,8 @@
 
 - 時間：來源有的年份（TABLES 的起始年到今年）中，有資料的、有斷言檢查到的各有幾年。
 - 公司：依「產業 × 成立年代」分格（台股是設立日期；美股是 SEC 產業別 × 第一次申報的年代）。
-  一格至少有 3 家（不足 3 家的格要全部）被檢查才算覆蓋。美股的母體是 app/sec_companies.csv 的公司。
+  一格至少有 3 家（不足 3 家的格要全部）被檢查才算覆蓋。美股的母體是 app/sec_companies.csv 的公司；
+  us_history_daily 是 us_history_security 的每一家（含已下市），沒有 SEC 產業別的算「不明」。
 
 用法（repo 根目錄，唯讀）：
     .venv/bin/python verify_questions/scope_coverage.py             # 每張表的覆蓋率與最該補的格子
@@ -52,9 +53,11 @@ TABLES = {
     "sec_event": ("cik", "filing_date", 2004),
     "us_stock_daily": ("symbol", "trade_date", 1980),
     "us_stock_valuation_daily": ("symbol", "trade_date", 2009),
-    "us_history_daily": ("symbol", "trade_date", 2018),
+    "us_history_daily": ("security_id", "trade_date", 2018),
     "finnhub_news": ("symbol", "news_day", 2025),
 }
+# 公司欄不是代號、但斷言也可能用代號篩選的表：代號會換公司，所以用 us_history_security 換成公司（`held`）
+ALSO_SYMBOL = {"us_history_daily"}
 US = {"sec_financial", "sec_filing", "sec_event", "us_stock_daily", "us_stock_valuation_daily", "us_history_daily", "finnhub_news"}
 SIC = ((1000, 1499, "礦業石油"), (1500, 1799, "營建"), (2833, 2836, "製藥生技"), (3570, 3579, "電腦硬體"), (3660, 3679, "電子半導體"),
        (2000, 3999, "其他製造"), (4000, 4899, "運輸電信"), (4900, 4999, "公用事業"), (5000, 5999, "貿易零售"), (6000, 6199, "銀行"),
@@ -95,6 +98,7 @@ def filters(sql: str, schema: dict[str, list[str]]) -> list[tuple[str, int, int,
             if table not in TABLES:
                 continue
             company, day, _ = TABLES[table]
+            names = [company, "symbol"] if table in ALSO_SYMBOL else [company]
             first, last, only = 0, 9999, None
 
             def mine(node: exp.Expression, name: str) -> bool:
@@ -109,7 +113,7 @@ def filters(sql: str, schema: dict[str, list[str]]) -> list[tuple[str, int, int,
                     last = min(last, _year(_constant(part.args["high"])) or last)
                 elif isinstance(part, exp.In) and part.expressions:
                     values = [_constant(e) for e in part.expressions]
-                    if mine(part.this, company) and all(values):
+                    if any(mine(part.this, n) for n in names) and all(values):
                         only = frozenset(values) if only is None else only & frozenset(values)
                     elif mine(part.this, day) and all(map(_year, values)):
                         first, last = max(first, min(map(_year, values))), min(last, max(map(_year, values)))
@@ -121,7 +125,7 @@ def filters(sql: str, schema: dict[str, list[str]]) -> list[tuple[str, int, int,
                     value = _constant(right)
                     if value is None:
                         continue
-                    if kind is exp.EQ and mine(left, company):
+                    if kind is exp.EQ and any(mine(left, n) for n in names):
                         only = frozenset([value]) if only is None else only & {value}
                     elif mine(left, day) and (year := _year(value)):
                         if kind in (exp.EQ, exp.GT, exp.GTE):
@@ -153,6 +157,21 @@ def score(rows: list[tuple[str, int]], reads: list[tuple[int, int, frozenset | N
             "missing_years": sorted(span - {y for _, y in checked})}
 
 
+def held(only: frozenset | None, symbols: dict[str, list[str]]) -> frozenset | None:
+    """條件裡的公司編號或代號 -> 公司編號。"""
+    return None if only is None else frozenset(sid for sid, names in symbols.items() if sid in only or only & set(names))
+
+
+def history_companies(select, by_ticker: dict) -> tuple[dict, dict]:
+    """us_history 的公司編號 -> (產業, 年代)，以及 -> 用過的代號。母體是收錄的每一家，含已下市的。
+    SEC 只知道現在的代號，所以只有還在交易的公司對得到；其他是「不明」，不可用同代號的別家公司代替。"""
+    rows = select("SELECT DISTINCT ON (security_id) security_id, symbols, end_status FROM pop.us_history_security ORDER BY security_id, obtained_date DESC", limit=10_000)
+    rows = [r | {"symbols": json.loads(r["symbols"]) if isinstance(r["symbols"], str) else r["symbols"]} for r in rows if r["end_status"] != "removed"]
+    unknown = ("不明", "不明")
+    return ({r["security_id"]: by_ticker.get(r["symbols"][-1], unknown) if r["end_status"] == "trading" else unknown for r in rows},
+            {r["security_id"]: r["symbols"] for r in rows})
+
+
 def companies(select) -> tuple[dict, dict, dict]:
     """(台股代號, 美股 cik, 美股代號) -> (產業, 年代)。"""
     tw = {r["stock_id"]: (r["industry_name"] or "不明", decade(r["y"])) for r in select(
@@ -177,8 +196,14 @@ def report() -> tuple[dict, list[str]]:
     tw, cik, symbol = companies(select)
     out = {}
     for table, (company, day, since) in TABLES.items():
+        if table not in schema:         # 還沒部署
+            failed.append(f"{table}（資料庫沒有這張表）")
+            continue
         rows = select(f"SELECT DISTINCT {company}::text AS c, extract(year FROM {day})::int AS y FROM pop.{table} WHERE {day} IS NOT NULL", limit=200_000)
         group = tw if table not in US else cik if company == "cik" else symbol
+        if table in ALSO_SYMBOL:
+            group, symbols = history_companies(select, symbol)
+            reads[table] = [(a, b, held(only, symbols)) for a, b, only in reads[table]]
         out[table] = score([(r["c"], r["y"]) for r in rows], reads[table], group, since, today)
     return out, failed
 
@@ -201,7 +226,7 @@ def main() -> None:
         years = r["missing_years"]
         print(f"- `{t}`：{'、'.join(r['missing_cells'][:5]) or '無'}；沒檢查的年份 {f'{years[0]}～{years[-1]} 之間 {len(years)} 年' if years else '無'}")
     if failed:
-        print(f"\n無法解析（沒有算進去）：{'、'.join(failed)}")
+        print(f"\n沒有算進去：{'、'.join(failed)}")
 
 
 if __name__ == "__main__":
