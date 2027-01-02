@@ -2961,7 +2961,7 @@ ESTIMATE_OBSERVE_MINUTES=60 .venv/bin/python db/poc/scripts/estimate_seed_fill_a
     1. 先備份資料庫與本機檔案，再把 `history.sqlite3` 移走，重新 `build`。不移走的話，修正後的版本從取得日才算可得，更早的決策日仍會看到舊股利。
     2. 更新 `us_history_daily`、`us_history_security` 的定義。
     3. 用 `crawl_delete_rows` 刪掉 `us_history_update_list` 與 `sp500_update_list` 的全部舊列。單次上限 500 列，781 家要分批；不可直接 `DELETE`，會留下孤兒列。
-    4. 和舊列同一天重建時，網址也相同，要先用 `http_cache_evict` 清掉 `/api/us-history/` 的快取。
+    4. 清單 `/api/us-history/updates` 的快取保留一小時，`http_cache_evict` 清不掉它（樣式要有 4 位以上數字）。距離上次讀取清單超過一小時再做下一步。和舊列同一天重建時，其他網址也相同，先用樣式 `%/api/us-history/%<舊列的取得日>%` 清掉。
     5. 再用 `crawl_insert_filtered` 補回兩張 seed。
     6. 核對：每個 `security_id` 只有一個 `obtained_date`、有股利的列 `dividend_basis` 都不是空白、列數和重建的輸出相同。
 
