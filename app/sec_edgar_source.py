@@ -94,12 +94,17 @@ METRICS: dict[str, tuple[str, ...]] = {
     "operating_cash_flow_continuing": ("us-gaap:NetCashProvidedByUsedInOperatingActivitiesContinuingOperations",),
     # The whole group's, like `net_income_including_nci`: never filled in from `equity` or the other way round.
     "equity_including_nci": ("us-gaap:StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest", "ifrs-full:Equity"),
-    # What the company owes, before interest income. Many only give the net (next one), or only what they paid in cash.
-    "interest_expense": ("us-gaap:InterestExpense", "us-gaap:InterestExpenseNonoperating", "us-gaap:InterestAndDebtExpense",
-                         "us-gaap:InterestExpenseDebt"),
+    # All interest, before interest income. Most banks use the second concept since 2024; the one that has both with different
+    # numbers (International Paper) has the whole under the first. Many only give a part, the net, or what they paid in cash.
+    "interest_expense": ("us-gaap:InterestExpense", "us-gaap:InterestExpenseOperating", "us-gaap:InterestExpenseNonoperating",
+                         "us-gaap:InterestAndDebtExpense"),
+    # On debt only: the same as the whole in 15% of the reports that have both.
+    "interest_expense_debt": ("us-gaap:InterestExpenseDebt",),
     # Interest income less interest expense: below zero for most companies, the main income of a bank.
     "net_interest_income": ("us-gaap:InterestIncomeExpenseNet", "us-gaap:InterestIncomeExpenseNonoperatingNet"),
-    "interest_paid": ("us-gaap:InterestPaidNet", "us-gaap:InterestPaid"),
+    # In cash: without the interest that became part of the cost of an asset, and with it.
+    "interest_paid": ("us-gaap:InterestPaidNet",),
+    "interest_paid_gross": ("us-gaap:InterestPaid",),
     # Banks, insurers and many REITs have no operating income: this is the profit line they do report.
     "pretax_income": ("us-gaap:IncomeLossFromContinuingOperationsBeforeIncomeTaxesExtraordinaryItemsNoncontrollingInterest",
                       "us-gaap:IncomeLossFromContinuingOperationsBeforeIncomeTaxesMinorityInterestAndIncomeLossFromEquityMethodInvestments",
@@ -114,10 +119,11 @@ METRICS: dict[str, tuple[str, ...]] = {
 NOT_ADDITIVE = frozenset({"eps_basic", "eps_diluted", "diluted_shares"})
 FLOWS = frozenset({"revenue", "cost_of_revenue", "gross_profit", "research_and_development", "operating_income", "net_income",
                    "net_income_including_nci", "operating_cash_flow", "capital_expenditure", "interest_expense", "net_interest_income",
-                   "interest_paid", "pretax_income", "income_tax", "net_income_to_common", "operating_cash_flow_continuing"})
+                   "interest_expense_debt", "interest_paid", "interest_paid_gross", "pretax_income", "income_tax", "net_income_to_common",
+                   "operating_cash_flow_continuing"})
 # Added 2027-01 (I090). Their periods do not decide where a fiscal year starts: some file them with dates a few days off.
-NO_FISCAL_YEAR = frozenset({"equity_including_nci", "interest_expense", "net_interest_income", "interest_paid", "pretax_income", "income_tax",
-                            "net_income_to_common", "operating_cash_flow_continuing", "shares_outstanding_cover", "shares_outstanding_balance"})
+NO_FISCAL_YEAR = frozenset({"equity_including_nci", "interest_expense", "interest_expense_debt", "net_interest_income", "interest_paid",
+                            "interest_paid_gross", "pretax_income", "income_tax", "net_income_to_common", "operating_cash_flow_continuing", "shares_outstanding_cover", "shares_outstanding_balance"})
 NOT_NEGATIVE = frozenset({"revenue", "cost_of_revenue", "research_and_development"})
 # Filed below zero, these have the wrong sign. (A difference of two cumulative capital expenditures can be below zero.)
 UNSIGNED = NOT_NEGATIVE | {"capital_expenditure"}
@@ -144,7 +150,7 @@ CONCEPTS_KEY = ",".join(sorted(CONCEPTS))
 # For `missing`: what a strategy on profits and multiples needs -> what to look at where a report does not have it.
 ITEMS: dict[str, tuple[str, ...]] = {
     "operating_income": ("pretax_income",),
-    "interest_expense": ("net_interest_income", "interest_paid"),
+    "interest_expense": ("interest_expense_debt", "net_interest_income", "interest_paid", "interest_paid_gross"),
     "equity": ("equity_including_nci",),
     "net_income": ("net_income_including_nci", "net_income_to_common"),
     "operating_cash_flow": ("operating_cash_flow_continuing",),
@@ -153,7 +159,7 @@ ITEMS: dict[str, tuple[str, ...]] = {
 }
 MISSING_REASONS = {
     "no_numbers": "上游沒有這幾份報告的任何數字（XBRL）",
-    "not_downloaded": "本機檔案是舊版，下載時還沒有收這個科目；重新下載才知道",
+    "not_downloaded": "本機檔案是舊版，下載時還沒有收這個科目或它的替代科目；重新下載才知道",
     "industry": "金融、保險、不動產業（SIC 60–67）的損益表通常沒有這一項",
     "other_metric": "公司沒有用這個科目申報，同一份報告有 `alternative` 的科目",
     "not_tagged": "公司在這幾份報告沒有申報這個科目，也沒有替代的科目",
@@ -179,6 +185,7 @@ YEAR_TOLERANCE = 0.005                  # four quarters against their year
 MAX_PART = 10                          # a total may be this many times the part of it filed as `Revenues`; more is a wrong scale
 MIN_WHOLE = 2                           # see _whole_sales
 MAX_STEP = 4                           # quarter / average quarter before it, for a derivation across two concepts
+MIN_INTEREST = 0.5                     # see _is_part_of_interest
 MAX_OTHER_REVENUE = 1.15               # Snap-on's financing income adds up to 9%; Diodes' sales between its segments 28%
 
 
@@ -590,6 +597,13 @@ def _scale_suspect(key: tuple, value: float, before: Optional[dict], values: dic
                 and _is_scale_error(value / before["value"]))
 
 
+def _is_part_of_interest(key: tuple, value: float, values: dict[tuple, dict[str, float]]) -> bool:
+    """Less than half of what the same report has left after the interest income: only a part of the interest (Norwegian Cruise
+    Line, 2026-11: 6 of 171 million)."""
+    net = min(values.get(("net_interest_income", *key[1:]), {}).values(), default=0)
+    return key[0] == "interest_expense" and 0 <= value < -MIN_INTEREST * net
+
+
 def _identity_holds(revenue: float, cost: float, gross_profit: float) -> bool:
     return abs(revenue - cost - gross_profit) <= IDENTITY_TOLERANCE * abs(revenue)
 
@@ -901,7 +915,8 @@ def build_versions(facts: dict, filings: list[dict]) -> list[dict]:
                 continue                    # a mistyped year
             if before and not before["is_derived"] and before["concept"] != concept and not is_main:
                 continue                    # a side number of this filing does not replace the known one
-            suspect = _scale_suspect(key, value, before, values, latest) or key[:2] in flipped or _sign_suspect(key, value, before, values)
+            suspect = _scale_suspect(key, value, before, values, latest) or key[:2] in flipped or _sign_suspect(key, value, before, values) \
+                or _is_part_of_interest(key, value, values)
             if add(key, filing, accession, value, concept, alternatives=others, scale_suspect=suspect):
                 if not before or before["is_derived"]:
                     changed.append((key, True))
@@ -1066,7 +1081,8 @@ def missing(cik: int, until: str) -> list[dict]:
                 continue
             else:
                 other = next((m for m in others if m in found), None)
-                reason = ("not_downloaded" if not known.issuperset(METRICS[item]) else
+                unknown = any(not known.issuperset(METRICS[m]) for m in (item, *(() if other else others)))
+                reason = ("not_downloaded" if unknown else
                           "industry" if item == "operating_income" and "60" <= sic[:2] <= "67" else
                           "other_metric" if other else "not_tagged")
             if run and (run["reason"], run["alternative"]) == (reason, other):

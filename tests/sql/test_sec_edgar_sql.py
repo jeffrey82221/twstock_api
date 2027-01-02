@@ -38,7 +38,7 @@ def test_missing_items_are_rows_of_their_own(pipeline):
 
 
 def test_the_documented_query_finds_the_company_of_the_day_and_its_predecessor(pipeline):
-    """The query of db/poc/README.md: EX became a new company on 2024-05-01, GO went to another one, BANK files elsewhere."""
+    """The query of db/poc/README.md: EX became a new company on 2024-05-01 and the old one still reports as its subsidiary, GO went to another one, BANK files elsewhere."""
     schema, tool = "test_sp500_company", pipeline._db_tool
     text = (Path(__file__).resolve().parents[2] / "db" / "poc" / "README.md").read_text(encoding="utf-8")
     query = text.split("## sp500_company_list\n", 1)[1].split("```sql\n", 1)[1].split("```", 1)[0].strip().replace("pop.", f"{schema}.")
@@ -51,7 +51,7 @@ def test_the_documented_query_finds_the_company_of_the_day_and_its_predecessor(p
         INSERT INTO {schema}.sp500_company_list VALUES ('EX', 1, '2019-01-01', '2024-05-01', 'predecessor'), ('EX', 2, '2024-05-01', NULL, 'name'),
             ('GO', 3, '2019-01-01', '2021-01-04', 'delisting_notice'), ('GO', 4, '2021-01-04', NULL, 'name'), ('BANK', NULL, '2019-01-01', NULL, 'not_at_sec');
         INSERT INTO {schema}.sec_financial SELECT cik, 'total_assets', value, day::DATE, known::TIMESTAMP, known::DATE, bad FROM (VALUES
-            (1, 10, '2024-03-31', '2024-05-02', FALSE), (2, 11, '2024-06-30', '2024-08-02', FALSE), (3, 30, '2024-03-31', '2024-05-02', FALSE),
+            (1, 10, '2024-03-31', '2024-05-02', FALSE), (1, 1, '2024-05-20', '2024-06-02', FALSE), (2, 11, '2024-06-30', '2024-08-02', FALSE), (3, 30, '2024-03-31', '2024-05-02', FALSE),
             (4, 40, '2023-12-31', '2024-02-02', FALSE), (4, 41, '2024-03-31', '2024-05-02', TRUE)) AS v(cik, value, day, known, bad);""")
     try:
         assert {(r[0], r[1]) for r in tool.fetch_all(query + ";")} == {("EX", 10), ("GO", 40), ("BANK", None)}

@@ -776,6 +776,26 @@ def test_a_report_without_numbers_and_a_file_from_before_the_item(upstream):
     assert ("interest_expense", "not_downloaded", "2025-05-28") in rows(found, "metric", "reason", "first_filing_date")
 
 
+def test_an_alternative_that_was_not_downloaded_is_unknown(upstream):
+    get()
+    path = src._folder(1) / "last_check.json"
+    src._write(path, src._read(path) | {"concepts": ",".join(src.CONCEPTS - set(src.METRICS["pretax_income"]))})
+    found = {r["metric"]: r["reason"] for r in src.get_update(1, D("2026-12-26"), "financials")["missing"]}
+    assert found["operating_income"] == "not_downloaded" and found["total_assets"] == "not_tagged"
+
+
+@pytest.mark.parametrize("facts, expected", [
+    ({"InterestExpenseOperating": 1248, "InterestAndDebtExpense": 2}, [("interest_expense", 1248, False)]),     # Fifth Third, 2024
+    ({"InterestExpenseDebt": 12, "InterestIncomeExpenseNonoperatingNet": -416}, [("interest_expense_debt", 12, False), ("net_interest_income", -416, False)]),
+    ({"InterestExpenseNonoperating": 6, "InterestIncomeExpenseNonoperatingNet": -171}, [("interest_expense", 6, True), ("net_interest_income", -171, False)]),
+    ({"InterestExpense": 180, "InterestIncomeExpenseNet": -171}, [("interest_expense", 180, False), ("net_interest_income", -171, False)]),
+    ({"InterestExpense": 180, "InterestIncomeExpenseNet": 900}, [("interest_expense", 180, False), ("net_interest_income", 900, False)]),       # a bank
+    ({"InterestPaidNet": 90, "InterestPaid": 100}, [("interest_paid", 90, False), ("interest_paid_gross", 100, False)])])
+def test_a_part_of_the_interest_is_not_taken_for_all_of_it(upstream, facts, expected):
+    upstream.facts = d.company_facts(**{name: quarter(value) for name, value in facts.items()})
+    assert sorted(rows(get(), "metric", "value", "scale_suspect")) == expected
+
+
 def test_new_items_do_not_move_the_fiscal_year(upstream):
     """Fortune Brands dates its interest from the first of January, its sales from the last Sunday of December."""
     before = rows(get(), "metric", "period_end", "fiscal_year_start", "fiscal_quarter")

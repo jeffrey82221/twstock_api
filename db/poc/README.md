@@ -2226,12 +2226,13 @@ ESTIMATE_OBSERVE_MINUTES=60 .venv/bin/python db/poc/scripts/estimate_seed_fill_a
 - **HTTP API endpoint**：無（純 JSON 攤平）
 - 主鍵 `(cik, metric, unit, period_start, period_end, accession_number)`，每個數字的每個版本一列。2026-12-26 共 338,823 列、70 MB。
 - **PIT**：取 `available_date <= T`，再取每個 `(cik, metric, unit, period_start, period_end)` 中 `available_at` 最大的一列（寫法見 Q137、Q138）。
-- **科目**：`revenue`、`cost_of_revenue`、`gross_profit`、`research_and_development`、`operating_income`、`net_income`、`net_income_including_nci`、`eps_basic`、`eps_diluted`、`diluted_shares`、`operating_cash_flow`、`capital_expenditure`、`cash`、`receivables`、`inventory`、`current_assets`、`total_assets`、`current_liabilities`、`total_liabilities`、`equity`、`equity_including_nci`、`net_income_to_common`、`operating_cash_flow_continuing`、`interest_expense`、`net_interest_income`、`interest_paid`、`pretax_income`、`income_tax`、`shares_outstanding_cover`、`shares_outstanding_balance`。對應的 XBRL 科目在 `app/sec_edgar_source.py` 的 `METRICS`，實際採用的寫在 `concept`；沒有對應就沒有列。
+- **科目**：`revenue`、`cost_of_revenue`、`gross_profit`、`research_and_development`、`operating_income`、`net_income`、`net_income_including_nci`、`eps_basic`、`eps_diluted`、`diluted_shares`、`operating_cash_flow`、`capital_expenditure`、`cash`、`receivables`、`inventory`、`current_assets`、`total_assets`、`current_liabilities`、`total_liabilities`、`equity`、`equity_including_nci`、`net_income_to_common`、`operating_cash_flow_continuing`、`interest_expense`、`interest_expense_debt`、`net_interest_income`、`interest_paid`、`interest_paid_gross`、`pretax_income`、`income_tax`、`shares_outstanding_cover`、`shares_outstanding_balance`。對應的 XBRL 科目在 `app/sec_edgar_source.py` 的 `METRICS`，實際採用的寫在 `concept`；沒有對應就沒有列。
 - **科目怎麼選**：依 `METRICS` 的順序；同一份申報有多個候選時，用「營收 − 成本 = 毛利」判斷。候選有 0 也有別的數字時不取 0（Eaton 2013–2016 年的 10-K 另外標了母公司單獨的營收 0）。`Revenues` 比對得上的營收大超過 15% 時不取，那是未消除部門間銷售的合計（Diodes 2014 年第二季）。成本對不上毛利就不收。附註裡的局部數字不會取代已知的總額。
 - **兩種淨利不可混用**：`net_income` 歸屬母公司股東，算 EPS、本益比、ROE 用這個；`net_income_including_nci` 是合併淨利，含子公司少數股權。公司沒申報的那一種沒有列，不互相填補；缺一種不代表兩者相等，不要用 `COALESCE` 合併。公司標錯時，錯的那一種不收：該申報沒有少數股權損益，而兩種淨利每一期都差三成以上，或金額相同、正負相反；哪一種錯由 EPS × 股數判斷。清單中有 6 家，例如 Ciena 2009–2016 年把部門獲利標成合併淨利，SolarEdge 2025 年的 10-K 則是歸屬母公司那一種標錯。
 - **口徑不同的科目不互相填補**，缺的原因查 [sec_financial_missing](#sec_financial_missing)：
   - 沒有 `operating_income`（銀行、保險、多數 REIT，以及部分一般公司）時，`pretax_income + interest_expense` 可以當近似的息前稅前淨利，但要自己標明。銀行的利息是營業成本，不要加回。
-  - `interest_expense` 是利息費用總額；`net_interest_income` 是利息收入減費用，一般公司為負；`interest_paid` 是付出的現金。
+  - `interest_expense` 是利息費用總額；`interest_expense_debt` 只含債務利息，兩者都有的報告只有 15% 相同。`net_interest_income` 是利息收入減費用，一般公司為負。`interest_paid` 是付出的現金、已扣資本化利息，`interest_paid_gross` 未扣。
+  - `interest_expense` 不到同一份報告淨利息支出的一半時，代表公司只標了一部分，標 `scale_suspect`。
   - `equity_including_nci`、`net_income_including_nci` 含少數股權；`net_income_to_common` 已扣特別股股利。
 - **流通股數**：`shares_outstanding_cover` 是封面日期的股數，`period_end` 是計算股數的那天；多種股別分開列的公司（例如 Visa、Berkshire）上游沒有值。`shares_outstanding_balance` 是資產負債表日。兩者都沒有時用 `diluted_shares`。**申報日之後的股票分割不在裡面**，算市值前要先乘上分割比例。
 - **單季**：`is_derived = true` 是累計數相減，只在兩段口徑相同、有共同科目（或後一份申報證明兩個科目金額相同）時才推算。把全年標成第四季、把今年各季再標成去年的金額不收。年度重編後，第四季保留原來的推算值，不和新的年度數字相加減。
@@ -3144,8 +3145,8 @@ WHERE m.start_date <= DATE '2022-06-08' AND (m.end_date IS NULL OR m.end_date > 
 - **上游 SQL**：無（DAG 根節點 seed，rule 2 例外，同 `sec_update_list`）
 - **HTTP API endpoint**：[`/api/sec/index-companies`](../../app/main.py)（內容是 [`app/sp500_ciks.csv`](../../app/sp500_ciks.csv)，只讀本機）
 - **用途**：把 [sp500_membership](#sp500_membership) 的代號接到 [sec_financial](#sec_financial) 的 `cik`。代號會被別的公司再次使用（`IR` 在 2020-03-02 前後是兩家），一定要連日期一起對。
-- 主鍵 `(symbol, cik, valid_from)`。2027-01-02 共 703 列、652 家；同一代號同一天只對到一家。範圍是 2019-01-01 起的成分股。
-- **改組**：換了控股公司就換 CIK（Disney 2019、BlackRock 2024、Exxon Mobil 2026 等 10 家）。改組前的列 `basis = 'predecessor'`，它的數字仍然有效，要一起取。
+- 主鍵 `(symbol, cik, valid_from)`。2027-01-02 共 703 列、653 個 CIK；同一代號同一天只對到一家。範圍是 2019-01-01 起的成分股。
+- **改組**：換了控股公司就換 CIK（Disney 2019、BlackRock 2024、Exxon Mobil 2026 等 10 家）。改組前的列 `basis = 'predecessor'`，期末在 `valid_to` 以前的數字仍然有效，要一起取。之後的不可取：它可能以子公司的身分繼續申報，例如 Apache 到 2024 年，封面股數是 1,000 股。
 - **不在 SEC 的**：First Republic 與 Signature Bank 沒有控股公司，財報交給 FDIC，`cik` 是 NULL。
 - **不排程**（`pipeline.MANUAL_SEEDS`）。CSV 改過要先用 `crawl_delete_rows` 刪掉舊列再補。
 
@@ -3160,7 +3161,8 @@ LEFT JOIN LATERAL (
     JOIN pop.sec_financial s ON s.cik = c.cik
     WHERE c.symbol = m.symbol
       AND COALESCE(c.valid_from, DATE '1900-01-01') <= DATE '2024-06-03'
-      AND (c.basis = 'predecessor' OR COALESCE(c.valid_to, DATE '9999-12-31') > DATE '2024-06-03')
+      AND (c.basis = 'predecessor' AND s.period_end <= c.valid_to
+           OR c.basis <> 'predecessor' AND COALESCE(c.valid_to, DATE '9999-12-31') > DATE '2024-06-03')
       AND s.metric = 'total_assets' AND s.available_date <= DATE '2024-06-03' AND NOT s.scale_suspect
     ORDER BY s.period_end DESC, s.available_at DESC
     LIMIT 1
@@ -3193,7 +3195,7 @@ WHERE m.start_date <= DATE '2024-06-03' AND (m.end_date IS NULL OR m.end_date > 
 | --- | --- | --- | --- |
 | `cik` / `obtained_date` | INTEGER / DATE | 公司、取得日 | `raw_sec_financial` |
 | `metric` | TEXT | 缺的科目 | `missing[].metric` |
-| `reason` | TEXT | `no_numbers` 上游沒有這份報告的任何數字；`industry` 金融、保險、不動產業沒有營業利益；`other_metric` 改用 `alternative` 的科目申報；`not_tagged` 沒有申報；`not_downloaded` 本機檔案是舊版，要重新下載 | `missing[].reason` |
+| `reason` | TEXT | `no_numbers` 上游沒有這份報告的任何數字；`industry` 金融、保險、不動產業沒有營業利益；`other_metric` 改用 `alternative` 的科目申報；`not_tagged` 沒有申報；`not_downloaded` 本機檔案是舊版，沒有收這個科目或它的替代科目，要重新下載 | `missing[].reason` |
 | `alternative` | TEXT | 同一份報告裡相近、但口徑不同的科目 | `missing[].alternative` |
 | `first_filing_date` / `last_filing_date` | DATE | 第一份與最後一份的申報日 | `missing[].first_filing_date/last_filing_date` |
 | `first_accession_number` / `last_accession_number` | TEXT | 申報編號 | `missing[].first_accession_number/last_accession_number` |
