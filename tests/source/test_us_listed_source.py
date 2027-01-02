@@ -1,12 +1,13 @@
 """app/us_listed_source.py: one snapshot a day, what changed, and what is refused. All data is invented."""
 import asyncio
+import gzip
 import json
 from datetime import date
 
 import pytest
 
 from app import sec_client, us_listed_source as src
-from tests.us_listed_data import ALFA, BETA, CEDAR, DELTA, FIRST, GONE, NEXT, at, body, fill_store
+from tests.us_listed_data import ALFA, BETA, CEDAR, DELTA, EPSI, FIRST, GONE, NEXT, at, body, fill_store
 from tools import us_listed_update as tool
 
 
@@ -17,25 +18,28 @@ def day(text):
 def test_days_without_a_change_and_missed_days_can_be_told_apart(monkeypatch):
     fill_store(monkeypatch)
     first, same, later = (src.read_check(d) for d in src.check_dates())
-    assert (first["is_new_list"], first["previous_date"], first["missed_days"], first["ticker_count"]) == (True, None, 0, 8)
+    assert (first["is_new_list"], first["previous_date"], first["missed_days"], first["ticker_count"]) == (True, None, 0, 9)
     assert (same["is_new_list"], same["list_date"], same["changes"]) == (False, "2026-03-02", [])       # only the order differs
     assert same["list_sha256"] == first["list_sha256"] != later["list_sha256"]
     assert (later["previous_date"], later["missed_days"], later["list_date"]) == ("2026-03-03", 2, "2026-03-06")
     assert len(list((src.STORE_DIR / "lists").iterdir())) == 2
-    assert first["missing_exchange"] == 1 and first["exchanges"] == {"NYSE": 3, "Nasdaq": 3, "OTC": 1, "none": 1}
+    assert first["missing_exchange"] == 1 and first["exchanges"] == {"NYSE": 3, "Nasdaq": 4, "OTC": 1, "none": 1}
 
 
 def test_changes(monkeypatch):
     fill_store(monkeypatch)
     got = {(c["change_type"], c["ticker"], c["cik"]): c for c in src.get_check(day("2026-03-06"))["changes"]}
     assert set(got) == {("added", "QDLT", DELTA), ("removed", "QDELW", DELTA), ("changed", "QALF", ALFA),
-                        ("added", "QGON", NEXT), ("removed", "QGON", GONE), ("removed", "QGNX", GONE)}
+                        ("added", "QGON", NEXT), ("removed", "QGON", GONE), ("removed", "QGNX", GONE),
+                        ("added", "QEPS", EPSI), ("added", "QEPSW", EPSI), ("changed", "QEPSU", EPSI)}
+    unit = got[("changed", "QEPSU", EPSI)]
+    assert (unit["previous_security_kind"], unit["security_kind"]) == (None, "unit")      # the row itself did not change
     assert got[("added", "QDLT", DELTA)]["related_ticker"] == "QDELW" and got[("removed", "QDELW", DELTA)]["related_ticker"] == "QDLT"
     assert got[("removed", "QGON", GONE)]["related_ticker"] is None and got[("removed", "QGON", GONE)]["company_name"] == "Gone Invented Co"
     moved = got[("changed", "QALF", ALFA)]
     assert (moved["exchange"], moved["previous_exchange"]) == ("Nasdaq", "NYSE")
     whole = src.get_check(day("2026-03-02"))
-    assert whole["change_count"] == 8 and {c["change_type"] for c in whole["changes"]} == {"first"}
+    assert whole["change_count"] == 9 and {c["change_type"] for c in whole["changes"]} == {"first"}
 
 
 def test_replaying_the_changes_gives_every_list(monkeypatch):
@@ -45,8 +49,8 @@ def test_replaying_the_changes_gives_every_list(monkeypatch):
         for c in src.get_check(d)["changes"]:
             state.pop((c["ticker"], c["cik"]), None)
             if c["change_type"] != "removed":
-                state[(c["ticker"], c["cik"])] = (c["company_name"], c["exchange"])
-        assert state == {(i["ticker"], i["cik"]): (i["company_name"], i["exchange"]) for i in src.get_list(d)["items"]}
+                state[(c["ticker"], c["cik"])] = (c["company_name"], c["exchange"], c["security_kind"], c["kind_basis"])
+        assert state == {(i["ticker"], i["cik"]): (i["company_name"], i["exchange"], i["security_kind"], i["kind_basis"]) for i in src.get_list(d)["items"]}
 
 
 def test_as_of_never_uses_a_later_list(monkeypatch):
@@ -97,7 +101,7 @@ def test_the_day_is_the_day_in_taipei(monkeypatch):
     (b"", "not a complete list"), (b"<html>busy</html>", "not a complete list"), (body(FIRST)[:-20], "not a complete list"),
     (b"[]", "not a complete list"), (body([r[:3] for r in FIRST]), "not a complete list"),
     (body(FIRST, ("cik", "title", "ticker", "exchange")), "not a complete list"), (body([]), "only 0 tickers"),
-    (body(FIRST[:7]), "7 tickers after 8"), (body([*FIRST[:7], [None, "x", "QX", "NYSE"]]), "no CIK"),
+    (body(FIRST[:7]), "7 tickers after 9"), (body([*FIRST[:7], [None, "x", "QX", "NYSE"]]), "no CIK"),
     (body([[*r[:3], "OTC" if r[3] == "NYSE" else r[3]] for r in FIRST]), "0 tickers on NYSE after 3")])
 def test_an_incomplete_file_is_a_failure_and_not_a_wave_of_removals(monkeypatch, content, problem):
     monkeypatch.setattr(src, "MIN_ROWS", 1)
@@ -106,12 +110,26 @@ def test_an_incomplete_file_is_a_failure_and_not_a_wave_of_removals(monkeypatch,
     with pytest.raises(src.IncompleteList, match=problem):
         src.store(content, at("2026-03-03"))
     assert src.check_dates() == [day("2026-03-02")] and len(list((src.STORE_DIR / "lists").iterdir())) == 1
+    with pytest.raises(src.IncompleteList):
+        src.store(content, at("2026-03-03", "13:10"))
+    kept, = src.rejected_files()                                          # once a day, as it arrived
+    assert kept.name.startswith("2026-03-03T081000-") and gzip.decompress(kept.read_bytes()) == content
 
 
-def test_a_person_can_accept_a_real_drop(monkeypatch):
-    monkeypatch.setattr(src, "MIN_ROWS", 1)
+def test_a_person_can_import_a_refused_file_later(monkeypatch, capsys):
+    """Fewer tickers than MIN_ROWS, most of them gone and many rows without a CIK: nothing but an empty list is refused then."""
+    monkeypatch.setattr(src, "MIN_ROWS", len(FIRST))
     src.store(body(FIRST), at("2026-03-02"))
-    assert src.store(body(FIRST[:5]), at("2026-03-03"), accept_drop=True)[0]["removed_count"] == 3
+    with pytest.raises(src.IncompleteList):
+        src.store(body([*FIRST[:5], [None, "x", "QX", "NYSE"]]), at("2026-03-03"))
+    kept, = src.rejected_files()
+    assert tool.main([]) == 0 and kept.name in capsys.readouterr().out
+    command = ["import", str(kept), "--obtained-at", "2026-03-03T08:10:00+08:00"]
+    assert tool.main(command) == 1 and tool.main([*command, "--accept-drop"]) == 0
+    got = src.read_check(day("2026-03-03"))
+    assert (got["removed_count"], got["missing_cik"], got["missed_days"]) == (4, 1, 0)
+    with pytest.raises(src.IncompleteList, match="only 0 tickers"):
+        src.store(body([]), at("2026-03-04"), accept_drop=True)
 
 
 def test_incomplete_rows_are_counted(monkeypatch):
@@ -119,7 +137,7 @@ def test_incomplete_rows_are_counted(monkeypatch):
     monkeypatch.setattr(src, "MAX_INCOMPLETE", 1)
     got = src.store(body([*FIRST, FIRST[0], [0, "No number", "QNON", "NYSE"], [7, "No ticker", "", "NYSE"], [8, None, "QNAM", "NYSE"]]),
                     at("2026-03-02"))[0]
-    assert (got["duplicate_rows"], got["missing_cik"], got["missing_ticker"], got["missing_name"], got["ticker_count"]) == (1, 1, 1, 1, 9)
+    assert (got["duplicate_rows"], got["missing_cik"], got["missing_ticker"], got["missing_name"], got["ticker_count"]) == (1, 1, 1, 1, 10)
 
 
 def test_download_sends_one_request_a_day(monkeypatch):
@@ -137,7 +155,6 @@ def test_download_sends_one_request_a_day(monkeypatch):
 
 
 def test_tool(monkeypatch, tmp_path, capsys):
-    import gzip
     monkeypatch.setattr(src, "MIN_ROWS", 1)
     assert tool.main([]) == 0 and "0 days stored" in capsys.readouterr().out
     saved = tmp_path / "copy.json.gz"

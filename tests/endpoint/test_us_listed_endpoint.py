@@ -31,7 +31,7 @@ def test_empty_store(client):
 def test_list_and_ticker(client, monkeypatch):
     fill_store(monkeypatch)
     whole = client.get(f"{ROOT}/securities").json()
-    assert (whole["count"], whole["available_date"], whole["as_of"], whole["days_old"]) == (7, "2026-03-06", "2026-03-08", 2)
+    assert (whole["count"], whole["available_date"], whole["as_of"], whole["days_old"]) == (10, "2026-03-06", "2026-03-08", 2)
     assert client.get(f"{ROOT}/securities", params={"exchange": "nyse"}).json()["count"] == 3
     assert client.get(f"{ROOT}/securities", params={"as_of": "2026-03-02", "exchange": "none"}).json()["items"][0]["ticker"] == "QGNX"
     for day, cik in (("2026-03-05", GONE), ("2026-03-06", NEXT)):
@@ -55,4 +55,4 @@ def test_checks(client, monkeypatch):
     assert [(c["obtained_date"], c["missed_days"], c["is_new_list"]) for c in checks] == \
         [("2026-03-02", 0, True), ("2026-03-03", 0, False), ("2026-03-06", 2, True)]
     one = client.get(f"{ROOT}/checks/2026-03-06").json()
-    assert one["change_count"] == len(one["changes"]) == 6 and (one["added_count"], one["changed_count"], one["removed_count"]) == (2, 1, 3)
+    assert one["change_count"] == len(one["changes"]) == 9 and (one["added_count"], one["changed_count"], one["removed_count"]) == (4, 2, 3)

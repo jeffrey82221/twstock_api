@@ -2676,6 +2676,7 @@ class UsListedChange(UsListedItem):
     change_type: str = Field(..., description="`first`（第一份快照就有）、`added`、`changed`、`removed`（不在清單，不等於下市）。")
     previous_company_name: str | None = Field(None, description="`changed`：原本的名稱。")
     previous_exchange: str | None = Field(None, description="`changed`：原本的交易所。")
+    previous_security_kind: str | None = Field(None, description="`changed`：原本推論的種類。同公司多了或少了其他代號時會改變。")
     related_ticker: str | None = Field(None, description="同公司同一天一個代號消失、一個新增時的另一個代號，**推論**為改代號。")
 
 
@@ -2725,7 +2726,7 @@ class UsListedCheck(BaseModel):
     missing_exchange: int = Field(..., description="沒有交易所的代號數。")
     exchanges: dict[str, int] = Field(..., description="各交易所的代號數；`none` 是沒有填的。")
     added_count: int = Field(..., description="新增的代號數。")
-    changed_count: int = Field(..., description="名稱或交易所改變的代號數。")
+    changed_count: int = Field(..., description="名稱、交易所或推論的種類改變的代號數。")
     removed_count: int = Field(..., description="消失的代號數。")
 
 

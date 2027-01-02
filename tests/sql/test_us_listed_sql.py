@@ -7,7 +7,7 @@ from app import us_listed_source as src
 from app.schemas import UsListedCheckResponse
 from tests.us_listed_data import fill_store
 
-AS_OF = """SELECT ticker, cik, company_name, exchange FROM (
+AS_OF = """SELECT ticker, cik, company_name, exchange, security_kind, kind_basis FROM (
   SELECT DISTINCT ON (ticker, cik) * FROM {s}.us_listed_change WHERE available_date <= DATE '{d}' ORDER BY ticker, cik, obtained_date DESC
 ) AS latest WHERE change_type <> 'removed' ORDER BY ticker, cik"""
 
@@ -19,7 +19,7 @@ def schema(pipeline, tmp_path_factory):
         patch.setattr(src, "STORE_DIR", tmp_path_factory.mktemp("us_listed"))
         expected = fill_store(patch)
         answers = [UsListedCheckResponse(**src.get_check(d)).model_dump(mode="json") for d in src.check_dates()]
-        lists = {str(d): [(i["ticker"], i["cik"], i["company_name"], i["exchange"]) for i in src.get_list(d)["items"]] for d in src.check_dates()}
+        lists = {str(d): [(i["ticker"], i["cik"], i["company_name"], i["exchange"], i["security_kind"], i["kind_basis"]) for i in src.get_list(d)["items"]] for d in src.check_dates()}
     tool.execute_query(f"DROP SCHEMA IF EXISTS {name} CASCADE; CREATE SCHEMA {name}; "
                        f"CREATE TABLE {name}.raw_us_listed_check (obtained_date DATE, us_listed_check JSONB);")
     try:

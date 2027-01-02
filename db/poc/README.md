@@ -3147,7 +3147,7 @@ WHERE m.start_date <= DATE '2022-06-08' AND (m.end_date IS NULL OR m.end_date > 
   2. `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/local.twstock-api.us-listed.plist`；停用是 `launchctl bootout gui/$(id -u)/local.twstock-api.us-listed`。
   3. 隔天用 `python tools/us_listed_update.py` 看有沒有新的一天；紀錄在 `~/Library/Logs/twstock_api_us_listed.log`。
   4. 每日下載只存檔，不寫資料庫。資料庫什麼時候補都可以，快照不會遺失。
-- **失敗**：檔案不完整或代號驟降時不儲存，當天稍後會再試。確認驟降是真的，才用 `--accept-drop`。SEC 拒絕（403、429）時全部停止，處理方式見 `app/sec_client.py`。
+- **失敗**：檔案不完整或代號驟降時不當成清單，原檔留在 `rejected/`（檔名是取得時間），當天稍後會再試。由人確認內容沒問題後，用 `import 檔案 --obtained-at 時間 --accept-drop` 由舊到新匯入，要在存下更晚的日子之前做；它會略過所有門檻，只拒絕空清單。SEC 拒絕（403、429）時全部停止，處理方式見 `app/sec_client.py`。
 
 | 欄位 | 型別 | 中文描述 | 來源 |
 | --- | --- | --- | --- |
@@ -3183,7 +3183,7 @@ WHERE m.start_date <= DATE '2022-06-08' AND (m.end_date IS NULL OR m.end_date > 
 | `list_sha256` | TEXT | 排序後內容的 SHA-256 | `list_sha256` |
 | `previous_date` / `missed_days` | DATE / INTEGER | 前一次讀到的日期、中間漏掉幾天（第一天是 0） | `previous_date`、`missed_days` |
 | `ticker_count` / `company_count` | INTEGER | 代號數、公司（CIK）數 | `ticker_count`、`company_count` |
-| `added_count` / `changed_count` / `removed_count` | INTEGER | 新增、名稱或交易所改變、消失的代號數 | 同名 |
+| `added_count` / `changed_count` / `removed_count` | INTEGER | 新增、改變（名稱、交易所或推論的種類）、消失的代號數 | 同名 |
 | `missing_cik` / `missing_ticker` / `duplicate_rows` | INTEGER | 沒有收錄的列數與原因 | 同名 |
 | `missing_name` / `missing_exchange` | INTEGER | 有收錄，但沒有名稱或交易所 | 同名 |
 | `exchanges` | JSONB | 各交易所的代號數，`none` 是沒有填 | `exchanges` |
@@ -3215,5 +3215,5 @@ SELECT ticker, cik, company_name, exchange, security_kind FROM (
 | `ticker` / `cik` | TEXT / BIGINT | 代號、SEC 登記人編號 | `changes[].ticker/cik` |
 | `company_name` / `exchange` | TEXT | 名稱、交易所（原始值；`removed` 是最後一次看到的值） | `changes[].company_name/exchange` |
 | `security_kind` / `kind_basis` | TEXT | 由代號推論的種類與依據 | `changes[].security_kind/kind_basis` |
-| `previous_company_name` / `previous_exchange` | TEXT | `changed` 之前的值 | 同名 |
+| `previous_company_name` / `previous_exchange` / `previous_security_kind` | TEXT | `changed` 之前的值。種類看同公司的其他代號推論，所以原始欄位沒變時也可能改變 | 同名 |
 | `related_ticker` | TEXT | 推論為改代號時的另一個代號 | `changes[].related_ticker` |

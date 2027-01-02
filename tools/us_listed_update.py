@@ -2,11 +2,14 @@
 
     python tools/us_listed_update.py                     # what is stored, and the days that were missed (no request)
     python tools/us_listed_update.py download            # read today's file: one request, about 0.5 MB, a few seconds
-    python tools/us_listed_update.py download --accept-drop     # after a person has checked that a large drop is real
     python tools/us_listed_update.py import FILE --obtained-at 2027-01-02T15:21:40+08:00    # a copy saved earlier (.json or .json.gz)
 
+A file that looks incomplete is not stored as a list but kept in the folder `rejected`, named by the time it was obtained. When a person
+has checked that it is right, `import` it with --accept-drop, oldest first and before any later day is stored: it skips every limit
+except that the list may not be empty. `download --accept-drop` does the same for the file of this moment.
+
 `download` needs SEC_USER_AGENT. A second run on the same Taipei day sends nothing. Exit codes: 0 stored or already there, 1 failed
-(nothing stored, run it again the same day), 2 the SEC refused: stop and look, see app/sec_client.py.
+(run it again the same day), 2 the SEC refused: stop and look, see app/sec_client.py.
 To run it every day: tools/us_listed_daily.plist.example. Then fill the database: `us_listed_check_list` (db/poc/README.md).
 """
 from __future__ import annotations
@@ -36,7 +39,8 @@ def plan() -> int:
     for check in checks[-10:]:
         show(check, True)
     missed = [(c["previous_date"], c["obtained_date"]) for c in checks if c["missed_days"]]
-    print(f"{len(checks)} days stored in {src.STORE_DIR}; gaps: {missed or 'none'}")
+    print(f"{len(checks)} days stored in {src.STORE_DIR}; gaps: {missed or 'none'}; "
+          f"rejected files to look at: {[p.name for p in src.rejected_files()] or 'none'}")
     return 0
 
 

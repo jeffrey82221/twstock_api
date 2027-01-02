@@ -18,6 +18,7 @@ SELECT
     item->>'kind_basis' AS kind_basis,
     item->>'previous_company_name' AS previous_company_name,
     item->>'previous_exchange' AS previous_exchange,
+    item->>'previous_security_kind' AS previous_security_kind,
     item->>'related_ticker' AS related_ticker
 FROM {{ schema }}.raw_us_listed_check
 CROSS JOIN LATERAL jsonb_array_elements(COALESCE(us_listed_check->'changes', '[]'::jsonb)) AS item

@@ -10,6 +10,8 @@ Store (STORE_DIR, outside the repo; not a cache):
   lists/<date>.json.gz   the whole list, written only when its content differs from the list before (order does not count)
   checks/<date>.json     one per day on which the file was read: counts, the list that applies, the days missed before it, and
                          what changed. The list is written first: a list without its check was never finished.
+  rejected/<time>-<sha>.json.gz  a file that was refused, as it arrived, so that the day can still be imported when a person finds
+                         that the drop was real, or after the code has learned a new layout (`import`, oldest first)
 A Taipei day has one check; reading the file again on that day changes nothing. Stored files are never changed.
 
 Point in time: `available_date` is the Taipei day on which this system read the file. A question for `as_of` uses the newest check
@@ -29,6 +31,7 @@ from collections import Counter, defaultdict
 from contextlib import contextmanager
 from datetime import date, datetime, timedelta, timezone
 from functools import lru_cache
+from pathlib import Path
 from typing import Any, Iterable, Optional
 
 from . import sec_client
@@ -124,16 +127,20 @@ def parse(content: bytes) -> tuple[list[Row], dict[str, int]]:
 
 
 def check_complete(rows: list[Row], left_out: dict[str, int], before: Optional[list[Row]], accept_drop: bool = False) -> None:
-    """`accept_drop`: a person looked at the file and the drop is real."""
+    """`accept_drop`: a person looked at the file and it is right. Only an empty list is still refused."""
     def fail(problem: str) -> None:
-        raise IncompleteList(f"SEC {TICKERS_URL}: {problem}; nothing was stored")
+        raise IncompleteList(f"SEC {TICKERS_URL}: {problem}; not stored as a list")
 
+    if not rows:
+        fail("only 0 tickers")
+    if accept_drop:
+        return
     bad = left_out["missing_cik"] + left_out["missing_ticker"]
     if len(rows) < MIN_ROWS:
         fail(f"only {len(rows)} tickers (at least {MIN_ROWS} expected)")
     if bad > MAX_INCOMPLETE * len(rows):
         fail(f"{bad} rows have no CIK or no ticker")
-    if before and not accept_drop:
+    if before:
         if len(rows) < (1 - MAX_DROP) * len(before):
             fail(f"{len(rows)} tickers after {len(before)} the time before")
         now, then = Counter(r[3] for r in rows), Counter(r[3] for r in before)
@@ -143,22 +150,23 @@ def check_complete(rows: list[Row], left_out: dict[str, int], before: Optional[l
 
 
 def compare(before: Optional[list[Row]], rows: list[Row]) -> list[dict[str, Any]]:
-    """What changed. Without `before` every row is `first`: it was there when the snapshots began, its real start is unknown."""
+    """What changed. Without `before` every row is `first`: it was there when the snapshots began, its real start is unknown.
+    The kind counts too: it depends on the company's other tickers, so it can change while the row itself does not."""
     def item(kind: str, row: Row, kinds: dict, old: Optional[Row] = None) -> dict[str, Any]:
         cik, name, ticker, exchange = row
         security_kind, basis = kinds[(ticker, cik)]
         return {"change_type": kind, "ticker": ticker, "cik": cik, "company_name": name or None, "exchange": exchange,
                 "security_kind": security_kind, "kind_basis": basis,
                 "previous_company_name": (old[1] or None) if old else None, "previous_exchange": old[3] if old else None,
-                "related_ticker": None}
+                "previous_security_kind": old_kinds[(ticker, cik)][0] if old else None, "related_ticker": None}
 
-    kinds = classify(rows)
+    kinds, old_kinds = classify(rows), classify(before or [])
     if before is None:
         return [item("first", r, kinds) for r in rows]
-    was, now, old_kinds = {(r[2], r[0]): r for r in before}, {(r[2], r[0]): r for r in rows}, classify(before)
+    was, now = {(r[2], r[0]): r for r in before}, {(r[2], r[0]): r for r in rows}
     added = [item("added", now[k], kinds) for k in now if k not in was]
     removed = [item("removed", was[k], old_kinds) for k in was if k not in now]
-    changed = [item("changed", now[k], kinds, was[k]) for k in now if k in was and now[k] != was[k]]
+    changed = [item("changed", now[k], kinds, was[k]) for k in now if k in was and (now[k], kinds[k]) != (was[k], old_kinds[k])]
     for new in added:                     # one ticker gone and one new for the same company and kind: probably renamed
         gone = [r for r in removed if (r["cik"], r["security_kind"]) == (new["cik"], new["security_kind"])]
         same = [a for a in added if (a["cik"], a["security_kind"]) == (new["cik"], new["security_kind"])]
@@ -198,6 +206,21 @@ def _locked():
         yield
 
 
+def rejected_files() -> list[Path]:
+    return sorted((STORE_DIR / "rejected").glob("*.json.gz"))
+
+
+def _keep_rejected(content: bytes, obtained_at: datetime) -> Path:
+    """The same file is kept once a day."""
+    at, sha = obtained_at.astimezone(TAIPEI), hashlib.sha256(content).hexdigest()[:12]
+    for path in rejected_files():
+        if path.name.startswith(at.date().isoformat()) and path.name.endswith(f"-{sha}.json.gz"):
+            return path
+    path = STORE_DIR / "rejected" / f"{at:%Y-%m-%dT%H%M%S}-{sha}.json.gz"
+    _write_new(path, gzip.compress(content))
+    return path
+
+
 def store(content: bytes, obtained_at: datetime, accept_drop: bool = False) -> tuple[dict[str, Any], bool]:
     """(the check of that day, whether it is new)."""
     day = obtained_at.astimezone(TAIPEI).date()
@@ -209,8 +232,11 @@ def store(content: bytes, obtained_at: datetime, accept_drop: bool = False) -> t
             raise ValueError(f"{day} is before the newest check {days[-1]}: the changes stored since would be wrong")
         last = read_check(days[-1]) if days else None
         before = read_list(last) if last else None
-        rows, left_out = parse(content)
-        check_complete(rows, left_out, before, accept_drop)
+        try:
+            rows, left_out = parse(content)
+            check_complete(rows, left_out, before, accept_drop)
+        except IncompleteList as exc:
+            raise IncompleteList(f"{exc}; the file is kept as {_keep_rejected(content, obtained_at)}") from exc
         changes = compare(before, rows)
         new_list = bool(changes)
         kinds = Counter(c["change_type"] for c in changes)
