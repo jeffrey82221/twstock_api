@@ -19,8 +19,12 @@ What the split and dividend tables do:
 * The day of a split is often the record or the announcement day. A split counts on the day the price shows it, and one that no price
   confirms is not used (`rejected_splits`). A few are missing or wrong: `us_history_events.csv`.
 * Spin-offs are not listed. That file names those we know; their value is not known here and is not estimated (`value_missing`).
-* About 2% of the dividends are missing. Where a regular payer skips up to three payments and goes on, the expected days are
-  marked `dividend_gap`; nothing is filled in.
+* About 2% of the dividends are missing, a few are listed twice, on the day they were declared, on a day without trading, or per share of
+  the other side of a split. `dividend` is what we use, `dividend_listed` what the file says and `dividend_basis` why they differ
+  (`settle_dividends`). Where `us_price_source` has the company its dividends decide; they are only on this machine, so a build
+  without them corrects less. Every other dividend is `listed`: nobody has checked it.
+* Where a regular payer that cannot be checked skips up to three payments and goes on, the expected days are marked `dividend_gap`;
+  nothing is filled in.
 
 Point in time: as `us_price_source`: a trading day counts from the next day in Taipei. Membership counts from the day it takes effect.
 """
@@ -28,18 +32,19 @@ from __future__ import annotations
 
 import csv
 import json
+import math
 import sqlite3
 from bisect import bisect_left, bisect_right
 from collections import Counter, defaultdict
 from contextlib import contextmanager
 from datetime import date, datetime, timedelta, timezone
 from functools import lru_cache
-from operator import add, mul
+from operator import mul
 from pathlib import Path
 from statistics import median
 from typing import Any, Callable, Iterable, Iterator, Optional
 
-from . import us_history_files as files
+from . import us_history_files as files, us_price_source
 from .pit import us_close_available_date
 
 SOURCE = ("DoltHub post-no-preference/stocks (CC BY-SA 4.0), prices through the copy siddharthmb/stocks-ohlcv on Hugging Face; "
@@ -61,6 +66,17 @@ SPLIT_LEAD = 42                 # the same after the listed day in calendar days
 FILLED_LATER = ("2018-11-02", "2018-11-05", "2019-06-13", "2022-08-15")
 FILLED_UNTIL = "2018-09-07"     # before this day a symbol may be one the company took only later
 NEAR = 10                       # calendar days: two entries that close are one event; prices that close are of the holder of the symbol
+TWICE = 12                      # calendar days: the same amount again so soon is the same dividend
+SAME_CASH = 0.01                # amounts that differ less are equal
+ROUNDED, ROUNDED_SHARE = 0.0005 + 1e-9, 0.02        # the other source has 0.038 for 0.0375: the file is right
+BASIS_DAYS = 60                 # calendar days around a split in which a dividend may be listed per share of the other side
+BASIS_RATIO = 1.4               # a smaller split cannot be told from a raised dividend
+BASIS_FIT = 0.35                # how far (in logarithms) it may be from the payments before and after when read per share of that side
+PAY_PERIODS = ((80, 110, 91.3), (170, 200, 182.6), (350, 380, 365.25))           # median days between payments: from, to, period
+MAX_SKIPPED = 3                 # a longer pause was a suspension for 9 of the 10 companies that came back (their filings, 2018-2025)
+LONG_GAPS = ("CBOE",)           # the tenth: its 10-K show dividends in every year from 2021 to 2024
+DIVIDEND_BASES = ("listed", "confirmed", "second_source", "split_basis", "duplicate", "not_paid")
+WIDE_RANGE = 2                  # a low under half of open and close, or a high over twice: none of the large companies had such a day
 NYSE_EXTRA_CLOSED = ("2018-12-05", "2025-01-09")
 
 _TAIPEI = timezone(timedelta(hours=8))
@@ -382,25 +398,91 @@ def place_splits(rows: list[Bar], listed: dict[str, float]) -> tuple[dict[str, f
     return placed, rejected
 
 
-def dividend_gaps(paid: dict[str, float], last: str) -> list[str]:
-    """Days on which a regular quarterly payer probably went ex but nothing is listed: one to three payments are missing and the
-    company then paid at least as much. A cut is not marked. A payer that stopped and came back at the old amount is marked
-    too: that cannot be told apart here, so the mark is a doubt, not a finding."""
+def dividend_gaps(paid: dict[str, float], last: str, longest: int = MAX_SKIPPED) -> list[str]:
+    """Days on which a regular payer (four, two or one payment a year) probably went ex but nothing is listed, and the company then paid at
+    least as much. A cut is not marked, nor is the change from yearly to quarterly payments. A payer that stopped and came back at
+    the old amount is marked too: that cannot be told apart here, so the mark is a doubt, not a finding."""
     days = sorted(paid)
     apart = [(date.fromisoformat(b) - date.fromisoformat(a)).days for a, b in zip(days, days[1:])]
     out = []
     for i, gap in enumerate(apart):
         near = apart[max(0, i - 6):i + 7]
         usual = median(near)
-        times = round(gap / usual) if usual else 0
-        if len(near) >= 4 and 80 <= usual <= 100 and 2 <= times <= 4 and abs(gap - times * usual) <= 0.4 * usual \
-                and paid[days[i + 1]] >= 0.98 * paid[days[i]]:
+        period = next((p for low, high, p in PAY_PERIODS if low <= usual <= high), None)
+        if len(near) < 4 or not period or paid[days[i + 1]] < 0.98 * paid[days[i]]:
+            continue
+        times = round(gap / period)
+        yearly = period < 100 and times in (4, 5) and any(abs(x - 365) <= 20 for x in apart[max(0, i - 1):i] + apart[i + 1:i + 2])
+        if 2 <= times <= max(2, round(longest * 91.3 / period) + 1) and abs(gap - times * period) <= 0.4 * 91.3 and not yearly:
             out += [(date.fromisoformat(days[i]) + timedelta(gap * n // times)).isoformat() for n in range(1, times)]
     return [d for d in out if d <= last]
 
 
+def _other_basis(paid: dict[str, float], ratios: dict[str, float]) -> dict[str, float]:
+    """{day: amount per share of that day} for dividends next to a split that are listed per share of its other side. Both readings are
+    compared with the payments before and after; the listed one is given up only if the other fits better by more than the split."""
+    out, days = {}, sorted(paid)
+
+    def off(a: float, b: float) -> float:
+        return abs(math.log(a / b))
+
+    for split, k in ratios.items():
+        if max(k, 1 / k) < BASIS_RATIO:
+            continue
+        i = bisect_left(days, split)
+        for n, factor in ((i - 1, k), (i, 1 / k)):              # the last one before the split, the first one after it
+            if not 0 < n < len(days) - 1 or abs((date.fromisoformat(days[n]) - date.fromisoformat(split)).days) > BASIS_DAYS:
+                continue
+            # the smallest of three: a special dividend paid with a regular one is listed as one amount
+            old, x, new = min(paid[d] for d in days[max(0, n - 3):n]), paid[days[n]], min(paid[d] for d in days[n + 1:n + 4])
+            if n == i:
+                old /= k                                        # all three per share of the day of x
+            else:
+                new *= k
+            fits = max(off(x * factor, old), off(x * factor, new)) < BASIS_FIT        # not next to a special dividend
+            if fits and off(x, old) + off(x, new) - off(x * factor, old) - off(x * factor, new) > abs(math.log(k)):
+                out[days[n]] = x * factor
+    return out
+
+
+def settle_dividends(listed: dict[str, float], ratios: dict[str, float], second: Optional[dict[str, Any]] = None) -> dict[str, dict[str, Any]]:
+    """{day: {"cash" used, "listed" in the file, "basis"}}. `second`: {"first", "last", "paid": {day: amount}, "unsure": days} of the other
+    source. After its first day and up to its last it decides: `confirmed`, `second_source` (amount or day differ, or the file has
+    none) or `not_paid`. Elsewhere only what the file itself shows is corrected: `duplicate` (the later day is kept: where it could be
+    checked it was right in 7 of 8) and `split_basis`."""
+    out = {d: {"cash": v, "listed": v, "basis": "listed"} for d, v in listed.items()}
+    later = None
+    for d in sorted(out, reverse=True):
+        if later and (date.fromisoformat(later) - date.fromisoformat(d)).days <= TWICE and abs(listed[d] / listed[later] - 1) < SAME_CASH:
+            out[d] |= {"cash": 0.0, "basis": "duplicate"}
+        later = d
+    for d, cash in _other_basis({d: e["cash"] for d, e in out.items() if e["cash"]}, ratios).items():
+        out[d] |= {"cash": cash, "basis": "split_basis"}
+    if second:
+        paid = second["paid"]
+        for d in {*out, *paid}:
+            if second["first"] < d <= second["last"] and d not in second["unsure"]:
+                was, cash = listed.get(d), paid.get(d, 0.0)
+                same = was and cash and (abs(was / cash - 1) < SAME_CASH or abs(was - cash) <= ROUNDED and abs(was / cash - 1) < ROUNDED_SHARE)
+                out[d] = {"cash": was if same else cash, "listed": was, "basis": "confirmed" if same else "second_source" if cash else "not_paid"}
+    return out
+
+
+def second_source(db: sqlite3.Connection, security: dict[str, Any]) -> Optional[dict[str, Any]]:
+    """What `us_price_source` has of this company, for `settle_dividends`. A symbol can be another company's there: nearly all closes must agree."""
+    closes = {bar[0]: bar[4] for _, _, bar in security["rows"]}
+    for symbol in dict.fromkeys(s for s, _, _ in reversed(security["chain"])):
+        rows = {d: r for d, r in us_price_source.latest_rows(db, "bar", "trade_date", symbol).items() if r["close"]}
+        common = [d for d in rows if d in closes]
+        if len(common) >= MIN_ROWS and sum(abs(closes[d] / rows[d]["close"] - 1) < 0.01 for d in common) >= 0.95 * len(common):
+            return {"first": min(common), "last": max(common), "paid": {d: r["dividend"] for d, r in rows.items() if r["dividend"]},
+                    "unsure": {d for d, r in rows.items() if r["return_status"] != "ok" or r["event_kind"] == "spin_off"}}
+    return None
+
+
 def compute(security: dict[str, Any], splits: dict[str, dict[str, float]], dividends: dict[str, dict[str, float]],
-            stale: set[str], calendar: list[str], bars: Optional[dict[str, list[Bar]]] = None) -> dict[str, Any]:
+            stale: set[str], calendar: list[str], bars: Optional[dict[str, list[Bar]]] = None,
+            second: Optional[dict[str, Any]] = None) -> dict[str, Any]:
     """The rows of `us_history_daily` and the row of `us_history_security`. Factors as in `us_price_source.rebuild`: they start at 1
     on the first day and grow only with events up to the day itself."""
     raw = security["rows"]
@@ -423,13 +505,24 @@ def compute(security: dict[str, Any], splits: dict[str, dict[str, float]], divid
         return out
 
     ratio_on, event_on = on_or_after(ratios, mul), on_or_after(known, lambda a, b: max(a, b, key=lambda e: EVENT_KINDS.index(e["kind"])))
-    paid = _for_security(dividends, security, bars)
-    cash_on, gap_on = on_or_after(paid, add), on_or_after(dict.fromkeys(dividend_gaps(paid, days[-1]), "gap"))
+    settled = settle_dividends(_for_security(dividends, security, bars), placed | by_hand, second)
+
+    def joined(a: dict[str, Any], b: dict[str, Any]) -> dict[str, Any]:
+        if not a["cash"] or not b["cash"]:      # one of them does not count, such as the copy on a day without trading
+            return a if a["cash"] else b
+        return {"cash": a["cash"] + b["cash"], "listed": (a["listed"] or 0) + (b["listed"] or 0) or None,
+                "basis": "listed" if "listed" in (a["basis"], b["basis"]) else b["basis"]}
+
+    paid_on = on_or_after(settled, joined)
+    gaps = dividend_gaps({d: e["cash"] for d, e in settled.items() if e["cash"]}, days[-1],
+                         20 if any(s in LONG_GAPS for s, _, _ in security["chain"]) else MAX_SKIPPED)
+    gap_on = on_or_after({d: "gap" for d in gaps if not second or not second["first"] < d <= second["last"]})
     at = {d: i for i, d in enumerate(calendar)}
     out, split_factor, return_factor, before = [], 1.0, 1.0, None
     for (_, symbol, bar) in raw:
         day, o, h, low, c, volume = bar
-        ratio, event, cash = ratio_on.get(day, 1.0), event_on.get(day), cash_on.get(day, 0.0)
+        ratio, event, paid = ratio_on.get(day, 1.0), event_on.get(day), paid_on.get(day, {})
+        cash = paid.get("cash", 0.0)
         kind = event["kind"] if event else "share_split" if ratio != 1 else None
         status = "value_missing" if kind == "spin_off" else "unclassified" if kind == "different_security" else \
             "dividend_gap" if day in gap_on else "ok"
@@ -441,18 +534,20 @@ def compute(security: dict[str, Any], splits: dict[str, dict[str, float]], divid
             return_factor *= ratio / (1 - (0 if cash >= previous else cash) / previous)
         repeats = before is not None and c == before[4]
         check = "stale_close" if day in stale and (repeats or not low <= c <= h) else \
-            "bad_range" if low <= 0 or not low - 1e-6 <= min(o, c) <= max(o, c) <= h + 1e-6 else "ok"
+            "bad_range" if low <= 0 or not low - 1e-6 <= min(o, c) <= max(o, c) <= h + 1e-6 \
+            or low * WIDE_RANGE < min(o, c) or h > max(o, c) * WIDE_RANGE else "ok"
         out.append({"symbol": symbol, "trade_date": day, "open": o, "high": h, "low": low if low > 0 else None, "close": c, "volume": volume,
                     "dividend": cash or None, "split_ratio": ratio if ratio != 1 else None, "event_kind": kind,
                     "split_factor": split_factor, "total_return_factor": return_factor, "return_status": status, "price_check": check,
-                    "days_since_previous": at[day] - at[before[0]] if before else None})
+                    "dividend_listed": paid.get("listed"), "dividend_basis": paid.get("basis"), "days_since_previous": at[day] - at[before[0]] if before else None})
         before = bar
     span = calendar[at[days[0]]:at[days[-1]] + 1]
     have = set(days)
     return {"bars": out, "first_date": days[0], "last_date": days[-1], "day_count": len(days), "missing_days": [d for d in span if d not in have],
             "rejected_splits": rejected, "symbols": list(dict.fromkeys(b["symbol"] for b in out)),
             "stale_close_days": sum(b["price_check"] == "stale_close" for b in out),
-            "dividend_gap_days": [b["trade_date"] for b in out if b["return_status"] == "dividend_gap"]}
+            "dividend_gap_days": [b["trade_date"] for b in out if b["return_status"] == "dividend_gap"],
+            "dividends_checked_after": second and second["first"], "dividends_checked_until": second and second["last"]}
 
 
 # ---------- how it ended ----------
@@ -511,13 +606,13 @@ _SCHEMA = """
 CREATE TABLE IF NOT EXISTS bar (
     security_id TEXT, trade_date TEXT, obtained_date TEXT, change_type TEXT, symbol TEXT, open REAL, high REAL, low REAL, close REAL,
     volume INTEGER, dividend REAL, split_ratio REAL, event_kind TEXT, split_factor REAL, total_return_factor REAL, return_status TEXT,
-    price_check TEXT, days_since_previous INTEGER, PRIMARY KEY (security_id, trade_date, obtained_date)) WITHOUT ROWID;
+    price_check TEXT, days_since_previous INTEGER, dividend_listed REAL, dividend_basis TEXT, PRIMARY KEY (security_id, trade_date, obtained_date)) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS bar_day ON bar (trade_date, security_id);
 CREATE TABLE IF NOT EXISTS run (security_id TEXT, obtained_date TEXT, content TEXT, PRIMARY KEY (security_id, obtained_date)) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS members (obtained_date TEXT PRIMARY KEY, membership TEXT, changes TEXT);
 """
 BAR_COLUMNS = ("symbol", "open", "high", "low", "close", "volume", "dividend", "split_ratio", "event_kind", "split_factor",
-               "total_return_factor", "return_status", "price_check", "days_since_previous")
+               "total_return_factor", "return_status", "price_check", "days_since_previous", "dividend_listed", "dividend_basis")
 
 
 def store_path() -> Path:
@@ -535,6 +630,10 @@ def store(write: bool = False) -> Iterator[sqlite3.Connection]:
     try:
         if write:
             db.executescript(_SCHEMA)
+            have = {r["name"] for r in db.execute("PRAGMA table_info(bar)")}
+            for name, kind in (("dividend_listed", "REAL"), ("dividend_basis", "TEXT")):       # a store of before 2027-01
+                if name not in have:
+                    db.execute(f"ALTER TABLE bar ADD COLUMN {name} {kind}")
         with db:
             yield db
     finally:
@@ -657,16 +756,19 @@ def build(extra: Iterable[str], today: Optional[date] = None) -> dict[str, Any]:
     member_ids = {m["security_id"] for m in members}
     names = {m["security_id"]: m["company"] for m in members}               # the newest interval comes last
     now_named = {r["act_symbol"]: r["security_name"] for r in _rows(files.dolt_file("symbol"))}
-    results = []
+    results, checked = [], {}
+    if us_price_source.store_path().exists():
+        with us_price_source.store() as db:
+            checked = {s["security_id"]: second_source(db, s) for s in found}
     for security in found:
-        result = compute(security, splits, dividends, stale, calendar, bars)
+        result = compute(security, splits, dividends, stale, calendar, bars, checked.get(security["security_id"]))
         sid = security["security_id"]
         end = ending(security, result["last_date"], file_end, changes)
         # the list of names knows only the company that has the symbol now
         name = names.get(sid) or (now_named.get(result["symbols"][-1]) if end["end_status"] == "trading" else None)
         result["security"] = security
         result["coverage"] = {k: result[k] for k in ("first_date", "last_date", "day_count", "missing_days", "stale_close_days",
-                                                     "dividend_gap_days", "rejected_splits", "symbols")} | \
+                                                     "dividend_gap_days", "dividends_checked_after", "dividends_checked_until", "rejected_splits", "symbols")} | \
             {"name": name, **end, "sp500_member": sid in member_ids, "periods": security["periods"]}
         results.append(result)
     changes = [{"change_date": c["date"], "action": c["action"], "symbol": c["ticker"], "company": c["company"], "reason": c["reason"],

@@ -63,6 +63,10 @@ def test_skipped_dividend_is_marked_and_not_filled(built):
     ((2, 5, 8, 11, 14, 17, 23, 26, 29), [1] * 6 + [0.5] * 3, 0),  # a cut
     ((2, 5, 8, 11, 14, 17, 20, 23, 26), [1] * 9, 0),
     ((2, 8, 14, 20, 26, 32), [1] * 6, 0),                         # pays twice a year
+    ((2, 8, 14, 26, 32, 38), [1] * 6, 1),
+    ((2, 14, 26, 50, 62, 74), [1] * 6, 1),                        # once a year
+    ((2, 5, 8, 11, 14, 17, 32, 35, 38, 41), [1] * 10, 0),         # four in a row: a suspension
+    ((2, 14, 26, 29, 32, 35, 38, 41, 44), [1] * 9, 0),            # once, later four times a year
 ])
 def test_dividend_gaps(months, amounts, marked):
     paid = {f"{2020 + (m - 1) // 12}-{(m - 1) % 12 + 1:02d}-10": a for m, a in zip(months, amounts)}
@@ -356,6 +360,98 @@ def test_events_of_the_first_day_are_shown_and_change_no_factor():
 def test_doubtful_dividend_keeps_its_amount():
     bar = computed(security(("2021-01-04", 10.0), ("2021-01-05", 10.0)), {"2021-01-05": 12.0})[1]
     assert (bar["return_status"], bar["dividend"], bar["total_return_factor"]) == ("dividend_doubtful", 12, 1)
+
+
+def basis(listed, ratios=None, second=None):
+    """{day: (cash, basis)}"""
+    return {d: (pytest.approx(e["cash"]), e["basis"]) for d, e in src.settle_dividends(listed, ratios or {}, second).items()}
+
+
+def test_same_dividend_listed_twice_counts_once():
+    assert basis({"2018-12-04": 0.5, "2018-12-05": 0.5, "2018-12-06": 0.5, "2018-12-18": 2.0, "2019-03-06": 0.5}) == {
+        "2018-12-04": (0, "duplicate"), "2018-12-05": (0, "duplicate"), "2018-12-06": (0.5, "listed"), "2018-12-18": (2, "listed"), "2019-03-06": (0.5, "listed")}
+    monthly = {f"2019-{m:02d}-10": 0.1 for m in range(1, 13)}
+    assert {b for _, b in basis(monthly).values()} == {"listed"}
+
+
+def test_duplicates_that_meet_on_the_next_trading_day_are_not_added():
+    bar = computed(security(("2021-01-04", 10.0), ("2021-01-07", 10.0)), {"2021-01-06": 0.1, "2021-01-07": 0.1})[1]
+    assert (bar["dividend"], bar["dividend_listed"], bar["dividend_basis"]) == (0.1, 0.1, "listed")
+    assert bar["total_return_factor"] == pytest.approx(1 / 0.99)
+
+
+@pytest.mark.parametrize("amounts,ratio,fixed", [
+    ((1, 1, 1, 0.25, 0.25, 0.25), 4, {3: 1}),               # the last one before a split, per new share
+    ((1, 1, 1, 1, 1, 0.25), 4, {4: 0.25}),                  # the first one after it, per old share
+    ((1, 1, 1, 1.3, 0.33, 0.33), 4, {}),                    # right, and raised
+    ((0.13, 0.13, 1.13, 0.0867, 0.6, 0.1), 1.5, {3: 0.13005}),  # specials paid with the regular ones
+    ((0.65, 0.65, 0.65, 0.15, 0.61, 0.11), 1.5, {}),
+    ((1, 1, 1, 0.5, 0.05, 0.05), 10, {}),                   # a cut
+    ((1, 1, 1, 1, 8, 8), 1 / 8, {}),                        # fewer shares
+    ((1, 1, 1, 8, 8, 8), 1 / 8, {3: 1}),
+    ((1, 1, 1, 0.97, 0.97, 0.97), 1.03, {}),                # too small to tell
+])
+def test_dividend_per_share_of_the_other_side_of_a_split(amounts, ratio, fixed):
+    days = ["2021-02-10", "2021-05-10", "2021-08-10", "2021-11-10", "2022-02-10", "2022-05-10"]
+    found = basis(dict(zip(days, amounts)), {"2021-12-15": ratio})
+    assert found == {d: (fixed.get(i, a), "split_basis" if i in fixed else "listed") for i, (d, a) in enumerate(zip(days, amounts))}
+
+
+def test_second_source_decides_where_it_has_the_company():
+    second = {"first": "2021-01-04", "last": "2021-12-31", "unsure": {"2021-10-01"},
+              "paid": {"2021-02-10": 0.5, "2021-05-10": 0.7, "2021-08-10": 0.5, "2021-10-01": 9.0, "2022-02-10": 0.5}}
+    listed = {"2021-01-04": 0.5, "2021-02-10": 0.499, "2021-05-10": 0.5, "2021-06-01": 0.5, "2021-10-01": 0.4, "2022-02-11": 0.5}
+    found = src.settle_dividends(listed, {}, second)
+    assert {d: (e["cash"], e["listed"], e["basis"]) for d, e in found.items()} == {
+        "2021-01-04": (0.5, 0.5, "listed"), "2021-02-10": (0.499, 0.499, "confirmed"), "2021-05-10": (0.7, 0.5, "second_source"),
+        "2021-06-01": (0, 0.5, "not_paid"), "2021-08-10": (0.5, None, "second_source"), "2021-10-01": (0.4, 0.4, "listed"), "2022-02-11": (0.5, 0.5, "listed")}
+
+
+@pytest.mark.parametrize("listed,other,used,why", [
+    (0.0375, 0.038, 0.0375, "confirmed"), (0.0375, 0.0385, 0.0385, "second_source"), (0.01, 0.0104, 0.0104, "second_source"), (1.41, 1.396, 1.396, "second_source"), (1.41, 1.3965, 1.41, "confirmed")])
+def test_rounded_amount_does_not_replace_an_exact_one(listed, other, used, why):
+    second = {"first": "2021-01-04", "last": "2021-12-31", "unsure": set(), "paid": {"2021-02-10": other}}
+    assert src.settle_dividends({"2021-02-10": listed}, {}, second)["2021-02-10"] == {"cash": used, "listed": listed, "basis": why}
+
+
+def test_build_checks_dividends_against_the_other_store(built, monkeypatch):
+    """The source value stays, the factor follows the used one, no gap is marked where the other source was asked; another company is no witness."""
+    from app import us_price_source
+    bars = [{**{k: None for k in us_price_source.BAR_COLUMNS}, **{k: b[k] for k in ("trade_date", "open", "high", "low", "close", "volume")}, "split_factor": 1.0,
+             "total_return_factor": 1.0, "return_status": "ok", "price_check": "cents", "dividend": {"2022-05-11": 0.6, "2022-08-10": 0.5}.get(b["trade_date"])}
+            for b in built[1]["PAYS-20210104"]["bars"]]
+    us_price_source.save("PAYS", bars, [], {})
+    us_price_source.save("TWTR", [b | {"close": b["close"] * 2} for b in bars], [], {})
+    results = {r["security"]["security_id"]: r for r in src.build(data.EXTRA, date(2026, 1, 5))["results"]}
+    pays = results["PAYS-20210104"]
+    day = by_day(pays)
+    assert (day["2022-05-11"]["dividend"], day["2022-05-11"]["dividend_listed"], day["2022-05-11"]["dividend_basis"]) == (0.6, None, "second_source")
+    assert (day["2022-08-10"]["dividend"], day["2022-08-10"]["dividend_basis"]) == (0.5, "confirmed")
+    assert (day["2022-11-09"]["dividend"], day["2022-11-09"]["dividend_listed"], day["2022-11-09"]["dividend_basis"]) == (None, 0.5, "not_paid")
+    assert pays["coverage"]["dividend_gap_days"] == [] and pays["coverage"]["dividends_checked_until"] == "2023-06-30"
+    assert results["TWTR-20210104"]["coverage"]["dividends_checked_until"] is None
+    before = None
+    for b in pays["bars"]:                                  # whoever recomputes the factor from the columns gets the same one
+        if before:
+            k = b["split_ratio"] or 1
+            assert b["total_return_factor"] / before["total_return_factor"] == pytest.approx(k / (1 - (b["dividend"] or 0) * k / before["close"]))
+        before = b
+
+
+@pytest.mark.parametrize("low,high,check", [(49.0, 101.0, "bad_range"), (51.0, 101.0, "ok"), (99.0, 201.0, "bad_range"), (99.0, 199.0, "ok")])
+def test_impossible_low_or_high_is_marked(low, high, check):
+    table = {"chain": [("AAA", "", "9999")], "rows": [("AAA", "AAA", ("2021-01-04", 100.0, high, low, 100.0, 1000))]}
+    assert computed(table)[0]["price_check"] == check
+
+
+def test_store_of_an_earlier_version_gets_the_new_columns():
+    path = src.store_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with src.store(write=True) as db:
+        for name in ("dividend_listed", "dividend_basis"):
+            db.execute(f"ALTER TABLE bar DROP COLUMN {name}")
+    with src.store(write=True) as db:
+        assert [r["name"] for r in db.execute("PRAGMA table_info(bar)")][-2:] == ["dividend_listed", "dividend_basis"]
 
 
 @pytest.mark.parametrize("symbol,last,file_end,status", [

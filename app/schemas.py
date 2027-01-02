@@ -14,7 +14,7 @@ from typing import Any, Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from .us_history_source import END_STATUSES as US_HISTORY_END_STATUSES
+from .us_history_source import DIVIDEND_BASES as US_HISTORY_DIVIDEND_BASES, END_STATUSES as US_HISTORY_END_STATUSES
 from .us_valuation import STATUSES as US_VALUATION_STATUSES
 
 
@@ -2416,16 +2416,20 @@ class UsHistoryBar(BaseModel):
     low: float | None = Field(None, description="最低價。上游是 0 時留空。")
     close: float | None = Field(None, description="收盤價。")
     volume: int | None = Field(None, description="成交股數。上游的成交量和 `us_stock_daily` 常有幾個百分點的差異。")
-    dividend: float | None = Field(None, description="除息日當天的每股股利（當天的股數基準，美元）。")
+    dividend: float | None = Field(None, description="除息日當天的每股股利（當天的股數基準，美元）。有修正時是修正後的值，因子用的也是它。")
+    dividend_listed: float | None = Field(None, description="上游原本列的金額。和 `dividend` 不同時，原因看 `dividend_basis`。")
+    dividend_basis: Literal[tuple(US_HISTORY_DIVIDEND_BASES)] | None = Field(
+        None, description="`dividend` 的依據。`listed`：只有上游這一個來源，**沒有核對過**；`confirmed`：和 `us_stock_daily` 一致；`second_source`：上游漏列、金額或日期不同，改用 `us_stock_daily`；"
+                          "`split_basis`：上游用了分割另一邊的股數基準，已換回當天的基準；`duplicate`：同一筆股利 12 天內列了兩次，這天不算；`not_paid`：`us_stock_daily` 這天沒有股利，不算。")
     split_ratio: float | None = Field(None, description="分割比率，10 代表一拆十。放在價格實際反映的那一天。")
     event_kind: Literal["share_split", "spin_off", "different_security"] | None = Field(None, description="事件種類。`different_security`：同一個代號在這天換成另一種股份。")
     split_factor: float | None = Field(None, description="從第一個交易日累乘到當天的 `split_ratio`，定義同 `us_stock_daily`。")
     total_return_factor: float | None = Field(None, description="同上，再加上股利再投入。兩天的 `close × total_return_factor` 相除就是含息報酬。")
     return_status: Literal["ok", "value_missing", "dividend_gap", "dividend_doubtful", "unclassified"] | None = Field(
-        None, description="當天的報酬能不能用。`value_missing`：分拆的價值不明；`dividend_gap`：按季配息的公司，這天前後 10 個交易日內應該有一筆股利但上游沒有（日期是推估的，沒有補值；事後才看得出來）；"
+        None, description="當天的報酬能不能用。`value_missing`：分拆的價值不明；`dividend_gap`：固定配息、但沒有第二個來源可以核對的公司，這天前後 10 個交易日內應該有一筆股利但上游沒有（日期是推估的，沒有補值；事後才看得出來）；"
                          "`dividend_doubtful`：股利大於股價，金額照列但沒有計入因子；`unclassified`：換成另一種股份，前後不可比較。")
     price_check: Literal["ok", "stale_close", "bad_range"] | None = Field(
-        None, description="`stale_close`：上游把前一天的收盤價當成今天的，收盤價不可用；`bad_range`：開盤或收盤超出最高最低價。")
+        None, description="`stale_close`：上游把前一天的收盤價當成今天的，收盤價不可用；`bad_range`：開盤或收盤超出最高最低價，或最低價不到開收盤的一半、最高價超過開收盤的兩倍，最高最低價不可用。")
     days_since_previous: int | None = Field(None, description="距離前一筆價格幾個交易日。大於 1 代表中間缺資料，這天的報酬是好幾天的。")
     change_type: Literal["first", "revised", "removed"] = Field(..., description="`revised`：後來更正；`removed`：這天的價格後來從來源移除，沒有值。兩者都從取得日起算。")
     available_date: date = Field(..., description="台灣可以使用的第一天：交易日的隔天，同 `us_stock_daily`。")
@@ -2457,6 +2461,8 @@ class UsHistorySecurity(BaseModel):
     missing_days: list[date] = Field(..., description="第一筆到最後一筆之間缺少的交易日。")
     stale_close_days: int = Field(..., description="收盤價是前一天的天數。")
     dividend_gap_days: list[date] = Field(..., description="推估漏了股利的日子。")
+    dividends_checked_after: date | None = Field(None, description="股利從這天之後（不含）到 `dividends_checked_until` 都和 `us_stock_daily` 核對過。空白代表這家公司的股利沒有第二個來源，已下市的公司大多如此。")
+    dividends_checked_until: date | None = Field(None, description="核對到這天（含）。")
     rejected_splits: list[date] = Field(..., description="上游列出、但價格沒有反映的分割，沒有採用。")
 
 

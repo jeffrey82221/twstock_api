@@ -59,6 +59,8 @@ def build() -> int:
     print(f"{found['saved']} in {time.time() - began:.0f} s; {len(results)} securities, prices until {found['file_end']}")
     print(f"ends: {dict(Counter(r['coverage']['end_status'] for r in results))}")
     print(f"days on which the file repeats old closes: {found['stale']}")
+    print(f"dividends: {dict(Counter(b['dividend_basis'] for r in results for b in r['bars'] if b['dividend_basis']))}; "
+          f"{sum(r['coverage']['dividends_checked_until'] is not None for r in results)} securities checked against us_price_source")
     have = {b["trade_date"] for r in results for b in r["bars"]}
     print(f"trading days without any price: {[d for d in found['calendar'] if d not in have]}")
     for r in results:

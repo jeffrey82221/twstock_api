@@ -2957,6 +2957,13 @@ ESTIMATE_OBSERVE_MINUTES=60 .venv/bin/python db/poc/scripts/estimate_seed_fill_a
   1. `python tools/us_history_update.py download`：版本固定在 `app/us_history_files.py`。日線 1.21 GB 一次；分割、股利、代號約 25 分鐘的小查詢。被拒絕就全部停止。
   2. `python tools/us_history_update.py build`：約 30 秒，不連線。看輸出的「reason unknown」與「no price confirms」，查證後補進 `app/us_history_endings.csv`、`us_history_events.csv`、`us_history_renames.csv` 再執行一次。
   3. 當天全部完成後才補 `sp500_update_list`（1 列）與本表，每次 20 列（`filters: {}`）。
+  - **規則改變後要整批重載**（例如股利修正）。seed 只新增不更新，少一步就會留下舊值而且不報錯：
+    1. 先備份資料庫與本機檔案，再把 `history.sqlite3` 移走，重新 `build`。不移走的話，修正後的版本從取得日才算可得，更早的決策日仍會看到舊股利。
+    2. 更新 `us_history_daily`、`us_history_security` 的定義。
+    3. 用 `crawl_delete_rows` 刪掉 `us_history_update_list` 與 `sp500_update_list` 的全部舊列。單次上限 500 列，781 家要分批；不可直接 `DELETE`，會留下孤兒列。
+    4. 清單 `/api/us-history/updates` 的快取保留一小時，`http_cache_evict` 清不掉它（樣式要有 4 位以上數字）。距離上次讀取清單超過一小時再做下一步。和舊列同一天重建時，其他網址也相同，先用樣式 `%/api/us-history/%<舊列的取得日>%` 清掉。
+    5. 再用 `crawl_insert_filtered` 補回兩張 seed。
+    6. 核對：每個 `security_id` 只有一個 `obtained_date`、有股利的列 `dividend_basis` 都不是空白、列數和重建的輸出相同。
 
 | 欄位 | 型別 | 中文描述 | 來源 |
 | --- | --- | --- | --- |
@@ -2986,14 +2993,29 @@ ESTIMATE_OBSERVE_MINUTES=60 .venv/bin/python db/poc/scripts/estimate_seed_fill_a
 - **代號不是公司**：用 `security_id` 串接歷史。FB 改名 META 後 `security_id` 不變；COHR、IR、CZR 換給另一家公司後不同。改名清單在 [`app/us_history_renames.csv`](../../app/us_history_renames.csv)。
 - **報酬**：兩天的 `close × total_return_factor` 相除。因子定義同 `us_stock_daily`，從第一天的 1 開始，只含當天以前的事件。
 - **不可直接用的列**：
+  - `price_check = 'bad_range'`：開盤或收盤超出最高最低價，或最低價不到開收盤的一半（MRK 2021-06-11、WOLF 2025-09-29、VZ 2026-01-08）、最高價超過兩倍。最高最低價不可用。
   - `price_check = 'stale_close'`：2018-11-01、2018-11-06、2018-12-27、2019-02-14 上游把前一天的收盤價當成當天的，最高最低價是對的。
-  - `return_status`：`value_missing` 分拆的價值不明，跌幅不是真的虧損；`dividend_gap` 按季配息的公司這天前後應該有一筆股利但上游沒有，沒有補值；`unclassified` 換成另一種股份，前後不可比較。
+  - `return_status`：`value_missing` 分拆的價值不明，跌幅不是真的虧損；`dividend_gap` 固定配息的公司這天前後應該有一筆股利但上游沒有，沒有補值；`unclassified` 換成另一種股份，前後不可比較。
   - `days_since_previous > 1`：中間缺資料，這天的報酬是好幾天的。整個市場缺 8 天：2019-08-23、2019-09-17、2021-05-03、2021-05-14、2021-07-07、2021-07-08、2023-06-30、2024-03-25。
-- **股利漏失**：和 `us_stock_daily` 比對，3,630 筆股利漏了 72 筆（2.0%），其中 64 筆附近有 `dividend_gap` 標記。
-  - **標記的位置不精確**：日期是用前後兩次配息推算的，只有 18 筆剛好在除息日，61 筆在前後 5 個交易日內，64 筆都在 10 個以內。**回測不可只排除標記當天**，要排除前後各 10 個交易日，或整段持有期間。
-  - **只看按季配息的公司**。一年配一兩次的漏了不會標：UMC 2024-07-02（股價的 5.6%）、ASX 2024-07-02（2.9%）、LOGI 2019-09-18（1.8%）。另有 APTV、BELFA、COST、MEI、WMT 各一筆，都不到 1%。
-  - 2020 年暫停配息又恢復的公司也會被標（誤報），所以它是懷疑，不是結論。
-  - 有些外國公司的金額是稅後或換算後的數字，例如 LOGI 2024、2025 年比 `us_stock_daily` 低 15% 到 21%，沒有標記。
+- **股利修正**：上游約 2% 的股利有漏、重複、日期或金額錯。`dividend` 是採用的值，因子也用它；`dividend_listed` 是上游原值；`dividend_basis` 說明依據：
+
+  | `dividend_basis` | 意思 |
+  | --- | --- |
+  | `listed` | 只有上游一個來源，**沒有核對過** |
+  | `confirmed` | 和 `us_stock_daily` 同一天、差不到 1%，或只差在對方四捨五入到小數第三位；保留上游金額 |
+  | `second_source` | 上游漏列、金額或日期不同，改用 `us_stock_daily` |
+  | `split_basis` | 上游用了分割另一邊的股數基準，已換回當天的基準 |
+  | `duplicate` | 12 天內同金額列了兩次，這天不算，留後一天。重複的那筆在休市日、併到同一天時，只留採用的那筆 |
+  | `not_paid` | `us_stock_daily` 這天沒有股利，不算 |
+
+  - **核對範圍**：228 家有 `us_stock_daily` 可比（`us_history_security.dividends_checked_after`／`_until`）。其餘公司，包括多數已下市的，只能修正檔案自己看得出來的錯（`duplicate`、`split_basis`）。
+  - 本機沒有 `us_stock_daily` 的資料時也能建立，但這 228 家不會被核對。先執行 `tools/us_price_update.py download`，再執行 `tools/us_history_update.py build`。
+- **還可能漏的股利**（`return_status = 'dividend_gap'`，只標沒有核對過的公司）：
+  - 一年配四次、兩次或一次的公司，中間少了一到三季就標。用 228 家核對：漏掉的 72 筆抓到 66 筆，另有 15 筆是誤報（2020 年暫停配息又恢復的公司）。
+  - **標記的位置不精確**：日期是推算的。**回測不可只排除標記當天**，要排除前後各 10 個交易日，或整段持有期間。
+  - 停更久的不標：查了 10 家，9 家是真的停發。只有 CBOE 是上游漏了 2021～2024 年，另外登記在 `LONG_GAPS`。
+  - 漏在最後一次、第一次，或之後減發的，標不出來。
+- **獨立驗證**：每年的股利合計和 SEC 申報的每股股利比對 494 家、2,918 個年度，修正後 50 個年度由錯變對，沒有一個由對變錯。
 - **破產**：停牌後的損失不在價格裡（SIVB 停在 2023-03-09）。回測要自己決定歸零的方式。
 - **分割**：上游的日期常是基準日或公告日，這裡放在價格實際反映的那天；價格沒有反映的不採用（`us_history_security.rejected_splits`）。
 - **成交量**：和 `us_stock_daily` 常差幾個百分點，不可混用。
@@ -3004,7 +3026,8 @@ ESTIMATE_OBSERVE_MINUTES=60 .venv/bin/python db/poc/scripts/estimate_seed_fill_a
 | `security_id` / `trade_date` / `symbol` | TEXT / DATE / TEXT | 證券、交易日（美東）、當天的代號 | `items[].security_id/trade_date/symbol` |
 | `open` / `high` / `low` / `close` | NUMERIC | 當天實際成交價，美元；最低價上游是 0 時留空 | `items[].open/high/low/close` |
 | `volume` | BIGINT | 成交股數 | `items[].volume` |
-| `dividend` | NUMERIC | 除息日的每股股利 | `items[].dividend` |
+| `dividend` | NUMERIC | 除息日的每股股利，當天的股數基準，修正後 | `items[].dividend` |
+| `dividend_listed` / `dividend_basis` | NUMERIC / TEXT | 上游原值、採用值的依據（見上表） | `items[].dividend_listed/dividend_basis` |
 | `split_ratio` / `event_kind` | NUMERIC / TEXT | 分割比率；`share_split`、`spin_off`、`different_security` | `items[].split_ratio/event_kind` |
 | `split_factor` / `total_return_factor` | DOUBLE PRECISION | 累乘因子 | `items[].split_factor/total_return_factor` |
 | `return_status` / `price_check` | TEXT | 報酬、價格能不能用 | `items[].return_status/price_check` |
@@ -3031,6 +3054,7 @@ ESTIMATE_OBSERVE_MINUTES=60 .venv/bin/python db/poc/scripts/estimate_seed_fill_a
 | `end_status` | TEXT | `trading`、`acquired`、`bankruptcy`、`symbol_changed`、`ended_unknown`、`removed`（重新建立後不再有這個證券） | `coverage[].end_status` |
 | `last_trade_date` / `end_index_date` / `end_source` | DATE / DATE / TEXT | 查證過的最後交易日、移出 S&P 500 的日子、來源網址 | `coverage[].last_trade_date/end_index_date/end_source` |
 | `missing_days` / `stale_close_days` | JSONB / INTEGER | 中間缺少的交易日、收盤價是前一天的天數 | `coverage[].missing_days/stale_close_days` |
+| `dividends_checked_after` / `dividends_checked_until` | DATE | 股利和 `us_stock_daily` 核對過的期間（不含起日）；空白代表沒有核對 | `coverage[].dividends_checked_after/dividends_checked_until` |
 | `dividend_gap_days` / `rejected_splits` | JSONB | 推估漏了股利的日子、沒有採用的分割 | `coverage[].dividend_gap_days/rejected_splits` |
 | `obtained_date` | DATE | 本系統取得日 | `raw_us_history_price.obtained_date` |
 
