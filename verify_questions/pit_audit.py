@@ -176,6 +176,9 @@ PIT_REGISTRY: dict[str, dict] = {
         rule="available_date＝該數字所在申報的可得日（同 sec_filing）。查詢取 available_date ≤ T，每個科目與期間取 available_at 最大的版本。"
              "財報新聞稿（8-K）通常更早公開，這裡從 10-Q／10-K 起算，只會晚不會早",
         raw="raw_sec_financial", endpoint="/sec/updates"),
+    "sec_financial_missing": dict(kind="event_key", event="last_filing_date", known="obtained_date", known_src="column",
+        rule="事後整理哪些報告缺哪個科目（資料品質標記）；last_filing_date 與 report_count 在當時還不知道，從取得日起有效",
+        raw="raw_sec_financial", endpoint="/sec/updates"),
     "sec_company": dict(kind="event_key", event="obtained_date", known="obtained_date", known_src="column",
         rule="上游只有現值：每一列只從 obtained_date（本系統取得日）起有效，不可回填到更早的日期",
         raw="raw_sec_company", endpoint="/sec/updates"),

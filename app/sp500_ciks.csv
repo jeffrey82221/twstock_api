@@ -1,0 +1,704 @@
+symbol,cik,company,valid_from,valid_to,basis,evidence
+A,1090872,Agilent Technologies,2019-01-01,,ticker_and_name,"AGILENT TECHNOLOGIES, INC."
+AAL,6201,American Airlines Group,2019-01-01,2024-09-23,ticker_and_name,American Airlines Group Inc.
+AAP,1158449,Advance Auto Parts,2019-01-01,2023-08-25,ticker_and_name,ADVANCE AUTO PARTS INC
+AAPL,320193,Apple Inc.,2019-01-01,,ticker_and_name,Apple Inc.
+ABBV,1551152,AbbVie,2019-01-01,,ticker_and_name,AbbVie Inc.
+ABC,1140859,AmerisourceBergen,2019-01-01,2023-08-30,name,"Cencora, Inc. (formerly AMERISOURCEBERGEN CORP)"
+ABMD,815094,Abiomed,2019-01-01,2022-12-22,delisting_notice,25-NSE 0001354457-22-000772
+ABNB,1559720,Airbnb,2023-09-18,,ticker_and_name,"Airbnb, Inc."
+ABT,1800,Abbott Laboratories,2019-01-01,,ticker_and_name,ABBOTT LABORATORIES
+ACGL,947484,Arch Capital Group,2022-11-01,,ticker_and_name,ARCH CAPITAL GROUP LTD.
+ACN,1467373,Accenture,2019-01-01,,ticker_and_name,Accenture plc
+ADBE,796343,Adobe Systems,2019-01-01,,ticker_and_name,ADOBE INC.
+ADI,6281,Analog Devices,2019-01-01,,ticker_and_name,ANALOG DEVICES INC
+ADM,7084,Archer Daniels Midland,2019-01-01,,ticker_and_name,Archer-Daniels-Midland Co
+ADP,8670,Automatic Data Processing,2019-01-01,,ticker_and_name,AUTOMATIC DATA PROCESSING INC
+ADS,1101215,Alliance Data Systems,2019-01-01,2020-06-22,name,"BREAD FINANCIAL HOLDINGS, INC. (formerly ALLIANCE DATA SYSTEMS CORP)"
+ADSK,769397,Autodesk,2019-01-01,,ticker_and_name,"Autodesk, Inc."
+AEE,1002910,Ameren,2019-01-01,,ticker_and_name,AMEREN CORP
+AEP,4904,American Electric Power,2019-01-01,,ticker_and_name,AMERICAN ELECTRIC POWER CO INC
+AES,874761,AES Corporation,2019-01-01,2026-12-02,ticker_and_name,AES CORP
+AFL,4977,AFLAC,2019-01-01,,ticker_and_name,AFLAC INC
+AGN,1578845,Allergan plc,2019-01-01,2020-05-12,delisting_notice,25-NSE 0000876661-20-000384
+AIG,5272,American International Group,2019-01-01,,ticker_and_name,"AMERICAN INTERNATIONAL GROUP, INC."
+AIV,922864,Apartment Investment and Management,2019-01-01,2020-12-21,ticker_and_name,APARTMENT INVESTMENT & MANAGEMENT CO
+AIZ,1267238,Assurant,2019-01-01,,ticker_and_name,"ASSURANT, INC."
+AJG,354190,Arthur J. Gallagher & Co.,2019-01-01,,ticker_and_name,Arthur J. Gallagher & Co.
+AKAM,1086222,Akamai Technologies,2019-01-01,,ticker_and_name,AKAMAI TECHNOLOGIES INC
+ALB,915913,Albemarle,2019-01-01,,ticker_and_name,ALBEMARLE CORP
+ALGN,1097149,Align Technology,2019-01-01,,ticker_and_name,ALIGN TECHNOLOGY INC
+ALK,766421,Alaska Air Group,2019-01-01,2023-12-18,ticker_and_name,"ALASKA AIR GROUP, INC."
+ALL,899051,Allstate,2019-01-01,,ticker_and_name,ALLSTATE CORP
+ALLE,1579241,Allegion,2019-01-01,,ticker_and_name,Allegion plc
+ALXN,899866,Alexion Pharmaceuticals,2019-01-01,2021-07-21,delisting_notice,25-NSE 0001354457-21-000820
+AMAT,6951,Applied Materials,2019-01-01,,ticker_and_name,APPLIED MATERIALS INC /DE
+AMCR,1748790,Amcor,2019-06-11,,ticker_and_name,Amcor plc
+AMD,2488,Advanced Micro Devices,2019-01-01,,ticker_and_name,ADVANCED MICRO DEVICES INC
+AME,1037868,Ametek,2019-01-01,,ticker_and_name,AMETEK INC/
+AMG,1004434,Affiliated Managers Group,2019-01-01,2019-12-23,ticker_and_name,"AFFILIATED MANAGERS GROUP, INC."
+AMGN,318154,Amgen,2019-01-01,,ticker_and_name,AMGEN INC
+AMP,820027,Ameriprise Financial,2019-01-01,,ticker_and_name,AMERIPRISE FINANCIAL INC
+AMT,1053507,American Tower,2019-01-01,,ticker_and_name,AMERICAN TOWER CORP /MA/
+AMTM,2011286,Amentum,2024-09-30,2024-12-23,ticker_and_name,"Amentum Holdings, Inc."
+AMZN,1018724,Amazon.com,2019-01-01,,ticker_and_name,AMAZON COM INC
+ANET,1596532,Arista Networks,2019-01-01,,ticker_and_name,"Arista Networks, Inc."
+ANSS,1013462,ANSYS,2019-01-01,2025-07-18,delisting_notice,25-NSE 0001354457-25-000689
+ANTM,1156039,Anthem,2019-01-01,2022-06-28,name,"Elevance Health, Inc. (formerly Anthem, Inc.)"
+AON,315293,Aon Corporation,2019-01-01,,ticker_and_name,Aon plc
+AOS,91142,A. O. Smith,2019-01-01,,ticker_and_name,SMITH A O CORP
+APA,1841666,Apache,2021-03-01,,ticker_and_name,APA Corp
+APA,6769,Apache,2019-01-01,2021-03-01,predecessor,"APACHE CORP; replaced by CIK 1841666, 8-K12B 0001193125-21-063695"
+APC,773910,Anadarko Petroleum,2019-01-01,2019-08-09,delisting_notice,25-NSE 0000876661-19-000833
+APD,2969,Air Products,2019-01-01,,ticker_and_name,"Air Products & Chemicals, Inc."
+APH,820313,Amphenol,2019-01-01,,ticker_and_name,AMPHENOL CORP /DE/
+APO,1858681,Apollo Global Management,2024-12-23,,ticker_and_name,"Apollo Global Management, Inc."
+APP,1751008,AppLovin,2025-09-22,,ticker_and_name,AppLovin Corp
+APTV,1521332,Aptiv,2019-01-01,,ticker_and_name,Aptiv PLC
+ARE,1035443,Alexandria Real Estate Equities,2019-01-01,2026-12-21,ticker_and_name,"ALEXANDRIA REAL ESTATE EQUITIES, INC."
+ARES,1176948,Ares Management,2025-12-11,,ticker_and_name,Ares Management Corp
+ARNC,4281,Arconic,2019-01-01,2020-04-01,name,Howmet Aerospace Inc. (formerly Arconic Inc.)
+ATO,731802,Atmos Energy,2019-02-15,,ticker_and_name,ATMOS ENERGY CORP
+ATVI,718877,Activision Blizzard,2019-01-01,2023-10-18,delisting_notice,25-NSE 0001354457-23-000768
+AVB,915912,AvalonBay Communities,2019-01-01,2026-08-18,name,AVALONBAY COMMUNITIES INC (formerly AVALON BAY COMMUNITIES INC)
+AVGO,1730168,Avago Technologies,2019-01-01,,ticker_and_name,Broadcom Inc.
+AVY,8818,Avery Dennison,2019-01-01,,ticker_and_name,Avery Dennison Corp
+AWK,1410636,American Water Works,2019-01-01,,ticker_and_name,"American Water Works Company, Inc."
+AXON,1069183,Axon Enterprise,2023-05-04,,ticker_and_name,"AXON ENTERPRISE, INC."
+AXP,4962,American Express,2019-01-01,,ticker_and_name,AMERICAN EXPRESS CO
+AZO,866787,AutoZone,2019-01-01,,ticker_and_name,AUTOZONE INC
+BA,12927,Boeing,2019-01-01,,ticker_and_name,BOEING CO
+BAC,70858,Bank of America,2019-01-01,,ticker_and_name,BANK OF AMERICA CORP /DE/
+BALL,9389,Ball Corporation,2022-05-10,,ticker_and_name,BALL Corp
+BAX,10456,Baxter International,2019-01-01,,ticker_and_name,BAXTER INTERNATIONAL INC
+BBT,92230,BB&T Corporation,2019-01-01,2019-12-09,name,TRUIST FINANCIAL CORP (formerly BB&T CORP)
+BBWI,701985,Bath & Body Works,2021-08-03,2024-10-01,ticker_and_name,"Bath & Body Works, Inc."
+BBY,764478,Best Buy,2019-01-01,,ticker_and_name,BEST BUY CO INC
+BDX,10795,Becton Dickinson,2019-01-01,,ticker_and_name,BECTON DICKINSON & CO
+BE,1664703,Bloom Energy,2026-09-21,,ticker_and_name,Bloom Energy Corp
+BEN,38777,Franklin Resources,2019-01-01,,ticker_and_name,FRANKLIN TEMPLETON INC
+BF.B,14693,Brown–Forman,2019-01-01,,ticker_and_name,BROWN FORMAN CORP
+BG,1996862,Bunge Global,2023-11-01,,ticker_and_name,Bunge Global SA
+BG,1144519,Bunge Global,2023-03-15,2023-11-01,predecessor,"BUNGELTD; replaced by CIK 1996862, 8-K12G3 0001104659-23-113123"
+BHF,1685040,Brighthouse Financial,2019-01-01,2019-04-02,ticker_and_name,"Brighthouse Financial, Inc."
+BHGE,1701605,Baker Hughes a GE Company,2019-01-01,2019-10-18,name,Baker Hughes Co (formerly Baker Hughes a GE Co)
+BIIB,875045,Biogen Idec,2019-01-01,,ticker_and_name,BIOGEN INC.
+BIO,12208,Bio-Rad Laboratories,2020-06-22,2024-09-23,ticker_and_name,"BIO-RAD LABORATORIES, INC."
+BK,1390777,BNY,2019-01-01,2026-05-21,name,Bank of New York Mellon Corp
+BKNG,1075531,Booking Holdings,2019-01-01,,ticker_and_name,Booking Holdings Inc.
+BKR,1701605,Baker Hughes,2019-10-18,,ticker_and_name,Baker Hughes Co
+BLDR,1316835,Builders FirstSource,2023-12-18,2026-09-21,ticker_and_name,"Builders FirstSource, Inc."
+BLK,2012383,BlackRock,2024-10-01,,ticker_and_name,"BlackRock, Inc."
+BLK,1364742,BlackRock,2019-01-01,2024-10-01,predecessor,"BlackRock Finance, Inc.; replaced by CIK 2012383, 8-K12B 0001193125-24-229601"
+BLL,9389,Ball Corporation,2019-01-01,2022-05-10,name,BALL Corp
+BMS,11199,Bemis,2019-06-07,2019-06-11,delisting_notice,25-NSE 0000876661-19-000569
+BMY,14272,Bristol Myers Squibb,2019-01-01,,ticker_and_name,BRISTOL MYERS SQUIBB CO
+BNY,1390777,BNY,2026-05-21,,ticker_and_name,Bank of New York Mellon Corp
+BR,1383312,Broadridge Financial Solutions,2019-01-01,,ticker_and_name,"BROADRIDGE FINANCIAL SOLUTIONS, INC."
+BRK.B,1067983,Berkshire Hathaway,2019-01-01,,ticker_and_name,BERKSHIRE HATHAWAY INC
+BRO,79282,Brown & Brown,2021-09-20,,ticker_and_name,"BROWN & BROWN, INC."
+BSX,885725,Boston Scientific,2019-01-01,,ticker_and_name,BOSTON SCIENTIFIC CORP
+BWA,908255,BorgWarner,2019-01-01,2025-03-24,ticker_and_name,BORGWARNER INC
+BX,1393818,Blackstone,2023-09-18,,ticker_and_name,Blackstone Inc.
+BXP,1037540,Boston Properties,2019-01-01,,ticker_and_name,"BXP, Inc."
+C,831001,Citigroup,2019-01-01,,ticker_and_name,CITIGROUP INC
+CAG,23217,Conagra Brands,2019-01-01,2026-06-30,ticker_and_name,CONAGRA BRANDS INC.
+CAH,721371,Cardinal Health,2019-01-01,,ticker_and_name,CARDINAL HEALTH INC
+CARR,1783180,Carrier,2020-04-03,,ticker_and_name,CARRIER GLOBAL Corp
+CASY,726958,Casey's,2026-04-09,,ticker_and_name,CASEYS GENERAL STORES INC
+CAT,18230,Caterpillar Inc.,2019-01-01,,ticker_and_name,CATERPILLAR INC
+CB,896159,Chubb Limited,2019-01-01,,ticker_and_name,Chubb Ltd
+CBOE,1374310,CBOE Holdings,2019-01-01,,ticker_and_name,"Cboe Global Markets, Inc."
+CBRE,1138118,CBRE Group,2019-01-01,,ticker_and_name,"CBRE GROUP, INC."
+CBS,813828,CBS Corporation,2019-01-01,2019-12-05,name,Paramount Global (formerly ViacomCBS Inc.)
+CCI,1051470,Crown Castle International,2019-01-01,,ticker_and_name,CROWN CASTLE INC.
+CCL,815097,Carnival,2019-01-01,,ticker_and_name,Carnival Corp Ltd.
+CDAY,1725057,Ceridian,2021-09-20,2024-02-01,name,"Dayforce, Inc. (formerly Ceridian HCM Holding Inc.)"
+CDNS,813672,Cadence Design Systems,2019-01-01,,ticker_and_name,CADENCE DESIGN SYSTEMS INC
+CDW,1402057,CDW,2019-09-23,,ticker_and_name,CDW Corp
+CE,1306830,Celanese,2019-01-01,2025-03-24,ticker_and_name,Celanese Corp
+CEG,1868275,Constellation Energy,2022-02-02,,ticker_and_name,Constellation Energy Corp
+CELG,816284,Celgene,2019-01-01,2019-11-21,delisting_notice,25-NSE 0001354457-19-000613
+CERN,804753,Cerner,2019-01-01,2022-06-08,delisting_notice,25-NSE 0001354457-22-000333
+CF,1324404,CF Industries,2019-01-01,,ticker_and_name,"CF Industries Holdings, Inc."
+CFG,759944,Citizens Financial Group,2019-01-01,,ticker_and_name,CITIZENS FINANCIAL GROUP INC/RI
+CHD,313927,Church & Dwight,2019-01-01,,ticker_and_name,CHURCH & DWIGHT CO INC /DE/
+CHRW,1043277,C.H. Robinson Worldwide,2019-01-01,,ticker_and_name,"C. H. ROBINSON WORLDWIDE, INC."
+CHTR,1091667,Charter Communications,2019-01-01,,ticker_and_name,"CHARTER COMMUNICATIONS, INC. /MO/"
+CI,1739940,Cigna,2019-01-01,,ticker_and_name,Cigna Group
+CI,701221,Cigna,,2018-12-20,predecessor,"Cigna Holding Co; replaced by CIK 1739940, 8-K12B 0001140361-18-045479"
+CIEN,936395,Ciena,2026-02-09,,ticker_and_name,CIENA CORP
+CINF,20286,Cincinnati Financial,2019-01-01,,ticker_and_name,CINCINNATI FINANCIAL CORP
+CL,21665,Colgate-Palmolive,2019-01-01,,ticker_and_name,COLGATE PALMOLIVE CO
+CLX,21076,Clorox,2019-01-01,,ticker_and_name,CLOROX CO /DE/
+CMA,28412,Comerica,2019-01-01,2024-06-24,name,COMERICA INC (formerly COMERICA INC /NEW/)
+CMCSA,1166691,Comcast,2019-01-01,,ticker_and_name,COMCAST CORP
+CME,1156375,Chicago Mercantile Exchange Holdings,2019-01-01,,ticker_and_name,CME GROUP INC.
+CMG,1058090,Chipotle Mexican Grill,2019-01-01,,ticker_and_name,CHIPOTLE MEXICAN GRILL INC
+CMI,26172,Cummins,2019-01-01,,ticker_and_name,CUMMINS INC
+CMS,811156,CMS Energy,2019-01-01,,ticker_and_name,CMS ENERGY CORP
+CNC,1071739,Centene,2019-01-01,,ticker_and_name,CENTENE CORP
+CNP,1130310,CenterPoint Energy,2019-01-01,,ticker_and_name,CENTERPOINT ENERGY INC
+COF,927628,Capital One Financial,2019-01-01,,ticker_and_name,CAPITAL ONE FINANCIAL CORP
+COG,858470,Cabot Oil & Gas,2019-01-01,2021-10-04,name,Coterra Energy Inc. (formerly CABOT OIL & GAS CORP)
+COHR,820318,Coherent Corp.,2026-03-23,,ticker_and_name,COHERENT CORP.
+COIN,1679788,Coinbase,2025-05-19,,ticker_and_name,"Coinbase Global, Inc."
+COO,711404,The Cooper Companies,2019-01-01,,ticker_and_name,"COOPER COMPANIES, INC."
+COP,1163165,ConocoPhillips,2019-01-01,,ticker_and_name,CONOCOPHILLIPS
+COR,1140859,Cencora,2023-08-30,,ticker_and_name,"Cencora, Inc."
+COST,909832,Costco Companies,2019-01-01,,ticker_and_name,COSTCO WHOLESALE CORP /NEW
+COTY,1024305,Coty,2019-01-01,2020-09-21,ticker_and_name,COTY INC.
+CPAY,1175454,Corpay,2024-03-25,,ticker_and_name,"CORPAY, INC."
+CPB,16732,Campbell's,2019-01-01,2026-06-22,ticker_and_name,CAMPBELL'S Co
+CPRI,1530721,Capri Holdings,2019-01-02,2020-05-12,ticker_and_name,Capri Holdings Ltd
+CPRT,900075,Copart,2019-01-01,,ticker_and_name,COPART INC
+CPT,906345,Camden Property Trust,2022-04-04,,ticker_and_name,CAMDEN PROPERTY TRUST
+CRH,849395,CRH,2025-12-22,,ticker_and_name,CRH PUBLIC LTD CO
+CRL,1100682,Charles River Laboratories,2021-05-14,,ticker_and_name,"CHARLES RIVER LABORATORIES INTERNATIONAL, INC."
+CRM,1108524,Salesforce,2019-01-01,,ticker_and_name,"Salesforce, Inc."
+CRWD,1535527,CrowdStrike,2024-06-24,,ticker_and_name,"CrowdStrike Holdings, Inc."
+CSCO,858877,Cisco,2019-01-01,,ticker_and_name,"CISCO SYSTEMS, INC."
+CSGP,1057352,CoStar Group,2022-09-19,,ticker_and_name,"COSTAR GROUP, INC."
+CSX,277948,CSX Corporation,2019-01-01,,ticker_and_name,CSX CORP
+CTAS,723254,Cintas,2019-01-01,,ticker_and_name,CINTAS CORP
+CTL,18926,CenturyTel,2019-01-01,2020-09-18,name,"Lumen Technologies, Inc. (formerly CENTURYLINK, INC)"
+CTLT,1596783,Catalent,2020-09-21,2024-12-23,delisting_notice,25-NSE 0000876661-24-001185
+CTRA,858470,Coterra Energy,2021-10-04,2026-05-07,name,Coterra Energy Inc. (formerly CABOT OIL & GAS CORP)
+CTSH,1058290,Cognizant Technology Solutions,2019-01-01,,ticker_and_name,COGNIZANT TECHNOLOGY SOLUTIONS CORP
+CTVA,1755672,Corteva,2019-06-03,2026-10-06,ticker_and_name,"Corteva, Inc."
+CTXS,877890,Citrix Systems,2019-01-01,2022-10-03,delisting_notice,25-NSE 0001354457-22-000553
+CVNA,1690820,Carvana,2025-12-22,,ticker_and_name,CARVANA CO.
+CVS,64803,CVS Corporation,2019-01-01,,ticker_and_name,CVS HEALTH Corp
+CVX,93410,ChevronTexaco,2019-01-01,,ticker_and_name,CHEVRON CORP
+CXO,1358071,Concho Resources,2019-01-01,2021-01-21,delisting_notice,25-NSE 0000876661-21-000081
+CZR,1590895,Caesars Entertainment,2021-03-22,2025-09-22,ticker_and_name,"Caesars Entertainment, Inc."
+D,715957,Dominion Energy,2019-01-01,,ticker_and_name,"DOMINION ENERGY, INC"
+DAL,27904,Delta Air Lines,2019-01-01,,ticker_and_name,"DELTA AIR LINES, INC."
+DASH,1792789,DoorDash,2025-03-24,,ticker_and_name,"DoorDash, Inc."
+DAY,1725057,Dayforce,2024-02-01,2026-02-09,name,"Dayforce, Inc. (formerly Ceridian HCM Holding Inc.)"
+DD,1666700,DuPont,2019-06-03,,ticker_and_name,"DuPont de Nemours, Inc."
+DDOG,1561550,Datadog,2025-07-09,,ticker_and_name,"Datadog, Inc."
+DE,315189,Deere & Company,2019-01-01,,ticker_and_name,DEERE & CO
+DECK,910521,Deckers Brands,2024-03-18,,ticker_and_name,DECKERS OUTDOOR CORP
+DELL,1571996,Dell Technologies,2024-09-23,,ticker_and_name,Dell Technologies Inc.
+DFS,1393612,Discover Financial Services,2019-01-01,2025-05-19,delisting_notice,25-NSE 0000876661-25-000350
+DG,29534,Dollar General,2019-01-01,,ticker_and_name,DOLLAR GENERAL CORP
+DGX,1022079,Quest Diagnostics,2019-01-01,,ticker_and_name,QUEST DIAGNOSTICS INC
+DHI,882184,D.R. Horton,2019-01-01,,ticker_and_name,HORTON D R INC /DE/
+DHR,313616,Danaher,2019-01-01,,ticker_and_name,DANAHER CORP /DE/
+DIS,1744489,Walt Disney Company (The),2019-03-20,,ticker_and_name,Walt Disney Co
+DIS,1001039,Walt Disney Company (The),2019-01-01,2019-03-20,predecessor,"TWDC Enterprises 18 Corp.; replaced by CIK 1744489, 8-K12B 0000950157-19-000301"
+DISCA,1437107,Discovery Communications,2019-01-01,2022-04-11,name,"Warner Bros. Discovery, Inc. (formerly Discovery, Inc.)"
+DISCK,1437107,Discovery Communications (Class C),2019-01-01,2022-04-11,delisting_notice,25-NSE 0001354457-22-000229
+DISH,1001082,DISH Network,2019-01-01,2023-06-20,delisting_notice,25-NSE 0001354457-23-001016
+DLR,1297996,Digital Realty Trust,2019-01-01,,ticker_and_name,"DIGITAL REALTY TRUST, INC."
+DLTR,935703,Dollar Tree,2019-01-01,,ticker_and_name,"DOLLAR TREE, INC."
+DOC,765880,Healthpeak Properties,2024-03-04,,ticker_and_name,"HEALTHPEAK PROPERTIES, INC."
+DOV,29905,Dover Corporation,2019-01-01,,ticker_and_name,DOVER Corp
+DOW,1751788,Dow,2019-04-02,,ticker_and_name,DOW INC.
+DPZ,1286681,Domino's Pizza,2020-05-12,,ticker_and_name,DOMINOS PIZZA INC
+DRE,783280,Duke Realty,2019-01-01,2022-10-03,delisting_notice,25-NSE 0000876661-22-000803
+DRI,940944,Darden Restaurants,2019-01-01,,ticker_and_name,DARDEN RESTAURANTS INC
+DTE,936340,DTE Energy,2019-01-01,,ticker_and_name,DTE ENERGY CO
+DUK,1326160,Duke Energy,2019-01-01,,ticker_and_name,Duke Energy CORP
+DVA,927066,DaVita,2019-01-01,,ticker_and_name,DAVITA INC.
+DVN,1090012,Devon Energy,2019-01-01,,ticker_and_name,DEVON ENERGY CORP/DE
+DWDP,1666700,DowDuPont,2019-01-01,2019-06-03,name,"DuPont de Nemours, Inc. (formerly DowDuPont Inc.)"
+DXC,1688568,DXC Technology,2019-01-01,2023-10-03,ticker_and_name,DXC Technology Co
+DXCM,1093557,Dexcom,2020-05-12,,ticker_and_name,DEXCOM INC
+EA,712515,Electronic Arts,2019-01-01,2026-08-05,name,ELECTRONIC ARTS INC. (formerly ELECTRONIC ARTS INC)
+EBAY,1065088,eBay,2019-01-01,,ticker_and_name,EBAY INC
+ECHO,1415404,EchoStar,2026-06-24,,ticker_and_name,EchoStar CORP
+ECL,31462,Ecolab,2019-01-01,,ticker_and_name,ECOLAB INC.
+ED,1047862,Consolidated Edison,2019-01-01,,ticker_and_name,CONSOLIDATED EDISON INC
+EFX,33185,Equifax,2019-01-01,,ticker_and_name,EQUIFAX INC
+EG,1095073,Everest Group,2023-07-10,,ticker_and_name,"EVEREST GROUP, LTD."
+EIX,827052,Edison International,2019-01-01,,ticker_and_name,EDISON INTERNATIONAL
+EL,1001250,The Estee Lauder Companies,2019-01-01,,ticker_and_name,ESTEE LAUDER COMPANIES INC
+ELV,1156039,Elevance Health,2022-06-28,,ticker_and_name,"Elevance Health, Inc."
+EME,105634,Emcor,2025-09-22,,ticker_and_name,"EMCOR Group, Inc."
+EMN,915389,Eastman Chemical Co.,2019-01-01,2025-11-04,ticker_and_name,EASTMAN CHEMICAL CO
+EMR,32604,Emerson Electric,2019-01-01,,ticker_and_name,EMERSON ELECTRIC CO
+ENPH,1463101,Enphase Energy,2021-01-07,2025-09-22,ticker_and_name,"Enphase Energy, Inc."
+EOG,821189,EOG Resources,2019-01-01,,ticker_and_name,EOG RESOURCES INC
+EPAM,1352010,EPAM Systems,2021-12-14,2026-06-02,ticker_and_name,"EPAM Systems, Inc."
+EQIX,1101239,Equinix,2019-01-01,,ticker_and_name,EQUINIX INC
+EQR,906107,Equity Residential,2019-01-01,2026-08-18,name,VIVMARK RESIDENTIAL (formerly EQUITY RESIDENTIAL)
+EQT,33213,EQT Corporation,2022-10-03,,ticker_and_name,EQT Corp
+ERIE,922621,Erie Indemnity,2024-09-23,,ticker_and_name,ERIE INDEMNITY CO
+ES,72741,Eversource Energy,2019-01-01,,ticker_and_name,EVERSOURCE ENERGY
+ESS,920522,Essex Property Trust,2019-01-01,,ticker_and_name,"ESSEX PROPERTY TRUST, INC."
+ETFC,1015780,E*TRADE Financial,2019-01-01,2020-10-07,delisting_notice,25-NSE 0001354457-20-000554
+ETN,1551182,Eaton Corporation,2019-01-01,,ticker_and_name,Eaton Corp plc
+ETR,65984,Entergy,2019-01-01,,ticker_and_name,ENTERGY CORP /DE/
+ETSY,1370637,Etsy,2020-09-21,2024-09-23,ticker_and_name,ETSY INC
+EVRG,1711269,Evergy,2019-01-01,,ticker_and_name,"Evergy, Inc."
+EW,1099800,Edwards Lifesciences,2019-01-01,,ticker_and_name,Edwards Lifesciences Corp
+EXC,1109357,Exelon,2019-01-01,,ticker_and_name,EXELON CORP
+EXE,895126,Expand Energy,2025-03-24,,ticker_and_name,EXPAND ENERGY Corp
+EXPD,746515,Expeditors International,2019-01-01,,ticker_and_name,EXPEDITORS INTERNATIONAL OF WASHINGTON INC
+EXPE,1324424,Expedia,2019-01-01,,ticker_and_name,"Expedia Group, Inc."
+EXR,1289490,Extra Space Storage,2019-01-01,,ticker_and_name,Extra Space Storage Inc.
+F,37996,Ford Motor Company,2019-01-01,,ticker_and_name,FORD MOTOR CO
+FANG,1539838,Diamondback Energy,2019-01-01,,ticker_and_name,"Diamondback Energy, Inc."
+FAST,815556,Fastenal,2019-01-01,,ticker_and_name,FASTENAL CO
+FB,1326801,Facebook,2019-01-01,2022-06-09,name,"Meta Platforms, Inc. (formerly Facebook Inc)"
+FBHS,1519751,Fortune Brands Home & Security,2019-01-01,2022-12-15,name,"Fortune Brands Innovations, Inc. (formerly Fortune Brands Home & Security, Inc.)"
+FBIN,1519751,Fortune Brands Innovations,2022-12-15,2022-12-19,ticker_and_name,"Fortune Brands Innovations, Inc."
+FCX,831259,Freeport-McMoRan,2019-01-01,,ticker_and_name,FREEPORT-MCMORAN INC
+FDS,1013237,FactSet,2021-12-20,,ticker_and_name,FACTSET RESEARCH SYSTEMS INC
+FDX,1048911,FedEx,2019-01-01,,ticker_and_name,FEDEX CORP
+FDXF,2082247,FedEx Freight,2026-06-01,,ticker_and_name,"FedEx Freight Holding Company, Inc."
+FE,1031296,FirstEnergy,2019-01-01,,ticker_and_name,FIRSTENERGY CORP
+FERG,2011641,Ferguson Enterprises,2026-08-05,,ticker_and_name,Ferguson Enterprises Inc. /DE/
+FFIV,1048695,F5 Networks,2019-01-01,,ticker_and_name,"F5, INC."
+FI,798354,Fiserv,2023-06-07,2025-11-11,name,FISERV INC
+FICO,814547,Fair Isaac,2023-03-20,,ticker_and_name,FAIR ISAAC CORP
+FIS,1136893,Fidelity National Information Services,2019-01-01,,ticker_and_name,"Fidelity National Information Services, Inc."
+FISV,798354,Fiserv,2019-01-01,,ticker_and_name,FISERV INC
+FITB,35527,Fifth Third Bancorp,2019-01-01,,ticker_and_name,FIFTH THIRD BANCORP
+FIX,1035983,Comfort Systems USA,2025-12-22,,ticker_and_name,COMFORT SYSTEMS USA INC
+FL,850209,Foot Locker,2019-01-01,2019-08-09,delisting_notice,25-NSE 0000876661-25-000643
+FLEX,866374,Flex Ltd.,2026-06-22,,ticker_and_name,FLEX LTD.
+FLIR,354908,FLIR Systems,2019-01-01,2021-05-14,delisting_notice,25-NSE 0001354457-21-000563
+FLR,1124198,Fluor,2019-01-01,2019-06-03,ticker_and_name,FLUOR CORP
+FLS,30625,Flowserve,2019-01-01,2021-03-22,ticker_and_name,FLOWSERVE CORP
+FLT,1175454,FleetCor Technologies,2019-01-01,2024-03-25,name,"CORPAY, INC. (formerly FLEETCOR TECHNOLOGIES INC)"
+FMC,37785,FMC Corporation,2019-01-01,2025-03-24,ticker_and_name,FMC CORP
+FOX,1308161,Twenty-First Century Fox (Class B),2019-01-01,2019-03-19,delisting_notice,25-NSE 0001354457-19-000136
+FOX,1754301,Twenty-First Century Fox (Class B),2019-03-19,,ticker_and_name,Fox Corp
+FOXA,1308161,Twenty-First Century Fox,2019-01-01,2019-03-19,delisting_notice,25-NSE 0001354457-19-000136
+FOXA,1754301,Twenty-First Century Fox,2019-03-19,,ticker_and_name,Fox Corp
+FRC,,First Republic Bank,2019-01-02,2023-05-04,not_at_sec,a bank without a holding company: its reports went to the FDIC
+FRT,34903,Federal Realty Investment Trust,2019-01-01,,ticker_and_name,FEDERAL REALTY INVESTMENT TRUST
+FSLR,1274494,First Solar,2022-12-19,,ticker_and_name,"FIRST SOLAR, INC."
+FTI,1681459,FMC Technologies,2019-01-01,2021-02-12,ticker_and_name,TechnipFMC plc
+FTNT,1262039,Fortinet,2019-01-01,,ticker_and_name,"Fortinet, Inc."
+FTV,1659166,Fortive,2019-01-01,,ticker_and_name,Fortive Corp
+GD,40533,General Dynamics,2019-01-01,,ticker_and_name,GENERAL DYNAMICS CORP
+GDDY,1609711,GoDaddy,2024-06-24,,ticker_and_name,GoDaddy Inc.
+GE,40545,GE Aerospace,2019-01-01,,ticker_and_name,GENERAL ELECTRIC CO
+GEHC,1932393,GE HealthCare,2023-01-04,,ticker_and_name,GE HealthCare Technologies Inc.
+GEN,849399,Gen Digital,2022-11-08,,ticker_and_name,Gen Digital Inc.
+GEV,1996810,GE Vernova,2024-04-02,,ticker_and_name,GE Vernova Inc.
+GILD,882095,Gilead Sciences,2019-01-01,,ticker_and_name,"GILEAD SCIENCES, INC."
+GIS,40704,General Mills,2019-01-01,,ticker_and_name,GENERAL MILLS INC
+GL,320335,Globe Life,2019-08-08,,ticker_and_name,GLOBE LIFE INC.
+GLW,24741,Corning Inc.,2019-01-01,,ticker_and_name,CORNING INC /NY
+GM,1467858,General Motors,2019-01-01,,ticker_and_name,General Motors Co
+GNRC,1474735,Generac Holdings,2021-03-22,,ticker_and_name,GENERAC HOLDINGS INC.
+GOOG,1652044,Google,2019-01-01,,ticker_and_name,Alphabet Inc.
+GOOGL,1652044,Google (Class A),2019-01-01,,ticker_and_name,Alphabet Inc.
+GPC,40987,Genuine Parts Company,2019-01-01,,ticker_and_name,GENUINE PARTS CO
+GPN,1123360,Global Payments,2019-01-01,,ticker_and_name,GLOBAL PAYMENTS INC
+GPS,39911,Gap,2019-01-01,2022-02-03,name,GAP INC
+GRMN,1121788,Garmin,2019-01-01,,ticker_and_name,GARMIN LTD
+GS,886982,Goldman Sachs Group,2019-01-01,,ticker_and_name,GOLDMAN SACHS GROUP INC
+GT,42582,The Goodyear Tire & Rubber Company,2019-01-01,2019-02-27,ticker_and_name,GOODYEAR TIRE & RUBBER CO /OH/
+GWW,277135,W. W. Grainger,2019-01-01,,ticker_and_name,"W.W. GRAINGER, INC."
+HAL,45012,Halliburton,2019-01-01,,ticker_and_name,HALLIBURTON CO
+HAS,46080,Hasbro,2019-01-01,,ticker_and_name,"HASBRO, INC."
+HBAN,49196,Huntington Bancshares,2019-01-01,,ticker_and_name,HUNTINGTON BANCSHARES INC /MD/
+HBI,1359841,Hanesbrands,2019-01-01,2021-12-20,delisting_notice,25-NSE 0000876661-25-000928
+HCA,860730,HCA Holdings,2019-01-01,,ticker_and_name,"HCA Healthcare, Inc."
+HCP,765880,HCP Inc.,2019-01-01,2019-11-05,name,"HEALTHPEAK PROPERTIES, INC. (formerly HCP, INC.)"
+HD,354950,Home Depot (The),2019-01-01,,ticker_and_name,"HOME DEPOT, INC."
+HES,4447,Hess Corporation,2019-01-01,2025-07-23,delisting_notice,25-NSE 0000876661-25-000523
+HFC,48039,HollyFrontier,2019-01-01,2021-06-04,name,HollyFrontier Corp (formerly HOLLY CORP)
+HIG,874766,Hartford (The),2019-01-01,,ticker_and_name,"HARTFORD INSURANCE GROUP, INC."
+HII,1501585,Huntington Ingalls Industries,2019-01-01,,ticker_and_name,"HUNTINGTON INGALLS INDUSTRIES, INC."
+HLT,1585689,Hilton Worldwide Holdings,2019-01-01,,ticker_and_name,Hilton Worldwide Holdings Inc.
+HOG,793952,Harley-Davidson,2019-01-01,2020-06-22,ticker_and_name,"HARLEY-DAVIDSON, INC."
+HOLX,859737,Hologic,2019-01-01,2026-04-09,name,HOLOGIC INC (formerly HOLOGIC INC)
+HON,773840,Honeywell Technologies,2019-01-01,,ticker_and_name,HONEYWELL INTERNATIONAL INC
+HONA,2089271,Honeywell Aerospace,2026-06-29,,ticker_and_name,Honeywell Aerospace Inc.
+HOOD,1783879,Robinhood Markets,2025-09-22,,ticker_and_name,"Robinhood Markets, Inc."
+HP,46765,Helmerich & Payne,2019-01-01,2020-05-22,ticker_and_name,"Helmerich & Payne, Inc."
+HPE,1645590,Hewlett Packard Enterprise,2019-01-01,,ticker_and_name,Hewlett Packard Enterprise Co
+HPQ,47217,Hewlett-Packard,2019-01-01,,ticker_and_name,HP INC
+HRB,12659,H&R Block,2019-01-01,2020-09-21,ticker_and_name,H&R BLOCK INC
+HRL,48465,Hormel Foods,2019-01-01,,ticker_and_name,HORMEL FOODS CORP /DE/
+HRS,202058,Harris Corporation,2019-01-01,2019-07-01,name,"L3HARRIS TECHNOLOGIES, INC. /DE/ (formerly HARRIS CORP /DE/)"
+HSIC,1000228,Henry Schein,2019-01-01,,ticker_and_name,HENRY SCHEIN INC
+HST,1070750,Host Hotels & Resorts,2019-01-01,,ticker_and_name,"HOST HOTELS & RESORTS, INC."
+HSY,47111,Hershey Company (The),2019-01-01,,ticker_and_name,HERSHEY CO
+HUBB,48898,Hubbell,2023-10-18,,ticker_and_name,HUBBELL INC
+HUM,49071,Humana,2019-01-01,,ticker_and_name,HUMANA INC
+HWM,4281,Howmet Aerospace,2020-04-01,,ticker_and_name,Howmet Aerospace Inc.
+IBKR,1381197,Interactive Brokers,2025-08-28,,ticker_and_name,"Interactive Brokers Group, Inc."
+IBM,51143,IBM,2019-01-01,,ticker_and_name,INTERNATIONAL BUSINESS MACHINES CORP
+ICE,1571949,IntercontinentalExchange,2019-01-01,,ticker_and_name,"Intercontinental Exchange, Inc."
+IDXX,874716,IDEXX Laboratories,2019-01-01,,ticker_and_name,IDEXX LABORATORIES INC /DE
+IEX,832101,IDEX Corporation,2019-08-09,,ticker_and_name,IDEX CORP /DE/
+IFF,51253,International Flavors & Fragrances,2019-01-01,,ticker_and_name,INTERNATIONAL FLAVORS & FRAGRANCES INC
+ILMN,1110803,Illumina,2019-01-01,2024-06-24,ticker_and_name,"ILLUMINA, INC."
+ILMN,1110803,"Illumina, Inc.",2026-09-21,,ticker_and_name,"ILLUMINA, INC."
+INCY,879169,Incyte,2019-01-01,,ticker_and_name,INCYTE CORP
+INFO,1598014,IHS Markit,2019-01-01,2022-03-02,delisting_notice,25-NSE 0000876661-22-000196
+INTC,50863,Intel,2019-01-01,,ticker_and_name,INTEL CORP
+INTU,896878,Intuit,2019-01-01,,ticker_and_name,INTUIT INC.
+INVH,1687229,Invitation Homes,2022-09-19,,ticker_and_name,Invitation Homes Inc.
+IP,51434,International Paper,2019-01-01,,ticker_and_name,INTERNATIONAL PAPER CO /NEW/
+IPG,51644,Interpublic Group,2019-01-01,2025-11-28,delisting_notice,25-NSE 0000876661-25-000918
+IPGP,1111928,IPG Photonics,2019-01-01,2022-06-21,ticker_and_name,IPG PHOTONICS CORP
+IQV,1478242,IQVIA Holdings,2019-01-01,,ticker_and_name,IQVIA HOLDINGS INC.
+IR,1466258,Ingersoll-Rand,2019-01-01,2020-03-02,name,Trane Technologies plc (formerly Ingersoll-Rand plc)
+IR,1699150,Ingersoll-Rand,2020-03-02,,ticker_and_name,Ingersoll Rand Inc.
+IRM,1020569,Iron Mountain,2019-01-01,,ticker_and_name,IRON MOUNTAIN INC
+ISRG,1035267,Intuitive Surgical,2019-01-01,,ticker_and_name,INTUITIVE SURGICAL INC
+IT,749251,Gartner,2019-01-01,,ticker_and_name,GARTNER INC
+ITW,49826,Illinois Tool Works,2019-01-01,,ticker_and_name,ILLINOIS TOOL WORKS INC
+IVZ,914208,Invesco,2019-01-01,,ticker_and_name,Invesco Ltd.
+J,52988,Jacobs Engineering Group,2019-12-10,,ticker_and_name,JACOBS SOLUTIONS INC.
+JBHT,728535,J.B. Hunt Transport Services,2019-01-01,,ticker_and_name,HUNT J B TRANSPORT SERVICES INC
+JBL,898293,Jabil,2023-12-18,,ticker_and_name,JABIL INC
+JCI,833444,Johnson Controls,2019-01-01,,ticker_and_name,Johnson Controls International plc
+JEC,52988,Jacobs Engineering Group,2019-01-01,2019-12-10,name,JACOBS SOLUTIONS INC. (formerly JACOBS ENGINEERING GROUP INC /DE/)
+JEF,96223,Jefferies Financial Group,2019-01-01,2019-09-26,ticker_and_name,Jefferies Financial Group Inc.
+JKHY,779152,Jack Henry & Associates,2019-01-01,,ticker_and_name,JACK HENRY & ASSOCIATES INC
+JNJ,200406,Johnson & Johnson,2019-01-01,,ticker_and_name,JOHNSON & JOHNSON
+JNPR,1043604,Juniper Networks,2019-01-01,2025-07-09,delisting_notice,25-NSE 0000876661-25-000489
+JPM,19617,JPMorgan Chase,2019-01-01,,ticker_and_name,JPMORGAN CHASE & CO
+JWN,72333,Nordstrom,2019-01-01,2020-06-22,delisting_notice,25-NSE 0000876661-25-000369
+K,55067,Kellanova,2019-01-01,2025-12-11,delisting_notice,25-NSE 0000876661-25-000958
+KDP,1418135,Keurig Dr Pepper,2022-06-21,,ticker_and_name,Keurig Dr Pepper Inc.
+KEY,91576,KeyCorp,2019-01-01,,ticker_and_name,KEYCORP /NEW/
+KEYS,1601046,Keysight,2019-01-01,,ticker_and_name,"Keysight Technologies, Inc."
+KHC,1637459,Kraft Heinz,2019-01-01,,ticker_and_name,Kraft Heinz Co
+KIM,879101,Kimco Realty,2019-01-01,,ticker_and_name,KIMCO REALTY CORP
+KKR,1404912,KKR,2024-06-24,,ticker_and_name,KKR & Co. Inc.
+KLAC,319201,KLA-Tencor,2019-01-01,,ticker_and_name,KLA CORP
+KMB,55785,Kimberly-Clark,2019-01-01,,ticker_and_name,KIMBERLY CLARK CORP
+KMI,1506307,Kinder Morgan,2019-01-01,,ticker_and_name,"KINDER MORGAN, INC."
+KMX,1170010,CarMax,2019-01-01,2025-10-31,ticker_and_name,CARMAX INC
+KO,21344,Coca-Cola Company (The),2019-01-01,,ticker_and_name,COCA COLA CO
+KORS,1530721,Michael Kors,2019-01-01,2019-01-02,name,Capri Holdings Ltd (formerly Michael Kors Holdings Ltd)
+KR,56873,Kroger,2019-01-01,,ticker_and_name,KROGER CO
+KSS,885639,Kohl's,2019-01-01,2020-09-21,ticker_and_name,KOHLS Corp
+KSU,54480,Kansas City Southern,2019-01-01,2021-12-14,delisting_notice,25-NSE 0000876661-21-001748
+KVUE,1944048,Kenvue,2023-08-25,2026-11-04,ticker_and_name,Kenvue Inc.
+L,60086,Loews Corporation,2019-01-01,,ticker_and_name,LOEWS CORP
+LB,701985,L Brands,2019-01-01,2021-08-03,name,"Bath & Body Works, Inc. (formerly L Brands, Inc.)"
+LDOS,1336920,Leidos,2019-08-09,,ticker_and_name,"Leidos Holdings, Inc."
+LEG,58492,Leggett & Platt,2019-01-01,2021-12-20,name,LEGGETT & PLATT INC
+LEN,920760,Lennar,2019-01-01,,ticker_and_name,LENNAR CORP /NEW/
+LH,920148,Laboratory Corp. of America,2019-01-01,,ticker_and_name,LABCORP HOLDINGS INC.
+LHX,202058,L3Harris Technologies,2019-07-01,,ticker_and_name,"L3HARRIS TECHNOLOGIES, INC. /DE/"
+LII,1069202,Lennox International,2024-12-23,,ticker_and_name,LENNOX INTERNATIONAL INC
+LIN,1707925,Linde plc,2019-01-01,,ticker_and_name,LINDE PLC
+LITE,1633978,Lumentum,2026-03-23,,ticker_and_name,Lumentum Holdings Inc.
+LKQ,1065696,LKQ Corporation,2019-01-01,2025-12-22,ticker_and_name,LKQ CORP
+LLL,1039101,L-3 Communications,2019-01-01,2019-07-01,delisting_notice,25-NSE 0000876661-19-000680
+LLY,59478,Lilly (Eli),2019-01-01,,ticker_and_name,ELI LILLY & Co
+LMT,936468,Lockheed Martin,2019-01-01,,ticker_and_name,LOCKHEED MARTIN CORP
+LNC,59558,Lincoln National Corporation,2019-01-01,2023-09-18,ticker_and_name,LINCOLN NATIONAL CORP
+LNG,3570,Cheniere Energy,2026-12-21,,ticker_and_name,"Cheniere Energy, Inc."
+LNT,352541,Alliant Energy,2019-01-01,,ticker_and_name,ALLIANT ENERGY CORP
+LOW,60667,Lowe's,2019-01-01,,ticker_and_name,LOWES COMPANIES INC
+LRCX,707549,Lam Research,2019-01-01,,ticker_and_name,LAM RESEARCH CORP
+LULU,1397187,Lululemon Athletica,2023-10-18,,ticker_and_name,lululemon athletica inc.
+LUMN,18926,Lumen Technologies,2020-09-18,2023-03-20,ticker_and_name,"Lumen Technologies, Inc."
+LUV,92380,Southwest Airlines,2019-01-01,,ticker_and_name,SOUTHWEST AIRLINES CO
+LVS,1300514,Las Vegas Sands,2019-10-03,,ticker_and_name,LAS VEGAS SANDS CORP
+LW,1679273,Lamb Weston,2019-01-01,2026-03-23,ticker_and_name,"Lamb Weston Holdings, Inc."
+LYB,1489393,LyondellBasell Industries,2019-01-01,,ticker_and_name,LyondellBasell Industries N.V.
+LYV,1335258,Live Nation Entertainment,2019-12-23,,ticker_and_name,"Live Nation Entertainment, Inc."
+M,794367,Macy's,2019-01-01,2020-04-06,ticker_and_name,"Macy's, Inc."
+MA,1141391,Mastercard,2019-01-01,,ticker_and_name,Mastercard Inc
+MAA,912595,Mid-America Apartment Communities,2019-01-01,,ticker_and_name,MID AMERICA APARTMENT COMMUNITIES INC.
+MAC,912242,Macerich,2019-01-01,2019-12-23,ticker_and_name,MACERICH CO
+MAR,1048286,Marriott International,2019-01-01,,ticker_and_name,MARRIOTT INTERNATIONAL INC /MD/
+MAS,62996,Masco,2019-01-01,,ticker_and_name,MASCO CORP /DE/
+MAT,63276,Mattel,2019-01-01,2019-06-07,ticker_and_name,MATTEL INC /DE/
+MBC,1941365,MasterBrand,2022-12-15,2022-12-19,ticker_and_name,"MasterBrand, Inc."
+MCD,63908,McDonald's,2019-01-01,,ticker_and_name,MCDONALDS CORP
+MCHP,827054,Microchip Technology,2019-01-01,,ticker_and_name,MICROCHIP TECHNOLOGY INC
+MCK,927653,McKesson HBOC,2019-01-01,,ticker_and_name,MCKESSON CORP
+MCO,1059556,Moody's,2019-01-01,,ticker_and_name,MOODYS CORP /DE/
+MDLZ,1103982,Mondelez International,2019-01-01,,ticker_and_name,"Mondelez International, Inc."
+MDT,1613103,Medtronic,2019-01-01,,ticker_and_name,Medtronic plc
+MET,1099219,MetLife,2019-01-01,,ticker_and_name,METLIFE INC
+META,1326801,Meta Platforms,2022-06-09,,ticker_and_name,"Meta Platforms, Inc."
+MGM,789570,MGM Resorts International,2019-01-01,,ticker_and_name,MGM Resorts International
+MHK,851968,Mohawk Industries,2019-01-01,2025-12-22,ticker_and_name,MOHAWK INDUSTRIES INC
+MKC,63754,McCormick & Company,2019-01-01,,ticker_and_name,MCCORMICK & CO INC
+MKTX,1278021,MarketAxess,2019-07-01,2025-09-22,ticker_and_name,MARKETAXESS HOLDINGS INC
+MLM,916076,Martin Marietta Materials,2019-01-01,,ticker_and_name,MARTIN MARIETTA MATERIALS INC
+MMC,62709,Marsh McLennan,2019-01-01,2026-01-14,name,"MARSH & MCLENNAN COMPANIES, INC. (formerly MARSH & MCLENNAN COMPANIES INC)"
+MMM,66740,3M,2019-01-01,,ticker_and_name,3M CO
+MNST,865752,Monster Beverage,2019-01-01,,ticker_and_name,Monster Beverage Corp
+MO,764180,Altria,2019-01-01,,ticker_and_name,"ALTRIA GROUP, INC."
+MOH,1179929,Molina Healthcare,2022-03-02,2026-03-23,ticker_and_name,"MOLINA HEALTHCARE, INC."
+MOS,1285785,The Mosaic Company,2019-01-01,2026-12-21,ticker_and_name,MOSAIC CO
+MPC,1510295,Marathon Petroleum,2019-01-01,,ticker_and_name,Marathon Petroleum Corp
+MPWR,1280452,Monolithic Power Systems,2021-02-12,,ticker_and_name,"MONOLITHIC POWER SYSTEMS, INC."
+MRK,310158,Merck & Co.,2019-01-01,,ticker_and_name,"Merck & Co., Inc."
+MRNA,1682852,Moderna,2021-07-21,,ticker_and_name,"Moderna, Inc."
+MRO,101778,Marathon Oil,2019-01-01,2024-11-26,delisting_notice,25-NSE 0000876661-24-001100
+MRSH,62709,Marsh McLennan,2026-01-14,,ticker_and_name,"MARSH & MCLENNAN COMPANIES, INC."
+MRVL,1835632,Marvell Technology,2026-06-22,,ticker_and_name,"Marvell Technology, Inc."
+MS,895421,Morgan Stanley,2019-01-01,,ticker_and_name,MORGAN STANLEY
+MSCI,1408198,MSCI,2019-01-01,,ticker_and_name,MSCI Inc.
+MSFT,789019,Microsoft,2019-01-01,,ticker_and_name,MICROSOFT CORP
+MSI,68505,Motorola Solutions,2019-01-01,,ticker_and_name,"Motorola Solutions, Inc."
+MTB,36270,M&T Bank,2019-01-01,,ticker_and_name,M&T BANK CORP
+MTCH,891103,Match Group,2021-09-20,2026-03-23,ticker_and_name,"Match Group, Inc."
+MTD,1037646,Mettler-Toledo International,2019-01-01,,ticker_and_name,METTLER TOLEDO INTERNATIONAL INC/
+MU,723125,Micron Technology,2019-01-01,,ticker_and_name,MICRON TECHNOLOGY INC
+MXIM,743316,Maxim Integrated,2019-01-01,2021-08-30,delisting_notice,25-NSE 0001354457-21-000970
+MYL,1792044,Mylan Laboratories,2020-11-16,2020-11-17,name,Viatris Inc (formerly Upjohn Inc)
+MYL,1623613,Mylan Laboratories,2019-01-01,2020-11-16,predecessor,"Mylan II B.V.; replaced by CIK 1792044, 8-A12B 0001193125-20-290141"
+NBL,72207,Noble Energy,2019-01-01,2020-10-12,delisting_notice,25-NSE 0001354457-20-000557
+NCLH,1513761,Norwegian Cruise Line Holdings,2019-01-01,,ticker_and_name,Norwegian Cruise Line Holdings Ltd.
+NDAQ,1120193,Nasdaq OMX Group,2019-01-01,,ticker_and_name,"NASDAQ, INC."
+NDSN,72331,Nordson Corporation,2022-02-15,,ticker_and_name,NORDSON CORP
+NEE,753308,NextEra Energy,2019-01-01,,ticker_and_name,NEXTERA ENERGY INC
+NEM,1164727,Newmont,2019-01-01,,ticker_and_name,NEWMONT Corp /DE/
+NFLX,1065280,Netflix,2019-01-01,,ticker_and_name,NETFLIX INC
+NFX,912750,Newfield Exploration,2019-01-01,2019-02-15,delisting_notice,25-NSE 0000876661-19-000132
+NI,1111711,NiSource,2019-01-01,,ticker_and_name,NISOURCE INC.
+NKE,320187,"Nike, Inc.",2019-01-01,,ticker_and_name,"NIKE, Inc."
+NKTR,906709,Nektar Therapeutics,2019-01-01,2019-10-03,ticker_and_name,NEKTAR THERAPEUTICS
+NLOK,849399,NortonLifeLock,2019-11-05,2022-11-08,name,Gen Digital Inc. (formerly NortonLifeLock Inc.)
+NLSN,1492633,Nielsen Holdings,2019-01-01,2022-10-12,delisting_notice,25-NSE 0000876661-22-000825
+NOC,1133421,Northrop Grumman,2019-01-01,,ticker_and_name,NORTHROP GRUMMAN CORP /DE/
+NOV,1021860,National Oilwell Varco,2019-01-01,2021-09-20,ticker_and_name,NOV Inc.
+NOW,1373715,ServiceNow,2019-11-21,,ticker_and_name,"ServiceNow, Inc."
+NRG,1013871,NRG Energy,2019-01-01,,ticker_and_name,"NRG ENERGY, INC."
+NSC,702165,Norfolk Southern,2019-01-01,,ticker_and_name,NORFOLK SOUTHERN CORP
+NTAP,1002047,Network Appliance,2019-01-01,,ticker_and_name,"NetApp, Inc."
+NTRS,73124,Northern Trust,2019-01-01,,ticker_and_name,NORTHERN TRUST CORP
+NUE,73309,Nucor,2019-01-01,,ticker_and_name,NUCOR CORP
+NVDA,1045810,Nvidia,2019-01-01,,ticker_and_name,NVIDIA CORP
+NVR,906163,NVR,2019-09-26,,ticker_and_name,NVR INC
+NWL,814453,Newell Brands,2019-01-01,2023-09-18,ticker_and_name,NEWELL BRANDS INC.
+NWS,1564708,News Corp (Class B),2019-01-01,,ticker_and_name,NEWS CORP
+NWSA,1564708,News Corporation,2019-01-01,,ticker_and_name,NEWS CORP
+NXPI,1413447,NXP,2021-03-22,,ticker_and_name,NXP Semiconductors N.V.
+O,726728,Realty Income,2019-01-01,,ticker_and_name,REALTY INCOME CORP
+ODFL,878927,Old Dominion Freight Line,2019-12-09,,ticker_and_name,"OLD DOMINION FREIGHT LINE, INC."
+OGN,1821825,Organon & Co.,2021-06-03,2023-10-18,ticker_and_name,Organon & Co.
+OKE,1039684,ONEOK,2019-01-01,,ticker_and_name,ONEOK INC /NEW/
+OKTA,1660134,"Okta, Inc.",2026-11-04,,ticker_and_name,"Okta, Inc."
+OMC,29989,Omnicom Group,2019-01-01,,ticker_and_name,OMNICOM GROUP INC.
+ON,1097864,ON Semiconductor,2022-06-21,,ticker_and_name,ON SEMICONDUCTOR CORP
+ORCL,1341439,Oracle Corporation,2019-01-01,,ticker_and_name,ORACLE CORP
+ORLY,898173,O'Reilly Automotive,2019-01-01,,ticker_and_name,O REILLY AUTOMOTIVE INC
+OTIS,1781335,Otis Worldwide,2020-04-03,,ticker_and_name,Otis Worldwide Corp
+OXY,797468,Occidental Petroleum,2019-01-01,,ticker_and_name,OCCIDENTAL PETROLEUM CORP /DE/
+P,1474432,Everpure,2026-09-21,,ticker_and_name,"Everpure, Inc."
+PANW,1327567,Palo Alto Networks,2023-06-20,,ticker_and_name,Palo Alto Networks Inc
+PARA,813828,Paramount Global,2022-02-17,2025-08-08,name,Paramount Global (formerly ViacomCBS Inc.)
+PAYC,1590955,Paycom,2020-01-28,2026-03-23,ticker_and_name,"Paycom Software, Inc."
+PAYX,723531,Paychex,2019-01-01,,ticker_and_name,PAYCHEX INC
+PBCT,1378946,People's United Financial,2019-01-01,2022-04-04,delisting_notice,25-NSE 0001354457-22-000218
+PCAR,75362,Paccar,2019-01-01,,ticker_and_name,PACCAR INC
+PCG,1004980,Pacific Gas & Electric Company,2019-01-01,2019-01-18,ticker_and_name,PG&E Corp
+PCG,1004980,PG&E,2022-10-03,,ticker_and_name,PG&E Corp
+PEAK,765880,Healthpeak Properties,2019-11-05,2024-03-04,name,"HEALTHPEAK PROPERTIES, INC. (formerly HCP, INC.)"
+PEG,788784,Public Service Enterprise Group,2019-01-01,,ticker_and_name,PUBLIC SERVICE ENTERPRISE GROUP INC
+PENN,921738,Penn National Gaming,2021-03-22,2022-09-19,ticker_and_name,"PENN Entertainment, Inc."
+PEP,77476,PepsiCo,2019-01-01,,ticker_and_name,PEPSICO INC
+PFE,78003,Pfizer,2019-01-01,,ticker_and_name,PFIZER INC
+PFG,1126328,Principal Financial Group,2019-01-01,,ticker_and_name,PRINCIPAL FINANCIAL GROUP INC
+PG,80424,Procter & Gamble,2019-01-01,,ticker_and_name,PROCTER & GAMBLE Co
+PGR,80661,Progressive Corporation,2019-01-01,,ticker_and_name,PROGRESSIVE CORP/OH/
+PH,76334,Parker Hannifin,2019-01-01,,ticker_and_name,Parker-Hannifin Corp
+PHM,822416,PulteGroup,2019-01-01,,ticker_and_name,PULTEGROUP INC/MI/
+PKG,75677,Packaging Corporation of America,2019-01-01,,ticker_and_name,PACKAGING CORP OF AMERICA
+PKI,31791,PerkinElmer,2019-01-01,2023-05-16,name,"REVVITY, INC. (formerly PERKINELMER INC)"
+PLD,1045609,ProLogis,2019-01-01,,ticker_and_name,"Prologis, Inc."
+PLTR,1321655,Palantir Technologies,2024-09-23,,ticker_and_name,Palantir Technologies Inc.
+PM,1413329,Philip Morris International,2019-01-01,,ticker_and_name,Philip Morris International Inc.
+PNC,713676,PNC Financial Services,2019-01-01,,ticker_and_name,"PNC FINANCIAL SERVICES GROUP, INC."
+PNR,77360,Pentair,2019-01-01,,ticker_and_name,PENTAIR plc
+PNW,764622,Pinnacle West Capital,2019-01-01,,ticker_and_name,PINNACLE WEST CAPITAL CORP
+PODD,1145197,Insulet,2023-03-15,,ticker_and_name,INSULET CORP
+POOL,945841,Pool Corporation,2020-10-07,2026-06-22,ticker_and_name,POOL CORP
+PPG,79879,PPG Industries,2019-01-01,,ticker_and_name,PPG INDUSTRIES INC
+PPL,922224,PPL Corporation,2019-01-01,,ticker_and_name,PPL Corp
+PRGO,1585364,Perrigo,2019-01-01,2021-09-20,ticker_and_name,PERRIGO Co plc
+PRU,1137774,Prudential Financial,2019-01-01,,ticker_and_name,PRUDENTIAL FINANCIAL INC
+PSA,1393311,Public Storage,2019-01-01,,ticker_and_name,Public Storage
+PSKY,2041610,Paramount Skydance,2025-08-08,2026-10-06,name,Skydance Corp (formerly Paramount Skydance Corp)
+PSKY,813828,Paramount Skydance,,2025-08-07,predecessor,"Paramount Global; replaced by CIK 2041610, 8-K12B 0001193125-25-175046"
+PSX,1534701,Phillips 66,2019-01-01,,ticker_and_name,Phillips 66
+PTC,857005,PTC,2021-04-20,,ticker_and_name,PTC INC.
+PVH,78239,PVH,2019-01-01,2022-09-19,ticker_and_name,PVH CORP. /DE/
+PWR,1050915,Quanta Services,2019-01-01,,ticker_and_name,"QUANTA SERVICES, INC."
+PXD,1038357,Pioneer Natural Resources,2019-01-01,2024-05-08,delisting_notice,25-NSE 0000876661-24-000321
+PYPL,1633917,PayPal Holdings,2019-01-01,,ticker_and_name,"PayPal Holdings, Inc."
+Q,2058873,Qnity Electronics,2025-11-03,,ticker_and_name,"Qnity Electronics, Inc."
+QCOM,804328,Qualcomm,2019-01-01,,ticker_and_name,QUALCOMM INC/DE
+QRVO,1604778,Qorvo,2019-01-01,2024-12-23,name,"Qorvo, Inc. (formerly Rocky Holding, Inc.)"
+RCL,884887,Royal Caribbean Cruises,2019-01-01,,ticker_and_name,ROYAL CARIBBEAN CRUISES LTD
+RDDT,1713445,Reddit,2026-08-18,,ticker_and_name,"Reddit, Inc."
+RE,1095073,Everest Re Group,2019-01-01,2023-07-10,name,"EVEREST GROUP, LTD. (formerly EVEREST RE GROUP LTD)"
+REG,910606,Regency Centers,2019-01-01,,ticker_and_name,REGENCY CENTERS CORP
+REGN,872589,Regeneron Pharmaceuticals,2019-01-01,,ticker_and_name,"REGENERON PHARMACEUTICALS, INC."
+RF,1281761,Regions Financial,2019-01-01,,ticker_and_name,REGIONS FINANCIAL CORP
+RHI,315213,Robert Half International,2019-01-01,2024-06-24,ticker_and_name,ROBERT HALF INC.
+RHT,1087423,Red Hat,2019-01-01,2019-07-15,delisting_notice,25-NSE 0000876661-19-000723
+RJF,720005,Raymond James Financial,2019-01-01,,ticker_and_name,RAYMOND JAMES FINANCIAL INC
+RKT,1805284,Rocket Companies,2026-12-04,,ticker_and_name,"Rocket Companies, Inc."
+RL,1037038,Polo Ralph Lauren,2019-01-01,,ticker_and_name,RALPH LAUREN CORP
+RMD,943819,ResMed,2019-01-01,,ticker_and_name,RESMED INC
+ROIV,1635088,Roivant Sciences,2026-12-21,,ticker_and_name,Roivant Sciences Ltd.
+ROK,1024478,Rockwell Automation,2019-01-01,,ticker_and_name,"ROCKWELL AUTOMATION, INC"
+ROL,84839,Rollins,2019-01-01,,ticker_and_name,ROLLINS INC
+ROP,882835,Roper Industries,2019-01-01,,ticker_and_name,ROPER TECHNOLOGIES INC
+ROST,745732,Ross Stores,2019-01-01,,ticker_and_name,"ROSS STORES, INC."
+RSG,1060391,Republic Services,2019-01-01,,ticker_and_name,"REPUBLIC SERVICES, INC."
+RTN,1047122,Raytheon Company,2019-01-01,2020-04-06,delisting_notice,25-NSE 0000876661-20-000291
+RTX,101829,Raytheon Technologies,2020-04-03,,ticker_and_name,RTX Corp
+RVTY,31791,Revvity,2023-05-16,,ticker_and_name,"REVVITY, INC."
+SATS,1415404,EchoStar,2026-03-23,2026-06-24,name,EchoStar CORP (formerly EchoStar Holding CORP)
+SBAC,1034054,SBA Communications,2019-01-01,,ticker_and_name,SBA COMMUNICATIONS CORP
+SBNY,,Signature Bank,2021-12-20,2023-03-15,not_at_sec,a bank without a holding company: its reports went to the FDIC
+SBUX,829224,Starbucks,2019-01-01,,ticker_and_name,STARBUCKS CORP
+SCG,754737,SCANA,2019-01-01,2019-01-02,delisting_notice,25-NSE 0000876661-19-000008
+SCHW,316709,The Charles Schwab Corporation,2019-01-01,,ticker_and_name,SCHWAB CHARLES CORP
+SEDG,1419612,SolarEdge,2021-12-20,2023-12-18,ticker_and_name,"SOLAREDGE TECHNOLOGIES, INC."
+SEE,1012100,Sealed Air,2019-01-01,2023-12-18,name,SEALED AIR CORP/DE (formerly WR GRACE & CO/DE)
+SHW,89800,Sherwin-Williams,2019-01-01,,ticker_and_name,SHERWIN WILLIAMS CO
+SIVB,719739,SVB Financial Group,2019-01-01,2023-03-15,delisting_notice,25-NSE 0001354457-23-000327
+SJM,91419,The J.M. Smucker Company,2019-01-01,,ticker_and_name,J M SMUCKER Co
+SKYD,2041610,Skydance,2026-10-06,,ticker_and_name,Skydance Corp
+SLB,87347,Schlumberger,2019-01-01,,ticker_and_name,SLB LIMITED/NV
+SLG,1040971,SL Green Realty,2019-01-01,2021-03-22,ticker_and_name,SL GREEN REALTY CORP
+SMCI,1375365,Supermicro,2024-03-18,,ticker_and_name,"Super Micro Computer, Inc."
+SN,1957132,SharkNinja,2026-12-02,,ticker_and_name,"SharkNinja, Inc."
+SNA,91440,Snap-on,2019-01-01,,ticker_and_name,Snap-on Inc
+SNDK,2023554,Sandisk,2025-11-28,,ticker_and_name,Sandisk Corp
+SNPS,883241,Synopsys,2019-01-01,,ticker_and_name,SYNOPSYS INC
+SO,92122,Southern Company,2019-01-01,,ticker_and_name,SOUTHERN CO
+SOLS,2064953,Solstice Advanced Materials,2025-10-30,2025-12-22,ticker_and_name,Solstice Advanced Materials Inc.
+SOLV,1964738,Solventum,2024-04-01,,ticker_and_name,Solventum Corp
+SPG,1063761,Simon Property Group,2019-01-01,,ticker_and_name,SIMON PROPERTY GROUP INC.
+SPGI,64040,S&P Global,2019-01-01,,ticker_and_name,S&P Global Inc.
+SRE,1032208,Sempra Energy,2019-01-01,,ticker_and_name,SEMPRA
+STE,1757898,Steris,2019-12-23,,ticker_and_name,STERIS plc
+STI,750556,SunTrust Banks,2019-01-01,2019-12-09,delisting_notice,25-NSE 0000876661-19-001232
+STLD,1022671,Steel Dynamics,2022-12-22,,ticker_and_name,STEEL DYNAMICS INC
+STT,93751,State Street,2019-01-01,,ticker_and_name,STATE STREET CORP
+STX,1137789,Seagate Technology,2019-01-01,,ticker_and_name,Seagate Technology Holdings plc
+STZ,16918,Constellation Brands,2019-01-01,,ticker_and_name,"CONSTELLATION BRANDS, INC."
+SW,2005951,Smurfit Westrock,2024-07-08,,ticker_and_name,Smurfit Westrock plc
+SWK,93556,Stanley Black & Decker,2019-01-01,,ticker_and_name,"STANLEY BLACK & DECKER, INC."
+SWKS,4127,Skyworks Solutions,2019-01-01,,ticker_and_name,"SKYWORKS SOLUTIONS, INC."
+SYF,1601712,Synchrony Financial,2019-01-01,,ticker_and_name,Synchrony Financial
+SYK,310764,Stryker,2019-01-01,,ticker_and_name,STRYKER CORP
+SYMC,849399,Symantec,2019-01-01,2019-11-05,name,Gen Digital Inc. (formerly NortonLifeLock Inc.)
+SYY,2134688,Sysco,2026-12-15,,name,"Sysco Holdings Corp (formerly New Slider Holdco, Inc.)"
+SYY,96021,Sysco,2019-01-01,2026-12-15,predecessor,"SYSCO CORP; replaced by CIK 2134688, 8-K12B 0001104659-26-137625"
+T,732717,AT&T Inc.,2019-01-01,,ticker_and_name,AT&T INC.
+TAP,24545,Molson Coors Brewing Company,2019-01-01,2026-09-21,ticker_and_name,MOLSON COORS BEVERAGE CO
+TDG,1260221,TransDigm Group,2019-01-01,,ticker_and_name,TransDigm Group INC
+TDY,1094285,Teledyne,2020-06-22,,ticker_and_name,TELEDYNE TECHNOLOGIES INC
+TECH,842023,Bio-Techne,2021-08-30,2026-12-04,ticker_and_name,BIO-TECHNE Corp
+TEL,1385157,TE Connectivity,2019-01-01,,ticker_and_name,TE Connectivity plc
+TER,97210,Teradyne,2020-09-21,,ticker_and_name,"TERADYNE, INC"
+TFC,92230,Truist Financial,2019-12-09,,ticker_and_name,TRUIST FINANCIAL CORP
+TFCF,1308161,Twenty-First Century Fox (Class B),2019-03-19,2019-03-20,name,"TWENTY-FIRST CENTURY FOX, INC. (formerly NEWS CORP)"
+TFCFA,1308161,Twenty-First Century Fox (Class A),2019-03-19,2019-03-20,name,"TWENTY-FIRST CENTURY FOX, INC. (formerly NEWS CORP)"
+TFX,96943,Teleflex,2019-01-18,2025-03-24,ticker_and_name,TELEFLEX INC
+TGT,27419,Target Corporation,2019-01-01,,ticker_and_name,TARGET CORP
+TIF,98246,Tiffany & Co.,2019-01-01,2021-01-07,delisting_notice,25-NSE 0000876661-21-000016
+TJX,109198,TJX Companies,2019-01-01,,ticker_and_name,TJX COMPANIES INC /DE/
+TKO,1973266,TKO Group Holdings,2025-03-24,,ticker_and_name,"TKO Group Holdings, Inc."
+TMK,320335,Torchmark,2019-01-01,2019-08-08,name,GLOBE LIFE INC. (formerly TORCHMARK CORP)
+TMO,97745,Thermo Electron,2019-01-01,,ticker_and_name,THERMO FISHER SCIENTIFIC INC.
+TMUS,1283699,T-Mobile US,2019-07-15,,ticker_and_name,"T-Mobile US, Inc."
+TPL,1811074,Texas Pacific Land Corporation,2024-11-26,,ticker_and_name,Texas Pacific Land Corp
+TPR,1116132,Tapestry,2019-01-01,,ticker_and_name,"TAPESTRY, INC."
+TRGP,1389170,Targa Resources,2022-10-12,,ticker_and_name,Targa Resources Corp.
+TRIP,1526520,TripAdvisor,2019-01-01,2019-12-23,ticker_and_name,"TripAdvisor, Inc."
+TRMB,864749,Trimble,2021-01-21,,ticker_and_name,TRIMBLE INC.
+TROW,1113169,T. Rowe Price Associates,2019-01-01,,ticker_and_name,PRICE T ROWE GROUP INC
+TRV,86312,The Travelers Companies,2019-01-01,,ticker_and_name,"TRAVELERS COMPANIES, INC."
+TSCO,916365,Tractor Supply,2019-01-01,,ticker_and_name,TRACTOR SUPPLY CO /DE/
+TSLA,1318605,Tesla,2020-12-21,,ticker_and_name,"Tesla, Inc."
+TSN,100493,Tyson Foods,2019-01-01,,ticker_and_name,"TYSON FOODS, INC."
+TSS,721683,Total System Services,2019-01-01,2019-09-23,delisting_notice,25-NSE 0000876661-19-000970
+TT,1466258,Trane Technologies,2020-03-03,,ticker_and_name,Trane Technologies plc
+TTD,1671933,The Trade Desk,2025-07-18,2026-09-21,ticker_and_name,"Trade Desk, Inc."
+TTWO,946581,Take-Two Interactive,2019-01-01,,ticker_and_name,TAKE TWO INTERACTIVE SOFTWARE INC
+TWLO,1447669,Twilio,2026-10-06,,ticker_and_name,TWILIO INC
+TWTR,1418091,Twitter,2019-01-01,2022-11-01,delisting_notice,25-NSE 0000876661-22-000890
+TXN,97476,Texas Instruments,2019-01-01,,ticker_and_name,TEXAS INSTRUMENTS INC
+TXT,217346,Textron,2019-01-01,,ticker_and_name,TEXTRON INC
+TYL,860731,Tyler Technologies,2020-06-22,,ticker_and_name,TYLER TECHNOLOGIES INC
+UA,1336917,Under Armour,2019-01-01,2022-06-21,ticker_and_name,"Under Armour, Inc."
+UAA,1336917,Under Armour (Class A),2019-01-01,2022-06-21,ticker_and_name,"Under Armour, Inc."
+UAL,100517,United Continental Holdings,2019-01-01,,ticker_and_name,"United Airlines Holdings, Inc."
+UBER,1543151,Uber,2023-12-18,,ticker_and_name,"Uber Technologies, Inc"
+UDR,74208,UDR,2019-01-01,,ticker_and_name,"UDR, Inc."
+UHS,352915,Universal Health Services,2019-01-01,,ticker_and_name,UNIVERSAL HEALTH SERVICES INC
+ULTA,1403568,Ulta Salon Cosmetics & Fragrance,2019-01-01,,ticker_and_name,"Ulta Beauty, Inc."
+UNH,731766,UnitedHealth Group,2019-01-01,,ticker_and_name,UNITEDHEALTH GROUP INC
+UNM,5513,Unum,2019-01-01,2021-09-20,ticker_and_name,Unum Group
+UNP,100885,Union Pacific Corporation,2019-01-01,,ticker_and_name,UNION PACIFIC CORP
+UPS,1090727,United Parcel Service,2019-01-01,,ticker_and_name,UNITED PARCEL SERVICE INC
+URI,1067701,United Rentals,2019-01-01,,ticker_and_name,"UNITED RENTALS, INC."
+USB,36104,U.S. Bancorp,2019-01-01,,ticker_and_name,US BANCORP \DE\
+UTX,101829,United Technologies,2019-01-01,2020-04-03,name,RTX Corp (formerly RAYTHEON TECHNOLOGIES CORP)
+V,1403161,Visa,2019-01-01,,ticker_and_name,VISA INC.
+VAR,203527,Varian Medical Systems,2019-01-01,2021-04-20,delisting_notice,25-NSE 0000876661-21-000554
+VEEV,1393052,Veeva Systems,2026-05-07,,ticker_and_name,VEEVA SYSTEMS INC
+VFC,103379,VF Corporation,2019-01-01,2024-04-03,ticker_and_name,V F CORP
+VIAB,1339947,Viacom,2019-01-01,2019-12-05,delisting_notice,25-NSE 0001354457-19-000631
+VIAC,813828,ViacomCBS,2019-12-05,2022-02-17,name,Paramount Global (formerly ViacomCBS Inc.)
+VICI,1705696,Vici Properties,2022-06-08,,ticker_and_name,VICI PROPERTIES INC.
+VLO,1035002,Valero Energy,2019-01-01,,ticker_and_name,VALERO ENERGY CORP/TX
+VLTO,1967680,Veralto,2023-10-02,,ticker_and_name,Veralto Corp
+VMC,1396009,Vulcan Materials,2019-01-01,,ticker_and_name,Vulcan Materials CO
+VMRK,906107,Vivmark Residential,2026-08-18,,ticker_and_name,VIVMARK RESIDENTIAL
+VNO,899689,Vornado Realty Trust,2019-01-01,2023-01-05,ticker_and_name,VORNADO REALTY TRUST
+VNT,1786842,Vontier,2020-10-09,2021-03-22,ticker_and_name,Vontier Corp
+VRSK,1442145,Verisk Analytics,2019-01-01,,ticker_and_name,"Verisk Analytics, Inc."
+VRSN,1014473,VeriSign,2019-01-01,,ticker_and_name,VERISIGN INC/CA
+VRT,1674101,Vertiv,2026-03-23,,ticker_and_name,Vertiv Holdings Co
+VRTX,875320,Vertex Pharmaceuticals,2019-01-01,,ticker_and_name,VERTEX PHARMACEUTICALS INC / MA
+VST,1692819,Vistra,2024-05-08,,ticker_and_name,Vistra Corp.
+VTR,740260,Ventas,2019-01-01,,ticker_and_name,"Ventas, Inc."
+VTRS,1792044,Viatris,2020-11-17,,ticker_and_name,Viatris Inc
+VYLR,2128626,Vylor,2026-10-01,,ticker_and_name,Vylor Inc.
+VZ,732712,Verizon Communications,2019-01-01,,ticker_and_name,VERIZON COMMUNICATIONS INC
+WAB,943452,Wabtec,2019-02-27,,ticker_and_name,WESTINGHOUSE AIR BRAKE TECHNOLOGIES CORP
+WAT,1000697,Waters Corporation,2019-01-01,,ticker_and_name,WATERS CORP /DE/
+WBA,1618921,Walgreens Boots Alliance,2019-01-01,2025-08-28,delisting_notice,25-NSE 0001354457-25-000854
+WBD,1437107,Warner Bros. Discovery,2022-04-11,2026-10-06,name,"Warner Bros. Discovery, Inc. (formerly Discovery, Inc.)"
+WCG,1279363,WellCare,2019-01-01,2020-01-28,delisting_notice,25-NSE 0000876661-20-000047
+WDAY,1327811,"Workday, Inc.",2024-12-23,,ticker_and_name,"Workday, Inc."
+WDC,106040,Western Digital,2019-01-01,,ticker_and_name,WESTERN DIGITAL CORP
+WEC,783325,Wisconsin Energy,2019-01-01,,ticker_and_name,"WEC ENERGY GROUP, INC."
+WELL,766704,Welltower,2019-01-01,,ticker_and_name,WELLTOWER INC.
+WFC,72971,Wells Fargo,2019-01-01,,ticker_and_name,WELLS FARGO & COMPANY/MN
+WHR,106640,Whirlpool Corporation,2019-01-01,2024-03-18,ticker_and_name,WHIRLPOOL CORP /DE/
+WLTW,1140536,Willis Towers Watson,2019-01-01,2022-01-10,name,WILLIS TOWERS WATSON PLC (formerly WILLIS GROUP HOLDINGS PLC)
+WM,823768,Waste Management,2019-01-01,,ticker_and_name,WASTE MANAGEMENT INC
+WMB,107263,Williams Companies,2019-01-01,,ticker_and_name,"WILLIAMS COMPANIES, INC."
+WMT,104169,Walmart,2019-01-01,,ticker_and_name,Walmart Inc.
+WRB,11544,W. R. Berkley Corporation,2019-12-05,,ticker_and_name,BERKLEY W R CORP
+WRK,1732845,WestRock,2019-01-01,2024-07-08,delisting_notice,25-NSE 0000876661-24-000561
+WSM,719955,"Williams-Sonoma, Inc.",2025-03-24,,ticker_and_name,WILLIAMS SONOMA INC
+WST,105770,West Pharmaceutical Services,2020-05-22,,ticker_and_name,WEST PHARMACEUTICAL SERVICES INC
+WTW,1140536,Willis Towers Watson,2022-01-10,,ticker_and_name,WILLIS TOWERS WATSON PLC
+WU,1365135,Western Union,2019-01-01,2021-12-20,ticker_and_name,Western Union CO
+WY,106535,Weyerhaeuser,2019-01-01,,ticker_and_name,WEYERHAEUSER CO
+WYNN,1174922,Wynn Resorts,2019-01-01,,ticker_and_name,WYNN RESORTS LTD
+XEC,1168054,Cimarex Energy,2019-01-01,2020-03-03,delisting_notice,25-NSE 0000876661-21-001438
+XEL,72903,Xcel Energy,2019-01-01,,ticker_and_name,XCEL ENERGY INC
+XLNX,743988,Xilinx,2019-01-01,2022-02-15,delisting_notice,25-NSE 0001354457-22-000131
+XOM,2115436,Exxon Mobil,2026-07-01,,ticker_and_name,ExxonMobil Holdings Corp
+XOM,34088,Exxon Mobil,2019-01-01,2026-07-01,predecessor,"EXXON MOBIL CORP; replaced by CIK 2115436, 8-K12B 0001193125-26-291990"
+XRAY,818479,Dentsply International,2019-01-01,2024-04-03,ticker_and_name,DENTSPLY SIRONA Inc.
+XRX,1770450,Xerox,2019-07-31,2021-03-22,ticker_and_name,Xerox Holdings Corp
+XRX,108772,Xerox,2019-01-01,2019-07-31,predecessor,"XEROX CORP; replaced by CIK 1770450, first report 10-Q 0001770450-19-000006"
+XYL,1524472,Xylem,2019-01-01,,ticker_and_name,Xylem Inc.
+XYZ,1512673,"Block, Inc.",2025-07-23,,ticker_and_name,"Block, Inc."
+YUM,1041061,Tricon Global Restaurants,2019-01-01,,ticker_and_name,YUM BRANDS INC
+ZBH,1136869,Zimmer Biomet Holdings,2019-01-01,,ticker_and_name,"ZIMMER BIOMET HOLDINGS, INC."
+ZBRA,877212,Zebra Technologies,2019-12-23,,ticker_and_name,ZEBRA TECHNOLOGIES CORP
+ZION,109380,Zions Bancorporation,2019-01-01,2024-03-18,ticker_and_name,"ZIONS BANCORPORATION, NATIONAL ASSOCIATION /UT/"
+ZTS,1555280,Zoetis,2019-01-01,,ticker_and_name,Zoetis Inc.

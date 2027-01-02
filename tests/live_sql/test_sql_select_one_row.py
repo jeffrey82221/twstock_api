@@ -923,7 +923,7 @@ def test_view_select_one_row_succeeds(live_app_server, live_poc_schema, live_gro
             raise live_finnhub["problem"]
         check_view(lambda sql: _select_one(live_poc_schema._db_tool._dsn, sql, DEFAULT_TIMEOUT_S)[2], view, live_finnhub["expected"])
         return
-    if "us_history" in view or "sp500" in view:
+    if "us_history" in view or "sp500" in view and view != "sp500_company_list":     # that one is a file of the repository
         if live_us_history is None:
             pytest.skip(f"port {APP_PORT} already has an API with its own store, nothing was checked")
         rows = _select_one(live_poc_schema._db_tool._dsn, f"SELECT count(*) FROM poc.{view}", DEFAULT_TIMEOUT_S)[2][0]
