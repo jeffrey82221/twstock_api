@@ -18,7 +18,7 @@ last_run: 2027-01-02
 
 ## 決策 SQL
 ```sql
-WITH d AS (SELECT security_id, symbol, trade_date, close * total_return_factor AS v, lag(close * total_return_factor, 10) OVER w AS b10, lead(close * total_return_factor, 20) OVER w AS a20, lead(trade_date) OVER w AS next_day FROM pop.us_history_daily WINDOW w AS (PARTITION BY security_id ORDER BY trade_date)) SELECT extract(year FROM m.start_date)::int AS year, count(*) AS added, round(avg(d.v / d.b10 - s.v / s.b10)::numeric, 4) AS before_10_days, round(avg(d.a20 / d.v - s.a20 / s.v)::numeric, 4) AS after_20_days FROM pop.sp500_membership m JOIN d ON d.security_id = m.security_id AND d.trade_date < m.start_date AND d.next_day >= m.start_date JOIN d s ON s.symbol = 'SPY' AND s.trade_date = d.trade_date WHERE m.start_date >= '2018-04-01' GROUP BY 1 ORDER BY 1
+WITH d AS (SELECT security_id, symbol, trade_date, close * total_return_factor AS v, lag(close * total_return_factor, 10) OVER w AS b10, lead(close * total_return_factor, 20) OVER w AS a20, lead(trade_date) OVER w AS next_day FROM pop.us_history_daily WINDOW w AS (PARTITION BY security_id ORDER BY trade_date)), e AS (SELECT extract(year FROM m.start_date)::int AS year, d.v / d.b10 - s.v / s.b10 AS before_excess, d.a20 / d.v - s.a20 / s.v AS after_excess FROM pop.sp500_membership m JOIN d ON d.security_id = m.security_id AND d.trade_date < m.start_date AND d.next_day >= m.start_date JOIN d s ON s.symbol = 'SPY' AND s.trade_date = d.trade_date WHERE m.start_date >= '2018-04-01') SELECT coalesce(year::text, 'all') AS year, count(*) AS added, round(avg(before_excess)::numeric, 4) AS before_10_days, count(after_excess) AS after_cases, round(avg(after_excess)::numeric, 4) AS after_20_days, round(avg((after_excess > 0)::int)::numeric, 2) AS after_positive_share FROM e GROUP BY GROUPING SETS ((year), ()) ORDER BY 1
 ```
 
 ## 斷言（每句回傳違規列，0 列 = PASS）
@@ -73,6 +73,8 @@ SELECT 'sp500_change' AS t, max(change_date) AS latest, max(obtained_date) AS ob
 ```
 
 ## 已知限制
+- 加入後不滿 20 個交易日的公司只算進 `added`，不算進報酬；實際樣本數看 `after_cases`。
+- 全期 157 個案例的平均超額報酬是 −1.3%，48% 為正，兩個條件都沒過 → 不做。
 - C2 不看改名、合併後沿用名額的公司，它們原本就在指數裡，不會有買盤。
 - 公告日不在資料裡，所以算不出「公告當天買進」的報酬。
 - 資料到 2026-01-28 為止，來源之後沒有更新。紀錄只寫通過與否，不放價格。
@@ -81,4 +83,4 @@ SELECT 'sp500_change' AS t, max(change_date) AS latest, max(obtained_date) AS ob
 
 | 日期 | 結果 | 紀錄 | 說明 |
 | --- | --- | --- | --- |
-| 2027-01-02 | 7／7 PASS | [run](../runs/2027-01-02_Q201_r166.md) | 第 166 輪：新題第一次執行 |
+| 2027-01-02 | 7／7 PASS | [run](../runs/2027-01-02_Q201_r166.md) | 第 166 輪：新題第一次執行；審查後修正決策 SQL（補上正報酬比例和全期合計），斷言結果不變 |

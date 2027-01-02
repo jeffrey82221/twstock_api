@@ -12,13 +12,13 @@ last_run: 2027-01-02
 ---
 
 ## 決策情境
-決策時點 T：除息日的前一個交易日。
+決策時點 T：2026-01-28 收盤後，隔天成交。
 
-**決策規則**：過去四次股利合計除以股價排前 20% → 買進。漏一次股利或金額差一倍，殖利率排名和含息報酬都會錯。
+**決策規則**：過去一年的股利合計除以 T 的股價，排前 20% → 買進。漏一次股利或金額差一倍，殖利率排名和含息報酬都會錯。
 
 ## 決策 SQL
 ```sql
-SELECT security_id, max(trade_date) AS last_ex_date, count(*) AS payments, round(sum(dividend) / max(close) * 100, 2) AS yield_pct FROM pop.us_history_daily h WHERE dividend IS NOT NULL AND trade_date BETWEEN DATE '2026-01-28' - 365 AND DATE '2026-01-28' AND return_status = 'ok' GROUP BY 1 HAVING count(*) >= 3 ORDER BY 4 DESC LIMIT 50
+WITH h AS (SELECT security_id, trade_date, close, dividend, split_factor, price_check, return_status FROM pop.us_history_daily WHERE trade_date BETWEEN DATE '2026-01-28' - 365 AND DATE '2026-01-28'), p AS (SELECT DISTINCT ON (security_id) security_id, close, split_factor FROM h WHERE price_check = 'ok' AND trade_date >= DATE '2026-01-28' - 7 ORDER BY security_id, trade_date DESC), y AS (SELECT h.security_id, count(h.dividend) AS payments, sum(h.dividend * h.split_factor / p.split_factor) / max(p.close) AS yield FROM h JOIN p ON p.security_id = h.security_id GROUP BY 1 HAVING count(h.dividend) >= 3 AND bool_and(h.return_status = 'ok')), g AS (SELECT y.*, ntile(5) OVER (ORDER BY yield DESC) AS fifth FROM y) SELECT security_id, payments, round((yield * 100)::numeric, 2) AS yield_pct FROM g WHERE fifth = 1 ORDER BY yield DESC
 ```
 
 ## 斷言（每句回傳違規列，0 列 = PASS）
@@ -95,6 +95,8 @@ SELECT count(*) FROM (VALUES ('HD', DATE '2021-12-01', 1.65), ('F', DATE '2025-0
 ```
 
 ## 已知限制
+- 股利先換成 T 的股數基準再加總。一年內配息不到 3 次，或有任何一天報酬標示不正常的公司不排名。
+- I088 修好前，漏標的股利仍會讓排名出錯。
 - 只有 229 檔同時有兩個來源，已下市的公司沒有對照。
 - 資料到 2026-01-28 為止，來源之後沒有更新。紀錄只寫通過與否，不放價格。
 
@@ -102,4 +104,4 @@ SELECT count(*) FROM (VALUES ('HD', DATE '2021-12-01', 1.65), ('F', DATE '2025-0
 
 | 日期 | 結果 | 紀錄 | 說明 |
 | --- | --- | --- | --- |
-| 2027-01-02 | 1／6 PASS | [run](../runs/2027-01-02_Q200_r166.md) | 第 166 輪：新題第一次執行 |
+| 2027-01-02 | 1／6 PASS | [run](../runs/2027-01-02_Q200_r166.md) | 第 166 輪：新題第一次執行；審查後修正決策 SQL（改用 T 的股價、取前 20%），斷言結果不變 |

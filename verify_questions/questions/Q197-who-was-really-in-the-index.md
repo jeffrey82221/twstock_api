@@ -14,11 +14,11 @@ last_run: 2027-01-02
 ## 決策情境
 決策時點 T：2018-10 以後的任一交易日。
 
-**決策規則**：當天的成分股九成以上有價格，才可以拿來做選股回測；否則跳過那一天。只用現在還在的公司回測，會高估報酬。
+**決策規則**：當天的成分股九成以上有正常的價格（`price_check = 'ok'`），才可以拿來做選股回測；否則跳過那一天。只用現在還在的公司回測，會高估報酬。
 
 ## 決策 SQL
 ```sql
-SELECT d.trade_date, count(*) AS members, count(h.close) AS priced, CASE WHEN count(h.close) >= 0.9 * count(*) THEN 'usable' ELSE 'skip' END AS verdict FROM (SELECT DISTINCT trade_date FROM pop.us_stock_daily) d JOIN pop.sp500_membership m ON m.start_date <= d.trade_date AND (m.end_date IS NULL OR m.end_date > d.trade_date) LEFT JOIN pop.us_history_daily h ON h.security_id = m.security_id AND h.trade_date = d.trade_date WHERE d.trade_date BETWEEN '2018-10-01' AND '2026-01-28' GROUP BY 1 ORDER BY 1 DESC
+SELECT d.trade_date, count(*) AS members, count(h.close) FILTER (WHERE h.price_check = 'ok') AS priced, CASE WHEN count(h.close) FILTER (WHERE h.price_check = 'ok') >= 0.9 * count(*) THEN 'usable' ELSE 'skip' END AS verdict FROM (SELECT DISTINCT trade_date FROM pop.us_stock_daily) d JOIN pop.sp500_membership m ON m.start_date <= d.trade_date AND (m.end_date IS NULL OR m.end_date > d.trade_date) LEFT JOIN pop.us_history_daily h ON h.security_id = m.security_id AND h.trade_date = d.trade_date WHERE d.trade_date BETWEEN '2018-10-01' AND '2026-01-28' GROUP BY 1 ORDER BY 1 DESC
 ```
 
 ## 斷言（每句回傳違規列，0 列 = PASS）
@@ -77,6 +77,7 @@ SELECT security_id AS who FROM pop.raw_us_history_price WHERE us_history_price I
 ## 已知限制
 - 2018 年 1 月到 9 月有二十多家後來被併購的公司沒有價格，回測從 2018-10 開始。
 - 有 8 個交易日來源整天沒有資料，另有十多天缺一成以內的公司，都登記在 `missing_days`，決策 SQL 會跳過不到九成的日子。
+- 2018-11-01、2018-11-06、2018-12-27、2019-02-14 有大量收盤價是前一天的舊值（`stale_close`）；2021-05-05、2023-06-05 有大量收盤價不在當天高低價之間（`bad_range`）。這 6 天也會跳過，1,841 個交易日共跳過 14 天。
 - C2 排除在榜不到 5 天的 4 列，是分拆或換代號當週的過渡列。
 - 資料到 2026-01-28 為止，來源之後沒有更新。紀錄只寫通過與否，不放價格。
 
@@ -84,4 +85,4 @@ SELECT security_id AS who FROM pop.raw_us_history_price WHERE us_history_price I
 
 | 日期 | 結果 | 紀錄 | 說明 |
 | --- | --- | --- | --- |
-| 2027-01-02 | 8／8 PASS | [run](../runs/2027-01-02_Q197_r166.md) | 第 166 輪：新題第一次執行 |
+| 2027-01-02 | 8／8 PASS | [run](../runs/2027-01-02_Q197_r166.md) | 第 166 輪：新題第一次執行；審查後修正決策 SQL（只算正常的價格），斷言結果不變 |

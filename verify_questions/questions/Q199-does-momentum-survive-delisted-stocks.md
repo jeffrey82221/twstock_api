@@ -5,7 +5,7 @@ strategy: 動能
 status: failing
 stocks: []
 window: {since: 2018-01-02, until: 2026-01-28}
-pop_tables: [us_history_daily, us_stock_daily]
+pop_tables: [us_history_daily, us_stock_daily, sp500_membership]
 crawl: []                    # 唯讀：只用已載入的列
 issues: [I089]
 last_run: 2027-01-02
@@ -14,11 +14,11 @@ last_run: 2027-01-02
 ## 決策情境
 決策時點 T：每月最後一個交易日。
 
-**決策規則**：過去 12 個月（不含最近 1 個月）含息報酬排前 20% → 下個月持有。價格有錯、分割沒還原或日期錯位時，排名會被少數錯值主導。
+**決策規則**：只看當時在 S&P 500 名單裡的公司，過去 12 個月（不含最近 1 個月）含息報酬排前 20% → 下個月持有。價格有錯、分割沒還原或日期錯位時，排名會被少數錯值主導。
 
 ## 決策 SQL
 ```sql
-WITH m AS (SELECT DISTINCT ON (security_id, date_trunc('month', trade_date)) security_id, date_trunc('month', trade_date)::date AS month, close * total_return_factor AS v FROM pop.us_history_daily WHERE price_check = 'ok' ORDER BY security_id, date_trunc('month', trade_date), trade_date DESC), r AS (SELECT security_id, month, lag(v) OVER w / lag(v, 12) OVER w - 1 AS past, lead(v) OVER w / v - 1 AS next_month FROM m WINDOW w AS (PARTITION BY security_id ORDER BY month)), g AS (SELECT month, ntile(5) OVER (PARTITION BY month ORDER BY past) AS bucket, next_month FROM r WHERE past IS NOT NULL AND next_month IS NOT NULL) SELECT bucket, count(*) AS stock_months, round(avg(next_month)::numeric, 4) AS average_next_month FROM g GROUP BY 1 ORDER BY 1
+WITH m AS (SELECT DISTINCT ON (security_id, date_trunc('month', trade_date)) security_id, trade_date, date_trunc('month', trade_date)::date AS month, close * total_return_factor AS v FROM pop.us_history_daily WHERE price_check = 'ok' ORDER BY security_id, date_trunc('month', trade_date), trade_date DESC), r AS (SELECT security_id, trade_date, month, lag(v) OVER w / lag(v, 12) OVER w - 1 AS past, lag(month, 12) OVER w AS first_month, lead(v) OVER w / v - 1 AS next_month FROM m WINDOW w AS (PARTITION BY security_id ORDER BY month)), g AS (SELECT r.month, ntile(5) OVER (PARTITION BY r.month ORDER BY r.past) AS bucket, r.next_month FROM r WHERE r.past IS NOT NULL AND r.first_month = r.month - INTERVAL '12 months' AND EXISTS (SELECT 1 FROM pop.sp500_membership s WHERE s.security_id = r.security_id AND s.start_date <= r.trade_date AND (s.end_date IS NULL OR s.end_date > r.trade_date))) SELECT bucket, count(next_month) AS stock_months, round(avg(next_month)::numeric, 4) AS average_next_month FROM g GROUP BY 1 ORDER BY 1
 ```
 
 ## 斷言（每句回傳違規列，0 列 = PASS）
@@ -86,6 +86,8 @@ WITH k AS (SELECT trade_date, row_number() OVER (ORDER BY trade_date) AS i FROM 
 ```
 
 ## 已知限制
+- 決策的母體是每月最後交易日當時的成分股。781 家是「曾經或後來」在指數裡的公司，不過濾的話，最好那一組的月報酬會高估約 0.8 個百分點（2.00% 對 1.16%）。
+- 下個月整月都沒有價格的公司，算排名但不算報酬。報酬從當月最後交易日收盤起算，真的下單是隔天。
 - C2 只比仍在交易的公司：COHR、META、P 的代號後來換了公司，同代號不是同一家。
 - BELFA 每天常只成交幾百股，33 天的收盤價和 Yahoo 差 0.2% 到 4%。另有 5 天差 0.2% 到 0.8%，5 天兩邊成交量差很多（多半是 Yahoo 為 0），都不在 C2 的範圍。
 - 已下市的公司沒有第二個來源，價格只能由 C3、C4、C6、C8 檢查。
@@ -96,4 +98,4 @@ WITH k AS (SELECT trade_date, row_number() OVER (ORDER BY trade_date) AS i FROM 
 
 | 日期 | 結果 | 紀錄 | 說明 |
 | --- | --- | --- | --- |
-| 2027-01-02 | 7／8 PASS | [run](../runs/2027-01-02_Q199_r166.md) | 第 166 輪：新題第一次執行 |
+| 2027-01-02 | 7／8 PASS | [run](../runs/2027-01-02_Q199_r166.md) | 第 166 輪：新題第一次執行；審查後修正決策 SQL（只用當時的成分股），斷言結果不變 |
