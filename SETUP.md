@@ -288,7 +288,7 @@ p.setup_schedules()
 
 **美股日線與估值不排程，需要時手動更新**（`pipeline.MANUAL_SEEDS`：`us_stock_update_list`）。先執行 `tools/sec_update.py download`，再執行 `tools/us_price_update.py download`（約 7 分鐘），最後補 seed；做法見 [`db/poc/README.md`](db/poc/README.md#us_stock_update_list)。資料來自 Yahoo Finance，只供自己的研究，不得散布。
 
-**美股全上市清單應該每天下載，但預設沒有啟用**（`pipeline.MANUAL_SEEDS`：`us_listed_check_list`）。SEC 不保留舊版本，漏掉的日子補不回來；啟用步驟見 [`db/poc/README.md`](db/poc/README.md#us_listed_check_list)。快照存在 `~/.local/share/twstock_api/us_listed`（可用 `US_LISTED_DIR` 改），不是快取。
+**美股全上市清單要一直開著排程**（`us_listed_check_list`）。SEC 不保留舊版本，漏掉的日子補不回來；一天只請求 SEC 一次，需要 `SEC_USER_AGENT`。只啟用這一張的做法見 [`db/poc/README.md`](db/poc/README.md#us_listed_check_list)。
 
 **登記工廠名錄不排程，每月手動保存一份**（`pipeline.MANUAL_SEEDS`：`factory_registry_snapshot_list`）。上游只有現況，漏掉的月份之後補不回來；做法見 [`db/poc/README.md`](db/poc/README.md#factory_registry_snapshot_list)。快照存在 `~/.local/share/twstock_api/factory_registry`（可用 `FACTORY_REGISTRY_DIR` 改），不是快取，刪掉就無法重新下載，換電腦時要一起搬。
 

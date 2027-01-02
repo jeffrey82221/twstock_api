@@ -92,7 +92,7 @@ UPSTREAM_GROUP=comtrade RUN_UPSTREAM_CONTRACT_TESTS=1 pytest tests/upstream/ -m 
 
 ### SEC EDGAR 的即時測試需要聯絡資訊
 
-SEC 要求程式在 User-Agent 附聯絡方式。CI 從 repository secret `SEC_USER_AGENT` 讀取，只傳給 `sec` 與 `sec-annual` 組；來自 fork 的 PR 沒有這個值，這些 contract 與 live view 測試會略過並標示 `NOT VERIFIED`，不算驗證通過。三個 job 平常合計約 17 次請求；`SEC_MAX_REQUESTS` 強制上限分別是 7、4、9 次（含重試），合計不超過 20 次，超過就失敗，每個 job 最後會印出實際次數。CI 只讀 NVDA 與 Apple 的少量文件，準確度在本機抽樣檢查。本機設定後（環境變數或 `envs/.env`）用 8 次請求：
+SEC 要求程式在 User-Agent 附聯絡方式。CI 從 repository secret `SEC_USER_AGENT` 讀取，只傳給 `sec`、`sec-annual` 與 `sec-listed` 組；來自 fork 的 PR 沒有這個值，這些 contract 與 live view 測試會略過並標示 `NOT VERIFIED`，不算驗證通過。四個 job 平常合計約 18 次請求；`SEC_MAX_REQUESTS` 強制上限分別是 7、4、2、9 次（含重試），合計不超過 22 次，超過就失敗，每個 job 最後會印出實際次數。CI 只讀 NVDA 與 Apple 的少量文件，準確度在本機抽樣檢查。本機設定後（環境變數或 `envs/.env`）用 8 次請求：
 
 ```bash
 UPSTREAM_GROUP=sec RUN_UPSTREAM_CONTRACT_TESTS=1 pytest tests/upstream/ -m upstream_contract -q
@@ -268,7 +268,7 @@ uvicorn app.main:app --host 0.0.0.0 --port 5000
 - `GET /api/us-history/securities/{symbol}/prices?as_of=YYYY-MM-DD&days=` 美股日線，**含已下市的公司**（2018-01-02 到 2026-01-28）。`symbol` 是 `as_of` 當天的代號，也可以給 `security_id`。只讀本機已建立的資料
 - `GET /api/us-history/sp500?as_of=YYYY-MM-DD` 某一天的 S&P 500 成分股（1996 年起）與當時的股價
 - `GET /api/us-history/updates` 本機已建立的更新清單；`GET /api/us-history/updates/{security_id}/prices?obtained_date=YYYY-MM-DD`、`GET /api/us-history/sp500/updates/{obtained_date}` 一次更新的內容。都不會呼叫上游
-- `GET /api/us-listed/securities?as_of=YYYY-MM-DD&exchange=` 美股全上市證券清單（SEC 代號檔的每日快照）；`GET /api/us-listed/securities/{ticker}?as_of=YYYY-MM-DD` 代號對照 CIK 與異動；`GET /api/us-listed/checks`、`GET /api/us-listed/checks/{obtained_date}` 每天的統計與異動。都不會呼叫 SEC
+- `GET /api/us-listed/checks/{obtained_date}` 美股全上市證券清單（SEC 代號檔）：即時讀一次 SEC，**只接受今天**（台北），其他日期回 503。過去的清單查 Postgres 的 `pop.us_listed_security`
 - `GET /api/market-derivatives-summary?date=YYYY-MM-DD` 臺股期貨（TX）近月行情與全市場未平倉、臺指選擇權（TXO）買賣權成交量／未平倉與 Put/Call 比（TAIFEX 公布值＋本服務由逐履約價行情計算的 `pcr_volume`／`pcr_oi`）、三大法人期貨／選擇權未平倉（TAIFEX）；最早 `date=1998-07-21`，非交易日回溯最多 14 天並以 `data_date` 標示
 - `GET /api/taiwan-vix-estimate?date=YYYY-MM-DD` 臺指 VIX **試算值，非期交所官方 TAIWAN VIX**：Cboe VIX 公式、TXO 近月與次近月每日結算價，附兩個月份、剩餘天數、履約價數、遠期價格來源；算不出來時 `vix_estimate=null` 並附原因；最早 `date=2001-12-24`；`available_date` 是交易日的次一日曆日，查今天只回前一交易日
 - `GET /api/ohlcv?stk_code=XXXX&from=YYYY-MM-DD&to=YYYY-MM-DD` 日 K OHLCV 行情（上市 + 上櫃整合，智能切換）：≤ 7 天範圍逐日拉全市場 payload（MI_INDEX / dailyQuotes）+ 磁碟 cache；> 7 天逐月拉單股整月 payload（STOCK_DAY / tradingStock）。TPEx 上游「張 / 仟元」已對齊到「股 / 元」。
@@ -389,9 +389,9 @@ Swagger UI: http://localhost:5000/docs
   - **發布時間有錯**：CNBC、Benzinga 比原文早 4–5 小時，SeekingAlpha 推估也是，已修正；證據與殘餘誤差見 [`db/poc/README.md`](db/poc/README.md#finnhub_news)。
   - **範圍**：[`app/finnhub_companies.csv`](app/finnhub_companies.csv) 列出 48 家建議公司，只下載指令點名的。ADR 可用，但新聞很少的公司（CHT、HIMX）一週常常只有幾則。沒有情緒分數。
 - **美股全上市證券清單**（2027-01-02 查閱與實測）：SEC [`company_tickers_exchange.json`](https://www.sec.gov/files/company_tickers_exchange.json)，欄位是 CIK、名稱、代號、交易所；[說明頁](https://www.sec.gov/search-filings/edgar-search-assistance/accessing-edgar-data)寫明定期更新，不保證正確與完整。9,390 個代號、7,769 家公司；每個代號都有 CIK，152 個沒有交易所。
-  - **只有現況**：SEC 不保留舊版本，漏掉的日子補不回來。每天存一份，第一份快照以前的日期沒有資料。檔案沒有產生時間，只記取得時間。
+  - **只有現況**：SEC 不保留舊版本，漏掉的日子補不回來。由 pg_cron 每天經 endpoint 寫進 Postgres 一次，不在本機存檔；2027-01-02 以前沒有資料。檔案沒有產生時間，只記取得時間。
   - **缺少的資料**：沒有 ETF、測試代號、財務狀態、每手股數；ETF 只收錄一部分（有 SPY、沒有 QQQ）。特別股、權證等由代號推論，另存欄位。
-  - **消失不等於下市**：只代表不在這份清單。代號數驟降、某個交易所大量消失或檔案不完整時視為失敗，不儲存。
+  - **消失不等於下市**：只代表不在這份清單。檔案明顯不完整（總數低於 8,000、Nasdaq 低於 3,000、NYSE 低於 2,200，或超過 1% 的列沒有代號或 CIK）時回 503，不寫入。和前一天相比的驟降由 Q203 檢查。
   - **不用 Nasdaq 的代號檔**：nasdaqtrader.com 的[使用條款](https://www.nasdaqtrader.com/Trader.aspx?id=CopyDisclaimMain)不允許未經書面同意就存起來日後使用。
 - **含下市公司的美股日線與 S&P 500 歷年成分股**（2026-12-31 查閱與實測）：DoltHub `post-no-preference/stocks`（CC BY-SA 4.0；日線取自 Hugging Face 副本 `siddharthmb/stocks-ohlcv`，該頁沒有寫授權）、GitHub `fja05680/sp500`（MIT）。
   - **手動更新**：`python tools/us_history_update.py download`，再 `build`。不排程、CI 不抓，repo 沒有任何一列資料；測試全部用虛構資料。
@@ -452,6 +452,11 @@ twstock_api/
 ## 版本紀錄
 
 ### 未發布 — 2027-01-02
+
+**美股全上市證券清單改成直接寫進 Postgres**
+
+- 結構化資料一律經 endpoint 進 Postgres：`GET /api/us-listed/checks/{obtained_date}` 即時讀 SEC，pg_cron 每天寫入一次。移除本機存檔、`tools/us_listed_update.py`、Mac 排程範本，以及只讀本機檔案的 3 個端點。
+- db/poc：`us_listed_security`（每天的整份清單）取代 `us_listed_change`；`us_listed_check` 不再有和前一天比較的欄位。`raw_us_listed_check` 的 SQL 不變，已存的 2027-01-02 保留。
 
 **新增美股全上市證券清單的每日快照**
 

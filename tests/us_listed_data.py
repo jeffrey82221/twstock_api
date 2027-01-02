@@ -23,14 +23,10 @@ def body(rows, fields=src.FIELDS) -> bytes:
     return json.dumps({"fields": list(fields), "data": rows}).encode()
 
 
-def at(day: str, clock: str = "08:10") -> datetime:
-    return datetime.fromisoformat(f"{day}T{clock}:00+08:00")
+def at(day: str, clock: str = "08:10:00") -> datetime:
+    return datetime.fromisoformat(f"{day}T{clock}+08:00")
 
 
-def fill_store(monkeypatch) -> dict[str, int]:
-    """Store DAYS; returns the rows that every view must have."""
+def small_lists(monkeypatch) -> None:
     monkeypatch.setattr(src, "MIN_ROWS", 1)
-    monkeypatch.setattr(src, "MAX_DROP", 0.9)
-    for day, rows in DAYS.items():
-        src.store(body(rows), at(day))
-    return {"us_listed_check_list": 3, "raw_us_listed_check": 3, "us_listed_check": 3, "us_listed_change": 9 + 0 + 9}
+    monkeypatch.setattr(src, "MIN_ON_EXCHANGE", {"Nasdaq": 1, "NYSE": 1})

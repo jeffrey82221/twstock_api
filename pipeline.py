@@ -37,7 +37,6 @@ MANUAL_SEEDS = frozenset({
     'factory_registry_snapshot_list',   # one row per month at most (a new registry snapshot)
     'openfun_company_list',             # OpenFun company registry, one request per company; refreshed only when research needs it
     'finnhub_news_update_list',         # reads only what tools/finnhub_update.py has downloaded; personal use only
-    'us_listed_check_list',             # reads only what tools/us_listed_update.py has stored
     'us_history_update_list',           # reads only what tools/us_history_update.py has built
     'sp500_update_list',                # same
     'us_stock_update_list',             # reads only what tools/us_price_update.py has downloaded; personal research only

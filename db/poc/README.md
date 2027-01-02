@@ -319,7 +319,7 @@ ESTIMATE_OBSERVE_MINUTES=60 .venv/bin/python db/poc/scripts/estimate_seed_fill_a
 138. [us_listed_check_list](#us_listed_check_list)
 139. [raw_us_listed_check](#raw_us_listed_check)
 140. [us_listed_check](#us_listed_check)
-141. [us_listed_change](#us_listed_change)
+141. [us_listed_security](#us_listed_security)
 
 ---
 
@@ -3209,34 +3209,30 @@ WHERE m.start_date <= DATE '2024-06-03' AND (m.end_date IS NULL OR m.end_date > 
 
 ## us_listed_check_list
 
-- **上游 SQL**：無（DAG 根節點 seed，rule 2 例外，同 `us_history_update_list`）
-- **HTTP API endpoint**：[`/api/us-listed/checks`](../../app/main.py)（`app/us_listed_source.py`，SEC 的 `company_tickers_exchange.json`）。只讀本機已保存的快照，不打 SEC。
-- **設計理念（rule 11）**：一次請求涵蓋全市場，所以母體是「讀到清單的日子」。內容沒變的日子也有一列，和漏掉的日子分得開。
-- **邊界（rule 13）**：SEC 不保留舊版本，漏掉的日子不產生列，也不用後來的清單回填。
-- **手動更新**：`python tools/us_listed_update.py download`（一次請求、約 0.5 MB、數秒，需要 `SEC_USER_AGENT`），再用 `crawl_insert_filtered` 補這張 seed（`filters: {}`）。同一個台北日重跑不會再送請求。先前存下的檔案用 `import 檔案 --obtained-at 時間` 匯入，必須由舊到新。
-- **啟用每日下載**（預設沒有啟用；部署並經使用者同意後才做）：
-  1. 把 [`tools/us_listed_daily.plist.example`](../../tools/us_listed_daily.plist.example) 複製成 `~/Library/LaunchAgents/local.twstock-api.us-listed.plist`，`REPO` 換成部署中的目錄，`HOME` 換成家目錄。
-  2. `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/local.twstock-api.us-listed.plist`；停用是 `launchctl bootout gui/$(id -u)/local.twstock-api.us-listed`。
-  3. 隔天用 `python tools/us_listed_update.py` 看有沒有新的一天；紀錄在 `~/Library/Logs/twstock_api_us_listed.log`。
-  4. 每日下載只存檔，不寫資料庫。資料庫什麼時候補都可以，快照不會遺失。
-- **失敗**：檔案不完整或代號驟降時不當成清單，原檔留在 `rejected/`（檔名是取得時間），當天稍後會再試。由人確認內容沒問題後，用 `import 檔案 --obtained-at 時間 --accept-drop` 由舊到新匯入，要在存下更晚的日子之前做；它會略過所有門檻，只拒絕空清單。SEC 拒絕（403、429）時全部停止，處理方式見 `app/sec_client.py`。
+- **上游 SQL**：無（DAG 根節點 seed，只產生今天一列）
+- **設計理念（rule 11）**：一次請求涵蓋全市場，所以一天一列。
+- **邊界（rule 13）**：只有今天（台北）。SEC 不保留舊版本，漏掉的日子沒有列，也不用後來的清單回填。
+- **每日寫入**：pg_cron 定時執行；當天已經有列就不再請求，所以一天只讀 SEC 一次。上游失敗時不寫入，`job_control.seed_failure` 從 10 分鐘開始拉長間隔重試。電腦或 Docker 沒開時不會執行，當天再開就會補上。
+- **只啟用這一張**（需經使用者同意）：`crawl_set_schedule`，或 `Pipeline(setup_db=False).schedule_seed_table_refresh('us_listed_check_list', period_seconds=1800, row_cnt=1)`。是否有漏：看下面「漏掉的日子」。
+- **SEC 拒絕（403、429）**時全部停止，處理方式見 `app/sec_client.py`。
 
 | 欄位 | 型別 | 中文描述 | 來源 |
 | --- | --- | --- | --- |
-| `obtained_date` | DATE | 本系統讀到清單的日期（台北時間） | `checks[].obtained_date` |
+| `obtained_date` | DATE | 讀到清單的日期（台北時間） | 執行當天 |
 
 ---
 
 ## raw_us_listed_check
 
 - **上游 SQL**：[us_listed_check_list](#us_listed_check_list)
-- **HTTP API endpoint**：`GET http://host.docker.internal:5002/api/us-listed/checks/{obtained_date}`（只讀本機資料）
-- 第一天的回應是整份清單（約 2.7 MB），之後每天只有異動。
+- **HTTP API endpoint**：`GET http://host.docker.internal:5002/api/us-listed/checks/{obtained_date}`（`app/us_listed_source.py`，即時讀 SEC 的 `company_tickers_exchange.json`，只接受今天）
+- **不可刪列**：過去的日期無法重抓。重建這張表或下游之前，先用 `pop_maintenance.pin_seed_responses` 放回已存的回應，做完再 `unpin_responses`。沒有放回時 endpoint 回 503，重建失敗、舊表保留。
+- 2027-01-02 是舊格式：整份清單在 `changes[]`，之後在 `securities[]`。
 
 | 欄位 | 型別 | 中文描述 | 來源 |
 | --- | --- | --- | --- |
 | `obtained_date` | DATE | 同 seed | `us_listed_check_list` |
-| `us_listed_check` | JSONB | endpoint 回傳整包 JSON（統計與 `changes[]`） | `custom.http_get_content(url)` |
+| `us_listed_check` | JSONB | endpoint 回傳整包 JSON（統計與整份清單） | `custom.http_get_content(url)` |
 
 ---
 
@@ -3244,48 +3240,52 @@ WHERE m.start_date <= DATE '2024-06-03' AND (m.end_date IS NULL OR m.end_date > 
 
 - **上游 SQL**：[raw_us_listed_check](#raw_us_listed_check)
 - **HTTP API endpoint**：無（純 JSON 攤平）
-- 主鍵 `obtained_date`。看清單新不新、有沒有漏掉的日子、缺多少欄位。
+- 主鍵 `obtained_date`。看清單新不新、缺多少欄位。
 - **PIT**：`available_date` = 取得日。SEC 的檔案沒有產生時間。
 
 | 欄位 | 型別 | 中文描述 | 來源 JSON 路徑 |
 | --- | --- | --- | --- |
 | `obtained_date` / `available_date` | DATE | 取得日、可用日（相同） | seed、`available_date` |
 | `obtained_at` | TEXT | 取得時間（台北，ISO 8601） | `obtained_at` |
-| `list_date` / `is_new_list` | DATE / BOOLEAN | 這份內容第一次出現的日期、是否和前一次不同 | `list_date`、`is_new_list` |
-| `list_sha256` | TEXT | 排序後內容的 SHA-256 | `list_sha256` |
-| `previous_date` / `missed_days` | DATE / INTEGER | 前一次讀到的日期、中間漏掉幾天（第一天是 0） | `previous_date`、`missed_days` |
-| `ticker_count` / `company_count` | INTEGER | 代號數、公司（CIK）數 | `ticker_count`、`company_count` |
-| `added_count` / `changed_count` / `removed_count` | INTEGER | 新增、改變（名稱、交易所或推論的種類）、消失的代號數 | 同名 |
+| `list_sha256` | TEXT | 排序後內容的 SHA-256；和前一天相同就是沒有變 | `list_sha256` |
+| `ticker_count` / `company_count` | INTEGER | 代號數、公司（CIK）數 | 同名 |
 | `missing_cik` / `missing_ticker` / `duplicate_rows` | INTEGER | 沒有收錄的列數與原因 | 同名 |
 | `missing_name` / `missing_exchange` | INTEGER | 有收錄，但沒有名稱或交易所 | 同名 |
 | `exchanges` | JSONB | 各交易所的代號數，`none` 是沒有填 | `exchanges` |
 
+漏掉的日子：
+
+```sql
+SELECT before + 1 AS missed_from, obtained_date - 1 AS missed_to FROM (
+  SELECT obtained_date, lag(obtained_date) OVER (ORDER BY obtained_date) AS before FROM pop.us_listed_check
+) AS x WHERE obtained_date - before > 1;
+```
+
 ---
 
-## us_listed_change
+## us_listed_security
 
 - **上游 SQL**：[raw_us_listed_check](#raw_us_listed_check)
 - **HTTP API endpoint**：無（純 JSON 攤平）
-- 主鍵 `(obtained_date, ticker, cik)`。只存異動：第一天每個代號一列（`first`），之後每個異動一列。
-- **某日 D 的清單**：
+- 主鍵 `(obtained_date, ticker, cik)`。每天的整份清單，一天約 9,400 列、0.8 MB（加上 raw 約 1.1 MB）。
+- **PIT**：可用日就是 `obtained_date`。某日 D 的清單取 `obtained_date <= D` 最新的那一天；D 早於 2027-01-02 時沒有資料，不可改用後來的清單。
+- **串接**：代號會換公司用，請用 `cik` 加日期。股別用連字號（`BRK-B`），其他來源的 `BRK.B` 要先換寫法。
+- **限制**：不在清單上，不等於下市。`security_kind` 是推論，空白是看不出來，不代表普通股；要看同公司的其他代號，所以原始欄位沒變時也可能改變。
+
+兩天之間的新增、消失、改變（換日期即可；前面有漏掉的日子時，實際日期可能更早）：
 
 ```sql
-SELECT ticker, cik, company_name, exchange, security_kind FROM (
-  SELECT DISTINCT ON (ticker, cik) * FROM pop.us_listed_change
-  WHERE available_date <= DATE '2027-01-05' ORDER BY ticker, cik, obtained_date DESC
-) AS latest WHERE change_type <> 'removed';
+SELECT ticker, cik,
+       CASE WHEN o.ticker IS NULL THEN 'added' WHEN n.ticker IS NULL THEN 'removed' ELSE 'changed' END AS change_type,
+       o.company_name AS old_name, n.company_name AS new_name, o.exchange AS old_exchange, n.exchange AS new_exchange
+FROM (SELECT * FROM pop.us_listed_security WHERE obtained_date = DATE '2027-01-04') AS o
+FULL JOIN (SELECT * FROM pop.us_listed_security WHERE obtained_date = DATE '2027-01-05') AS n USING (ticker, cik)
+WHERE o.ticker IS NULL OR n.ticker IS NULL OR (o.company_name, o.exchange) IS DISTINCT FROM (n.company_name, n.exchange);
 ```
 
-- **串接**：代號會換公司用，請用 `cik` 加日期。股別用連字號（`BRK-B`），其他來源的 `BRK.B` 要先換寫法。
-- **PIT**：`available_date` = 取得日。D 早於第一份快照時查不到列，不可改用後來的清單。
-- **限制**：`removed` 只代表不在這份清單，不等於下市。`security_kind`、`related_ticker` 是推論；`security_kind` 空白是看不出來，不代表普通股。
-
-| 欄位 | 型別 | 中文描述 | 來源 JSON 路徑 |
+| 欄位 | 型別 | 中文描述 | 來源 JSON 路徑（`securities[]`） |
 | --- | --- | --- | --- |
-| `obtained_date` / `available_date` | DATE | 看到異動的日期（前面有漏掉的日子時，實際日期可能更早） | seed、`changes[].available_date` |
-| `change_type` | TEXT | `first`、`added`、`changed`、`removed` | `changes[].change_type` |
-| `ticker` / `cik` | TEXT / BIGINT | 代號、SEC 登記人編號 | `changes[].ticker/cik` |
-| `company_name` / `exchange` | TEXT | 名稱、交易所（原始值；`removed` 是最後一次看到的值） | `changes[].company_name/exchange` |
-| `security_kind` / `kind_basis` | TEXT | 由代號推論的種類與依據 | `changes[].security_kind/kind_basis` |
-| `previous_company_name` / `previous_exchange` / `previous_security_kind` | TEXT | `changed` 之前的值。種類看同公司的其他代號推論，所以原始欄位沒變時也可能改變 | 同名 |
-| `related_ticker` | TEXT | 推論為改代號時的另一個代號 | `changes[].related_ticker` |
+| `obtained_date` | DATE | 取得日，也是可用日 | seed |
+| `ticker` / `cik` | TEXT / BIGINT | 代號、SEC 登記人編號 | `ticker`、`cik` |
+| `company_name` / `exchange` | TEXT | 名稱、交易所（原始值） | `company_name`、`exchange` |
+| `security_kind` / `kind_basis` | TEXT | 由代號推論的種類與依據 | `security_kind`、`kind_basis` |

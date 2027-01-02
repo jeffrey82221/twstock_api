@@ -1,58 +1,44 @@
-"""The US listed routes: status codes and response models, on an invented store. They never send a request."""
+"""GET /api/us-listed/checks/{obtained_date}. The list is invented; nothing is sent to the SEC."""
 import pytest
 from fastapi.testclient import TestClient
 
-from app import icchain, main, sec_client, us_listed_source as src
-from tests.us_listed_data import GONE, NEXT, at, fill_store
+from app import main, sec_client, us_listed_source as src
+from tests.us_listed_data import FIRST, at, body, small_lists
 
-ROOT = "/api/us-listed"
+URL = "/api/us-listed/checks/"
 
 
 @pytest.fixture
 def client(monkeypatch):
-    async def nothing(*args, **kwargs):
-        return None
-
-    async def refuse(*args, **kwargs):
-        raise AssertionError("the API must not ask the SEC")
-
-    monkeypatch.setattr(icchain, "ensure_loaded", nothing)
-    monkeypatch.setattr(sec_client, "fetch", refuse)
-    monkeypatch.setattr(src, "taipei_now", lambda: at("2026-03-08"))
+    small_lists(monkeypatch)
+    monkeypatch.setattr(src, "taipei_now", lambda: at("2026-03-02"))
     with TestClient(main.app) as c:
         yield c
 
 
-def test_empty_store(client):
-    assert client.get(f"{ROOT}/checks").json()["count"] == 0
-    assert client.get(f"{ROOT}/securities").status_code == 404 and "none has been obtained" in client.get(f"{ROOT}/securities").text
+def sec(monkeypatch, result):
+    async def fetch(url, **_):
+        if isinstance(result, Exception):
+            raise result
+        return result
+    monkeypatch.setattr(sec_client, "fetch", fetch)
 
 
-def test_list_and_ticker(client, monkeypatch):
-    fill_store(monkeypatch)
-    whole = client.get(f"{ROOT}/securities").json()
-    assert (whole["count"], whole["available_date"], whole["as_of"], whole["days_old"]) == (10, "2026-03-06", "2026-03-08", 2)
-    assert client.get(f"{ROOT}/securities", params={"exchange": "nyse"}).json()["count"] == 3
-    assert client.get(f"{ROOT}/securities", params={"as_of": "2026-03-02", "exchange": "none"}).json()["items"][0]["ticker"] == "QGNX"
-    for day, cik in (("2026-03-05", GONE), ("2026-03-06", NEXT)):
-        assert client.get(f"{ROOT}/securities/QGON", params={"as_of": day}).json()["items"][0]["cik"] == cik
-    missing = client.get(f"{ROOT}/securities/QNOT")
-    assert missing.status_code == 200 and missing.json()["reason"] == "never_in_list"
+def test_today(client, monkeypatch):
+    sec(monkeypatch, body(FIRST))
+    got = client.get(URL + "2026-03-02").json()
+    assert got["ticker_count"] == len(got["securities"]) == 9 and got["available_date"] == "2026-03-02"
+    assert [s["exchange"] for s in got["securities"] if s["ticker"] == "QGNX"] == [None]
 
 
-@pytest.mark.parametrize("path, params, status", [
-    ("/securities", {"as_of": "2026-03-01"}, 404), ("/securities/QALF", {"as_of": "2026-03-01"}, 404),
-    ("/securities", {"as_of": "2026-03-09"}, 400), ("/securities/QALF", {"as_of": "x"}, 422),
-    ("/checks/2026-03-04", {}, 404), ("/checks/x", {}, 422)])
-def test_refusals(client, monkeypatch, path, params, status):
-    fill_store(monkeypatch)
-    assert client.get(ROOT + path, params=params).status_code == status
+@pytest.mark.parametrize("day, result", [
+    ("2026-03-01", body(FIRST)), ("2026-03-03", body(FIRST)), ("2026-03-02", body([])), ("2026-03-02", b"<html>"),
+    ("2026-03-02", sec_client.SecNotFound("HTTP 404")), ("2026-03-02", sec_client.SecBlocked("HTTP 403")), ("2026-03-02", sec_client.SecNotConfigured("no contact"))])
+def test_every_failure_is_a_503(client, monkeypatch, day, result):
+    """custom.insert_seed and custom.prefetch store a 4xx as `no data`: that would lose the day for good."""
+    sec(monkeypatch, result)
+    assert client.get(URL + day).status_code == 503
 
 
-def test_checks(client, monkeypatch):
-    fill_store(monkeypatch)
-    checks = client.get(f"{ROOT}/checks").json()["checks"]
-    assert [(c["obtained_date"], c["missed_days"], c["is_new_list"]) for c in checks] == \
-        [("2026-03-02", 0, True), ("2026-03-03", 0, False), ("2026-03-06", 2, True)]
-    one = client.get(f"{ROOT}/checks/2026-03-06").json()
-    assert one["change_count"] == len(one["changes"]) == 9 and (one["added_count"], one["changed_count"], one["removed_count"]) == (4, 2, 3)
+def test_there_is_no_endpoint_for_earlier_lists(client):
+    assert client.get("/api/us-listed/securities").status_code == client.get("/api/us-listed/checks").status_code == 404

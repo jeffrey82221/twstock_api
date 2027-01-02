@@ -565,10 +565,14 @@ def test_sec_filing_document_contract():
 
 
 def test_sec_ticker_list_contract():
-    from app import sec_edgar_source as sec
+    import json
+
+    from app import sec_edgar_source as sec, us_listed_source
 
     table = _sec_json(sec.TICKERS_URL)
-    assert table["fields"] == ["cik", "name", "ticker", "exchange"] and len(table["data"]) > 5000
+    assert table["fields"] == ["cik", "name", "ticker", "exchange"]
+    rows, left_out = us_listed_source.parse(json.dumps(table).encode())
+    us_listed_source.check_complete(rows, left_out)
     listed = {row[0] for row in table["data"]}
     gone = [r.ticker for r in sec.scope().values() if r.note != "predecessor" and r.cik not in listed]
     assert len(gone) <= 10, f"no longer listed, update {sec.SCOPE_FILE.name}: {gone}"
