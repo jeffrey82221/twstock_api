@@ -314,12 +314,14 @@ ESTIMATE_OBSERVE_MINUTES=60 .venv/bin/python db/poc/scripts/estimate_seed_fill_a
 133. [raw_sp500](#raw_sp500)
 134. [sp500_membership](#sp500_membership)
 135. [sp500_change](#sp500_change)
-136. [sp500_company_list](#sp500_company_list)
-137. [sec_financial_missing](#sec_financial_missing)
-138. [us_listed_check_list](#us_listed_check_list)
-139. [raw_us_listed_check](#raw_us_listed_check)
-140. [us_listed_check](#us_listed_check)
-141. [us_listed_change](#us_listed_change)
+136. [sp500_company_version_list](#sp500_company_version_list)
+137. [raw_sp500_company](#raw_sp500_company)
+138. [sp500_company](#sp500_company)
+139. [sec_financial_missing](#sec_financial_missing)
+140. [us_listed_check_list](#us_listed_check_list)
+141. [raw_us_listed_check](#raw_us_listed_check)
+142. [us_listed_check](#us_listed_check)
+143. [us_listed_change](#us_listed_change)
 
 ---
 
@@ -2130,7 +2132,7 @@ ESTIMATE_OBSERVE_MINUTES=60 .venv/bin/python db/poc/scripts/estimate_seed_fill_a
   - `note = sic`：在 Nasdaq 或 NYSE 上市、2024 或 2025 年營收至少 5 億美元，而且 SIC 是電子硬體業（3357、3570–3577、3651–3679 的電子類、3825、3827、5045、5065）。清單來自 SEC 的 `company_tickers_exchange.json`、XBRL `frames` 與 `submissions`。
   - `note = named`：SIC 或營收門檻篩不到、但和台灣供應鏈有關的公司，人工點名：雲端、汽車、零售通路、鞋服、工具機具、電信、電力設備、EDA，以及台灣公司的 ADR（TSM、UMC、ASX、HIMX、SIMO）。
   - 這是「可能相關」的範圍，不代表有供應關係。增減公司只改這個檔案，再下載一次。
-- **另加 S&P 500 成分股**：[`app/sp500_ciks.csv`](../../app/sp500_ciks.csv) 是 2019 年起的成分股（含已下市、改名、改組），兩份清單合計約 770 家。這些公司**只有財報與申報清單**，股價、估值、台灣公司提及、年報文字仍只做上面那 220 家。用 `python tools/sec_update.py download --sp500` 下載，約 650 家、260 MB 流量、5 分鐘；對照方式見 [sp500_company_list](#sp500_company_list)。
+- **另加 S&P 500 成分股**：[`app/sp500_ciks.csv`](../../app/sp500_ciks.csv) 是 2019 年起的成分股（含已下市、改名、改組），兩份清單合計約 770 家。這些公司**只有財報與申報清單**，股價、估值、台灣公司提及、年報文字仍只做上面那 220 家。用 `python tools/sec_update.py download --sp500` 下載，約 650 家、260 MB 流量、5 分鐘；對照方式見 [sp500_company](#sp500_company)。
 - **不排程**（`pipeline.MANUAL_SEEDS`）。補資料的順序：
   1. `python tools/sec_update.py` 看有多少公司要下載；`download` 下載。第一次 658 次請求、約 2.5 分鐘（2026-12-26 實測，每秒最多 5 次），之後每次 440 次。
   2. **等下載全部完成**再補這張 seed。清單在資料庫有 1 小時 http 快取，下載前查過的話要等快取過期或用 `http_cache_evict` 清掉。
@@ -3144,15 +3146,43 @@ WHERE m.start_date <= DATE '2022-06-08' AND (m.end_date IS NULL OR m.end_date > 
 
 ---
 
-## sp500_company_list
+## sp500_company_version_list
 
 - **上游 SQL**：無（DAG 根節點 seed，rule 2 例外，同 `sec_update_list`）
-- **HTTP API endpoint**：[`/api/sec/index-companies`](../../app/main.py)（內容是 [`app/sp500_ciks.csv`](../../app/sp500_ciks.csv)，只讀本機）
+- **HTTP API endpoint**：[`/api/sec/index-companies`](../../app/main.py) 的 `version`
+- 只有一列：[`app/sp500_ciks.csv`](../../app/sp500_ciks.csv) 目前的版本。對照表有合理的空值（仍在指數內的沒有迄日、財報不在 SEC 的沒有 `cik`），而 seed 的每一欄都是主鍵、不可為空，所以內容放在 [sp500_company](#sp500_company)。
+- **不排程**（`pipeline.MANUAL_SEEDS`）。CSV 改過後：
+  1. 用 `crawl_delete_rows` 刪掉舊版本。
+  2. 重啟 API（程式只在啟動後讀一次 CSV）。
+  3. 距離上次讀取清單 `/api/sec/index-companies` **超過一小時**再補。清單有 1 小時 http 快取，`http_cache_evict` 清不掉它（樣式要有 4 位以上數字）。太早補會存入舊版本，`sp500_company` 變成 0 列，而且不報錯。
+  4. 確認這張表只有一列，且 `sp500_company` 有資料。
+
+| 欄位 | 型別 | 中文描述 | 來源 |
+| --- | --- | --- | --- |
+| `version` | TEXT | 對照表的版本，內容改了就不同 | `version` |
+
+---
+
+## raw_sp500_company
+
+- **上游 SQL**：[sp500_company_version_list](#sp500_company_version_list)
+- **HTTP API endpoint**：`GET http://host.docker.internal:5002/api/sec/index-companies?version={version}`（只讀本機；不是目前的版本回 404，存成 NULL）
+
+| 欄位 | 型別 | 中文描述 | 來源 |
+| --- | --- | --- | --- |
+| `version` | TEXT | 同 seed | `sp500_company_version_list` |
+| `sp500_company` | JSONB | endpoint 回傳整包 JSON（`items[]`） | `custom.http_get_content(url)` |
+
+---
+
+## sp500_company
+
+- **上游 SQL**：[raw_sp500_company](#raw_sp500_company)
+- **HTTP API endpoint**：無（純 JSON 攤平）；內容是 [`app/sp500_ciks.csv`](../../app/sp500_ciks.csv)
 - **用途**：把 [sp500_membership](#sp500_membership) 的代號接到 [sec_financial](#sec_financial) 的 `cik`。代號會被別的公司再次使用（`IR` 在 2020-03-02 前後是兩家），一定要連日期一起對。
-- 主鍵 `(symbol, cik, valid_from)`。2027-01-02 共 703 列、653 個 CIK；同一代號同一天只對到一家。範圍是 2019-01-01 起的成分股。
+- 主鍵 `(symbol, cik, valid_from, version)`，平常只有一個版本。2027-01-02 共 703 列、653 個 CIK；同一代號同一天只對到一家。範圍是 2019-01-01 起的成分股。
 - **改組**：換了控股公司就換 CIK（Disney 2019、BlackRock 2024、Exxon Mobil 2026 等 10 家）。改組前的列 `basis = 'predecessor'`，期末在 `valid_to` 以前的數字仍然有效，要一起取。之後的不可取：它可能以子公司的身分繼續申報，例如 Apache 到 2024 年，封面股數是 1,000 股。
 - **不在 SEC 的**：First Republic 與 Signature Bank 沒有控股公司，財報交給 FDIC，`cik` 是 NULL。
-- **不排程**（`pipeline.MANUAL_SEEDS`）。CSV 改過要先用 `crawl_delete_rows` 刪掉舊列再補。
 
 某日 D 的成分股與當時已公開的最新總資產（換科目即可；流量科目另外限定 `period_type`）：
 
@@ -3161,7 +3191,7 @@ SELECT m.symbol, f.value, f.period_end, f.available_date
 FROM pop.sp500_membership m
 LEFT JOIN LATERAL (
     SELECT s.value, s.period_end, s.available_date
-    FROM pop.sp500_company_list c
+    FROM pop.sp500_company c
     JOIN pop.sec_financial s ON s.cik = c.cik
     WHERE c.symbol = m.symbol
       AND COALESCE(c.valid_from, DATE '1900-01-01') <= DATE '2024-06-03'
@@ -3182,7 +3212,7 @@ WHERE m.start_date <= DATE '2024-06-03' AND (m.end_date IS NULL OR m.end_date > 
 | `valid_from` / `valid_to` | DATE | 對應的起日與迄日（不含）；起日 NULL 是 2019 年以前，迄日 NULL 是至今 | `items[].valid_from/valid_to` |
 | `basis` | TEXT | 怎麼確認：`ticker_and_name` SEC 現行代號與名稱、`name` 名稱或曾用名稱、`delisting_notice` Form 25 下市申報、`predecessor` 改組前、`not_at_sec` | `items[].basis` |
 | `evidence` | TEXT | SEC 的公司名稱，或申報的表格與編號 | `items[].evidence` |
-| `first_filing_date` / `last_filing_date` | DATE | 補資料當時，本機有數字的第一份與最新一份定期報告 | `items[].first_filing_date/last_filing_date` |
+| `version` | TEXT | 對照表的版本 | `raw_sp500_company.version` |
 
 ---
 

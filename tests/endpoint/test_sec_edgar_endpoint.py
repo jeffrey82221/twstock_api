@@ -84,6 +84,8 @@ def test_index_companies(client):
     body = client.get("/api/sec/index-companies").json()
     assert [(i["symbol"], i["cik"], i["first_filing_date"], i["last_filing_date"]) for i in body["items"]] == [
         ("EXDV", 1, "2025-05-28", "2026-05-20"), ("BANK", None, None, None)]
+    assert client.get("/api/sec/index-companies", params={"version": body["version"]}).json() == body
+    assert client.get("/api/sec/index-companies", params={"version": "old"}).status_code == 404
     missing = client.get(f"{UPDATES}/1/financials", params={"obtained_date": "2026-12-26"}).json()["missing"]
     assert {(m["metric"], m["reason"], m["report_count"]) for m in missing} == {(m, "not_tagged", 5) for m in src.ITEMS}
 

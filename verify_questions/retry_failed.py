@@ -106,6 +106,7 @@ RAW = {
     "raw_us_stock_valuation": ("us_stock_valuation", "us_stock_update_list", {"symbol": "symbol", "obtained_date": "obtained_date"}),
     "raw_us_history_price": ("us_history_price", "us_history_update_list", {"security_id": "security_id", "obtained_date": "obtained_date"}),
     "raw_sp500": ("sp500", "sp500_update_list", {"obtained_date": "obtained_date"}),
+    "raw_sp500_company": ("sp500_company", "sp500_company_version_list", {"version": "version"}),
     "raw_us_listed_check": ("us_listed_check", "us_listed_check_list", {"obtained_date": "obtained_date"}),
     "raw_factory_registry": ("factory_registry", "factory_registry_snapshot_list", {"available_date": "available_date"}),
     "raw_market_material_info": ("material_info", "market_material_info_day_list", {"spoke_date": "spoke_date"}),
