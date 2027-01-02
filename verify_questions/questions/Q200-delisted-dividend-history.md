@@ -99,15 +99,15 @@ SELECT count(*) FROM (VALUES ('HD', DATE '2021-12-01', 1.65), ('F', DATE '2025-0
 SELECT security_id, trade_date, dividend, dividend_listed, dividend_basis FROM pop.us_history_daily WHERE (dividend IS NOT NULL OR dividend_listed IS NOT NULL) AND NOT coalesce(CASE dividend_basis WHEN 'listed' THEN dividend = dividend_listed WHEN 'confirmed' THEN dividend = dividend_listed WHEN 'second_source' THEN dividend > 0 WHEN 'split_basis' THEN dividend > 0 AND dividend <> dividend_listed WHEN 'duplicate' THEN dividend IS NULL AND dividend_listed > 0 WHEN 'not_paid' THEN dividend IS NULL AND dividend_listed > 0 END, FALSE)
 ```
 
-### C8 accuracy — 沒有 Yahoo 可比的公司，分割前最後一筆股利等於公司公告的金額（ODFL、TECH、WRB）
+### C8 accuracy — 沒有 Yahoo 可比的公司，分割前後的股利等於公司公告、當天股數基準的金額（ODFL、TECH、WRB、TJX）
 ```sql
--- 出處：Old Dominion 2024-02、Bio-Techne 2022-10 的 8-K 附件，W. R. Berkley 2022-02-25 新聞稿，取得於 2027-01-02
-SELECT g.symbol, g.ex_date FROM (VALUES ('ODFL', DATE '2024-03-05', 0.52), ('TECH', DATE '2022-11-10', 0.32), ('WRB', DATE '2022-03-08', 0.13)) AS g(symbol, ex_date, amount) LEFT JOIN pop.us_history_daily h ON h.symbol = g.symbol AND h.trade_date = g.ex_date WHERE h.dividend IS NULL OR abs(h.dividend - g.amount) > 0.005
+-- 出處：Old Dominion 2024-02、Bio-Techne 2022-10 的 8-K 附件，W. R. Berkley 2022-02-25 新聞稿（以上是分割前的股利）；TJX 2018 年公告（分割前 0.39，分割後除息，依公告換成 0.195）。取得於 2027-01-02
+SELECT g.symbol, g.ex_date FROM (VALUES ('ODFL', DATE '2024-03-05', 0.52), ('TECH', DATE '2022-11-10', 0.32), ('WRB', DATE '2022-03-08', 0.13), ('TJX', DATE '2018-11-14', 0.195)) AS g(symbol, ex_date, amount) LEFT JOIN pop.us_history_daily h ON h.symbol = g.symbol AND h.trade_date = g.ex_date WHERE h.dividend IS NULL OR abs(h.dividend - g.amount) > 0.005
 ```
 
 可比對列數：
 ```sql
-SELECT count(*) FROM (VALUES ('ODFL', DATE '2024-03-05', 0.52), ('TECH', DATE '2022-11-10', 0.32), ('WRB', DATE '2022-03-08', 0.13)) AS g(symbol, ex_date, amount) JOIN pop.us_history_daily h ON h.symbol = g.symbol AND h.trade_date = g.ex_date
+SELECT count(*) FROM (VALUES ('ODFL', DATE '2024-03-05', 0.52), ('TECH', DATE '2022-11-10', 0.32), ('WRB', DATE '2022-03-08', 0.13), ('TJX', DATE '2018-11-14', 0.195)) AS g(symbol, ex_date, amount) JOIN pop.us_history_daily h ON h.symbol = g.symbol AND h.trade_date = g.ex_date
 ```
 
 ## 已知限制
