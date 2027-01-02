@@ -29,6 +29,7 @@ LIVE_SQL_RULES: list[tuple[str, str]] = [
     ("sec", r"^(raw_)?sec_"),                  # needs SEC_USER_AGENT; skipped as NOT VERIFIED without it
     ("finnhub", r"finnhub"),                   # needs FINNHUB_API_KEY; skipped as NOT VERIFIED without it
     ("us-history", r"us_history|sp500"),       # files are downloaded by hand: synthetic data (tests/us_history_data.py)
+    ("us-listed", r"us_listed"),               # the SEC list is not downloaded for it: synthetic data (tests/us_listed_data.py)
     ("us-stock", r"us_stock"),                 # Yahoo is never read in CI: synthetic data (tests/us_stock_data.py)
     ("us-macro", r"us_macro"),
     ("factory", r"factory"),

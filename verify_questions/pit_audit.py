@@ -211,6 +211,11 @@ PIT_REGISTRY: dict[str, dict] = {
         rule="available_date＝交易日的隔天（美股收盤是台灣隔天凌晨，app/pit.py us_close_available_date）；上游更正的版本從取得日起算。"
              "open…close 是當天實際成交價；split_factor、total_return_factor 只含當天以前的事件，不隨之後的分割改變",
         raw="raw_us_stock_price", endpoint="/us-stock/updates"),
+    "us_listed_check": dict(kind="event_key", event="obtained_date", known="available_date", known_src="column",
+        rule="available_date＝本系統取得 SEC 清單的日期（上游只有現況、檔案沒有產生時間）", raw="raw_us_listed_check", endpoint="/us-listed/checks"),
+    "us_listed_change": dict(kind="event_key", event="obtained_date", known="available_date", known_src="column",
+        rule="同 us_listed_check；查詢取每個 (ticker, cik) 在 available_date ≤ T 的最新一列，去掉 removed。第一份快照以前沒有資料，不可回填",
+        raw="raw_us_listed_check", endpoint="/us-listed/checks"),
     "us_history_daily": dict(kind="event_key", event="trade_date", known="available_date", known_src="column",
         rule="同 us_stock_daily：available_date＝交易日的隔天，更正的版本從取得日起算；兩個因子只含當天以前的事件。"
              "return_status = dividend_gap 是事後才看得出來的品質標記，不可當訊號",
