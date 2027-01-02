@@ -265,6 +265,9 @@ uvicorn app.main:app --host 0.0.0.0 --port 5000
 - `GET /api/us-stock/companies/{symbol}/prices?as_of=YYYY-MM-DD&days=` 美股日線：開高低收、成交量、股利、分割，附當天**實際成交價**、以 `as_of` 為基準的分割調整價與含息還原價。217 家公司與 14 檔 ETF，最早 1962-01-02。只讀本機已下載的資料；還沒下載回 503。**限自己的研究，不得散布**
 - `GET /api/us-stock/companies/{symbol}/valuation?as_of=YYYY-MM-DD` 美股每日市值、本益比（近四季）、股價淨值比、股價營收比，只用當時已公開的 SEC 財報；算不出來是 `null` 並附原因。ETF 沒有估值（404）
 - `GET /api/us-stock/updates` 本機已下載的更新清單；`GET /api/us-stock/updates/{symbol}/prices|valuation?obtained_date=YYYY-MM-DD` 一個代號在某一天取得的內容。都不會呼叫 Yahoo
+- `GET /api/us-history/securities/{symbol}/prices?as_of=YYYY-MM-DD&days=` 美股日線，**含已下市的公司**（2018-01-02 到 2026-01-28）。`symbol` 是 `as_of` 當天的代號，也可以給 `security_id`。只讀本機已建立的資料
+- `GET /api/us-history/sp500?as_of=YYYY-MM-DD` 某一天的 S&P 500 成分股（1996 年起）與當時的股價
+- `GET /api/us-history/updates` 本機已建立的更新清單；`GET /api/us-history/updates/{security_id}/prices?obtained_date=YYYY-MM-DD`、`GET /api/us-history/sp500/updates/{obtained_date}` 一次更新的內容。都不會呼叫上游
 - `GET /api/market-derivatives-summary?date=YYYY-MM-DD` 臺股期貨（TX）近月行情與全市場未平倉、臺指選擇權（TXO）買賣權成交量／未平倉與 Put/Call 比（TAIFEX 公布值＋本服務由逐履約價行情計算的 `pcr_volume`／`pcr_oi`）、三大法人期貨／選擇權未平倉（TAIFEX）；最早 `date=1998-07-21`，非交易日回溯最多 14 天並以 `data_date` 標示
 - `GET /api/taiwan-vix-estimate?date=YYYY-MM-DD` 臺指 VIX **試算值，非期交所官方 TAIWAN VIX**：Cboe VIX 公式、TXO 近月與次近月每日結算價，附兩個月份、剩餘天數、履約價數、遠期價格來源；算不出來時 `vix_estimate=null` 並附原因；最早 `date=2001-12-24`；`available_date` 是交易日的次一日曆日，查今天只回前一交易日
 - `GET /api/ohlcv?stk_code=XXXX&from=YYYY-MM-DD&to=YYYY-MM-DD` 日 K OHLCV 行情（上市 + 上櫃整合，智能切換）：≤ 7 天範圍逐日拉全市場 payload（MI_INDEX / dailyQuotes）+ 磁碟 cache；> 7 天逐月拉單股整月 payload（STOCK_DAY / tradingStock）。TPEx 上游「張 / 仟元」已對齊到「股 / 元」。
@@ -383,6 +386,11 @@ Swagger UI: http://localhost:5000/docs
   - **截斷**：一次最多 250 則，只留最新的，沒有提示。程式把期間縮到單日；NVDA 這類公司單日也會超過，會標示出來。
   - **發布時間有錯**：CNBC、Benzinga 比原文早 4–5 小時，SeekingAlpha 推估也是，已修正；證據與殘餘誤差見 [`db/poc/README.md`](db/poc/README.md#finnhub_news)。
   - **範圍**：[`app/finnhub_companies.csv`](app/finnhub_companies.csv) 列出 48 家建議公司，只下載指令點名的。ADR 可用，但新聞很少的公司（CHT、HIMX）一週常常只有幾則。沒有情緒分數。
+- **含下市公司的美股日線與 S&P 500 歷年成分股**（2026-12-31 查閱與實測）：DoltHub `post-no-preference/stocks`（CC BY-SA 4.0；日線取自 Hugging Face 副本 `siddharthmb/stocks-ohlcv`，該頁沒有寫授權）、GitHub `fja05680/sp500`（MIT）。
+  - **手動更新**：`python tools/us_history_update.py download`，再 `build`。不排程、CI 不抓，repo 沒有任何一列資料；測試全部用虛構資料。
+  - **沒有上游 contract 測試**：檔案固定版本、只在本機手動下載，CI 不連線；三個來源刻意登記在 `tests/ci_coverage_baseline.json` 的 `untested`。
+  - **日線副本停在 2026-01-28**。之後要補，得直接查 DoltHub 的 `ohlcv` 表，這次沒有做。
+  - **已知缺漏**：8 個交易日整天沒有資料、4 天的收盤價是前一天的、約 2% 的股利沒有列出、破產公司停牌後的損失不在價格裡。都有標記或寫在 [`db/poc/README.md`](db/poc/README.md#us_history_daily)，沒有補值。
 - **美股日線股價**（2026-12-27 查閱與實測）：Yahoo Finance，經 [`yfinance`](https://github.com/ranaroussi/yfinance)。免費、免金鑰。
   - **使用限制**：Yahoo 的 robots.txt 是 `Disallow: /`，yfinance 說明只供個人研究。repo 擁有者已知悉並決定（2026-12-27）只為自己的研究抓到本機：不排程、CI 不抓、不得散布，這個服務不可以公開；repo、PR、CI log 都沒有實際股價。
   - **手動更新**：`python tools/us_price_update.py download`，一次一個代號、間隔 1 秒，231 個約 7 分鐘。遇到限流、封鎖或連續 3 次失敗就全部停止，由人確認後才執行 `clear-block`。
@@ -435,6 +443,15 @@ twstock_api/
 ```
 
 ## 版本紀錄
+
+### 未發布 — 2026-12-31
+
+**新增含下市公司的美股日線與 S&P 500 歷年成分股**
+
+- 新增 `GET /api/us-history/...` 5 個端點；`tools/us_history_update.py` 手動下載與建立。
+- 程式：`app/us_history_files.py`（下載）、`app/us_history_source.py`（辨認公司、因子、成分股、保存），查證過的事實在 `app/us_history_renames.csv`、`us_history_events.csv`、`us_history_endings.csv`。
+- db/poc：`us_history_update_list` → `raw_us_history_price` → `us_history_daily`、`us_history_security`；`sp500_update_list` → `raw_sp500` → `sp500_membership`、`sp500_change`；不排程，不改既有 SQL。
+- 測試：`tests/source/test_us_history_source.py`、`tests/endpoint/test_us_history_endpoint.py`、`tests/sql/test_us_history_sql.py`，以及 CI 的 `us-history` 組，全部是虛構資料。
 
 ### v0.0.27 — 2026-12-28
 

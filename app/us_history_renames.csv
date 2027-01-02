@@ -1,0 +1,59 @@
+old_symbol,new_symbol,change_date,basis
+PCLN,BKNG,2018-02-27,S&P 500 list
+HCN,WELL,2018-02-28,S&P 500 list
+CBG,CBRE,2018-03-19,S&P 500 list
+LUK,JEF,2018-05-24,S&P 500 list
+PX,LIN,2018-10-31,Praxair holders got one Linde plc share each
+KORS,CPRI,2019-01-02,S&P 500 list
+FOX,TFCF,2019-03-19,S&P 500 list
+FOXA,TFCFA,2019-03-19,S&P 500 list
+DWDP,DD,2019-06-03,S&P 500 list
+HRS,LHX,2019-07-01,S&P 500 list
+TMK,GL,2019-08-08,S&P 500 list
+UBNT,UI,2019-08-20,Ubiquiti changed its symbol
+BHGE,BKR,2019-10-18,S&P 500 list
+HCP,PEAK,2019-11-05,S&P 500 list
+SYMC,NLOK,2019-11-05,S&P 500 list
+CBS,VIAC,2019-12-05,S&P 500 list
+BBT,TFC,2019-12-09,S&P 500 list
+JEC,J,2019-12-10,S&P 500 list
+GSAH,VRT,2020-02-10,the shell company became Vertiv
+GDI,IR,2020-03-02,Gardner Denver took the name and symbol Ingersoll Rand
+IR,TT,2020-03-02,S&P 500 list; first day in the price file
+ARNC,HWM,2020-04-01,S&P 500 list
+UTX,RTX,2020-04-03,S&P 500 list
+ERI,CZR,2020-07-21,Eldorado Resorts took the name Caesars Entertainment
+CTL,LUMN,2020-09-18,S&P 500 list
+MYL,VTRS,2020-11-17,S&P 500 list
+AAXN,AXON,2021-01-26,Axon Enterprise changed its symbol
+CCIV,LCID,2021-07-26,the shell company became Lucid
+LB,BBWI,2021-08-03,S&P 500 list
+COG,CTRA,2021-10-04,S&P 500 list
+WLTW,WTW,2022-01-10,Willis Towers Watson changed its symbol
+VIAC,PARA,2022-02-17,S&P 500 list
+HFC,DINO,2022-03-15,HollyFrontier became HF Sinclair
+ADS,BFH,2022-04-04,Alliance Data Systems took the name Bread Financial
+DISCA,WBD,2022-04-11,Discovery took the name Warner Bros. Discovery
+BLL,BALL,2022-05-10,S&P 500 list
+FB,META,2022-06-09,S&P 500 list
+ANTM,ELV,2022-06-28,S&P 500 list
+IIVI,COHR,2022-09-08,II-VI took the name Coherent
+NLOK,GEN,2022-11-08,S&P 500 list
+FBHS,FBIN,2022-12-15,S&P 500 list
+PKI,RVTY,2023-05-16,S&P 500 list
+FISV,FI,2023-06-07,S&P 500 list
+RE,EG,2023-07-10,S&P 500 list
+AMOT,ALNT,2023-08-23,Allied Motion took the name Allient
+ABC,COR,2023-08-30,S&P 500 list
+WWE,TKO,2023-09-12,WWE holders got one TKO share each
+CDAY,DAY,2024-02-01,S&P 500 list
+PEAK,DOC,2024-03-04,S&P 500 list
+FLT,CPAY,2024-03-25,S&P 500 list
+GPS,GAP,2024-08-22,Gap changed its symbol
+CHK,EXE,2024-10-02,Chesapeake Energy took the name Expand Energy
+SGH,PENG,2024-10-15,SMART Global took the name Penguin Solutions
+SQ,XYZ,2025-01-21,Block changed its symbol
+PARA,PSKY,2025-08-08,S&P 500 list
+FI,FISV,2025-11-11,S&P 500 list
+MMC,MRSH,2026-01-14,S&P 500 list
+NANO,ONTO,2019-10-28,Nanometrics took the name Onto Innovation

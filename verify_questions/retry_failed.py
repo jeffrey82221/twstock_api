@@ -104,6 +104,8 @@ RAW = {
                          {"symbol": "symbol", "news_month": "news_month", "obtained_date": "obtained_date"}),
     "raw_us_stock_price": ("us_stock_price", "us_stock_update_list", {"symbol": "symbol", "obtained_date": "obtained_date"}),
     "raw_us_stock_valuation": ("us_stock_valuation", "us_stock_update_list", {"symbol": "symbol", "obtained_date": "obtained_date"}),
+    "raw_us_history_price": ("us_history_price", "us_history_update_list", {"security_id": "security_id", "obtained_date": "obtained_date"}),
+    "raw_sp500": ("sp500", "sp500_update_list", {"obtained_date": "obtained_date"}),
     "raw_factory_registry": ("factory_registry", "factory_registry_snapshot_list", {"available_date": "available_date"}),
     "raw_market_material_info": ("material_info", "market_material_info_day_list", {"spoke_date": "spoke_date"}),
     # 同上：NULL 是沒有 Token、被限流或上游失敗（503）。
@@ -177,21 +179,25 @@ def failed_keys(cur, raw: str, include_not_found: bool = False) -> list[dict]:
     return [dict(zip(names, row)) for row in cur.fetchall()]
 
 
-def group_by_stock(rows: list[dict]) -> dict:
-    """依股票分批；沒有股票代號的 seed（大盤估值）整批一組，key 是 None。"""
+def fixed_keys(keys) -> list[str]:
+    """同一批必須相同的 seed 鍵：最後一個以外的全部，加上股票代號。"""
+    names = list(keys)
+    return [c for c in names if c == "stk_code" or c != names[-1]]
+
+
+def group_rows(rows: list[dict]) -> dict:
+    """分批：每批只有最後一個 seed 鍵不同。delete_seed_rows 的各欄是獨立的 IN，兩欄都有好幾個值時會連
+    沒有失敗的交叉組合（甲公司的日期 2）一起刪掉，而 reinsert 只補回失敗的列。只有一個鍵的 seed 整批一組，key 是 ()。"""
     groups: dict = defaultdict(list)
     for r in rows:
-        groups[r.get("stk_code")].append(r)
+        groups[tuple(str(r[c]) for c in fixed_keys(r))].append(r)
     return groups
 
 
-def retry_filters(keys: dict, code, chunk: list[dict]) -> dict:
-    """delete_seed_rows 的 filters：有股票代號時鎖定那檔，其餘 seed 鍵用 IN 清單。"""
-    filters = {"stk_code": code} if "stk_code" in keys else {}
-    for c in keys:
-        if c != "stk_code":
-            filters[c] = [str(r[c]) for r in chunk]
-    return filters
+def retry_filters(keys: dict, chunk: list[dict]) -> dict:
+    """delete_seed_rows 的 filters：這批相同的鍵鎖定一個值，最後一個鍵用 IN 清單。"""
+    fixed = fixed_keys(keys)
+    return {c: str(chunk[0][c]) if c in fixed else [str(r[c]) for r in chunk] for c in keys}
 
 
 def reinsert(conn, seed: str, rows: list[dict]) -> int:
@@ -238,10 +244,10 @@ def main() -> None:
             print(f"{raw}: on demand only (README §8.4), not retried; name it to retry", flush=True)
             continue
         fixed = failed = 0
-        for code, group in group_by_stock(rows).items():
+        for code, group in group_rows(rows).items():
             for i in range(0, len(group), args.batch):
                 chunk = group[i:i + args.batch]
-                filters = retry_filters(keys, code, chunk)
+                filters = retry_filters(keys, chunk)
                 out = pop_maintenance.delete_seed_rows(conn, pipeline, seed, filters, dry_run=False)
                 if out.get("result") != "deleted":
                     print(f"  {code} {filters}: delete {out.get('result')} {out.get('reason', '')}", flush=True)

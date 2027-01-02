@@ -4,6 +4,7 @@ PR #85 自查：大盤估值在 MI_QFIIS 失敗或空日檔時回 502、註解�
 沒有登記在 RAW，失敗列永遠不會重打。
 """
 import importlib.util
+import itertools
 import re
 from pathlib import Path
 
@@ -42,12 +43,25 @@ def test_seed_without_stock_code_is_one_batch():
     rf = _load()
     keys = rf.RAW["raw_market_valuation_summary"][2]
     rows = [{"valuation_date": "2026-11-05"}, {"valuation_date": "2026-12-05"}]
-    groups = rf.group_by_stock(rows)
-    assert list(groups) == [None]
-    assert rf.retry_filters(keys, None, groups[None]) == {"valuation_date": ["2026-11-05", "2026-12-05"]}
+    groups = rf.group_rows(rows)
+    assert list(groups) == [()]
+    assert rf.retry_filters(keys, groups[()]) == {"valuation_date": ["2026-11-05", "2026-12-05"]}
     stock_keys = rf.RAW["raw_sbl_history"][2]
-    assert rf.retry_filters(stock_keys, "2330", [{"stk_code": "2330", "month_start_date": "2026-11-05"}]) == {
+    assert rf.retry_filters(stock_keys, [{"stk_code": "2330", "month_start_date": "2026-11-05"}]) == {
         "stk_code": "2330", "month_start_date": ["2026-11-05"]}
+
+
+def test_a_batch_deletes_only_failed_rows():
+    """各欄的 IN 是獨立條件：(AAA, 日期1)、(BBB, 日期2) 放同一批會連 (AAA, 日期2) 一起刪掉，而且不會補回。"""
+    rf = _load()
+    for raw, (_col, _seed, keys) in rf.RAW.items():
+        rows = [{c: f"{c}{(n >> i) & 1}" for i, c in enumerate(keys)} for n in (0, 2 ** len(keys) - 1, 1)][:2 ** len(keys)]
+        deleted = []
+        for group in rf.group_rows(rows).values():
+            values = [v if isinstance(v, list) else [v] for v in rf.retry_filters(keys, group).values()]
+            deleted += [dict(zip(keys, x)) for x in itertools.product(*values)]
+        unique = [dict(x) for x in {tuple(r.items()) for r in rows}]
+        assert sorted({tuple(d.items()) for d in deleted}) == sorted(tuple(r.items()) for r in unique), raw
 
 
 def test_derived_registry_matches_poc_sql():

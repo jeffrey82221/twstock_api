@@ -23,7 +23,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pathlib import Path
 
-from . import comtrade_source, factory_registry_source, finmind_news_source, finnhub_news_source, foreign_ownership_source, icchain, institutional_source, mops_financial_analysis, mops_material_info_source, mops_quarterly_financials, ohlcv_source, openfun_announcements_source, openfun_company_source, sec_annual_filings, sec_edgar_source, sec_filing_text, sec_text_search, taifex_source, taiwan_vix_estimate, twse_sbl_source, us_macro_source, us_price_source, us_trade_source, us_valuation, valuation_source
+from . import comtrade_source, factory_registry_source, finmind_news_source, finnhub_news_source, foreign_ownership_source, icchain, institutional_source, mops_financial_analysis, mops_material_info_source, mops_quarterly_financials, ohlcv_source, openfun_announcements_source, openfun_company_source, sec_annual_filings, sec_edgar_source, sec_filing_text, sec_text_search, taifex_source, taiwan_vix_estimate, twse_sbl_source, us_history_source, us_macro_source, us_price_source, us_trade_source, us_valuation, valuation_source
 from .request_deadline import run_with_deadline, shared
 from .errors import UpstreamQuotaError
 from .sources import UpstreamFetchError
@@ -59,6 +59,11 @@ from .schemas import (
     UsTradeChangeListResponse,
     UsTradeChangesResponse,
     UsTradeSeriesResponse,
+    Sp500Response,
+    Sp500UpdateResponse,
+    UsHistoryPricesResponse,
+    UsHistoryUpdateListResponse,
+    UsHistoryUpdatePricesResponse,
     UsStockPricesResponse,
     UsStockUpdateListResponse,
     UsStockUpdatePricesResponse,
@@ -1414,6 +1419,68 @@ def api_us_stock_update_prices(symbol: str = _UsSymbol, obtained_date: date = Qu
          summary="美股：一次更新的估值與財報依據", description="ETF 沒有估值，兩個清單都是空的。" + _US_STOCK_UPDATE_NOTE)
 def api_us_stock_update_valuation(symbol: str = _UsSymbol, obtained_date: date = Query(..., description="取得日。")):
     return _us_stock(symbol, lambda s: us_valuation.get_update(s, obtained_date))
+
+
+_US_HISTORY_NOTES = (
+    "**上游**：股價、分割、股利來自 DoltHub `post-no-preference/stocks`（CC BY-SA 4.0；日線取自 Hugging Face 上的副本 `siddharthmb/stocks-ohlcv`），"
+    "成分股來自 GitHub `fja05680/sp500`（MIT）。**只讀本機已下載的檔案，不打上游**；更新用 `python tools/us_history_update.py`。\n\n"
+    "**範圍**：2018 年以後曾是 S&P 500 成分股的公司，加 `us-stock` 的代號，**含已下市的**；2018-01-02 到 2026-01-28。\n\n"
+    "**代號不是公司**：FB 後來是 META，COHR 前後是兩家公司。請用 `security_id` 串接歷史。\n\n"
+    "**已知缺漏**：8 個交易日整天沒有資料、4 天的收盤價是前一天的（`price_check = stale_close`）、約 2% 的股利沒有列出（找得出來的標 `dividend_gap`）。"
+    "破產公司停牌後的損失不在價格裡。\n\n"
+)
+
+
+def _us_history(read, as_of: date | None = None):
+    if as_of is not None and as_of > us_history_source.taipei_today():
+        raise HTTPException(status_code=400, detail="as_of must not be after today (Asia/Taipei)")
+    try:
+        return read()
+    except us_history_source.NoData as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    except us_history_source.NotBuilt as exc:
+        raise HTTPException(status_code=503, detail=str(exc))
+
+
+@app.get("/api/us-history/securities/{symbol}/prices", response_model=UsHistoryPricesResponse, tags=["US History"],
+         summary="美股日線（含下市公司）", description=(
+             "`as_of` 當天（台北時間）可得的最近 `days` 個交易日，由新到舊。`symbol` 是 `as_of` 當天的代號，也可以給 `security_id`；"
+             "當天沒有人使用時，回傳最後一家用過它的公司。\n\n" + _US_HISTORY_NOTES +
+             "**狀態碼**：沒有這個代號，或當時還沒有價格 → 404；日期在未來 → 400；還沒建立 → 503。"))
+def api_us_history_prices(
+    symbol: str = ApiPath(..., description="代號或 `security_id`，例：`TWTR`、`FB-20180102`。"),
+    as_of: date | None = Query(None, description="查詢日（`YYYY-MM-DD`，台北時間），預設今天。"),
+    days: int = Query(30, ge=1, le=20000, description="最多回傳幾個交易日。"),
+):
+    day = as_of or us_history_source.taipei_today()
+    return _us_history(lambda: us_history_source.get_prices(symbol.strip().upper(), day, days), day)
+
+
+@app.get("/api/us-history/sp500", response_model=Sp500Response, tags=["US History"],
+         summary="S&P 500：某一天的成分股與股價", description=(
+             "`as_of` 當天的成分股（1996-01-02 起），附當天可得的最後一筆股價（2018 年起）。沒有存活者偏差：已下市的公司也在內。\n\n" + _US_HISTORY_NOTES +
+             "**狀態碼**：早於 1996-01-02 → 404；日期在未來 → 400；還沒建立 → 503。"))
+def api_us_history_sp500(as_of: date | None = Query(None, description="查詢日（`YYYY-MM-DD`，台北時間），預設今天。")):
+    day = as_of or us_history_source.taipei_today()
+    return _us_history(lambda: us_history_source.get_sp500(day), day)
+
+
+@app.get("/api/us-history/updates", response_model=UsHistoryUpdateListResponse, tags=["US History"],
+         summary="美股歷史：本機已建立的更新", description="`db/poc/us_history_update_list.sql`、`sp500_update_list.sql` 讀它。\n\n" + _US_HISTORY_NOTES)
+def api_us_history_updates():
+    return us_history_source.list_updates()
+
+
+@app.get("/api/us-history/updates/{security_id}/prices", response_model=UsHistoryUpdatePricesResponse, tags=["US History"],
+         summary="美股歷史：一次更新的股價", description="值取自 `/api/us-history/updates`；該日沒有更新回 404。\n\n" + _US_HISTORY_NOTES)
+def api_us_history_update_prices(security_id: str = ApiPath(..., description="證券，例：`FB-20180102`。"), obtained_date: date = Query(..., description="取得日。")):
+    return _us_history(lambda: us_history_source.get_update(security_id, obtained_date))
+
+
+@app.get("/api/us-history/sp500/updates/{obtained_date}", response_model=Sp500UpdateResponse, tags=["US History"],
+         summary="S&P 500：一次更新的成分股期間與異動", description="值取自 `/api/us-history/updates` 的 `sp500_updates`；該日沒有更新回 404。\n\n" + _US_HISTORY_NOTES)
+def api_us_history_sp500_update(obtained_date: date = ApiPath(..., description="取得日。")):
+    return _us_history(lambda: us_history_source.get_sp500_update(obtained_date))
 
 
 _MATERIAL_INFO_NOTES = (
