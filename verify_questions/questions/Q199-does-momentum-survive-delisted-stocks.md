@@ -2,7 +2,7 @@
 id: Q199
 title: 把已下市的公司算進去，過去一年漲最多的股票接下來還會贏嗎？
 strategy: 動能
-status: failing
+status: passing
 stocks: []
 window: {since: 2018-01-02, until: 2026-01-28}
 pop_tables: [us_history_daily, us_stock_daily, sp500_membership]
@@ -99,3 +99,4 @@ WITH k AS (SELECT trade_date, row_number() OVER (ORDER BY trade_date) AS i FROM 
 | 日期 | 結果 | 紀錄 | 說明 |
 | --- | --- | --- | --- |
 | 2027-01-02 | 7／8 PASS | [run](../runs/2027-01-02_Q199_r166.md) | 第 166 輪：新題第一次執行；審查後修正決策 SQL（只用當時的成分股），斷言結果不變 |
+| 2027-01-02 | 8／8 PASS | [run](../runs/2027-01-02_Q199_r167.md) | 第 167 輪：I089 部署後重跑，3 天都已標示 |

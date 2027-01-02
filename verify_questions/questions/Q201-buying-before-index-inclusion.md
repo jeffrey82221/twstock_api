@@ -84,3 +84,4 @@ SELECT 'sp500_change' AS t, max(change_date) AS latest, max(obtained_date) AS ob
 | 日期 | 結果 | 紀錄 | 說明 |
 | --- | --- | --- | --- |
 | 2027-01-02 | 7／7 PASS | [run](../runs/2027-01-02_Q201_r166.md) | 第 166 輪：新題第一次執行；審查後修正決策 SQL（補上正報酬比例和全期合計），斷言結果不變 |
+| 2027-01-02 | 7／7 PASS | [run](../runs/2027-01-02_Q201_r167.md) | 第 167 輪：重新載入後重跑 |

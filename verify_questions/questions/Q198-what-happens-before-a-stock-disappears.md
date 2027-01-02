@@ -80,3 +80,4 @@ SELECT security_id, end_status FROM (SELECT DISTINCT ON (security_id) security_i
 | 日期 | 結果 | 紀錄 | 說明 |
 | --- | --- | --- | --- |
 | 2027-01-02 | 6／6 PASS | [run](../runs/2027-01-02_Q198_r166.md) | 第 166 輪：新題第一次執行 |
+| 2027-01-02 | 6／6 PASS | [run](../runs/2027-01-02_Q198_r167.md) | 第 167 輪：重新載入後重跑 |
