@@ -86,3 +86,4 @@ SELECT security_id AS who FROM pop.raw_us_history_price WHERE us_history_price I
 | 日期 | 結果 | 紀錄 | 說明 |
 | --- | --- | --- | --- |
 | 2027-01-02 | 8／8 PASS | [run](../runs/2027-01-02_Q197_r166.md) | 第 166 輪：新題第一次執行；審查後修正決策 SQL（只算正常的價格），斷言結果不變 |
+| 2027-01-02 | 8／8 PASS | [run](../runs/2027-01-02_Q197_r167.md) | 第 167 輪：重新載入後重跑 |

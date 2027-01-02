@@ -2,7 +2,7 @@
 id: Q200
 title: 用歷史日線算高股息策略，股利有沒有漏、金額對不對？
 strategy: 股利
-status: failing
+status: passing
 stocks: []
 window: {since: 2018-01-02, until: 2026-01-28}
 pop_tables: [us_history_daily, us_stock_daily]
@@ -94,10 +94,26 @@ SELECT g.symbol, g.ex_date FROM (VALUES ('HD', DATE '2021-12-01', 1.65), ('F', D
 SELECT count(*) FROM (VALUES ('HD', DATE '2021-12-01', 1.65), ('F', DATE '2025-02-18', 0.30), ('QCOM', DATE '2018-12-06', 0.62)) AS g(symbol, ex_date, amount) JOIN pop.us_history_daily h ON h.symbol = g.symbol AND h.trade_date = g.ex_date
 ```
 
+### C7 consistency — 股利和上游原值不同時都有依據
+```sql
+SELECT security_id, trade_date, dividend, dividend_listed, dividend_basis FROM pop.us_history_daily WHERE (dividend IS NOT NULL OR dividend_listed IS NOT NULL) AND NOT coalesce(CASE dividend_basis WHEN 'listed' THEN dividend = dividend_listed WHEN 'confirmed' THEN dividend = dividend_listed WHEN 'second_source' THEN dividend > 0 WHEN 'split_basis' THEN dividend > 0 AND dividend <> dividend_listed WHEN 'duplicate' THEN dividend IS NULL AND dividend_listed > 0 WHEN 'not_paid' THEN dividend IS NULL AND dividend_listed > 0 END, FALSE)
+```
+
+### C8 accuracy — 沒有 Yahoo 可比的公司，分割前最後一筆股利等於公司公告的金額（ODFL、TECH、WRB）
+```sql
+-- 出處：Old Dominion 2024-02、Bio-Techne 2022-10 的 8-K 附件，W. R. Berkley 2022-02-25 新聞稿，取得於 2027-01-02
+SELECT g.symbol, g.ex_date FROM (VALUES ('ODFL', DATE '2024-03-05', 0.52), ('TECH', DATE '2022-11-10', 0.32), ('WRB', DATE '2022-03-08', 0.13)) AS g(symbol, ex_date, amount) LEFT JOIN pop.us_history_daily h ON h.symbol = g.symbol AND h.trade_date = g.ex_date WHERE h.dividend IS NULL OR abs(h.dividend - g.amount) > 0.005
+```
+
+可比對列數：
+```sql
+SELECT count(*) FROM (VALUES ('ODFL', DATE '2024-03-05', 0.52), ('TECH', DATE '2022-11-10', 0.32), ('WRB', DATE '2022-03-08', 0.13)) AS g(symbol, ex_date, amount) JOIN pop.us_history_daily h ON h.symbol = g.symbol AND h.trade_date = g.ex_date
+```
+
 ## 已知限制
 - 股利先換成 T 的股數基準再加總。一年內配息不到 3 次，或有任何一天報酬標示不正常的公司不排名。
-- I088 修好前，漏標的股利仍會讓排名出錯。
-- 只有 229 檔同時有兩個來源，已下市的公司沒有對照。
+- C1～C3 的對照是 Yahoo，而股利的修正也用了 Yahoo，所以它們檢查的是修正有沒有套用。獨立的對照是 C6、C8 的公司公告。
+- 只有 229 檔同時有兩個來源，已下市的公司沒有對照，`dividend_basis` 標成 `listed`。
 - 資料到 2026-01-28 為止，來源之後沒有更新。紀錄只寫通過與否，不放價格。
 
 ## 歷次結果
@@ -105,3 +121,4 @@ SELECT count(*) FROM (VALUES ('HD', DATE '2021-12-01', 1.65), ('F', DATE '2025-0
 | 日期 | 結果 | 紀錄 | 說明 |
 | --- | --- | --- | --- |
 | 2027-01-02 | 1／6 PASS | [run](../runs/2027-01-02_Q200_r166.md) | 第 166 輪：新題第一次執行；審查後修正決策 SQL（改用 T 的股價、取前 20%），斷言結果不變 |
+| 2027-01-02 | 8／8 PASS | [run](../runs/2027-01-02_Q200_r167.md) | 第 167 輪：I088 部署後重跑；新增 C7（修正有依據）、C8（公司公告） |
