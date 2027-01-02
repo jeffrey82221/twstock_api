@@ -653,7 +653,7 @@ seed 的 INSERT 要求**所有欄位 NOT NULL**（[`pipeline.py` `_build_seed_in
 | `finnhub_news_update_list` | `symbol` | `obtained_date`、`news_month` | `raw_finnhub_news`、`finnhub_news`、`finnhub_news_day` | Finnhub（只讀本機已下載的資料；補爬不打 Finnhub）。**紀錄只寫通過／失敗與違規列數，不寫新聞內容、公司則數或衍生結果**（條款） |
 | `us_stock_update_list` | `symbol` | `obtained_date` | `raw_us_stock_price`、`raw_us_stock_valuation`、`us_stock_daily`、`us_stock_coverage`、`us_stock_valuation_daily`、`us_stock_valuation_basis` | Yahoo Finance（只讀本機已下載的資料；補爬不打 Yahoo）。**紀錄只寫通過／失敗與違規列數，不寫股價與估值** |
 | `us_history_update_list` | `security_id` | `obtained_date` | `raw_us_history_price`、`us_history_daily`、`us_history_security` | DoltHub 美股日線，含下市公司（只讀本機已建立的資料；補爬不打上游） |
-| `us_listed_check_list` | —（一天一列，`filters: {}`） | `obtained_date` | `raw_us_listed_check`、`us_listed_check`、`us_listed_change` | SEC 代號檔（只讀本機已保存的快照；補爬不打 SEC） |
+| `us_listed_check_list` | —（一天一列，`filters: {}`） | `obtained_date` | `raw_us_listed_check`、`us_listed_check`、`us_listed_security` | SEC 代號檔（一天一次請求，只有今天）。**不可刪列**：過去的日期無法重抓 |
 | `sp500_update_list` | —（一份清單一列，`filters: {}`） | `obtained_date` | `raw_sp500`、`sp500_membership`、`sp500_change` | S&P 500 歷年成分股（同上） |
 
 ### 8.3 預算與護欄
@@ -915,6 +915,17 @@ python verify_questions/retry_failed.py raw_monthly_revenue_twse --apply --inclu
 2. 確認 API 是新版、上游可用（TWSE／FinMind 沒有封鎖）。快取中毒的磁碟快取先清掉（I010）。
 3. 重建後 `pop_check_definitions` 應該沒有任何 drift。
 4. 還原（讀 mopsov 的 seed 除外，見 §8.4）：依 seed 依賴順序，把 `hidden.<seed>` 中 key 與備份相同的列分批 insert（下游 IMMV 會用新版 API 重爬）；seed 的 key 規格有改時要對應（2026-11-25 例：月營收 1 日 → 10 日、季報季末 → 公告期限）。FinMind seed 放最後。
+   **例外：`us_listed_check_list`**。`hidden` 只有今天，endpoint 也不提供過去的日期，所以資料庫是唯一的一份。第 1 步要把 `pop.raw_us_listed_check` 也複製到 `seed_backup_<日期>`，還原時先放回存下的回應，再直接 insert 日期（不經過 `hidden`），一小時內做完：
+   ```sql
+   INSERT INTO job_control.http_cache (url, status_code, content, fetched_at)
+   SELECT 'http://host.docker.internal:5002/api/us-listed/checks/' || obtained_date, 200, us_listed_check, clock_timestamp()
+   FROM seed_backup_20270102.raw_us_listed_check WHERE us_listed_check IS NOT NULL
+   ON CONFLICT (url) DO UPDATE SET status_code = 200, content = EXCLUDED.content, fetched_at = EXCLUDED.fetched_at;
+   INSERT INTO pop.us_listed_check_list
+   SELECT obtained_date FROM seed_backup_20270102.raw_us_listed_check WHERE us_listed_check IS NOT NULL
+   EXCEPT SELECT obtained_date FROM pop.us_listed_check_list;
+   ```
+   核對 `pop.raw_us_listed_check` 的列數與內容和備份相同，再刪掉這些 `http_cache`。
 5. 跑 §10.5 的 `retry_failed.py`，把還原過程中的上游失敗重爬。
 6. 重跑所有問題（指令 3 的斷言部分）與盤點（指令 1），記進 LEDGER。
 

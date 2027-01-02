@@ -122,12 +122,13 @@ jobs:
       comtrade: ${{ steps.live.outputs.comtrade }}  # same, by the comtrade group
       sec: ${{ steps.live.outputs.sec }}  # same, by the sec group
       sec-annual: ${{ steps.live.outputs.sec-annual }}  # same, by the sec-annual group
+      sec-listed: ${{ steps.live.outputs.sec-listed }}  # same, by the sec-listed group
       finnhub: ${{ steps.live.outputs.finnhub }}  # same, by the finnhub group
       factory: ${{ steps.live.outputs.factory }}  # same, by the factory group
     strategy:
       fail-fast: false
       matrix:
-        group: [us-trade, comtrade, openfun, sec, sec-annual, finnhub, us-listed, us-stock, us-history, us-macro, factory, material-info, taifex, valuation, dividend, revenue, financials, ohlcv, institutional, news, chain, company, other]
+        group: [us-trade, comtrade, openfun, sec, sec-annual, sec-listed, finnhub, us-stock, us-history, us-macro, factory, material-info, taifex, valuation, dividend, revenue, financials, ohlcv, institutional, news, chain, company, other]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -148,7 +149,7 @@ jobs:
           CENSUS_API_KEY: ${{ matrix.group == 'us-trade' && secrets.CENSUS_API_KEY || '' }}  # only the us-trade group gets it; a fork's PR never does
           COMTRADE_API_KEY: ${{ matrix.group == 'comtrade' && secrets.COMTRADE_API_KEY || '' }}  # only the comtrade group gets it; a fork's PR never does
           SEC_USER_AGENT: ${{ startsWith(matrix.group, 'sec') && secrets.SEC_USER_AGENT || '' }}  # only the sec groups get it; a fork's PR never does
-          SEC_MAX_REQUESTS: ${{ matrix.group == 'sec-annual' && '4' || '7' }}  # hard limit, retries included; with the 9 of test-upstream: 20 a run
+          SEC_MAX_REQUESTS: ${{ matrix.group == 'sec-listed' && '2' || matrix.group == 'sec-annual' && '4' || '7' }}  # hard limit, retries included; with the 9 of test-upstream: 22 a run
           SEC_CACHE_DIR: ${{ runner.temp }}/sec_cache  # the step below counts the requests in it
           FINNHUB_API_KEY: ${{ matrix.group == 'finnhub' && secrets.FINNHUB_API_KEY || '' }}  # only the finnhub group gets it; a fork's PR never does
         # exit code 5 = this group selected no tests (e.g. "other" while every view has a group)
@@ -193,7 +194,7 @@ jobs:
           CENSUS_API_KEY: ${{ matrix.group == 'us-trade' && secrets.CENSUS_API_KEY || '' }}  # only the us-trade group gets it; a fork's PR never does
           COMTRADE_API_KEY: ${{ matrix.group == 'comtrade' && secrets.COMTRADE_API_KEY || '' }}  # only the comtrade group gets it; a fork's PR never does
           SEC_USER_AGENT: ${{ matrix.group == 'sec' && secrets.SEC_USER_AGENT || '' }}  # only the sec group gets it; a fork's PR never does
-          SEC_MAX_REQUESTS: "9"  # hard limit, retries included; with the 7 + 4 of test-live-sql: 20 a run
+          SEC_MAX_REQUESTS: "9"  # hard limit, retries included; with the 7 + 4 + 2 of test-live-sql: 22 a run
           SEC_CACHE_DIR: ${{ runner.temp }}/sec_cache  # the step below counts the requests in it
           FINNHUB_API_KEY: ${{ matrix.group == 'finnhub' && secrets.FINNHUB_API_KEY || '' }}  # only the finnhub group gets it; a fork's PR never does
         # exit code 5 = this group selected no tests (e.g. "other" while every test has a group)
@@ -265,7 +266,7 @@ jobs:
   sec-live-verified:
     name: "sec live data verified"
     needs: [test-live-sql, test-upstream]
-    if: ${{ !cancelled() && needs.test-live-sql.outputs.sec == 'verified' && needs.test-live-sql.outputs.sec-annual == 'verified' && needs.test-upstream.outputs.sec == 'verified' }}
+    if: ${{ !cancelled() && needs.test-live-sql.outputs.sec == 'verified' && needs.test-live-sql.outputs.sec-annual == 'verified' && needs.test-live-sql.outputs.sec-listed == 'verified' && needs.test-upstream.outputs.sec == 'verified' }}
     runs-on: ubuntu-latest
     steps:
       - run: echo "SEC live-sql and upstream contract tests all ran against the real source and passed."

@@ -102,6 +102,7 @@ def test_setup_schedules_skips_on_demand_seeds(pipe, monkeypatch, tmp_path):
     pipe.setup_schedules()
     assert set(scheduled) == set(pipe.seed_tables) - pipeline.ON_DEMAND_SEEDS - pipeline.MANUAL_SEEDS
     assert pipeline.MANUAL_SEEDS <= set(pipe.seed_tables)
+    assert pipeline.TODAY_ONLY_SEEDS <= set(scheduled)
 
 
 def test_setup_schedules_skips_them_even_with_a_measured_config(pipe, monkeypatch, tmp_path):

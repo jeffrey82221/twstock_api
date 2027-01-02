@@ -127,6 +127,27 @@ def test_waiting_rows_are_not_picked_until_their_time(cur, monkeypatch):
         cur.execute("DROP VIEW hidden.t_list")
 
 
+@pytest.mark.parametrize("today_only", [False, True])
+def test_a_seed_with_only_today_is_tried_again_within_the_hour_however_often_it_failed(cur, monkeypatch, today_only):
+    import pipeline
+    pipe = pipeline.Pipeline(setup_db=False)
+    monkeypatch.setattr(pipe, "_get_table_columns", lambda *_: ["k", "d"])
+    monkeypatch.setattr(pipeline, "TODAY_ONLY_SEEDS", frozenset({"t_list"} if today_only else ()))
+    cur.execute("CREATE SCHEMA IF NOT EXISTS hidden; CREATE OR REPLACE VIEW hidden.t_list AS SELECT k, DATE '2026-01-05' AS d FROM public.answers")
+    try:
+        answers(cur, a=DOWN)
+        for _ in range(5):
+            fill(cur)
+        answers(cur, a=OK)
+        tick = pipe._build_seed_tick_sql("t_list")[-1]
+        for minutes, goes_in in ((40, False), (55, today_only)):
+            cur.execute("UPDATE job_control.seed_failure SET next_retry_at = now() + interval '1 day' - interval '1 minute' * %s, "
+                        "last_failed_at = now() - interval '1 minute' * %s", (minutes, minutes))
+            assert cur.execute(tick).fetchone()[0] == int(goes_in)
+    finally:
+        cur.execute("DROP VIEW hidden.t_list")
+
+
 def test_a_json_null_in_the_seed_row_is_kept_and_can_wait(cur, monkeypatch):
     """company_basic_info_list stores JSON null in `error`, a NOT NULL column."""
     import pipeline

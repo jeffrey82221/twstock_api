@@ -213,8 +213,8 @@ PIT_REGISTRY: dict[str, dict] = {
         raw="raw_us_stock_price", endpoint="/us-stock/updates"),
     "us_listed_check": dict(kind="event_key", event="obtained_date", known="available_date", known_src="column",
         rule="available_date＝本系統取得 SEC 清單的日期（上游只有現況、檔案沒有產生時間）", raw="raw_us_listed_check", endpoint="/us-listed/checks"),
-    "us_listed_change": dict(kind="event_key", event="obtained_date", known="available_date", known_src="column",
-        rule="同 us_listed_check；查詢取每個 (ticker, cik) 在 available_date ≤ T 的最新一列，去掉 removed。第一份快照以前沒有資料，不可回填",
+    "us_listed_security": dict(kind="event_key", event="obtained_date", known="obtained_date", known_src="column",
+        rule="同 us_listed_check；查詢取 obtained_date ≤ T 最新那一天的整份清單。第一天以前沒有資料，不可回填",
         raw="raw_us_listed_check", endpoint="/us-listed/checks"),
     "us_history_daily": dict(kind="event_key", event="trade_date", known="available_date", known_src="column",
         rule="同 us_stock_daily：available_date＝交易日的隔天，更正的版本從取得日起算；兩個因子只含當天以前的事件。"

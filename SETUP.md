@@ -217,7 +217,7 @@ p.create_mat_views()   # 建立 pop 的 seed table（空表＋主鍵）、pop �
 ```
 
 - `create_mat_views()` 不打 API：seed table 是空的，IMMV 建立時沒有列可算。
-- 已存在的 `pop` 物件會略過，只有 seed 的 `hidden` view 會重建，所以重跑不會清資料。要整個重建時用 `create_mat_views(recreate=True)`：會 DROP `pop` 與 `hidden`，**所有已爬的資料都會消失**，先照 [`verify_questions/README.md` §10.6](verify_questions/README.md#106-整個資料庫重建使用者要求時) 備份。
+- 已存在的 `pop` 物件會略過，只有 seed 的 `hidden` view 會重建，所以重跑不會清資料。要整個重建時用 `create_mat_views(recreate=True)`：會 DROP `pop` 與 `hidden`，**所有已爬的資料都會消失**（`us_listed_check_list` 過去的日子無法重抓，一定要先備份），先照 [`verify_questions/README.md` §10.6](verify_questions/README.md#106-整個資料庫重建使用者要求時) 備份。
 
 驗證：
 
@@ -240,7 +240,7 @@ WHERE n.nspname IN ('poc','pop','hidden') AND c.relkind IN ('r','v','m') GROUP B
 # 2026-12-27（v0.0.25 Finnhub 美股新聞）：hidden 40、poc 121、pop 121（seed 40 + IMMV 81）
 # 2026-12-27（v0.0.26 SEC 年報）：hidden 41、poc 127、pop 127（seed 41 + IMMV 86）
 # 2026-12-28（v0.0.27 美股日線與估值）：hidden 42、poc 134、pop 134（seed 42 + IMMV 92）
-# 2027-01-02（美股歷史日線、S&P 500 成分股財報、美股全上市清單）：hidden 46、poc 148、pop 148（seed 46 + IMMV 102）
+# 2027-01-02（美股歷史日線、S&P 500 成分股財報、美股全上市清單）：hidden 46、poc 150、pop 150（seed 46 + IMMV 104）
 
 .venv/bin/python -c "
 from collections import Counter; from pipeline import Pipeline
@@ -288,7 +288,7 @@ p.setup_schedules()
 
 **美股日線與估值不排程，需要時手動更新**（`pipeline.MANUAL_SEEDS`：`us_stock_update_list`）。先執行 `tools/sec_update.py download`，再執行 `tools/us_price_update.py download`（約 7 分鐘），最後補 seed；做法見 [`db/poc/README.md`](db/poc/README.md#us_stock_update_list)。資料來自 Yahoo Finance，只供自己的研究，不得散布。
 
-**美股全上市清單應該每天下載，但預設沒有啟用**（`pipeline.MANUAL_SEEDS`：`us_listed_check_list`）。SEC 不保留舊版本，漏掉的日子補不回來；啟用步驟見 [`db/poc/README.md`](db/poc/README.md#us_listed_check_list)。快照存在 `~/.local/share/twstock_api/us_listed`（可用 `US_LISTED_DIR` 改），不是快取。
+**美股全上市清單要一直開著排程**（`us_listed_check_list`）。SEC 不保留舊版本，漏掉的日子補不回來；一天只請求 SEC 一次，需要 `SEC_USER_AGENT`。只啟用這一張的做法見 [`db/poc/README.md`](db/poc/README.md#us_listed_check_list)。
 
 **登記工廠名錄不排程，每月手動保存一份**（`pipeline.MANUAL_SEEDS`：`factory_registry_snapshot_list`）。上游只有現況，漏掉的月份之後補不回來；做法見 [`db/poc/README.md`](db/poc/README.md#factory_registry_snapshot_list)。快照存在 `~/.local/share/twstock_api/factory_registry`（可用 `FACTORY_REGISTRY_DIR` 改），不是快取，刪掉就無法重新下載，換電腦時要一起搬。
 

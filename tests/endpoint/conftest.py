@@ -7,7 +7,7 @@ import pytest
 from app import (
     comtrade_source, delisted_source, factory_registry_source, finnhub_client, finnhub_news_source, mops_annual_statements, mops_financial_analysis, mops_material_info_source,
     mops_quarterly_financials, mopsov_client, openfun_announcements_source, openfun_client, openfun_company_source, sec_client, sec_edgar_source, sources,
-    us_history_files, us_listed_source, us_macro_source, us_price_source, us_trade_source,
+    us_history_files, us_macro_source, us_price_source, us_trade_source,
 )
 
 
@@ -104,9 +104,3 @@ def _isolated_us_price(tmp_path, monkeypatch):
     """No test reads the real prices."""
     monkeypatch.setattr(us_price_source, "STORE_DIR", tmp_path / "us_price")
     monkeypatch.setattr(us_history_files, "STORE_DIR", tmp_path / "us_history")
-
-
-@pytest.fixture(autouse=True)
-def _isolated_us_listed(tmp_path, monkeypatch):
-    """Old lists cannot be downloaded again: tests must never touch the real folder."""
-    monkeypatch.setattr(us_listed_source, "STORE_DIR", tmp_path / "us_listed")

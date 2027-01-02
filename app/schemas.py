@@ -2708,54 +2708,13 @@ class UsListedItem(BaseModel):
     kind_basis: str | None = Field(None, description="推論依據：`ticker_suffix`（連字號後面）或 `nasdaq_fifth_letter`（第五個字母，而且同公司有前四碼的代號）。")
 
 
-class UsListedChange(UsListedItem):
-    """一個代號的異動。`removed` 的名稱與交易所是最後一次看到的值。"""
-
-    available_date: date = Field(..., description="看到異動的日期（台北）。前面有漏掉的日子時，實際日期可能更早。")
-    change_type: str = Field(..., description="`first`（第一份快照就有）、`added`、`changed`、`removed`（不在清單，不等於下市）。")
-    previous_company_name: str | None = Field(None, description="`changed`：原本的名稱。")
-    previous_exchange: str | None = Field(None, description="`changed`：原本的交易所。")
-    previous_security_kind: str | None = Field(None, description="`changed`：原本推論的種類。同公司多了或少了其他代號時會改變。")
-    related_ticker: str | None = Field(None, description="同公司同一天一個代號消失、一個新增時的另一個代號，**推論**為改代號。")
-
-
-class _UsListedAnswer(BaseModel):
-    as_of: date = Field(..., description="查詢日。")
-    available_date: date = Field(..., description="使用的快照的取得日，`<= as_of`。")
-    list_date: date = Field(..., description="這份內容第一次出現的取得日。")
-    days_old: int = Field(..., description="快照比查詢日早幾天。")
-    source: str = Field(..., description="資料來源。")
-
-
-class UsListedResponse(_UsListedAnswer):
-    """`GET /api/us-listed/securities` 回應。"""
-
-    count: int = Field(..., description="代號數。")
-    items: list[UsListedItem] = Field(..., description="代號清單。")
-
-
-class UsListedTickerResponse(_UsListedAnswer):
-    """`GET /api/us-listed/securities/{ticker}` 回應。"""
-
-    ticker: str = Field(..., description="查詢的代號（SEC 的寫法）。")
-    found: bool = Field(..., description="當天是否在清單上。")
-    reason: str | None = Field(None, description="`found=false` 的原因：`removed` 快照看過它消失；`never_in_list` 快照裡從來沒有。")
-    count: int = Field(..., description="對應的公司數。")
-    items: list[UsListedItem] = Field(..., description="對應的公司。")
-    history: list[UsListedChange] = Field(..., description="第一份快照之後，到 `as_of` 為止的異動。")
-
-
-class UsListedCheck(BaseModel):
-    """讀到清單的一天。"""
+class UsListedCheckResponse(BaseModel):
+    """`GET /api/us-listed/checks/{obtained_date}` 回應。"""
 
     obtained_date: date = Field(..., description="取得日（台北）。")
     available_date: date = Field(..., description="可用日，等於取得日。SEC 的檔案沒有產生時間。")
     obtained_at: str = Field(..., description="取得時間（台北）。")
-    list_date: date = Field(..., description="這份內容第一次出現的取得日。")
-    is_new_list: bool = Field(..., description="內容是否和前一次不同。")
     list_sha256: str = Field(..., description="內容的 SHA-256（排序後，和上游的順序無關）。")
-    previous_date: date | None = Field(None, description="前一次讀到清單的日期。")
-    missed_days: int = Field(..., description="和前一次之間漏掉幾天。")
     ticker_count: int = Field(..., description="代號數。")
     company_count: int = Field(..., description="公司（CIK）數。")
     missing_cik: int = Field(..., description="沒有 CIK 而沒有收錄的列數。")
@@ -2764,22 +2723,5 @@ class UsListedCheck(BaseModel):
     missing_name: int = Field(..., description="沒有名稱的代號數。")
     missing_exchange: int = Field(..., description="沒有交易所的代號數。")
     exchanges: dict[str, int] = Field(..., description="各交易所的代號數；`none` 是沒有填的。")
-    added_count: int = Field(..., description="新增的代號數。")
-    changed_count: int = Field(..., description="名稱、交易所或推論的種類改變的代號數。")
-    removed_count: int = Field(..., description="消失的代號數。")
-
-
-class UsListedChecksResponse(BaseModel):
-    """`GET /api/us-listed/checks` 回應。"""
-
-    count: int = Field(..., description="天數。")
-    checks: list[UsListedCheck] = Field(..., description="由舊到新。")
-    source: str = Field(..., description="資料來源。")
-
-
-class UsListedCheckResponse(UsListedCheck):
-    """`GET /api/us-listed/checks/{obtained_date}` 回應。"""
-
-    change_count: int = Field(..., description="`changes` 的列數。")
-    changes: list[UsListedChange] = Field(..., description="和前一次相比的異動；第一天是整份清單。")
+    securities: list[UsListedItem] = Field(..., description="整份清單。")
     source: str = Field(..., description="資料來源。")
