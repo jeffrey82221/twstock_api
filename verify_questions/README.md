@@ -915,6 +915,17 @@ python verify_questions/retry_failed.py raw_monthly_revenue_twse --apply --inclu
 2. 確認 API 是新版、上游可用（TWSE／FinMind 沒有封鎖）。快取中毒的磁碟快取先清掉（I010）。
 3. 重建後 `pop_check_definitions` 應該沒有任何 drift。
 4. 還原（讀 mopsov 的 seed 除外，見 §8.4）：依 seed 依賴順序，把 `hidden.<seed>` 中 key 與備份相同的列分批 insert（下游 IMMV 會用新版 API 重爬）；seed 的 key 規格有改時要對應（2026-11-25 例：月營收 1 日 → 10 日、季報季末 → 公告期限）。FinMind seed 放最後。
+   **例外：`us_listed_check_list`**。`hidden` 只有今天，endpoint 也不提供過去的日期，所以資料庫是唯一的一份。第 1 步要把 `pop.raw_us_listed_check` 也複製到 `seed_backup_<日期>`，還原時先放回存下的回應，再直接 insert 日期（不經過 `hidden`），一小時內做完：
+   ```sql
+   INSERT INTO job_control.http_cache (url, status_code, content, fetched_at)
+   SELECT 'http://host.docker.internal:5002/api/us-listed/checks/' || obtained_date, 200, us_listed_check, clock_timestamp()
+   FROM seed_backup_20270102.raw_us_listed_check WHERE us_listed_check IS NOT NULL
+   ON CONFLICT (url) DO UPDATE SET status_code = 200, content = EXCLUDED.content, fetched_at = EXCLUDED.fetched_at;
+   INSERT INTO pop.us_listed_check_list
+   SELECT obtained_date FROM seed_backup_20270102.raw_us_listed_check WHERE us_listed_check IS NOT NULL
+   EXCEPT SELECT obtained_date FROM pop.us_listed_check_list;
+   ```
+   核對 `pop.raw_us_listed_check` 的列數與內容和備份相同，再刪掉這些 `http_cache`。
 5. 跑 §10.5 的 `retry_failed.py`，把還原過程中的上游失敗重爬。
 6. 重跑所有問題（指令 3 的斷言部分）與盤點（指令 1），記進 LEDGER。
 

@@ -217,7 +217,7 @@ p.create_mat_views()   # 建立 pop 的 seed table（空表＋主鍵）、pop �
 ```
 
 - `create_mat_views()` 不打 API：seed table 是空的，IMMV 建立時沒有列可算。
-- 已存在的 `pop` 物件會略過，只有 seed 的 `hidden` view 會重建，所以重跑不會清資料。要整個重建時用 `create_mat_views(recreate=True)`：會 DROP `pop` 與 `hidden`，**所有已爬的資料都會消失**，先照 [`verify_questions/README.md` §10.6](verify_questions/README.md#106-整個資料庫重建使用者要求時) 備份。
+- 已存在的 `pop` 物件會略過，只有 seed 的 `hidden` view 會重建，所以重跑不會清資料。要整個重建時用 `create_mat_views(recreate=True)`：會 DROP `pop` 與 `hidden`，**所有已爬的資料都會消失**（`us_listed_check_list` 過去的日子無法重抓，一定要先備份），先照 [`verify_questions/README.md` §10.6](verify_questions/README.md#106-整個資料庫重建使用者要求時) 備份。
 
 驗證：
 

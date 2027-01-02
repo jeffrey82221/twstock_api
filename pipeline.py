@@ -30,6 +30,9 @@ ON_DEMAND_SEEDS = frozenset({
     'product_revenue_filer_list',               # t05st08
     'product_revenue_filer_scope_list',         # t05st08 filer lists
 })
+# Seeds with a row for today only, whose upstream has no history: a day without an answer is lost at midnight. The wait after a
+# failure, which grows to a day for the others (custom.insert_seed), ends after 50 minutes: with a job every 30 minutes, one try an hour.
+TODAY_ONLY_SEEDS = frozenset({'us_listed_check_list'})
 # Not scheduled either, by the repo owner's decision; filled by hand (db/poc/README.md, section of each seed).
 # Unlike ON_DEMAND_SEEDS, nothing forbids reading their sources, so the other methods treat them like any seed.
 MANUAL_SEEDS = frozenset({
@@ -449,10 +452,12 @@ class Pipeline:
         *before, insert_sql = self._build_seed_insert_sql(table, row_cnt, table_reindex, filters, order_by)
         pick = insert_sql.removeprefix(f'INSERT INTO pop.{table} ').rstrip(';')
         if not retry_now:
+            retry_at = ("LEAST(f.next_retry_at, f.last_failed_at + interval '50 minutes')" if table in TODAY_ONLY_SEEDS
+                        else 'f.next_retry_at')
             done = f' EXCEPT SELECT * FROM pop.{table}'
             missing, rest = pick.split(done, 1)
             pick = (f'SELECT * FROM ({missing}{done}) c WHERE NOT EXISTS (SELECT 1 FROM job_control.seed_failure f '
-                    f"WHERE f.seed = '{table}' AND f.next_retry_at > now() AND f.key = to_jsonb(c)){rest}")
+                    f"WHERE f.seed = '{table}' AND {retry_at} > now() AND f.key = to_jsonb(c)){rest}")
         return [*before, f"SELECT * FROM custom.insert_seed('{table}', $pick${pick}$pick$);"]
 
     def _set_seed_table_primary_key(self, schema: str, table: str) -> None:

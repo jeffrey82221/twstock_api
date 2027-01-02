@@ -49,6 +49,18 @@ def test_an_answer_after_midnight_is_not_filed_under_the_day_before(monkeypatch)
         asyncio.run(src.get_check(TODAY))
 
 
+def test_a_slow_sec_is_named_before_postgres_gives_up(monkeypatch):
+    async def never(url):
+        await asyncio.sleep(5)
+
+    answers(monkeypatch, b"", at("2026-03-02"))
+    monkeypatch.setattr(sec_client, "fetch", never)
+    assert src.TOTAL_BUDGET_S < 45
+    monkeypatch.setattr(src, "TOTAL_BUDGET_S", 0.05)
+    with pytest.raises(src.UpstreamFetchError, match="^SEC: .*company_tickers_exchange.json not ready"):
+        asyncio.run(src.get_check(TODAY))
+
+
 def test_the_order_of_the_file_does_not_count(monkeypatch):
     small_lists(monkeypatch)
     one, same, other = (src.answer(body(r), at("2026-03-02")) for r in (FIRST, FIRST[::-1], SECOND))

@@ -3212,8 +3212,8 @@ WHERE m.start_date <= DATE '2024-06-03' AND (m.end_date IS NULL OR m.end_date > 
 - **上游 SQL**：無（DAG 根節點 seed，只產生今天一列）
 - **設計理念（rule 11）**：一次請求涵蓋全市場，所以一天一列。
 - **邊界（rule 13）**：只有今天（台北）。SEC 不保留舊版本，漏掉的日子沒有列，也不用後來的清單回填。
-- **每日寫入**：pg_cron 定時執行；當天已經有列就不再請求，所以一天只讀 SEC 一次。上游失敗時不寫入，`job_control.seed_failure` 從 10 分鐘開始拉長間隔重試。電腦或 Docker 沒開時不會執行，當天再開就會補上。
-- **只啟用這一張**（需經使用者同意）：`crawl_set_schedule`，或 `Pipeline(setup_db=False).schedule_seed_table_refresh('us_listed_check_list', period_seconds=1800, row_cnt=1)`。是否有漏：看下面「漏掉的日子」。
+- **每日寫入**：pg_cron 定時執行；當天已經有列就不再請求，所以一天只讀 SEC 一次。上游失敗時不寫入，約每小時重試一次直到午夜（`pipeline.TODAY_ONLY_SEEDS`；其他 seed 的間隔會拉長到一天）。電腦或 Docker 沒開時不會執行，當天再開就會補上。排除問題後想立刻補：`crawl_insert_filtered` 加 `retry_now=true`，要在當天午夜前。
+- **只啟用這一張**（需經使用者同意）：在部署目錄執行 `Pipeline(setup_db=False).schedule_seed_table_refresh('us_listed_check_list', period_seconds=1800, row_cnt=1)`。是否有漏：看下面「漏掉的日子」。
 - **SEC 拒絕（403、429）**時全部停止，處理方式見 `app/sec_client.py`。
 
 | 欄位 | 型別 | 中文描述 | 來源 |
@@ -3226,7 +3226,7 @@ WHERE m.start_date <= DATE '2024-06-03' AND (m.end_date IS NULL OR m.end_date > 
 
 - **上游 SQL**：[us_listed_check_list](#us_listed_check_list)
 - **HTTP API endpoint**：`GET http://host.docker.internal:5002/api/us-listed/checks/{obtained_date}`（`app/us_listed_source.py`，即時讀 SEC 的 `company_tickers_exchange.json`，只接受今天）
-- **不可刪列**：過去的日期無法重抓。重建這張表或下游之前，先用 `pop_maintenance.pin_seed_responses` 放回已存的回應，做完再 `unpin_responses`。沒有放回時 endpoint 回 503，重建失敗、舊表保留。
+- **不可刪列**：過去的日期無法重抓。重建這張表或下游之前，先用 `pop_maintenance.pin_seed_responses` 放回已存的回應，做完再 `unpin_responses`。沒有放回時 endpoint 回 503，重建失敗、舊表保留。整個資料庫重建見 [`verify_questions/README.md` §10.6](../../verify_questions/README.md#106-整個資料庫重建使用者要求時)。
 - 2027-01-02 是舊格式：整份清單在 `changes[]`，之後在 `securities[]`。
 
 | 欄位 | 型別 | 中文描述 | 來源 |

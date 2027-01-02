@@ -22,6 +22,7 @@ from typing import Any, Iterable, Optional
 
 from . import sec_client
 from .errors import UpstreamFetchError
+from .request_deadline import run_with_deadline, waiting_on
 from .sec_edgar_source import TICKERS_URL
 
 SOURCE = "SEC company_tickers_exchange.json (sec.gov/files/company_tickers_exchange.json)"
@@ -30,6 +31,7 @@ TAIPEI = timezone(timedelta(hours=8))
 FIELDS = ("cik", "name", "ticker", "exchange")
 MIN_ROWS = 8_000                                     # 9,390 on 2027-01-02
 MIN_ON_EXCHANGE = {"Nasdaq": 3_000, "NYSE": 2_200}   # 4,316 and 3,217
+TOTAL_BUDGET_S = 35.0                                # below Postgres' 45 s http.timeout_msec
 MAX_INCOMPLETE = 0.01                                # rows without a CIK or ticker
 
 Row = tuple[int, str, str, Optional[str]]      # cik, name, ticker, exchange
@@ -124,6 +126,11 @@ def answer(content: bytes, obtained_at: datetime) -> dict[str, Any]:
                         "security_kind": kinds[(t, c)][0], "kind_basis": kinds[(t, c)][1]} for c, n, t, e in rows]}
 
 
+async def _read() -> bytes:
+    waiting_on(sec_client.SOURCE_NAME, TICKERS_URL)
+    return await sec_client.fetch(TICKERS_URL)
+
+
 async def get_check(day: date) -> dict[str, Any]:
     """Today's list. The date is checked again after the request: an answer that arrives after midnight belongs to the next day."""
     def must_be_today() -> datetime:
@@ -134,5 +141,5 @@ async def get_check(day: date) -> dict[str, Any]:
         return now
 
     must_be_today()
-    content = await sec_client.fetch(TICKERS_URL)
+    content = await run_with_deadline(_read(), TOTAL_BUDGET_S)
     return answer(content, must_be_today())
