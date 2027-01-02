@@ -896,6 +896,15 @@ def _first_row(dsn: str, view: str, where_clauses, timeout_s: int):
     return None, select_sql, columns, type_oids, row
 
 
+def _assert_storable(dsn: str, view: str, select_sql: str, timeout_s: int) -> None:
+    """Every column of a seed is part of its primary key (db/poc/README.md rule 7): a row with a NULL never reaches pop.
+
+    Asked in SQL, because a JSON null is a value there and None here. Prints a count only, some rows may not be shown."""
+    if view.endswith("_list"):
+        bad = _select_one(dsn, f"SELECT count(*) FROM ({select_sql.strip().rstrip(';')}) AS t WHERE NOT (t IS NOT NULL)", timeout_s)[2][0]
+        assert bad == 0, f"poc.{view}: {bad} 列有空值，寫不進 pop（db/poc/README.md rule 7）"
+
+
 def _has_data(view: str, columns, type_oids, row) -> bool:
     """A row whose HTTP payload and required columns are filled in."""
     if row is None or _null_payload_columns(view, columns, type_oids, row):
@@ -930,10 +939,12 @@ def test_view_select_one_row_succeeds(live_app_server, live_poc_schema, live_gro
     _ = live_app_server, live_group_deps_warm
     view = sql_path[: -len(".sql")]
     _prepare_sec(view)
+    whole = live_poc_schema._db_tool._dsn, view, f"SELECT * FROM poc.{view}", DEFAULT_TIMEOUT_S       # where only counts are compared
     if "openfun" in view:  # counts only: a row or the API log would put announcements into the public CI log
         from tests.openfun_live import check_view
 
         check_view(view, lambda sql: _select_one(live_poc_schema._db_tool._dsn, sql, DEFAULT_TIMEOUT_S))
+        _assert_storable(*whole)
         return
     if "finnhub" in view:  # counts only: the news may not appear in the public CI log
         from tests.finnhub_live import check_view
@@ -941,18 +952,21 @@ def test_view_select_one_row_succeeds(live_app_server, live_poc_schema, live_gro
         if "problem" in live_finnhub:
             raise live_finnhub["problem"]
         check_view(lambda sql: _select_one(live_poc_schema._db_tool._dsn, sql, DEFAULT_TIMEOUT_S)[2], view, live_finnhub["expected"])
+        _assert_storable(*whole)
         return
     if "us_listed" in view:
         if live_us_listed is None:
             pytest.skip(f"port {APP_PORT} already has an API with its own store, nothing was checked")
         rows = _select_one(live_poc_schema._db_tool._dsn, f"SELECT count(*) FROM poc.{view}", DEFAULT_TIMEOUT_S)[2][0]
         assert rows == live_us_listed[view], f"poc.{view}: {rows} rows"
+        _assert_storable(*whole)
         return
     if "us_history" in view or "sp500" in view and "sp500_company" not in view:     # those read a file of the repository
         if live_us_history is None:
             pytest.skip(f"port {APP_PORT} already has an API with its own store, nothing was checked")
         rows = _select_one(live_poc_schema._db_tool._dsn, f"SELECT count(*) FROM poc.{view}", DEFAULT_TIMEOUT_S)[2][0]
         assert rows == live_us_history[view], f"poc.{view}: {rows} rows"
+        _assert_storable(*whole)
         return
     if "us_stock" in view:  # counts only: on a developer's machine the store has real prices
         rows = _select_one(live_poc_schema._db_tool._dsn, f"SELECT count(*) FROM poc.{view}", DEFAULT_TIMEOUT_S)[2][0] \
@@ -960,6 +974,7 @@ def test_view_select_one_row_succeeds(live_app_server, live_poc_schema, live_gro
         assert live_us_stock is None or rows == live_us_stock[view], f"poc.{view}: {rows} rows"
         if live_us_stock is None:
             pytest.skip(f"port {APP_PORT} already has an API with its own store, nothing was checked")
+        _assert_storable(*whole)
         return
     if "us_trade" in view:
         from tests.upstream_block import skip_without_census_key
@@ -980,6 +995,7 @@ def test_view_select_one_row_succeeds(live_app_server, live_poc_schema, live_gro
                 lambda sql: _select_one(live_poc_schema._db_tool._dsn, sql, DEFAULT_TIMEOUT_S)[2], view, live_comtrade["expected"])
             record_property("live", f"UN Comtrade views: {live_comtrade['requests']} requests in total")
             record_property("live", f"poc.{view}: {rows} rows, {filled} with content, same as the download")
+            _assert_storable(*whole)
             return
     where_clauses = _VIEW_WHERE_OVERRIDES.get(view) or [None]
     timeout_s = _VIEW_TIMEOUT_OVERRIDES_S.get(view, DEFAULT_TIMEOUT_S)
@@ -1030,8 +1046,7 @@ def test_view_select_one_row_succeeds(live_app_server, live_poc_schema, live_gro
         f"poc.{view} 回傳的單行所有欄位皆為 NULL，可能代表上游呼叫實際上沒有取得任何資料："
         f"{dict(zip(columns, row))}"
     )
-    assert not view.endswith("_list") or None not in row, (
-        f"poc.{view} 有空值：seed 的每一欄都是主鍵，這一列寫不進 pop（db/poc/README.md rule 7）：{dict(zip(columns, row))}")
+    _assert_storable(live_poc_schema._db_tool._dsn, view, select_sql, timeout_s)
     null_payload = _null_payload_columns(view, columns, type_oids, row)
     if null_payload:
         _skip_if_taifex_blocked(view, log_offset)

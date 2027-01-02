@@ -3151,7 +3151,11 @@ WHERE m.start_date <= DATE '2022-06-08' AND (m.end_date IS NULL OR m.end_date > 
 - **上游 SQL**：無（DAG 根節點 seed，rule 2 例外，同 `sec_update_list`）
 - **HTTP API endpoint**：[`/api/sec/index-companies`](../../app/main.py) 的 `version`
 - 只有一列：[`app/sp500_ciks.csv`](../../app/sp500_ciks.csv) 目前的版本。對照表有合理的空值（仍在指數內的沒有迄日、財報不在 SEC 的沒有 `cik`），而 seed 的每一欄都是主鍵、不可為空，所以內容放在 [sp500_company](#sp500_company)。
-- **不排程**（`pipeline.MANUAL_SEEDS`）。CSV 改過後，先用 `crawl_delete_rows` 刪掉舊版本，再補新版本。
+- **不排程**（`pipeline.MANUAL_SEEDS`）。CSV 改過後：
+  1. 用 `crawl_delete_rows` 刪掉舊版本。
+  2. 重啟 API（程式只在啟動後讀一次 CSV）。
+  3. 距離上次讀取清單 `/api/sec/index-companies` **超過一小時**再補。清單有 1 小時 http 快取，`http_cache_evict` 清不掉它（樣式要有 4 位以上數字）。太早補會存入舊版本，`sp500_company` 變成 0 列，而且不報錯。
+  4. 確認這張表只有一列，且 `sp500_company` 有資料。
 
 | 欄位 | 型別 | 中文描述 | 來源 |
 | --- | --- | --- | --- |
