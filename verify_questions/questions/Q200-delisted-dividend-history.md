@@ -25,7 +25,7 @@ SELECT security_id, max(trade_date) AS last_ex_date, count(*) AS payments, round
 
 ### C1 completeness — Yahoo 有的股利，DoltHub 前後 12 天內也有，或那一天標成 dividend_gap
 ```sql
-WITH t AS (SELECT security_id, symbols->>(jsonb_array_length(symbols) - 1) AS now FROM (SELECT DISTINCT ON (security_id) security_id, symbols, end_status FROM pop.us_history_security ORDER BY security_id, obtained_date DESC) q WHERE end_status = 'trading'),
+WITH t AS (SELECT security_id, trim(both '"' FROM jsonb_path_query_first(symbols, '$[last]')::text) AS now FROM (SELECT DISTINCT ON (security_id) security_id, symbols, end_status FROM pop.us_history_security ORDER BY security_id, obtained_date DESC) q WHERE end_status = 'trading'),
 b AS (SELECT t.now AS symbol, h.trade_date, h.dividend, h.return_status FROM pop.us_history_daily h JOIN t USING (security_id)),
 k AS (SELECT symbol, min(trade_date) AS first_day, max(trade_date) AS last_day FROM pop.us_stock_daily GROUP BY 1),
 bd AS (SELECT b.* FROM b JOIN k ON k.symbol = b.symbol AND b.trade_date BETWEEN k.first_day AND k.last_day WHERE b.dividend IS NOT NULL),
@@ -35,7 +35,7 @@ SELECT a.symbol, a.trade_date FROM a JOIN b USING (symbol, trade_date) LEFT JOIN
 
 ### C2 cross-source — 同一天的股利，兩個來源相差不超過 10%（外幣股利換算的匯率不同，差在 10% 以內）
 ```sql
-WITH t AS (SELECT security_id, symbols->>(jsonb_array_length(symbols) - 1) AS now FROM (SELECT DISTINCT ON (security_id) security_id, symbols, end_status FROM pop.us_history_security ORDER BY security_id, obtained_date DESC) q WHERE end_status = 'trading'),
+WITH t AS (SELECT security_id, trim(both '"' FROM jsonb_path_query_first(symbols, '$[last]')::text) AS now FROM (SELECT DISTINCT ON (security_id) security_id, symbols, end_status FROM pop.us_history_security ORDER BY security_id, obtained_date DESC) q WHERE end_status = 'trading'),
 b AS (SELECT t.now AS symbol, h.trade_date, h.dividend, h.return_status FROM pop.us_history_daily h JOIN t USING (security_id)),
 k AS (SELECT symbol, min(trade_date) AS first_day, max(trade_date) AS last_day FROM pop.us_stock_daily GROUP BY 1),
 bd AS (SELECT b.* FROM b JOIN k ON k.symbol = b.symbol AND b.trade_date BETWEEN k.first_day AND k.last_day WHERE b.dividend IS NOT NULL),
@@ -45,7 +45,7 @@ SELECT a.symbol, a.trade_date, round(b.dividend / a.dividend, 3) AS ratio FROM a
 
 可比對列數：
 ```sql
-WITH t AS (SELECT security_id, symbols->>(jsonb_array_length(symbols) - 1) AS now FROM (SELECT DISTINCT ON (security_id) security_id, symbols, end_status FROM pop.us_history_security ORDER BY security_id, obtained_date DESC) q WHERE end_status = 'trading'),
+WITH t AS (SELECT security_id, trim(both '"' FROM jsonb_path_query_first(symbols, '$[last]')::text) AS now FROM (SELECT DISTINCT ON (security_id) security_id, symbols, end_status FROM pop.us_history_security ORDER BY security_id, obtained_date DESC) q WHERE end_status = 'trading'),
 b AS (SELECT t.now AS symbol, h.trade_date, h.dividend, h.return_status FROM pop.us_history_daily h JOIN t USING (security_id)),
 k AS (SELECT symbol, min(trade_date) AS first_day, max(trade_date) AS last_day FROM pop.us_stock_daily GROUP BY 1),
 bd AS (SELECT b.* FROM b JOIN k ON k.symbol = b.symbol AND b.trade_date BETWEEN k.first_day AND k.last_day WHERE b.dividend IS NOT NULL),
@@ -55,7 +55,7 @@ SELECT count(*) FROM a JOIN bd b USING (symbol, trade_date) WHERE a.return_statu
 
 ### C3 temporal — 沒有多出來的股利：DoltHub 有的，Yahoo 前後 12 天內也有
 ```sql
-WITH t AS (SELECT security_id, symbols->>(jsonb_array_length(symbols) - 1) AS now FROM (SELECT DISTINCT ON (security_id) security_id, symbols, end_status FROM pop.us_history_security ORDER BY security_id, obtained_date DESC) q WHERE end_status = 'trading'),
+WITH t AS (SELECT security_id, trim(both '"' FROM jsonb_path_query_first(symbols, '$[last]')::text) AS now FROM (SELECT DISTINCT ON (security_id) security_id, symbols, end_status FROM pop.us_history_security ORDER BY security_id, obtained_date DESC) q WHERE end_status = 'trading'),
 b AS (SELECT t.now AS symbol, h.trade_date, h.dividend, h.return_status FROM pop.us_history_daily h JOIN t USING (security_id)),
 k AS (SELECT symbol, min(trade_date) AS first_day, max(trade_date) AS last_day FROM pop.us_stock_daily GROUP BY 1),
 bd AS (SELECT b.* FROM b JOIN k ON k.symbol = b.symbol AND b.trade_date BETWEEN k.first_day AND k.last_day WHERE b.dividend IS NOT NULL),
@@ -65,7 +65,7 @@ SELECT bd.symbol, bd.trade_date FROM bd LEFT JOIN a ON a.symbol = bd.symbol AND 
 
 可比對列數：
 ```sql
-WITH t AS (SELECT security_id, symbols->>(jsonb_array_length(symbols) - 1) AS now FROM (SELECT DISTINCT ON (security_id) security_id, symbols, end_status FROM pop.us_history_security ORDER BY security_id, obtained_date DESC) q WHERE end_status = 'trading'),
+WITH t AS (SELECT security_id, trim(both '"' FROM jsonb_path_query_first(symbols, '$[last]')::text) AS now FROM (SELECT DISTINCT ON (security_id) security_id, symbols, end_status FROM pop.us_history_security ORDER BY security_id, obtained_date DESC) q WHERE end_status = 'trading'),
 b AS (SELECT t.now AS symbol, h.trade_date, h.dividend, h.return_status FROM pop.us_history_daily h JOIN t USING (security_id)),
 k AS (SELECT symbol, min(trade_date) AS first_day, max(trade_date) AS last_day FROM pop.us_stock_daily GROUP BY 1),
 bd AS (SELECT b.* FROM b JOIN k ON k.symbol = b.symbol AND b.trade_date BETWEEN k.first_day AND k.last_day WHERE b.dividend IS NOT NULL),
