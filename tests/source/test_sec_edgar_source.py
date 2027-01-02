@@ -34,6 +34,8 @@ class Upstream:
 @pytest.fixture
 def upstream(monkeypatch):
     fake = Upstream()
+    monkeypatch.setattr(src, "index_companies", tuple)
+    src.companies.cache_clear()
     monkeypatch.setattr(sec_client, "fetch_json", fake.fetch_json)
     monkeypatch.setattr(src, "_now", lambda: fake.now)
     return fake
@@ -501,11 +503,12 @@ def valuation_facts(upstream, **facts):
     return {(r["metric"], r["period_start"], r["period_end"]): r["value"] for r in src.valuation_facts(1)}
 
 
-def test_numbers_for_the_valuation_are_not_metrics(upstream):
+def test_share_counts_of_the_cover_and_of_the_balance_sheet(upstream):
     end, instant = "2025-04-27", lambda v: [d.fact(None, "2025-04-27", v, d.Q1, "2025-05-28")]
     upstream.facts = d.company_facts(Revenues=quarter(100), CommonStockSharesOutstanding__shares=instant(900))
     upstream.facts["facts"]["dei"] = {"EntityCommonStockSharesOutstanding": {"units": {"shares": [d.fact(None, "2025-05-20", 950, d.Q1, "2025-05-28")]}}}
-    assert {i["metric"] for i in get()} == {"revenue"}                 # `sec_financial` does not have them
+    assert rows([i for i in get() if i["unit"] == "shares"], "metric", "period_end", "value") == [
+        ("shares_outstanding_cover", "2025-05-20", 950), ("shares_outstanding_balance", end, 900)]
     found = src.valuation_facts(1)
     assert rows(found, "metric", "period_end", "value") == [("cover_shares", "2025-05-20", 950), ("balance_shares", end, 900)]
     assert {r["available_date"] for r in found} == {"2025-05-29"}
@@ -733,7 +736,89 @@ def test_a_filer_without_numbers_still_has_filings(upstream):
     assert asyncio.run(src.get_filings("EXDV", D("2026-12-26")))["total"] == 6
 
 
+# ---------- what is missing, and why ----------
+def gaps(*fields):
+    get()
+    return rows(src.get_update(1, D("2026-12-26"), "financials")["missing"], *fields)
+
+
+def test_reports_in_a_row_without_an_item_are_one_row(upstream):
+    instant = lambda accn, filed: d.fact(None, "2025-04-27", 5, accn, filed)  # noqa: E731
+    upstream.facts["facts"]["us-gaap"] |= d.company_facts(Assets=[instant(a, f) for a, _, f, *_ in d.FILINGS[:5]],
+                                                         OperatingIncomeLoss=[instant(d.Q3, "2025-11-19")])["facts"]["us-gaap"]
+    found = gaps("metric", "reason", "first_filing_date", "last_filing_date", "report_count")
+    assert [r for r in found if r[0] in ("operating_income", "total_assets")] == [
+        ("operating_income", "not_tagged", "2025-05-28", "2025-08-27", 2), ("operating_income", "not_tagged", "2026-02-25", "2026-05-20", 2)]
+
+
+def test_another_metric_is_named_but_its_number_is_not_taken(upstream):
+    upstream.facts["facts"]["us-gaap"] |= d.company_facts(
+        StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest=[d.fact(None, "2025-04-27", 9, d.Q1, "2025-05-28")])["facts"]["us-gaap"]
+    assert ("equity", "other_metric", "equity_including_nci", "2025-05-28") in gaps("metric", "reason", "alternative", "first_filing_date")
+    assert "equity" not in {i["metric"] for i in get()}
+
+
+@pytest.mark.parametrize("sic, reason", [("6021", "industry"), ("3674", "other_metric")])
+def test_a_bank_has_no_operating_income(upstream, sic, reason):
+    upstream.submissions["sic"] = sic
+    upstream.facts["facts"]["us-gaap"] |= d.company_facts(
+        IncomeLossFromContinuingOperationsBeforeIncomeTaxesExtraordinaryItemsNoncontrollingInterest=quarter(7))["facts"]["us-gaap"]
+    assert gaps("metric", "reason", "alternative")[0] == ("operating_income", reason, "pretax_income")
+
+
+def test_a_report_without_numbers_and_a_file_from_before_the_item(upstream):
+    usd = upstream.facts["facts"]["us-gaap"]["Revenues"]["units"]
+    usd["USD"] = [f for f in usd["USD"] if f["accn"] != d.NEXT]
+    assert ("total_assets", "no_numbers", "2026-05-20") in gaps("metric", "reason", "first_filing_date")
+    path = src._folder(1) / "last_check.json"
+    src._write(path, src._read(path) | {"concepts": ",".join(src.CONCEPTS - set(src.METRICS["interest_expense"]))})
+    found = src.get_update(1, D("2026-12-26"), "financials")["missing"]
+    assert ("interest_expense", "not_downloaded", "2025-05-28") in rows(found, "metric", "reason", "first_filing_date")
+
+
+def test_new_items_do_not_move_the_fiscal_year(upstream):
+    """Fortune Brands dates its interest from the first of January, its sales from the last Sunday of December."""
+    before = rows(get(), "metric", "period_end", "fiscal_year_start", "fiscal_quarter")
+    upstream.now += timedelta(days=1)
+    upstream.facts["facts"]["us-gaap"]["InterestPaidNet"] = {"units": {"USD": [d.fact("2025-02-01", "2026-01-31", 3, d.FY, "2026-02-25", "10-K")]}}
+    assert before == [r for r in rows(get("2026-12-27"), "metric", "period_end", "fiscal_year_start", "fiscal_quarter") if r[0] == "revenue"]
+
+
 # ---------- the company list ----------
+def test_members_of_the_index_have_one_company_on_every_day():
+    found = src.index_companies.__wrapped__()
+    assert len(found) == len({(r.symbol, r.cik, r.valid_from) for r in found}) > 650
+    assert {r.basis for r in found} == {"ticker_and_name", "name", "delisting_notice", "predecessor", "not_at_sec"}
+    for row in found:
+        assert row.evidence and (row.cik is None) == (row.basis == "not_at_sec") and not (row.valid_to and row.valid_from) or row.valid_from < row.valid_to
+        assert row.valid_from or row.basis == "predecessor"
+        others = [o for o in found if o.symbol == row.symbol and o is not row]
+        assert not any((o.valid_from or "") < (row.valid_to or "9") and (row.valid_from or "") < (o.valid_to or "9") for o in others), row
+    on = lambda symbol, day: [r.cik for r in found if r.symbol == symbol and (r.valid_from or "") <= day < (r.valid_to or "9")]  # noqa: E731
+    assert on("IR", "2019-06-03") == [1466258] and on("IR", "2021-06-01") == [1699150]              # the ticker went to another company
+    assert on("DIS", "2019-02-01") == [1001039] and on("DIS", "2020-02-03") == [1744489]            # a new holding company
+
+
+def test_index_members_are_companies_of_the_database_but_not_of_the_narrow_list(monkeypatch):
+    member = lambda symbol, cik, start, end, basis="name": src.IndexCompany(symbol, cik, symbol, start, end, basis, "x")  # noqa: E731
+    monkeypatch.setattr(src, "index_companies", lambda: (
+        member("OLD", 7, "2019-01-01", "2021-01-04"), member("NEW", 7, "2021-01-04", None), member("OLD", 8, "2021-02-01", None),
+        member("GONE", 9, "2019-01-01", "2020-01-02"), member("BANK", None, "2019-01-01", None, "not_at_sec")))
+    src.companies.cache_clear()
+    try:
+        assert {c: src.companies()[c].ticker for c in (7, 8, 9)} == {7: "NEW", 8: "OLD", 9: "GONE"} and not {7, 8, 9} & set(src.scope())
+        nothing = {"fields": ["cik", "ticker"], "data": []}
+
+        async def table(*args, **kwargs):
+            return nothing
+        monkeypatch.setattr(sec_client, "fetch_json", table)
+        assert asyncio.run(src.resolve("gone")) == 9
+        with pytest.raises(src.NoData):
+            asyncio.run(src.resolve("OLD"))                     # two companies had it
+    finally:
+        src.companies.cache_clear()
+
+
 def test_the_company_list_is_clean():
     rows_ = list(src.scope().values())
     text = src.SCOPE_FILE.read_text(encoding="utf-8")

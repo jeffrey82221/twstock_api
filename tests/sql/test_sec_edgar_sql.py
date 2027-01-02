@@ -1,5 +1,6 @@
 """The three SEC tables flatten stored responses: one row per item, NULL stays NULL, times keep their clock."""
 import json
+from pathlib import Path
 
 import pytest
 
@@ -15,6 +16,47 @@ FILING = {"accession_number": "0009999999-26-000006", "form": "8-K", "filing_dat
 PROFILE = {"scope_ticker": "EXDV", "scope_group": "test", "name": "Example's", "tickers": [{"ticker": "EXDV", "exchange": "Nasdaq"}],
            "sic": "3674", "sic_description": "x", "fiscal_year_end": "0131", "state_of_incorporation": None,
            "filer_category": "x", "former_names": []}
+
+
+def test_missing_items_are_rows_of_their_own(pipeline):
+    schema, tool = "test_sec_financial_missing", pipeline._db_tool
+    gap = {"metric": "operating_income", "reason": "industry", "alternative": "pretax_income", "first_filing_date": "2019-02-25",
+           "last_filing_date": "2026-05-20", "first_accession_number": "0009999999-19-000001", "last_accession_number": "0009999999-26-000005", "report_count": 30}
+    bodies = [{"items": [], "missing": [gap, {**gap, "metric": "equity", "alternative": None}]}, {"items": [], "missing": []}, {"items": []}, None]
+    tool.execute_query(f"DROP SCHEMA IF EXISTS {schema} CASCADE; CREATE SCHEMA {schema}; "
+                       f"CREATE TABLE {schema}.raw_sec_financial (cik INT, obtained_date DATE, sec_financial JSONB);")
+    try:
+        for day, body in enumerate(bodies, 1):
+            value = "NULL" if body is None else f"'{json.dumps(body)}'"
+            tool.execute_query(f"INSERT INTO {schema}.raw_sec_financial VALUES (1, DATE '2027-01-0{day}', {value});")
+        tool.execute_query(pipeline._get_view_create_sql(schema, "sec_financial_missing.sql", target_schema=schema))
+        got = tool.fetch_all(f"SELECT metric, reason, alternative, first_filing_date::text, report_count, obtained_date::text FROM {schema}.sec_financial_missing ORDER BY 1 DESC;")
+        assert [tuple(r) for r in got] == [("operating_income", "industry", "pretax_income", "2019-02-25", 30, "2027-01-01"),
+                                           ("equity", "industry", None, "2019-02-25", 30, "2027-01-01")]
+    finally:
+        tool.execute_query(f"DROP SCHEMA IF EXISTS {schema} CASCADE;")
+
+
+def test_the_documented_query_finds_the_company_of_the_day_and_its_predecessor(pipeline):
+    """The query of db/poc/README.md: EX became a new company on 2024-05-01, GO went to another one, BANK files elsewhere."""
+    schema, tool = "test_sp500_company", pipeline._db_tool
+    text = (Path(__file__).resolve().parents[2] / "db" / "poc" / "README.md").read_text(encoding="utf-8")
+    query = text.split("## sp500_company_list\n", 1)[1].split("```sql\n", 1)[1].split("```", 1)[0].strip().replace("pop.", f"{schema}.")
+    tool.execute_query(f"""
+        DROP SCHEMA IF EXISTS {schema} CASCADE; CREATE SCHEMA {schema};
+        CREATE TABLE {schema}.sp500_membership (symbol TEXT, start_date DATE, end_date DATE, obtained_date DATE);
+        CREATE TABLE {schema}.sp500_company_list (symbol TEXT, cik INT, valid_from DATE, valid_to DATE, basis TEXT);
+        CREATE TABLE {schema}.sec_financial (cik INT, metric TEXT, value NUMERIC, period_end DATE, available_at TIMESTAMP, available_date DATE, scale_suspect BOOLEAN);
+        INSERT INTO {schema}.sp500_membership SELECT s, DATE '2020-01-02', NULL, DATE '2027-01-02' FROM unnest(ARRAY['EX', 'GO', 'BANK']) AS s;
+        INSERT INTO {schema}.sp500_company_list VALUES ('EX', 1, '2019-01-01', '2024-05-01', 'predecessor'), ('EX', 2, '2024-05-01', NULL, 'name'),
+            ('GO', 3, '2019-01-01', '2021-01-04', 'delisting_notice'), ('GO', 4, '2021-01-04', NULL, 'name'), ('BANK', NULL, '2019-01-01', NULL, 'not_at_sec');
+        INSERT INTO {schema}.sec_financial SELECT cik, 'total_assets', value, day::DATE, known::TIMESTAMP, known::DATE, bad FROM (VALUES
+            (1, 10, '2024-03-31', '2024-05-02', FALSE), (2, 11, '2024-06-30', '2024-08-02', FALSE), (3, 30, '2024-03-31', '2024-05-02', FALSE),
+            (4, 40, '2023-12-31', '2024-02-02', FALSE), (4, 41, '2024-03-31', '2024-05-02', TRUE)) AS v(cik, value, day, known, bad);""")
+    try:
+        assert {(r[0], r[1]) for r in tool.fetch_all(query + ";")} == {("EX", 10), ("GO", 40), ("BANK", None)}
+    finally:
+        tool.execute_query(f"DROP SCHEMA IF EXISTS {schema} CASCADE;")
 
 
 @pytest.mark.parametrize("view, raw, item, select, expected", [

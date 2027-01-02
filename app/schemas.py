@@ -14,6 +14,7 @@ from typing import Any, Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from .sec_edgar_source import MISSING_REASONS
 from .us_history_source import DIVIDEND_BASES as US_HISTORY_DIVIDEND_BASES, END_STATUSES as US_HISTORY_END_STATUSES
 from .us_valuation import STATUSES as US_VALUATION_STATUSES
 
@@ -1100,8 +1101,45 @@ class SecUpdateFilingsResponse(_SecUpdatePart):
     items: list[SecUpdateFiling] = Field(..., description="這次新取得的申報。")
 
 
+class SecMissingItem(BaseModel):
+    """一家公司連續幾份定期報告沒有某個科目。"""
+
+    metric: str = Field(..., description="缺的科目。")
+    reason: str = Field(..., description="原因：" + "；".join(f"`{k}` {v}" for k, v in MISSING_REASONS.items()) + "。")
+    alternative: str | None = Field(None, description="同一份報告裡意義相近、但口徑不同的科目；不可直接當成缺的那個。")
+    first_filing_date: date = Field(..., description="第一份的申報日。")
+    last_filing_date: date = Field(..., description="最後一份的申報日。")
+    first_accession_number: str = Field(..., description="第一份的申報編號。")
+    last_accession_number: str = Field(..., description="最後一份的申報編號。")
+    report_count: int = Field(..., description="連續幾份。")
+
+
 class SecUpdateFinancialsResponse(_SecUpdatePart):
     items: list[SecUpdateFinancial] = Field(..., description="這次新取得的申報帶來的數字：首次出現或與前一版不同。")
+    missing: list[SecMissingItem] = Field(..., description="到這天為止，哪些定期報告缺哪個科目、為什麼。")
+
+
+class SecIndexCompany(BaseModel):
+    """S&P 500 成分股的一個代號在一段期間對應的 SEC 申報公司。"""
+
+    symbol: str = Field(..., description="指數成分股的代號（當時的）。")
+    cik: int | None = Field(None, description="SEC 公司代碼；財報不在 SEC 的是 null（`basis = not_at_sec`）。")
+    company: str = Field(..., description="成分股名單裡的公司名稱。")
+    valid_from: date | None = Field(None, description="從哪天起對應；null 是 2019 年以前，沒有查證起日。")
+    valid_to: date | None = Field(None, description="到哪天為止（不含）；null 是至今。")
+    basis: str = Field(..., description="怎麼確認的：`ticker_and_name` SEC 現行代號與名稱、`name` 名稱或曾用名稱、`delisting_notice` 下市申報（Form 25）、"
+                                        "`predecessor` 改組前的公司、`not_at_sec` 不向 SEC 申報。")
+    evidence: str = Field(..., description="依據：SEC 的公司名稱，或申報的表格與編號。")
+    first_filing_date: date | None = Field(None, description="本機有數字的第一份定期報告的申報日。")
+    last_filing_date: date | None = Field(None, description="本機有數字的最新一份定期報告的申報日。")
+
+
+class SecIndexCompaniesResponse(BaseModel):
+    """`GET /api/sec/index-companies` 回應。"""
+
+    count: int = Field(..., description="筆數。")
+    items: list[SecIndexCompany] = Field(..., description="對照表。")
+    source: str = Field(..., description="資料來源。")
 
 
 class SecSearchHit(BaseModel):

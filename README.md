@@ -357,8 +357,9 @@ Swagger UI: http://localhost:5000/docs
   - **規範**：[每位使用者每秒最多 10 次，不論用幾台機器，並要表明身分](https://www.sec.gov/about/developer-resources)；超過會[暫時限制](https://www.sec.gov/about/privacy-information)。EDGAR 公開申報內容[可免費取用與再利用](https://www.sec.gov/about/webmaster-frequently-asked-questions)。本服務所有程式合計每秒最多 5 次；遇到 403 或 429 就停止全部請求，由人確認後執行 `python tools/sec_update.py clear-block`。
   - **來源**：`data.sec.gov` 的 `submissions`（申報清單）與 `companyfacts`（XBRL 數字）。不用整包 zip（1.4 GB＋1.6 GB，含全部公司）。
   - **公司範圍**：[`app/sec_companies.csv`](app/sec_companies.csv) 共 217 家（另有 3 個改組前的 CIK）進資料庫，挑選規則見 [`db/poc/README.md`](db/poc/README.md#sec_update_list)。其他公司用 API 個別查詢。
+  - **S&P 500 成分股**：2019 年起的成分股（含已下市、改名、改組）另列在 [`app/sp500_ciks.csv`](app/sp500_ciks.csv)，每列有對應期間與依據；只收財報與申報清單，用 `tools/sec_update.py download --sp500` 下載。First Republic、Signature Bank 的財報不在 SEC。
   - **可得時間**：SEC 收件時間換算成台北時間；美東 06:00–22:00 以外收件的，從次一營業日 06:00 起算。財報數字從 10-Q、10-K 公開時算起，公司通常早幾天到幾週先發新聞稿（8-K），這裡不會提早。
-  - **科目**：20 個科目各對應一組同義的 XBRL 科目，沒有對應就留空，不用別的科目代替。例如很多公司不標總負債，零售業不單列研發費用。
+  - **科目**：30 個科目各對應一組同義的 XBRL 科目，沒有對應就留空，不用別的科目代替。例如很多公司不標總負債，零售業不單列研發費用。
   - **兩種淨利**：`net_income` 是歸屬母公司股東的淨利，算 EPS、本益比用這個；`net_income_including_nci` 是合併淨利，含子公司少數股權。兩者各自對應申報的科目，不互相填補。清單中有 10 家最近一年只申報合併淨利，例如 Broadcom、Ford。
   - **單季**：現金流量與第四季多半只有累計數，用相減推算並標 `is_derived`。前後口徑不同（停業單位、會計準則改變）就不推算。科目換了名稱時，後一份申報要用新科目重列舊期間、金額和先前公布的完全相同，才視為同一科目。
   - **期間標錯**：少數公司的申報把全年金額標成第四季（Oracle 2019–2022 年的 10-K），或把今年各季的金額標成去年的，或反過來（Amazon、AT&T 等十多家的 10-K）。改過的單季加起來不再等於沒有改的全年，也用來判斷。這些數字不收，保留先前公布的值。

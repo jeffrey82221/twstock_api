@@ -10,6 +10,8 @@ What is kept: STORE_DIR/<cik>/, only the parts used here.
   profile/<date>.json   the profile, written only when it changed; older ones cannot be downloaded again
 SCOPE_FILE lists the companies of the database (tools/sec_update.py downloads them). Any other company with a ticker
 can be asked for by the per-company routes, which download it when needed.
+INDEX_FILE adds the members of the S&P 500 since 2019 (`companies`), only for filings and numbers: prices, mentions and report
+texts stay with SCOPE_FILE. Tickers are used again by other companies, so every row has its dates and what shows that it is the one.
 
 Point in time: a number is known from the moment its filing was public (`pit.sec_available_at`, Taipei time). The value
 first reported and every later different one are separate versions. The profile is today's: it is only valid from the
@@ -25,7 +27,7 @@ import gzip
 import json
 import math
 import re
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from datetime import date, datetime, timedelta, timezone
 from functools import lru_cache
 from pathlib import Path
@@ -46,6 +48,8 @@ TICKERS_URL = "https://www.sec.gov/files/company_tickers_exchange.json"
 ARCHIVES_URL = "https://www.sec.gov/Archives/edgar/data"
 STORE_DIR = local_dir(STORES / "sec_edgar", "SEC_EDGAR_DIR")
 SCOPE_FILE = Path(__file__).with_name("sec_companies.csv")
+INDEX_FILE = Path(__file__).with_name("sp500_ciks.csv")
+INDEX_GROUP = "sp500"
 TOTAL_BUDGET_S = 35.0                 # below Postgres' 45 s http.timeout_msec
 FRESH_S = 6 * 3600.0
 
@@ -84,11 +88,36 @@ METRICS: dict[str, tuple[str, ...]] = {
     "current_liabilities": ("us-gaap:LiabilitiesCurrent", "ifrs-full:CurrentLiabilities"),
     "total_liabilities": ("us-gaap:Liabilities", "ifrs-full:Liabilities"),
     "equity": ("us-gaap:StockholdersEquity", "ifrs-full:EquityAttributableToOwnersOfParent"),
+    # After preferred dividends. Some tag nothing else as their profit (Booking Holdings).
+    "net_income_to_common": ("us-gaap:NetIncomeLossAvailableToCommonStockholdersBasic",),
+    # Without the discontinued operations. Some tag nothing else as their cash flow (Darden, FMC).
+    "operating_cash_flow_continuing": ("us-gaap:NetCashProvidedByUsedInOperatingActivitiesContinuingOperations",),
+    # The whole group's, like `net_income_including_nci`: never filled in from `equity` or the other way round.
+    "equity_including_nci": ("us-gaap:StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest", "ifrs-full:Equity"),
+    # What the company owes, before interest income. Many only give the net (next one), or only what they paid in cash.
+    "interest_expense": ("us-gaap:InterestExpense", "us-gaap:InterestExpenseNonoperating", "us-gaap:InterestAndDebtExpense",
+                         "us-gaap:InterestExpenseDebt"),
+    # Interest income less interest expense: below zero for most companies, the main income of a bank.
+    "net_interest_income": ("us-gaap:InterestIncomeExpenseNet", "us-gaap:InterestIncomeExpenseNonoperatingNet"),
+    "interest_paid": ("us-gaap:InterestPaidNet", "us-gaap:InterestPaid"),
+    # Banks, insurers and many REITs have no operating income: this is the profit line they do report.
+    "pretax_income": ("us-gaap:IncomeLossFromContinuingOperationsBeforeIncomeTaxesExtraordinaryItemsNoncontrollingInterest",
+                      "us-gaap:IncomeLossFromContinuingOperationsBeforeIncomeTaxesMinorityInterestAndIncomeLossFromEquityMethodInvestments",
+                      "ifrs-full:ProfitLossBeforeTax"),
+    "income_tax": ("us-gaap:IncomeTaxExpenseBenefit", "ifrs-full:IncomeTaxExpenseContinuingOperations"),
+    # Counts of a day, as filed. The cover page's is newer (`period_end` is the day of the count), but upstream has none when
+    # the cover gives each share class on its own. Splits after the filing are not in it.
+    "shares_outstanding_cover": ("dei:EntityCommonStockSharesOutstanding",),
+    "shares_outstanding_balance": ("us-gaap:CommonStockSharesOutstanding",),
 }
 # Per-share values and average share counts are not sums over quarters: never obtained by subtraction.
 NOT_ADDITIVE = frozenset({"eps_basic", "eps_diluted", "diluted_shares"})
 FLOWS = frozenset({"revenue", "cost_of_revenue", "gross_profit", "research_and_development", "operating_income", "net_income",
-                   "net_income_including_nci", "operating_cash_flow", "capital_expenditure"})
+                   "net_income_including_nci", "operating_cash_flow", "capital_expenditure", "interest_expense", "net_interest_income",
+                   "interest_paid", "pretax_income", "income_tax", "net_income_to_common", "operating_cash_flow_continuing"})
+# Added 2027-01 (I090). Their periods do not decide where a fiscal year starts: some file them with dates a few days off.
+NO_FISCAL_YEAR = frozenset({"equity_including_nci", "interest_expense", "net_interest_income", "interest_paid", "pretax_income", "income_tax",
+                            "net_income_to_common", "operating_cash_flow_continuing", "shares_outstanding_cover", "shares_outstanding_balance"})
 NOT_NEGATIVE = frozenset({"revenue", "cost_of_revenue", "research_and_development"})
 # Filed below zero, these have the wrong sign. (A difference of two cumulative capital expenditures can be below zero.)
 UNSIGNED = NOT_NEGATIVE | {"capital_expenditure"}
@@ -111,6 +140,26 @@ BASIC_SHARES = ("us-gaap:WeightedAverageNumberOfSharesOutstandingBasic", "us-gaa
 FOR_VALUATION = frozenset({COVER_SHARES, BALANCE_SHARES, TOTAL_EQUITY, *NCI_EQUITY, *REDEEMABLE_NCI, *BASIC_SHARES})
 CONCEPTS = frozenset(c for concepts in METRICS.values() for c in concepts) | NCI_INCOME | FOR_VALUATION
 CONCEPTS_KEY = ",".join(sorted(CONCEPTS))
+
+# For `missing`: what a strategy on profits and multiples needs -> what to look at where a report does not have it.
+ITEMS: dict[str, tuple[str, ...]] = {
+    "operating_income": ("pretax_income",),
+    "interest_expense": ("net_interest_income", "interest_paid"),
+    "equity": ("equity_including_nci",),
+    "net_income": ("net_income_including_nci", "net_income_to_common"),
+    "operating_cash_flow": ("operating_cash_flow_continuing",),
+    "total_assets": (),
+    "shares_outstanding_cover": ("shares_outstanding_balance", "diluted_shares"),
+}
+MISSING_REASONS = {
+    "no_numbers": "上游沒有這幾份報告的任何數字（XBRL）",
+    "not_downloaded": "本機檔案是舊版，下載時還沒有收這個科目；重新下載才知道",
+    "industry": "金融、保險、不動產業（SIC 60–67）的損益表通常沒有這一項",
+    "other_metric": "公司沒有用這個科目申報，同一份報告有 `alternative` 的科目",
+    "not_tagged": "公司在這幾份報告沒有申報這個科目，也沒有替代的科目",
+}
+PERIODIC = re.compile(r"(10-K|10-K405|10-KT|10-Q|10-QT|20-F|40-F)")
+XBRL_FOR_ALL = "2011-06-15"             # before, only the larger filers had to give numbers
 
 # Days in a period, both ends counted. 12-, 13-, 14-, 16- and 17-week quarters, 24- to 27-week halves, 36- to 40-week
 # nine months, 52- and 53-week years. Anything else (a transition period, months) is `other`.
@@ -162,6 +211,32 @@ def scope() -> dict[int, ScopeCompany]:
     return {r.cik: r for r in rows}
 
 
+@dataclass(frozen=True)
+class IndexCompany:
+    symbol: str
+    cik: Optional[int]                  # None: its reports are not at the SEC
+    company: str
+    valid_from: Optional[str]           # None: before 2019, not checked
+    valid_to: Optional[str]             # the first day on which it is no longer so
+    basis: str
+    evidence: str
+
+
+@lru_cache(maxsize=1)
+def index_companies() -> tuple[IndexCompany, ...]:
+    with open(INDEX_FILE, encoding="utf-8", newline="") as handle:
+        return tuple(IndexCompany(r["symbol"], int(r["cik"]) if r["cik"] else None, r["company"], r["valid_from"] or None,
+                                  r["valid_to"] or None, r["basis"], r["evidence"]) for r in csv.DictReader(handle))
+
+
+@lru_cache(maxsize=1)
+def companies() -> dict[int, ScopeCompany]:
+    """Every company of the database: those of SCOPE_FILE, then the other ones of INDEX_FILE under their last symbol."""
+    newest = {r.cik: r for r in sorted(index_companies(), key=lambda r: r.valid_to or "9999") if r.cik}
+    return {**{cik: ScopeCompany(cik, r.symbol, r.company, INDEX_GROUP, "predecessor" if r.basis == "predecessor" else "")
+               for cik, r in newest.items()}, **scope()}
+
+
 async def resolve(company: str) -> int:
     """CIK of a CIK or ticker (`BRK.B` and `BRK-B` are the same)."""
     text = company.strip().upper().replace(".", "-")
@@ -176,6 +251,9 @@ async def resolve(company: str) -> int:
         found = next((int(row[cik]) for row in table["data"] if row[ticker] == text), None)
     except (KeyError, TypeError, ValueError, IndexError) as exc:
         raise UpstreamFetchError(f"SEC {TICKERS_URL}: unexpected layout") from exc
+    if found is None:                   # no longer listed: a former index member, when the symbol was only ever one company
+        former = {row.cik for row in index_companies() if row.symbol.replace(".", "-") == text and row.basis != "predecessor"}
+        found = former.pop() if len(former) == 1 else None
     if found is None:
         raise NoData(f"no company with ticker {text} is registered with the SEC (delisted ones: use the CIK)")
     return found
@@ -380,8 +458,8 @@ def _trailing_ends(filing: dict, values: dict) -> list[date]:
     no fiscal year: a fiscal year does not end with a quarter that a 10-Q reports."""
     if not filing["form"].startswith("10-Q"):
         return []
-    ends = [end for _, _, start, end in values if start and end <= filing["filing_date"]
-            and period_type(date.fromisoformat(start), date.fromisoformat(end)) == "quarter"]
+    ends = [end for metric, _, start, end in values if start and end <= filing["filing_date"]
+            and metric not in NO_FISCAL_YEAR and period_type(date.fromisoformat(start), date.fromisoformat(end)) == "quarter"]
     if not ends:
         return []
     newest = date.fromisoformat(max(ends))
@@ -785,9 +863,9 @@ def build_versions(facts: dict, filings: list[dict]) -> list[dict]:
 
     for _, accession, filing, values in batches:
         trailing = _trailing_ends(filing, values)
-        ends = [end for _, _, start, end in values if start and end <= filing["filing_date"]]
-        for _, _, start, end in values:
-            if start:
+        ends = [end for metric, _, start, end in values if start and end <= filing["filing_date"] and metric not in NO_FISCAL_YEAR]
+        for metric, _, start, end in values:
+            if start and metric not in NO_FISCAL_YEAR:
                 first, last = date.fromisoformat(start), date.fromisoformat(end)
                 kind = kind_of(first, last)
                 if kind == "annual" and filing["form"].startswith("10-Q"):
@@ -961,6 +1039,45 @@ def valuation_facts(cik: int) -> list[dict]:
             for name, unit, start, end, value, accession in rows if accession in filings]
 
 
+def missing(cik: int, until: str) -> list[dict]:
+    """Which ITEMS the periodic reports do not have, and why: one row per item for each run of reports in a row. Amendments
+    are left out, as they often repeat only a part; so are reports from before the company's first one with numbers.
+    Numbers obtained after the day `until` count as not there yet."""
+    given: dict[str, set[str]] = {}
+    for metric in {m for item, others in ITEMS.items() for m in (item, *others)}:
+        for concept in METRICS[metric]:
+            for rows in _load(cik, "facts.json.gz").get(concept, {}).values():
+                for row in rows:
+                    given.setdefault(row[3], set()).add(metric)
+    obtained, known = _obtained(cik)["facts"], set(_load(cik, "last_check.json").get("concepts", "").split(","))
+    reports = [f for f in stored_filings(cik) if PERIODIC.fullmatch(f["form"]) and f["obtained_date"] <= until]
+    has_numbers = {f["accession_number"] for f in reports if obtained.get(f["accession_number"], "9") <= until}
+    first = min((f["filing_date"] for f in reports if f["accession_number"] in has_numbers), default=XBRL_FOR_ALL)
+    sic = _profile(cik, profile_dates(cik)[-1]).get("sic") or ""
+    out = []
+    for item, others in ITEMS.items():
+        run = None
+        for f in (f for f in reports if f["filing_date"] >= first):
+            found = given.get(f["accession_number"], set())
+            if f["accession_number"] not in has_numbers:
+                reason, other = "no_numbers", None
+            elif item in found:
+                run = None
+                continue
+            else:
+                other = next((m for m in others if m in found), None)
+                reason = ("not_downloaded" if not known.issuperset(METRICS[item]) else
+                          "industry" if item == "operating_income" and "60" <= sic[:2] <= "67" else
+                          "other_metric" if other else "not_tagged")
+            if run and (run["reason"], run["alternative"]) == (reason, other):
+                run |= {"last_filing_date": f["filing_date"], "last_accession_number": f["accession_number"], "report_count": run["report_count"] + 1}
+                continue
+            run = {"metric": item, "reason": reason, "alternative": other, "first_filing_date": f["filing_date"], "last_filing_date": f["filing_date"],
+                   "first_accession_number": f["accession_number"], "last_accession_number": f["accession_number"], "report_count": 1}
+            out.append(run)
+    return out
+
+
 # ---------- queries ----------
 def _profile(cik: int, day: str) -> dict:
     """The stored profile. SEC joins two filer categories with an HTML line break: cleaned here, so files stored earlier too."""
@@ -972,7 +1089,7 @@ def _company(cik: int) -> dict:
     days = profile_dates(cik)
     if not days:
         raise NoData(f"CIK {cik} has not been downloaded (tools/sec_update.py)")
-    row = scope().get(cik)
+    row = companies().get(cik)
     return {"cik": cik, **_profile(cik, days[-1]), "profile_obtained_date": days[-1],
             "scope_group": row and row.group, "source": SOURCE}
 
@@ -1009,16 +1126,16 @@ def _update_days(cik: int) -> set[str]:
 
 
 def list_updates() -> dict:
-    """Every (company of SCOPE_FILE, day on which something new was obtained). Never reads upstream."""
-    updates, missing = [], []
-    for cik, row in scope().items():
+    """Every (company of `companies`, day on which something new was obtained). Never reads upstream."""
+    updates, absent = [], []
+    for cik, row in companies().items():
         try:
             days = _update_days(cik)
         except NoData:
-            missing.append(row.ticker)
+            absent.append(row.ticker)
             continue
         updates += [{"cik": cik, "obtained_date": day} for day in sorted(days)]
-    return {"count": len(updates), "updates": updates, "companies_in_scope": len(scope()), "not_downloaded": missing}
+    return {"count": len(updates), "updates": updates, "companies_in_scope": len(companies()), "not_downloaded": absent}
 
 
 def get_update(cik: int, obtained_date: date, kind: str) -> dict:
@@ -1027,9 +1144,25 @@ def get_update(cik: int, obtained_date: date, kind: str) -> dict:
     if day not in _update_days(cik):
         raise NoData(f"nothing was obtained for CIK {cik} on {day}")
     if kind == "profile":
-        row = scope().get(cik)
+        row = companies().get(cik)
         items = [{**_profile(cik, day), "scope_ticker": row and row.ticker,
                   "scope_group": row and row.group}] if day in profile_dates(cik) else []
     else:
         items = [r for r in (stored_filings(cik) if kind == "filings" else versions(cik)) if r["obtained_date"] == day]
-    return {"cik": cik, "obtained_date": day, "count": len(items), "items": items, "source": SOURCE}
+    return {"cik": cik, "obtained_date": day, "count": len(items), "items": items, "source": SOURCE,
+            **({"missing": missing(cik, day)} if kind == "financials" else {})}
+
+
+def list_index_companies() -> dict:
+    """The rows of INDEX_FILE. `first_filing_date` / `last_filing_date`: of the stored periodic reports with numbers."""
+    items = []
+    for row in index_companies():
+        dates: list[str] = []
+        if row.cik:
+            try:
+                has = _obtained(row.cik)["facts"]
+                dates = [f["filing_date"] for f in _load(row.cik, "filings.json.gz") if f["accession_number"] in has and PERIODIC.fullmatch(f["form"])]
+            except NoData:
+                pass
+        items.append({**asdict(row), "first_filing_date": min(dates, default=None), "last_filing_date": max(dates, default=None)})
+    return {"count": len(items), "items": items, "source": SOURCE}
