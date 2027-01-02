@@ -299,7 +299,7 @@
 | [I085](issues/I085-yahoo-full-year-asked-too-late.md) | S3 | 完整性 | L3 | Yahoo 年度財報的種子，一年有七個多月只能產生永久的空值 | closed（2026-12-31 部署，2026-12-31 種子 0 列，表仍是空的；2027-03-31 起載入） | 第 163 輪試抓 | `f8fad0d` |
 | [I086](issues/I086-no-news-before-2021-stored-as-no-news.md) | S3 | 完整性 | L0＋L3 | 2021-02 以前的新聞是「沒有收錄」，卻存成「沒有新聞」（111 列） | closed（2026-12-31 部署，Q194 8／8；刪除 111 列） | [Q194](questions/Q194-does-news-come-with-volume.md) | `d49d4e3` |
 | [I087](issues/I087-official-ratios-after-a-share-split.md) | S2 | 一致性 | L0＋L1 | 股數大幅變動前後，官方本益比、淨值比、殖利率的每股基準不同步，差好幾倍，資料裡沒有提醒 | closed（2026-12-31 部署，失真的列都有警示） | [Q195](questions/Q195-cheap-on-book-and-high-yield.md) | — |
-| [I088](issues/I088-dolthub-dividends-missing-or-wrong.md) | S1 | 完整性 | L0＋L1 | 美股歷史日線的股利有漏、有重複、有金額錯，多數沒有標示 | diagnosed | [Q200](questions/Q200-delisted-dividend-history.md) | — |
+| [I088](issues/I088-dolthub-dividends-missing-or-wrong.md) | S1 | 完整性 | L0＋L1 | 美股歷史日線的股利有漏、有重複、有金額錯，除息日當天多數沒有標示 | diagnosed | [Q200](questions/Q200-delisted-dividend-history.md) | — |
 | [I089](issues/I089-impossible-lows-marked-ok.md) | S1 | 合理性 | L0＋L1 | 美股歷史日線有 3 天的最低價不合理，卻標示為正常 | diagnosed | [Q199](questions/Q199-does-momentum-survive-delisted-stocks.md) | — |
 
 ## 維度矩陣（pop 表 × DAMA 維度）
@@ -584,7 +584,7 @@
 ## 最新盤點發現（2027-01-02 第 166 輪，美股歷史資料出題，`snapshots/2027-01-02_1437.json`）
 
 - **範圍（使用者要求）**：`us_history_daily`、`us_history_security`、`sp500_membership`、`sp500_change` 從 0 題變成 5 題 35 項，過 29 項。
-- **I088（S1）**：股利有漏（52 筆）、重複（20 筆）、金額錯（5 筆）、多出來（4 筆），多數沒有標示。
+- **I088（S1）**：股利有漏（52 筆）、重複（20 筆）、金額錯（5 筆）、多出來（4 筆）。漏的多半只在推估日有標示，除息日當天看起來正常。
 - **I089（S1）**：3 天的最低價不合理，卻標示為正常。
 - **可信的部分**：18 筆成分股變動和 S&P 公告相同；60 家被併購公司的最後交易日和 SEC Form 25 相符；40.8 萬個收盤價和 Yahoo 相差 1% 以內；SPY 年報酬和指數公布值相差 0.4 個百分點以內。
 - **覆蓋率**：781 家公司、產業 × 年代 24 格全部檢查到；2018～2026 年每年都有。
