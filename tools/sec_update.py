@@ -2,6 +2,7 @@
 
     python tools/sec_update.py                      # how many companies are missing or old, and what it would cost
     python tools/sec_update.py download [TICKER ...]  # download them; --max-age-hours 24 skips what is newer
+    python tools/sec_update.py download --sp500     # the members of the S&P 500 since 2019 (app/sp500_ciks.csv) instead
     python tools/sec_update.py covers               # what `download` has not: share counts by class, the numbers of some 20-F
     python tools/sec_update.py aliases              # English names of the Taiwan-listed companies (one 100 MB file)
     python tools/sec_update.py mentions             # search the filings for them, and read the documents found
@@ -30,11 +31,13 @@ SAVE_EVERY = 100
 ANNUAL_INTERVAL_S = 0.5            # `annual` sends thousands of requests: at most 2 a second
 
 
-def _due(tickers: list[str], max_age_hours: float) -> list[src.ScopeCompany]:
-    rows = [r for r in src.scope().values() if not tickers or r.ticker in tickers]
+def _due(tickers: list[str], max_age_hours: float, sp500: bool = False) -> list[src.ScopeCompany]:
+    members = {r.cik for r in src.index_companies()}
+    scope = [r for r in src.companies().values() if r.cik in members] if sp500 else list(src.scope().values())
+    rows = [r for r in scope if not tickers or r.ticker in tickers]
     unknown = set(tickers) - {r.ticker for r in rows}
     if unknown:
-        raise SystemExit(f"not in {src.SCOPE_FILE.name}: {', '.join(sorted(unknown))}")
+        raise SystemExit(f"not in {(src.INDEX_FILE if sp500 else src.SCOPE_FILE).name}: {', '.join(sorted(unknown))}")
     checked = {r.cik: src.last_checked(r.cik) for r in rows}
     return [r for r in rows if checked[r.cik] is None
             or (src._now() - checked[r.cik]).total_seconds() > max_age_hours * 3600]
@@ -198,6 +201,7 @@ def main() -> int:
     parser.add_argument("command", nargs="?", choices=["plan", "download", "covers", "aliases", "mentions", "agreements", "annual", "clear-block"], default="plan")
     parser.add_argument("tickers", nargs="*")
     parser.add_argument("--max-age-hours", type=float, default=24)
+    parser.add_argument("--sp500", action="store_true")
     args = parser.parse_args()
     if args.command == "clear-block":
         print(f"was: {sec_client.block_status()}")
@@ -209,9 +213,9 @@ def main() -> int:
         except (UpstreamFetchError, src.NoData) as exc:
             print(exc, file=sys.stderr)
             return 2
-    rows = _due([t.upper() for t in args.tickers], args.max_age_hours)
+    rows = _due([t.upper() for t in args.tickers], args.max_age_hours, args.sp500)
     if args.command == "plan":
-        print(f"{len(rows)} of {len(src.scope())} companies to download: about {3 * len(rows)} requests the first time, "
+        print(f"{len(rows)} companies to download: about {3 * len(rows)} requests the first time, "
               f"{2 * len(rows)} later, at most {1 / sec_client.MIN_INTERVAL_S:.0f} a second")
         return 0
     try:

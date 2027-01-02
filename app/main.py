@@ -87,6 +87,7 @@ from .schemas import (
     SecTwMentionsResponse,
     SecUpdateFilingsResponse,
     SecUpdateFinancialsResponse,
+    SecIndexCompaniesResponse,
     SecUpdateListResponse,
     SecUpdateProfileResponse,
     CompanyMaterialInfoResponse,
@@ -1028,6 +1029,14 @@ async def api_sec_financials(
 )
 def api_sec_updates():
     return sec_edgar_source.list_updates()
+
+
+@app.get("/api/sec/index-companies", response_model=SecIndexCompaniesResponse, tags=["SEC EDGAR"],
+         summary="SEC：S&P 500 成分股對應的申報公司",
+         description="2019 年起每檔成分股（含已下市、改名、改組）在哪段期間對應哪個 CIK，以及依據；`db/poc/sp500_company_list.sql` 讀它。"
+                     "代號會被別的公司再次使用，所以要連日期一起對。**只讀本機，不打上游。**\n\n" + _SEC_NOTES)
+def api_sec_index_companies():
+    return sec_edgar_source.list_index_companies()
 
 
 def _sec_update(cik: int, obtained_date: date, kind: str) -> dict:

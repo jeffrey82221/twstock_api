@@ -13,6 +13,7 @@
     "us_trade_change_list": 8,
     "comtrade_change_list": 6,
     "sec_update_list": 10,
+    "sp500_company_list": 1000,
     "sec_text_update_list": 10,
     "sec_tw_alias_list": 5000,
     "sec_annual_update_list": 5,

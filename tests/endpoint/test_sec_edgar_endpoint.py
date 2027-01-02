@@ -35,6 +35,10 @@ def client(monkeypatch, answers):
     monkeypatch.setattr(sec_client, "fetch_json", fetch_json)
     monkeypatch.setattr(src, "_now", lambda: datetime(2026, 12, 26, 12, tzinfo=timezone(timedelta(hours=8))))
     monkeypatch.setattr(src, "scope", lambda: {1: src.ScopeCompany(1, "EXDV", "Example", "test", "")})
+    monkeypatch.setattr(src, "index_companies", lambda: (
+        src.IndexCompany("EXDV", 1, "Example", "2019-01-01", None, "ticker_and_name", "Example Devices Inc"),
+        src.IndexCompany("BANK", None, "Example Bank", "2019-01-01", "2020-01-02", "not_at_sec", "x")))
+    src.companies.cache_clear()
     with TestClient(main.app) as c:
         yield c
 
@@ -73,6 +77,15 @@ def test_updates(client):
     assert counts["profile"]["items"][0]["scope_ticker"] == "EXDV"
     assert {i["obtained_date"] for k in ("filings", "financials") for i in counts[k]["items"]} == {"2026-12-26"}
     assert client.get(f"{UPDATES}/1/filings", params={"obtained_date": "2026-12-25"}).status_code == 404
+
+
+def test_index_companies(client):
+    client.get(COMPANY.format("EXDV", "filings"))
+    body = client.get("/api/sec/index-companies").json()
+    assert [(i["symbol"], i["cik"], i["first_filing_date"], i["last_filing_date"]) for i in body["items"]] == [
+        ("EXDV", 1, "2025-05-28", "2026-05-20"), ("BANK", None, None, None)]
+    missing = client.get(f"{UPDATES}/1/financials", params={"obtained_date": "2026-12-26"}).json()["missing"]
+    assert {(m["metric"], m["reason"], m["report_count"]) for m in missing} == {(m, "not_tagged", 5) for m in src.ITEMS}
 
 
 def test_an_upstream_failure_is_503(client, answers):
