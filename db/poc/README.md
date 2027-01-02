@@ -2956,8 +2956,14 @@ ESTIMATE_OBSERVE_MINUTES=60 .venv/bin/python db/poc/scripts/estimate_seed_fill_a
 - **不排程**（`pipeline.MANUAL_SEEDS`）。更新順序：
   1. `python tools/us_history_update.py download`：版本固定在 `app/us_history_files.py`。日線 1.21 GB 一次；分割、股利、代號約 25 分鐘的小查詢。被拒絕就全部停止。
   2. `python tools/us_history_update.py build`：約 30 秒，不連線。看輸出的「reason unknown」與「no price confirms」，查證後補進 `app/us_history_endings.csv`、`us_history_events.csv`、`us_history_renames.csv` 再執行一次。
-     - 舊版建立的資料要套用股利修正時，先把 `history.sqlite3` 移走再 build，並重新載入。否則修正後的版本從取得日才算可得，更早的決策日仍會看到舊股利。
   3. 當天全部完成後才補 `sp500_update_list`（1 列）與本表，每次 20 列（`filters: {}`）。
+  - **規則改變後要整批重載**（例如股利修正）。seed 只新增不更新，少一步就會留下舊值而且不報錯：
+    1. 先備份資料庫與本機檔案，再把 `history.sqlite3` 移走，重新 `build`。不移走的話，修正後的版本從取得日才算可得，更早的決策日仍會看到舊股利。
+    2. 更新 `us_history_daily`、`us_history_security` 的定義。
+    3. 用 `crawl_delete_rows` 刪掉 `us_history_update_list` 與 `sp500_update_list` 的全部舊列。單次上限 500 列，781 家要分批；不可直接 `DELETE`，會留下孤兒列。
+    4. 和舊列同一天重建時，網址也相同，要先用 `http_cache_evict` 清掉 `/api/us-history/` 的快取。
+    5. 再用 `crawl_insert_filtered` 補回兩張 seed。
+    6. 核對：每個 `security_id` 只有一個 `obtained_date`、有股利的列 `dividend_basis` 都不是空白、列數和重建的輸出相同。
 
 | 欄位 | 型別 | 中文描述 | 來源 |
 | --- | --- | --- | --- |
@@ -2996,10 +3002,10 @@ ESTIMATE_OBSERVE_MINUTES=60 .venv/bin/python db/poc/scripts/estimate_seed_fill_a
   | `dividend_basis` | 意思 |
   | --- | --- |
   | `listed` | 只有上游一個來源，**沒有核對過** |
-  | `confirmed` | 和 `us_stock_daily` 同一天、差不到 1% |
+  | `confirmed` | 和 `us_stock_daily` 同一天、差不到 1%，或只差在對方四捨五入到小數第三位；保留上游金額 |
   | `second_source` | 上游漏列、金額或日期不同，改用 `us_stock_daily` |
   | `split_basis` | 上游用了分割另一邊的股數基準，已換回當天的基準 |
-  | `duplicate` | 12 天內同金額列了兩次，這天不算，留後一天 |
+  | `duplicate` | 12 天內同金額列了兩次，這天不算，留後一天。重複的那筆在休市日、併到同一天時，只留採用的那筆 |
   | `not_paid` | `us_stock_daily` 這天沒有股利，不算 |
 
   - **核對範圍**：228 家有 `us_stock_daily` 可比（`us_history_security.dividends_checked_after`／`_until`）。其餘公司，包括多數已下市的，只能修正檔案自己看得出來的錯（`duplicate`、`split_basis`）。

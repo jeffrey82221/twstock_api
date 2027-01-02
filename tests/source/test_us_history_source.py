@@ -376,7 +376,7 @@ def test_same_dividend_listed_twice_counts_once():
 
 def test_duplicates_that_meet_on_the_next_trading_day_are_not_added():
     bar = computed(security(("2021-01-04", 10.0), ("2021-01-07", 10.0)), {"2021-01-06": 0.1, "2021-01-07": 0.1})[1]
-    assert (bar["dividend"], bar["dividend_listed"], bar["dividend_basis"]) == (0.1, 0.2, "listed")
+    assert (bar["dividend"], bar["dividend_listed"], bar["dividend_basis"]) == (0.1, 0.1, "listed")
     assert bar["total_return_factor"] == pytest.approx(1 / 0.99)
 
 
@@ -405,6 +405,13 @@ def test_second_source_decides_where_it_has_the_company():
     assert {d: (e["cash"], e["listed"], e["basis"]) for d, e in found.items()} == {
         "2021-01-04": (0.5, 0.5, "listed"), "2021-02-10": (0.499, 0.499, "confirmed"), "2021-05-10": (0.7, 0.5, "second_source"),
         "2021-06-01": (0, 0.5, "not_paid"), "2021-08-10": (0.5, None, "second_source"), "2021-10-01": (0.4, 0.4, "listed"), "2022-02-11": (0.5, 0.5, "listed")}
+
+
+@pytest.mark.parametrize("listed,other,used,why", [
+    (0.0375, 0.038, 0.0375, "confirmed"), (0.0375, 0.0385, 0.0385, "second_source"), (0.01, 0.0104, 0.0104, "second_source"), (1.41, 1.396, 1.396, "second_source"), (1.41, 1.3965, 1.41, "confirmed")])
+def test_rounded_amount_does_not_replace_an_exact_one(listed, other, used, why):
+    second = {"first": "2021-01-04", "last": "2021-12-31", "unsure": set(), "paid": {"2021-02-10": other}}
+    assert src.settle_dividends({"2021-02-10": listed}, {}, second)["2021-02-10"] == {"cash": used, "listed": listed, "basis": why}
 
 
 def test_build_checks_dividends_against_the_other_store(built, monkeypatch):

@@ -67,7 +67,8 @@ FILLED_LATER = ("2018-11-02", "2018-11-05", "2019-06-13", "2022-08-15")
 FILLED_UNTIL = "2018-09-07"     # before this day a symbol may be one the company took only later
 NEAR = 10                       # calendar days: two entries that close are one event; prices that close are of the holder of the symbol
 TWICE = 12                      # calendar days: the same amount again so soon is the same dividend
-SAME_CASH = 0.01                # amounts that differ less are equal: the file cuts parts of a cent
+SAME_CASH = 0.01                # amounts that differ less are equal
+ROUNDED, ROUNDED_SHARE = 0.0005 + 1e-9, 0.02        # the other source has 0.038 for 0.0375: the file is right
 BASIS_DAYS = 60                 # calendar days around a split in which a dividend may be listed per share of the other side
 BASIS_RATIO = 1.4               # a smaller split cannot be told from a raised dividend
 BASIS_FIT = 0.35                # how far (in logarithms) it may be from the payments before and after when read per share of that side
@@ -462,7 +463,7 @@ def settle_dividends(listed: dict[str, float], ratios: dict[str, float], second:
         for d in {*out, *paid}:
             if second["first"] < d <= second["last"] and d not in second["unsure"]:
                 was, cash = listed.get(d), paid.get(d, 0.0)
-                same = was and cash and abs(was / cash - 1) < SAME_CASH
+                same = was and cash and (abs(was / cash - 1) < SAME_CASH or abs(was - cash) <= ROUNDED and abs(was / cash - 1) < ROUNDED_SHARE)
                 out[d] = {"cash": was if same else cash, "listed": was, "basis": "confirmed" if same else "second_source" if cash else "not_paid"}
     return out
 
@@ -507,7 +508,10 @@ def compute(security: dict[str, Any], splits: dict[str, dict[str, float]], divid
     settled = settle_dividends(_for_security(dividends, security, bars), placed | by_hand, second)
 
     def joined(a: dict[str, Any], b: dict[str, Any]) -> dict[str, Any]:
-        return {"cash": a["cash"] + b["cash"], "listed": (a["listed"] or 0) + (b["listed"] or 0) or None, "basis": (b if b["cash"] or not a["cash"] else a)["basis"]}
+        if not a["cash"] or not b["cash"]:      # one of them does not count, such as the copy on a day without trading
+            return a if a["cash"] else b
+        return {"cash": a["cash"] + b["cash"], "listed": (a["listed"] or 0) + (b["listed"] or 0) or None,
+                "basis": "listed" if "listed" in (a["basis"], b["basis"]) else b["basis"]}
 
     paid_on = on_or_after(settled, joined)
     gaps = dividend_gaps({d: e["cash"] for d, e in settled.items() if e["cash"]}, days[-1],
