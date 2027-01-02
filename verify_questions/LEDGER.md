@@ -202,6 +202,11 @@
 | [Q194](questions/Q194-does-news-come-with-volume.md) | 事件 | 公司出現新聞的那天，成交量有沒有放大？值得追嗎？ | passing | 2026-12-31 | — |
 | [Q195](questions/Q195-cheap-on-book-and-high-yield.md) | 價值 | 股價淨值比低、殖利率高的台股，是真的便宜，還是換股之後數字沒跟上？ | passing | 2026-12-31 | [I087](issues/I087-official-ratios-after-a-share-split.md)（已關閉） |
 | [Q196](questions/Q196-can-i-trade-at-the-listed-price.md) | 技術 | 這檔台股的流動性夠不夠？日 K 的價格真的買得到嗎？ | passing | 2026-12-31 | — |
+| [Q197](questions/Q197-who-was-really-in-the-index.md) | 回測 | 2018 年 10 月以來的任何一天，我能不能拿到當時的 S&P 500 名單，而且每一家都有價格？ | passing | 2027-01-02 | — |
+| [Q198](questions/Q198-what-happens-before-a-stock-disappears.md) | 事件 | 公司下市前的報酬長什麼樣？被併購和破產差多少？ | passing | 2027-01-02 | — |
+| [Q199](questions/Q199-does-momentum-survive-delisted-stocks.md) | 動能 | 把已下市的公司算進去，過去一年漲最多的股票接下來還會贏嗎？ | failing | 2027-01-02 | [I089](issues/I089-impossible-lows-marked-ok.md) |
+| [Q200](questions/Q200-delisted-dividend-history.md) | 股利 | 用歷史日線算高股息策略，股利有沒有漏、金額對不對？ | failing | 2027-01-02 | [I088](issues/I088-dolthub-dividends-missing-or-wrong.md) |
+| [Q201](questions/Q201-buying-before-index-inclusion.md) | 事件 | 股票被加入 S&P 500 前後，還有沒有價差可以賺？ | passing | 2027-01-02 | — |
 
 ## Issues
 
@@ -294,6 +299,8 @@
 | [I085](issues/I085-yahoo-full-year-asked-too-late.md) | S3 | 完整性 | L3 | Yahoo 年度財報的種子，一年有七個多月只能產生永久的空值 | closed（2026-12-31 部署，2026-12-31 種子 0 列，表仍是空的；2027-03-31 起載入） | 第 163 輪試抓 | `f8fad0d` |
 | [I086](issues/I086-no-news-before-2021-stored-as-no-news.md) | S3 | 完整性 | L0＋L3 | 2021-02 以前的新聞是「沒有收錄」，卻存成「沒有新聞」（111 列） | closed（2026-12-31 部署，Q194 8／8；刪除 111 列） | [Q194](questions/Q194-does-news-come-with-volume.md) | `d49d4e3` |
 | [I087](issues/I087-official-ratios-after-a-share-split.md) | S2 | 一致性 | L0＋L1 | 股數大幅變動前後，官方本益比、淨值比、殖利率的每股基準不同步，差好幾倍，資料裡沒有提醒 | closed（2026-12-31 部署，失真的列都有警示） | [Q195](questions/Q195-cheap-on-book-and-high-yield.md) | — |
+| [I088](issues/I088-dolthub-dividends-missing-or-wrong.md) | S1 | 完整性 | L0＋L1 | 美股歷史日線的股利有漏、有重複、有金額錯，多數沒有標示 | diagnosed | [Q200](questions/Q200-delisted-dividend-history.md) | — |
+| [I089](issues/I089-impossible-lows-marked-ok.md) | S1 | 合理性 | L0＋L1 | 美股歷史日線有 3 天的最低價不合理，卻標示為正常 | diagnosed | [Q199](questions/Q199-does-momentum-survive-delisted-stocks.md) | — |
 
 ## 維度矩陣（pop 表 × DAMA 維度）
 
@@ -355,6 +362,10 @@
 | `listed_company_list` | 市場 | Q192-C1 ✓ | Q191-C2 ✓ | Q191-C7 ✓ | N/A | Q191-C8 ✓ | Q192-C2 ✓ | Q191-C6 ✓ | N/A | Q192-C3 ✓ | Q192-C4 ✓ |
 | `ohlcv_daily_current` | 技術 | Q192-C7 ✓ | Q191-C2 ✓ | Q191-C12 ✓ | Q192-C8 ✓ | Q191-C8 ✓ | Q191-C4 ✓ | Q192-C9 ✓ | Q191-C10 ✓ | Q191-C11 ✓ | Q191-C9 ✓ |
 | `finmind_news_daily` | 事件 | Q194-C1 ✓ | Q194-C4 ✓ | Q194-C8 ✓ | Q194-C5 ✓ | Q194-C6 ✓ | N/A | Q194-C3 ✓ | N/A | Q194-C2 ✓ | Q194-C7 ✓ |
+| `us_history_daily` | 動能 | Q197-C1 ✓；Q199-C1 ✓；Q200-C1 ✗（[I088](issues/I088-dolthub-dividends-missing-or-wrong.md)） | Q197-C3 ✓；Q199-C7 ✓；Q200-C5 ✗（[I088](issues/I088-dolthub-dividends-missing-or-wrong.md)） | N/A | Q197-C7 ✓ | Q199-C8 ✓；Q200-C4 ✓ | Q199-C3 ✓；Q200-C6 ✗（[I088](issues/I088-dolthub-dividends-missing-or-wrong.md)） | Q199-C2 ✓；Q199-C4 ✓；Q199-C5 ✓；Q200-C2 ✗（[I088](issues/I088-dolthub-dividends-missing-or-wrong.md)）；Q200-C3 ✗（[I088](issues/I088-dolthub-dividends-missing-or-wrong.md)） | Q201-C6 ✓ | Q197-C8 ✓（raw） | Q198-C5 ✓；Q199-C6 ✗（[I089](issues/I089-impossible-lows-marked-ok.md)） |
+| `us_history_security` | 事件 | Q198-C1 ✓ | Q197-C3 ✓ | N/A | N/A | Q198-C6 ✓ | Q198-C2 ✓ | Q198-C3 ✓；Q198-C4 ✓；Q201-C5 ✓ | N/A | Q197-C8 ✓（raw） | Q198-C5 ✓ |
+| `sp500_membership` | 回測 | Q197-C2 ✓ | Q197-C3 ✓ | Q201-C7 ✓ | Q197-C7 ✓ | Q201-C4 ✓ | Q197-C4 ✓ | Q197-C5 ✓；Q201-C5 ✓ | N/A | Q197-C8 ✓（raw） | Q197-C6 ✓；Q201-C2 ✓ |
+| `sp500_change` | 事件 | Q201-C1 ✓ | Q201-C3 ✓ | Q201-C7 ✓ | Q197-C7 ✓ | Q201-C4 ✓ | Q197-C4 ✓ | Q197-C5 ✓ | N/A | Q197-C8 ✓（raw） | Q201-C2 ✓ |
 
 其他範圍的觀察（不計入斷言通過率）：`raw_yearly_financials` 全表 2 列 TTM 季度不連續（[I027](issues/I027-ttm-without-contiguity-check.md)）已在 2026-11-30 修好，Q035-C6 改成全表守住；`dividend_yfinance` 上櫃 TPEx 抽查有 2 筆錯（[I026](issues/I026-yfinance-otc-dividend-wrong-and-missing.md)）。`monthly_revenue_twse` 的 3 組重複（[I023](issues/I023-mops-revenue-page-truncated.md)）已在 2026-11-30 重爬歸零；`finmind_news` 的重複（[I018](issues/I018-finmind-news-duplicates-single-day.md)）見下方剖析基線。其他通過的官網抽查見 [Q008](questions/Q008-product-revenue-concentration.md)、[Q009](questions/Q009-sbl-fee-pressure.md)、[Q011](questions/Q011-technical-ma60-volatility.md)、[Q013](questions/Q013-monthly-revenue-two-sources.md)、[Q017](questions/Q017-basic-info-capital-listing.md)、[Q019](questions/Q019-liquidity-ratios-internal.md) 的 run。
 
@@ -568,8 +579,24 @@
 | 2026-12-31（第 163 輪，修復上線後回歸與新聞抽樣，快照 `2026-12-31_1209.json`） | 97.5 | 同第 149 輪 | 2 | 398（同第 149 輪） | I081～I084 關閉；Q194（新聞）8 項過 7 項；開 I085、I086（S3） |
 | 2026-12-31（第 164 輪，出題，快照 `2026-12-31_1251.json`） | 97.5 | 同第 149 輪 | 1 | 398（同第 149 輪） | I085、I086 關閉；Q195、Q196 共 14 項過 11 項；開 I087（S2） |
 | 2026-12-31（第 165 輪，I087 部署後回歸，快照 `2026-12-31_1846.json`） | 97.5 | 同第 149 輪 | 0 | 398（同第 149 輪） | I087 關閉；Q195 10／10；估值相關 30 題重跑 |
+| 2027-01-02（第 166 輪，美股歷史資料出題，快照 `2027-01-02_1437.json`） | 96.2 | 見快照 | 2 | 見快照 | Q197～Q201：29／35；矩陣 54 → 58 張表；開 I088、I089（S1） |
 
-## 最新盤點發現（2026-12-31 第 165 輪，I087 部署後回歸，`snapshots/2026-12-31_1846.json`）
+## 最新盤點發現（2027-01-02 第 166 輪，美股歷史資料出題，`snapshots/2027-01-02_1437.json`）
+
+- **範圍（使用者要求）**：`us_history_daily`、`us_history_security`、`sp500_membership`、`sp500_change` 從 0 題變成 5 題 35 項，過 29 項。
+- **I088（S1）**：股利有漏（52 筆）、重複（20 筆）、金額錯（5 筆）、多出來（4 筆），多數沒有標示。
+- **I089（S1）**：3 天的最低價不合理，卻標示為正常。
+- **可信的部分**：18 筆成分股變動和 S&P 公告相同；60 家被併購公司的最後交易日和 SEC Form 25 相符；40.8 萬個收盤價和 Yahoo 相差 1% 以內；SPY 年報酬和指數公布值相差 0.4 個百分點以內。
+- **覆蓋率**：781 家公司、產業 × 年代 24 格全部檢查到；2018～2026 年每年都有。
+- **變異測試**：日線 60 種錯值抓到 53 種，成分股名單 18 種抓到 14 種。漏掉的主要是公司名稱、說明文字、取得日，以及成交量差一成。
+- **及時性不適用**：DoltHub 的日線停在 2026-01-28，是歷史資料，之後用 `us_stock_daily`。
+- **更正可用率**：前幾輪趨勢表的 97.5% 是沿用第 149 輪的數字；重算第 164、165 輪的快照是 96.0%，這一輪是 96.2%。
+- **PIT 稽核（指令 9）**：exit 0。
+- **待修 issue（依 §7.4）**：I088、I089。
+- **下一輪**：官方發行股數多一位或少一位（市值差約 10 倍）；補 Q005 缺的股利事件；擴大月營收抽樣前先估請求數。
+- **挑題時跳過**：Q005 C1、Q029、Q069（使用者保留的 FAIL）。
+
+## 前次盤點發現（2026-12-31 第 165 輪，I087 部署後回歸，`snapshots/2026-12-31_1846.json`）
 
 - **部署（使用者同意）**：5002 更新到 `063c336`，重建 `company_valuation`，整表刷新 `raw_company_valuation` 2,170 列，官方原值 0 列改變。I087 關閉。
 - **Q195（價值）**：失真的 6 列都有警示。斷言改成檢查警示並加 C10，10 項全過。
@@ -580,18 +607,6 @@
 - **待修 issue（依 §7.4）**：無。
 - **下一輪**：官方發行股數多一位或少一位，會讓市值差約 10 倍（目前只標 `suspect`）；補 Q005 缺的股利事件；擴大月營收抽樣前先估請求數。
 - **挑題時跳過**：Q005 C1、Q029、Q069（使用者保留的 FAIL）。
-
-## 前次盤點發現（2026-12-31 第 164 輪，出題，`snapshots/2026-12-31_1251.json`）
-
-- **部署（使用者同意）**：5002 更新到 `d49d4e3`，重建 3 個種子的 view，刪除 2021-02 以前的新聞取樣 111 列，其他列前後相同。I085、I086 關閉。
-- **Q195（價值）**：淨值比低、殖利率高的台股是真的便宜嗎？9 項過 6 項。股數大幅變動前後，官方三個比率的每股基準不同步（I087，S2）。
-- **Q196（技術）**：日 K 的價格買得到嗎？5 項全過。2005-03 以後的開高低收全部符合升降單位。
-- **確認不是問題**：1435（2023-07）、4950（2024-08）整個月停止買賣；3718 剛上櫃兩天，官方本益比表還沒列。
-- **尚未查證**：38 列（100 張以上）的成交均價超出當日高低價，最多 8.9%。推測是盤後與鉅額交易，還沒對照官方明細。
-- **PIT 稽核（指令 9）**：exit 0。
-- **待修 issue（依 §7.4）**：I087（方案待使用者決定）。
-- **下一輪**：月營收、季財報、借券目前只有 7～25 家，擴大抽樣前無法出有代表性的題目；FinMind 月營收可以抽樣，公開資訊觀測站依規則不為覆蓋率去抓。
-- **挑題時跳過**：Q005、Q029、Q069（使用者保留的 FAIL）。
 
 ## 重爬紀錄（crawl_delete_rows → crawl_insert_filtered）
 

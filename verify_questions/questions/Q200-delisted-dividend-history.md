@@ -1,0 +1,105 @@
+---
+id: Q200
+title: 用歷史日線算高股息策略，股利有沒有漏、金額對不對？
+strategy: 股利
+status: failing
+stocks: []
+window: {since: 2018-01-02, until: 2026-01-28}
+pop_tables: [us_history_daily, us_stock_daily]
+crawl: []                    # 唯讀：只用已載入的列
+issues: [I088]
+last_run: 2027-01-02
+---
+
+## 決策情境
+決策時點 T：除息日的前一個交易日。
+
+**決策規則**：過去四次股利合計除以股價排前 20% → 買進。漏一次股利或金額差一倍，殖利率排名和含息報酬都會錯。
+
+## 決策 SQL
+```sql
+SELECT security_id, max(trade_date) AS last_ex_date, count(*) AS payments, round(sum(dividend) / max(close) * 100, 2) AS yield_pct FROM pop.us_history_daily h WHERE dividend IS NOT NULL AND trade_date BETWEEN DATE '2026-01-28' - 365 AND DATE '2026-01-28' AND return_status = 'ok' GROUP BY 1 HAVING count(*) >= 3 ORDER BY 4 DESC LIMIT 50
+```
+
+## 斷言（每句回傳違規列，0 列 = PASS）
+
+### C1 completeness — Yahoo 有的股利，DoltHub 前後 12 天內也有，或那一天標成 dividend_gap
+```sql
+WITH t AS (SELECT security_id, symbols->>(jsonb_array_length(symbols) - 1) AS now FROM (SELECT DISTINCT ON (security_id) security_id, symbols, end_status FROM pop.us_history_security ORDER BY security_id, obtained_date DESC) q WHERE end_status = 'trading'),
+b AS (SELECT t.now AS symbol, h.trade_date, h.dividend, h.return_status FROM pop.us_history_daily h JOIN t USING (security_id)),
+k AS (SELECT symbol, min(trade_date) AS first_day, max(trade_date) AS last_day FROM pop.us_stock_daily GROUP BY 1),
+bd AS (SELECT b.* FROM b JOIN k ON k.symbol = b.symbol AND b.trade_date BETWEEN k.first_day AND k.last_day WHERE b.dividend IS NOT NULL),
+a AS (SELECT DISTINCT ON (symbol, trade_date) symbol, trade_date, dividend, close, return_status FROM pop.us_stock_daily WHERE trade_date BETWEEN '2018-01-02' AND '2026-01-28' AND dividend IS NOT NULL ORDER BY symbol, trade_date, obtained_date DESC)
+SELECT a.symbol, a.trade_date FROM a JOIN b USING (symbol, trade_date) LEFT JOIN bd ON bd.symbol = a.symbol AND bd.trade_date BETWEEN a.trade_date - 12 AND a.trade_date + 12 WHERE a.return_status = 'ok' AND b.return_status = 'ok' AND bd.symbol IS NULL
+```
+
+### C2 cross-source — 同一天的股利，兩個來源相差不超過 10%（外幣股利換算的匯率不同，差在 10% 以內）
+```sql
+WITH t AS (SELECT security_id, symbols->>(jsonb_array_length(symbols) - 1) AS now FROM (SELECT DISTINCT ON (security_id) security_id, symbols, end_status FROM pop.us_history_security ORDER BY security_id, obtained_date DESC) q WHERE end_status = 'trading'),
+b AS (SELECT t.now AS symbol, h.trade_date, h.dividend, h.return_status FROM pop.us_history_daily h JOIN t USING (security_id)),
+k AS (SELECT symbol, min(trade_date) AS first_day, max(trade_date) AS last_day FROM pop.us_stock_daily GROUP BY 1),
+bd AS (SELECT b.* FROM b JOIN k ON k.symbol = b.symbol AND b.trade_date BETWEEN k.first_day AND k.last_day WHERE b.dividend IS NOT NULL),
+a AS (SELECT DISTINCT ON (symbol, trade_date) symbol, trade_date, dividend, close, return_status FROM pop.us_stock_daily WHERE trade_date BETWEEN '2018-01-02' AND '2026-01-28' AND dividend IS NOT NULL ORDER BY symbol, trade_date, obtained_date DESC)
+SELECT a.symbol, a.trade_date, round(b.dividend / a.dividend, 3) AS ratio FROM a JOIN bd b USING (symbol, trade_date) WHERE a.return_status = 'ok' AND b.return_status = 'ok' AND abs(b.dividend / a.dividend - 1) > 0.10
+```
+
+可比對列數：
+```sql
+WITH t AS (SELECT security_id, symbols->>(jsonb_array_length(symbols) - 1) AS now FROM (SELECT DISTINCT ON (security_id) security_id, symbols, end_status FROM pop.us_history_security ORDER BY security_id, obtained_date DESC) q WHERE end_status = 'trading'),
+b AS (SELECT t.now AS symbol, h.trade_date, h.dividend, h.return_status FROM pop.us_history_daily h JOIN t USING (security_id)),
+k AS (SELECT symbol, min(trade_date) AS first_day, max(trade_date) AS last_day FROM pop.us_stock_daily GROUP BY 1),
+bd AS (SELECT b.* FROM b JOIN k ON k.symbol = b.symbol AND b.trade_date BETWEEN k.first_day AND k.last_day WHERE b.dividend IS NOT NULL),
+a AS (SELECT DISTINCT ON (symbol, trade_date) symbol, trade_date, dividend, close, return_status FROM pop.us_stock_daily WHERE trade_date BETWEEN '2018-01-02' AND '2026-01-28' AND dividend IS NOT NULL ORDER BY symbol, trade_date, obtained_date DESC)
+SELECT count(*) FROM a JOIN bd b USING (symbol, trade_date) WHERE a.return_status = 'ok' AND b.return_status = 'ok'
+```
+
+### C3 temporal — 沒有多出來的股利：DoltHub 有的，Yahoo 前後 12 天內也有
+```sql
+WITH t AS (SELECT security_id, symbols->>(jsonb_array_length(symbols) - 1) AS now FROM (SELECT DISTINCT ON (security_id) security_id, symbols, end_status FROM pop.us_history_security ORDER BY security_id, obtained_date DESC) q WHERE end_status = 'trading'),
+b AS (SELECT t.now AS symbol, h.trade_date, h.dividend, h.return_status FROM pop.us_history_daily h JOIN t USING (security_id)),
+k AS (SELECT symbol, min(trade_date) AS first_day, max(trade_date) AS last_day FROM pop.us_stock_daily GROUP BY 1),
+bd AS (SELECT b.* FROM b JOIN k ON k.symbol = b.symbol AND b.trade_date BETWEEN k.first_day AND k.last_day WHERE b.dividend IS NOT NULL),
+a AS (SELECT DISTINCT ON (symbol, trade_date) symbol, trade_date, dividend, close, return_status FROM pop.us_stock_daily WHERE trade_date BETWEEN '2018-01-02' AND '2026-01-28' AND dividend IS NOT NULL ORDER BY symbol, trade_date, obtained_date DESC)
+SELECT bd.symbol, bd.trade_date FROM bd LEFT JOIN a ON a.symbol = bd.symbol AND a.trade_date BETWEEN bd.trade_date - 12 AND bd.trade_date + 12 WHERE a.symbol IS NULL
+```
+
+可比對列數：
+```sql
+WITH t AS (SELECT security_id, symbols->>(jsonb_array_length(symbols) - 1) AS now FROM (SELECT DISTINCT ON (security_id) security_id, symbols, end_status FROM pop.us_history_security ORDER BY security_id, obtained_date DESC) q WHERE end_status = 'trading'),
+b AS (SELECT t.now AS symbol, h.trade_date, h.dividend, h.return_status FROM pop.us_history_daily h JOIN t USING (security_id)),
+k AS (SELECT symbol, min(trade_date) AS first_day, max(trade_date) AS last_day FROM pop.us_stock_daily GROUP BY 1),
+bd AS (SELECT b.* FROM b JOIN k ON k.symbol = b.symbol AND b.trade_date BETWEEN k.first_day AND k.last_day WHERE b.dividend IS NOT NULL),
+a AS (SELECT DISTINCT ON (symbol, trade_date) symbol, trade_date, dividend, close, return_status FROM pop.us_stock_daily WHERE trade_date BETWEEN '2018-01-02' AND '2026-01-28' AND dividend IS NOT NULL ORDER BY symbol, trade_date, obtained_date DESC)
+SELECT count(*) FROM bd
+```
+
+### C4 validity — 股利大於 0，而且低於前一天的股價
+```sql
+SELECT * FROM (SELECT security_id, trade_date, dividend, lag(close) OVER (PARTITION BY security_id ORDER BY trade_date) AS before FROM pop.us_history_daily) x WHERE dividend <= 0 OR (dividend >= before)
+```
+
+### C5 uniqueness — 同一家公司 12 天內沒有兩筆一樣的股利
+```sql
+SELECT * FROM (SELECT security_id, trade_date, dividend, lag(dividend) OVER w AS d0, lag(trade_date) OVER w AS t0 FROM pop.us_history_daily WHERE dividend IS NOT NULL WINDOW w AS (PARTITION BY security_id ORDER BY trade_date)) x WHERE dividend = d0 AND trade_date - t0 <= 12
+```
+
+### C6 accuracy — 3 筆股利等於公司公告的金額（HD、F 含特別股利、QCOM）
+```sql
+-- 出處：Home Depot 2021-11-18、Ford 2025-02-05、Qualcomm 2018-10-23 新聞稿，取得於 2027-01-02
+SELECT g.symbol, g.ex_date FROM (VALUES ('HD', DATE '2021-12-01', 1.65), ('F', DATE '2025-02-18', 0.30), ('QCOM', DATE '2018-12-06', 0.62)) AS g(symbol, ex_date, amount) LEFT JOIN pop.us_history_daily h ON h.symbol = g.symbol AND h.trade_date = g.ex_date WHERE h.dividend IS NULL OR abs(h.dividend - g.amount) > 0.005
+```
+
+可比對列數：
+```sql
+SELECT count(*) FROM (VALUES ('HD', DATE '2021-12-01', 1.65), ('F', DATE '2025-02-18', 0.30), ('QCOM', DATE '2018-12-06', 0.62)) AS g(symbol, ex_date, amount) JOIN pop.us_history_daily h ON h.symbol = g.symbol AND h.trade_date = g.ex_date
+```
+
+## 已知限制
+- 只有 229 檔同時有兩個來源，已下市的公司沒有對照。
+- 資料到 2026-01-28 為止，來源之後沒有更新。紀錄只寫通過與否，不放價格。
+
+## 歷次結果
+
+| 日期 | 結果 | 紀錄 | 說明 |
+| --- | --- | --- | --- |
+| 2027-01-02 | 1／6 PASS | [run](../runs/2027-01-02_Q200_r166.md) | 第 166 輪：新題第一次執行 |
