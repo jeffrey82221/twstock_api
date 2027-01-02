@@ -236,6 +236,7 @@ PIT_REGISTRY: dict[str, dict] = {
     "us_stock_valuation_basis": dict(kind="event_key", event="diluted_filing_date", known="available_date", known_src="column",
         rule="available_date＝帶來這組數字的申報的可得日（同 sec_financial）；period_end 是會計期間結束日，不是可得日",
         raw="raw_us_stock_valuation", endpoint="/us-stock/updates"),
+    "sp500_company": dict(kind="entity", rule="代號與 SEC 公司代碼的對照，事後整理；某日的對照要用 valid_from／valid_to 限定。evidence 可能是之後的申報，不可當訊號"),
     "company_basic_info_list": dict(kind="entity",
         rule="現行上市櫃清單（OpenAPI t187ap03）：沒有已下市公司（存活者偏差，K4）；產業別、公司名稱、實收資本額都是現在的值，"
              "套到歷史會有事後視角（I033、I034）"),

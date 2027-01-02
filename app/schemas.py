@@ -1137,6 +1137,7 @@ class SecIndexCompany(BaseModel):
 class SecIndexCompaniesResponse(BaseModel):
     """`GET /api/sec/index-companies` 回應。"""
 
+    version: str = Field(..., description="對照表的版本；內容改了就不同，`last_filing_date` 等下載狀況不影響。")
     count: int = Field(..., description="筆數。")
     items: list[SecIndexCompany] = Field(..., description="對照表。")
     source: str = Field(..., description="資料來源。")

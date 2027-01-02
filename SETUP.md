@@ -240,7 +240,7 @@ WHERE n.nspname IN ('poc','pop','hidden') AND c.relkind IN ('r','v','m') GROUP B
 # 2026-12-27（v0.0.25 Finnhub 美股新聞）：hidden 40、poc 121、pop 121（seed 40 + IMMV 81）
 # 2026-12-27（v0.0.26 SEC 年報）：hidden 41、poc 127、pop 127（seed 41 + IMMV 86）
 # 2026-12-28（v0.0.27 美股日線與估值）：hidden 42、poc 134、pop 134（seed 42 + IMMV 92）
-# 2027-01-02（美股歷史日線、S&P 500 成分股財報、美股全上市清單）：hidden 46、poc 148、pop 148（seed 46 + IMMV 102）
+# 2027-01-02（美股歷史日線、S&P 500 成分股財報、美股全上市清單）：hidden 46、poc 150、pop 150（seed 46 + IMMV 104）
 
 .venv/bin/python -c "
 from collections import Counter; from pipeline import Pipeline
@@ -278,7 +278,7 @@ p.setup_schedules()
 
 **UN Comtrade 不排程，需要時手動下載**（`pipeline.MANUAL_SEEDS`：`comtrade_change_list`）。先設定 `COMTRADE_API_KEY`（環境變數或 `envs/.env`），執行 `tools/comtrade_fetch.py` 看計畫，加 `--download` 下載，再補 seed；做法見 [`db/poc/README.md`](db/poc/README.md#comtrade_change_list)。資料存在 `~/.local/share/twstock_api/comtrade`（可用 `COMTRADE_DIR` 改），上游不留舊版本，不要當快取清掉。資料只限內部使用，不得對外散布。
 
-**SEC EDGAR 不排程，需要時手動下載**（`pipeline.MANUAL_SEEDS`：`sec_update_list`）。先設定 `SEC_USER_AGENT`（聯絡用 email，環境變數或 `envs/.env`），執行 `tools/sec_update.py` 看請求數，加 `download` 下載，再補 seed；做法見 [`db/poc/README.md`](db/poc/README.md#sec_update_list)。資料存在 `~/.local/share/twstock_api/sec_edgar`（可用 `SEC_EDGAR_DIR` 改），裡面有取得日與舊的公司基本資料，不要當快取清掉。S&P 500 成分股的財報用 `download --sp500` 下載，再補 `sp500_company_list` 與 `sec_update_list`。
+**SEC EDGAR 不排程，需要時手動下載**（`pipeline.MANUAL_SEEDS`：`sec_update_list`）。先設定 `SEC_USER_AGENT`（聯絡用 email，環境變數或 `envs/.env`），執行 `tools/sec_update.py` 看請求數，加 `download` 下載，再補 seed；做法見 [`db/poc/README.md`](db/poc/README.md#sec_update_list)。資料存在 `~/.local/share/twstock_api/sec_edgar`（可用 `SEC_EDGAR_DIR` 改），裡面有取得日與舊的公司基本資料，不要當快取清掉。S&P 500 成分股的財報用 `download --sp500` 下載，再補 `sp500_company_version_list` 與 `sec_update_list`。
 
 **SEC 申報文字也要手動下載**（同在 `pipeline.MANUAL_SEEDS`：`sec_text_update_list`、`sec_tw_alias_list`）。`download` 之後依序執行 `tools/sec_update.py aliases`、`mentions`、`agreements`，再補這兩個 seed；請求數、時間與做法見 [`db/poc/README.md`](db/poc/README.md#sec_text_update_list)。中斷後重跑會接續。
 
