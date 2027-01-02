@@ -6,7 +6,9 @@ import csv
 import random
 from datetime import date
 
-from app import us_history_files as files, us_history_source as src
+import pytest
+
+from app import us_history_files as files, us_history_source as src, us_price_source
 
 FIRST, LAST = date(2021, 1, 4), date(2023, 6, 30)
 GONE = "2022-10-27"                 # the last day of the company that is bought
@@ -76,7 +78,9 @@ EXTRA = ("PAYS", "QQQQ", "META")
 def fill_store(day=date(2026, 1, 2)):
     """Builds the store; returns the rows every view must have."""
     make_files()
-    found = src.build(EXTRA, day)
+    with pytest.MonkeyPatch.context() as patch:             # never the prices of this machine
+        patch.setattr(us_price_source, "STORE_DIR", files.STORE_DIR / "no_second_source")
+        found = src.build(EXTRA, day)
     results = found["results"]
     count = len(results)
     return {"us_history_update_list": count, "raw_us_history_price": count, "us_history_security": count,

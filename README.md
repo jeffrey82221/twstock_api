@@ -390,7 +390,7 @@ Swagger UI: http://localhost:5000/docs
   - **手動更新**：`python tools/us_history_update.py download`，再 `build`。不排程、CI 不抓，repo 沒有任何一列資料；測試全部用虛構資料。
   - **沒有上游 contract 測試**：檔案固定版本、只在本機手動下載，CI 不連線；三個來源刻意登記在 `tests/ci_coverage_baseline.json` 的 `untested`。
   - **日線副本停在 2026-01-28**。之後要補，得直接查 DoltHub 的 `ohlcv` 表，這次沒有做。
-  - **已知缺漏**：8 個交易日整天沒有資料、4 天的收盤價是前一天的、約 2% 的股利沒有列出、破產公司停牌後的損失不在價格裡。都有標記或寫在 [`db/poc/README.md`](db/poc/README.md#us_history_daily)，沒有補值。
+  - **已知缺漏**：8 個交易日整天沒有資料、4 天的收盤價是前一天的、上游約 2% 的股利有漏或有錯（有 `us_stock_daily` 的 228 家已修正並標示，其餘只修看得出來的）、破產公司停牌後的損失不在價格裡。都有標記或寫在 [`db/poc/README.md`](db/poc/README.md#us_history_daily)。
 - **美股日線股價**（2026-12-27 查閱與實測）：Yahoo Finance，經 [`yfinance`](https://github.com/ranaroussi/yfinance)。免費、免金鑰。
   - **使用限制**：Yahoo 的 robots.txt 是 `Disallow: /`，yfinance 說明只供個人研究。repo 擁有者已知悉並決定（2026-12-27）只為自己的研究抓到本機：不排程、CI 不抓、不得散布，這個服務不可以公開；repo、PR、CI log 都沒有實際股價。
   - **手動更新**：`python tools/us_price_update.py download`，一次一個代號、間隔 1 秒，231 個約 7 分鐘。遇到限流、封鎖或連續 3 次失敗就全部停止，由人確認後才執行 `clear-block`。
@@ -443,6 +443,15 @@ twstock_api/
 ```
 
 ## 版本紀錄
+
+### 未發布 — 2027-01-02
+
+**美股歷史日線：修正股利、標示不合理的最高最低價（I088、I089）**
+
+- `us_history_daily` 新增 `dividend_listed`（上游原值）、`dividend_basis`（依據）；`dividend`、`total_return_factor` 改用修正後的值。
+- `us_history_security` 新增 `dividends_checked_after`、`dividends_checked_until`：哪段期間的股利有第二個來源核對過。
+- `price_check = 'bad_range'` 也包含最低價不到開收盤一半、最高價超過兩倍的日子。
+- `return_status = 'dividend_gap'` 改成只標沒有核對過的公司，並納入一年配一、兩次的公司。
 
 ### 未發布 — 2026-12-31
 

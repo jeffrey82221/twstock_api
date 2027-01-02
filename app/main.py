@@ -1426,7 +1426,7 @@ _US_HISTORY_NOTES = (
     "成分股來自 GitHub `fja05680/sp500`（MIT）。**只讀本機已下載的檔案，不打上游**；更新用 `python tools/us_history_update.py`。\n\n"
     "**範圍**：2018 年以後曾是 S&P 500 成分股的公司，加 `us-stock` 的代號，**含已下市的**；2018-01-02 到 2026-01-28。\n\n"
     "**代號不是公司**：FB 後來是 META，COHR 前後是兩家公司。請用 `security_id` 串接歷史。\n\n"
-    "**已知缺漏**：8 個交易日整天沒有資料、4 天的收盤價是前一天的（`price_check = stale_close`）、約 2% 的股利沒有列出（找得出來的標 `dividend_gap`）。"
+    "**已知缺漏**：8 個交易日整天沒有資料、4 天的收盤價是前一天的（`price_check = stale_close`）、約 2% 的股利沒有列出或有錯（`dividend_basis` 說明哪些修正過、哪些沒有核對；找得出來的缺漏標 `dividend_gap`）。"
     "破產公司停牌後的損失不在價格裡。\n\n"
 )
 

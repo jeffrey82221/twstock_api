@@ -20,6 +20,8 @@ SELECT
     item->'missing_days' AS missing_days,
     (item->>'stale_close_days')::INT AS stale_close_days,
     item->'dividend_gap_days' AS dividend_gap_days,
+    custom.parse_iso_date(item->>'dividends_checked_after') AS dividends_checked_after,
+    custom.parse_iso_date(item->>'dividends_checked_until') AS dividends_checked_until,
     item->'rejected_splits' AS rejected_splits,
     obtained_date
 FROM {{ schema }}.raw_us_history_price
