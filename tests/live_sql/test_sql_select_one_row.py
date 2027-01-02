@@ -598,7 +598,26 @@ def live_us_history(tmp_path_factory, request) -> Iterator[Optional[dict]]:
 
 
 @pytest.fixture(scope="module")
-def live_app_server(tmp_path_factory, live_comtrade, live_finnhub, live_us_stock, live_us_history) -> Iterator[None]:
+def live_us_listed(tmp_path_factory, request) -> Iterator[Optional[dict]]:
+    """The views read an invented store (tests/us_listed_data.py) through the real API: what arrives from the SEC is checked by
+    tests/upstream (test_sec_ticker_list_contract). None: a port that already has an API."""
+    from app import us_listed_source
+    from tests.ci_groups import live_sql_group
+    from tests.us_listed_data import fill_store
+
+    if _app_server_alive() or not any(live_sql_group(item.callspec.params["sql_path"]) == "us-listed" for item in request.session.items
+                                      if "sql_path" in getattr(getattr(item, "callspec", None), "params", {})):
+        yield None
+        return
+    folder = tmp_path_factory.mktemp("us_listed")
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(us_listed_source, "STORE_DIR", folder)
+        patch.setenv("US_LISTED_DIR", str(folder))
+        yield fill_store(patch)
+
+
+@pytest.fixture(scope="module")
+def live_app_server(tmp_path_factory, live_comtrade, live_finnhub, live_us_stock, live_us_history, live_us_listed) -> Iterator[None]:
     """Ensure `app/main.py` is serving on port 5002. Reuses an already-
     running server (started manually, or by another test session) as-is;
     otherwise starts `uvicorn app.main:app --host 0.0.0.0 --port 5002` as a
@@ -893,7 +912,7 @@ def _has_data(view: str, columns, type_oids, row) -> bool:
 
 
 def test_view_select_one_row_succeeds(live_app_server, live_poc_schema, live_group_deps_warm, live_prewarm, live_comtrade, live_finnhub,
-                                     live_us_stock, live_us_history, record_property, sql_path):
+                                     live_us_stock, live_us_history, live_us_listed, record_property, sql_path):
     """`SELECT * FROM poc.<view> LIMIT 1` must succeed and return one real
     row -- confirming the full HTTP-backed pipeline actually works end to
     end for this view, not just that its SQL is syntactically valid. For
@@ -922,6 +941,12 @@ def test_view_select_one_row_succeeds(live_app_server, live_poc_schema, live_gro
         if "problem" in live_finnhub:
             raise live_finnhub["problem"]
         check_view(lambda sql: _select_one(live_poc_schema._db_tool._dsn, sql, DEFAULT_TIMEOUT_S)[2], view, live_finnhub["expected"])
+        return
+    if "us_listed" in view:
+        if live_us_listed is None:
+            pytest.skip(f"port {APP_PORT} already has an API with its own store, nothing was checked")
+        rows = _select_one(live_poc_schema._db_tool._dsn, f"SELECT count(*) FROM poc.{view}", DEFAULT_TIMEOUT_S)[2][0]
+        assert rows == live_us_listed[view], f"poc.{view}: {rows} rows"
         return
     if "us_history" in view or "sp500" in view:
         if live_us_history is None:

@@ -268,6 +268,7 @@ uvicorn app.main:app --host 0.0.0.0 --port 5000
 - `GET /api/us-history/securities/{symbol}/prices?as_of=YYYY-MM-DD&days=` 美股日線，**含已下市的公司**（2018-01-02 到 2026-01-28）。`symbol` 是 `as_of` 當天的代號，也可以給 `security_id`。只讀本機已建立的資料
 - `GET /api/us-history/sp500?as_of=YYYY-MM-DD` 某一天的 S&P 500 成分股（1996 年起）與當時的股價
 - `GET /api/us-history/updates` 本機已建立的更新清單；`GET /api/us-history/updates/{security_id}/prices?obtained_date=YYYY-MM-DD`、`GET /api/us-history/sp500/updates/{obtained_date}` 一次更新的內容。都不會呼叫上游
+- `GET /api/us-listed/securities?as_of=YYYY-MM-DD&exchange=` 美股全上市證券清單（SEC 代號檔的每日快照）；`GET /api/us-listed/securities/{ticker}?as_of=YYYY-MM-DD` 代號對照 CIK 與異動；`GET /api/us-listed/checks`、`GET /api/us-listed/checks/{obtained_date}` 每天的統計與異動。都不會呼叫 SEC
 - `GET /api/market-derivatives-summary?date=YYYY-MM-DD` 臺股期貨（TX）近月行情與全市場未平倉、臺指選擇權（TXO）買賣權成交量／未平倉與 Put/Call 比（TAIFEX 公布值＋本服務由逐履約價行情計算的 `pcr_volume`／`pcr_oi`）、三大法人期貨／選擇權未平倉（TAIFEX）；最早 `date=1998-07-21`，非交易日回溯最多 14 天並以 `data_date` 標示
 - `GET /api/taiwan-vix-estimate?date=YYYY-MM-DD` 臺指 VIX **試算值，非期交所官方 TAIWAN VIX**：Cboe VIX 公式、TXO 近月與次近月每日結算價，附兩個月份、剩餘天數、履約價數、遠期價格來源；算不出來時 `vix_estimate=null` 並附原因；最早 `date=2001-12-24`；`available_date` 是交易日的次一日曆日，查今天只回前一交易日
 - `GET /api/ohlcv?stk_code=XXXX&from=YYYY-MM-DD&to=YYYY-MM-DD` 日 K OHLCV 行情（上市 + 上櫃整合，智能切換）：≤ 7 天範圍逐日拉全市場 payload（MI_INDEX / dailyQuotes）+ 磁碟 cache；> 7 天逐月拉單股整月 payload（STOCK_DAY / tradingStock）。TPEx 上游「張 / 仟元」已對齊到「股 / 元」。
@@ -386,6 +387,11 @@ Swagger UI: http://localhost:5000/docs
   - **截斷**：一次最多 250 則，只留最新的，沒有提示。程式把期間縮到單日；NVDA 這類公司單日也會超過，會標示出來。
   - **發布時間有錯**：CNBC、Benzinga 比原文早 4–5 小時，SeekingAlpha 推估也是，已修正；證據與殘餘誤差見 [`db/poc/README.md`](db/poc/README.md#finnhub_news)。
   - **範圍**：[`app/finnhub_companies.csv`](app/finnhub_companies.csv) 列出 48 家建議公司，只下載指令點名的。ADR 可用，但新聞很少的公司（CHT、HIMX）一週常常只有幾則。沒有情緒分數。
+- **美股全上市證券清單**（2027-01-02 查閱與實測）：SEC [`company_tickers_exchange.json`](https://www.sec.gov/files/company_tickers_exchange.json)，欄位是 CIK、名稱、代號、交易所；[說明頁](https://www.sec.gov/search-filings/edgar-search-assistance/accessing-edgar-data)寫明定期更新，不保證正確與完整。9,390 個代號、7,769 家公司；每個代號都有 CIK，152 個沒有交易所。
+  - **只有現況**：SEC 不保留舊版本，漏掉的日子補不回來。每天存一份，第一份快照以前的日期沒有資料。檔案沒有產生時間，只記取得時間。
+  - **缺少的資料**：沒有 ETF、測試代號、財務狀態、每手股數；ETF 只收錄一部分（有 SPY、沒有 QQQ）。特別股、權證等由代號推論，另存欄位。
+  - **消失不等於下市**：只代表不在這份清單。代號數驟降、某個交易所大量消失或檔案不完整時視為失敗，不儲存。
+  - **不用 Nasdaq 的代號檔**：nasdaqtrader.com 的[使用條款](https://www.nasdaqtrader.com/Trader.aspx?id=CopyDisclaimMain)不允許未經書面同意就存起來日後使用。
 - **含下市公司的美股日線與 S&P 500 歷年成分股**（2026-12-31 查閱與實測）：DoltHub `post-no-preference/stocks`（CC BY-SA 4.0；日線取自 Hugging Face 副本 `siddharthmb/stocks-ohlcv`，該頁沒有寫授權）、GitHub `fja05680/sp500`（MIT）。
   - **手動更新**：`python tools/us_history_update.py download`，再 `build`。不排程、CI 不抓，repo 沒有任何一列資料；測試全部用虛構資料。
   - **沒有上游 contract 測試**：檔案固定版本、只在本機手動下載，CI 不連線；三個來源刻意登記在 `tests/ci_coverage_baseline.json` 的 `untested`。
@@ -445,6 +451,12 @@ twstock_api/
 ## 版本紀錄
 
 ### 未發布 — 2027-01-02
+
+**新增美股全上市證券清單的每日快照**
+
+- 新增 `GET /api/us-listed/...` 4 個端點（`app/us_listed_source.py`）；`tools/us_listed_update.py` 下載與匯入，`tools/us_listed_daily.plist.example` 是每日執行的範本，**沒有啟用**。
+- db/poc：`us_listed_check_list` → `raw_us_listed_check` → `us_listed_check`（每天的統計）、`us_listed_change`（只存異動）；不排程，不改既有 SQL。
+- 測試全部是虛構資料，CI 加 `us-listed` 組。題目草稿 Q202、Q203。
 
 **美股歷史日線：修正股利、標示不合理的最高最低價（I088、I089）**
 

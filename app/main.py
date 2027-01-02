@@ -23,7 +23,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pathlib import Path
 
-from . import comtrade_source, factory_registry_source, finmind_news_source, finnhub_news_source, foreign_ownership_source, icchain, institutional_source, mops_financial_analysis, mops_material_info_source, mops_quarterly_financials, ohlcv_source, openfun_announcements_source, openfun_company_source, sec_annual_filings, sec_edgar_source, sec_filing_text, sec_text_search, taifex_source, taiwan_vix_estimate, twse_sbl_source, us_history_source, us_macro_source, us_price_source, us_trade_source, us_valuation, valuation_source
+from . import comtrade_source, factory_registry_source, finmind_news_source, finnhub_news_source, foreign_ownership_source, icchain, institutional_source, mops_financial_analysis, mops_material_info_source, mops_quarterly_financials, ohlcv_source, openfun_announcements_source, openfun_company_source, sec_annual_filings, sec_edgar_source, sec_filing_text, sec_text_search, taifex_source, taiwan_vix_estimate, twse_sbl_source, us_history_source, us_listed_source, us_macro_source, us_price_source, us_trade_source, us_valuation, valuation_source
 from .request_deadline import run_with_deadline, shared
 from .errors import UpstreamQuotaError
 from .sources import UpstreamFetchError
@@ -63,6 +63,10 @@ from .schemas import (
     Sp500UpdateResponse,
     UsHistoryPricesResponse,
     UsHistoryUpdateListResponse,
+    UsListedCheckResponse,
+    UsListedChecksResponse,
+    UsListedResponse,
+    UsListedTickerResponse,
     UsHistoryUpdatePricesResponse,
     UsStockPricesResponse,
     UsStockUpdateListResponse,
@@ -1481,6 +1485,57 @@ def api_us_history_update_prices(security_id: str = ApiPath(..., description="�
          summary="S&P 500：一次更新的成分股期間與異動", description="值取自 `/api/us-history/updates` 的 `sp500_updates`；該日沒有更新回 404。\n\n" + _US_HISTORY_NOTES)
 def api_us_history_sp500_update(obtained_date: date = ApiPath(..., description="取得日。")):
     return _us_history(lambda: us_history_source.get_sp500_update(obtained_date))
+
+
+_US_LISTED_NOTES = (
+    "**上游**：SEC 的 `company_tickers_exchange.json`，代號、CIK、公司名稱、交易所。每天保存一份；**只讀本機已保存的快照，不打 SEC**，"
+    "更新用 `python tools/us_listed_update.py download`。\n\n"
+    "**時點**：`available_date` 是本系統取得清單的日期（台北）。早於第一份快照 → 404，不用後來的清單回填。\n\n"
+    "**限制**：SEC 不保證完整；沒有 ETF、測試代號、財務狀態、每手股數；`security_kind` 由代號推論，`null` 是看不出來，不代表普通股。"
+    "從清單消失不等於已確認下市。代號會換公司用，請用 `cik` 串接。\n\n"
+)
+
+
+def _us_listed(read, as_of: date | None = None):
+    if as_of is not None and as_of > us_listed_source.taipei_today():
+        raise HTTPException(status_code=400, detail="as_of must not be after today (Asia/Taipei)")
+    try:
+        return read()
+    except us_listed_source.NoData as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+
+
+@app.get("/api/us-listed/securities", response_model=UsListedResponse, tags=["US Listed"],
+         summary="美股全上市證券清單", description="`as_of` 當天可得的整份清單。\n\n" + _US_LISTED_NOTES)
+def api_us_listed(
+    as_of: date | None = Query(None, description="查詢日（`YYYY-MM-DD`，台北時間），預設今天。"),
+    exchange: str | None = Query(None, description="只列這個交易所，例：`NYSE`、`Nasdaq`；`none` 是 SEC 沒有填交易所的。"),
+):
+    day = as_of or us_listed_source.taipei_today()
+    return _us_listed(lambda: us_listed_source.get_list(day, exchange), day)
+
+
+@app.get("/api/us-listed/securities/{ticker}", response_model=UsListedTickerResponse, tags=["US Listed"],
+         summary="美股代號對照 CIK", description=(
+             "`as_of` 當天這個代號對應的公司，和快照看到的異動。`BRK.B`、`BRK/B`、`BRK-B` 相同。查不到時回 200、`found=false` 與 `reason`。\n\n" + _US_LISTED_NOTES))
+def api_us_listed_ticker(
+    ticker: str = ApiPath(..., description="代號，例：`AAPL`、`BRK.B`。"),
+    as_of: date | None = Query(None, description="查詢日（`YYYY-MM-DD`，台北時間），預設今天。"),
+):
+    day = as_of or us_listed_source.taipei_today()
+    return _us_listed(lambda: us_listed_source.get_ticker(ticker, day), day)
+
+
+@app.get("/api/us-listed/checks", response_model=UsListedChecksResponse, tags=["US Listed"],
+         summary="美股清單：每天的快照紀錄", description="`db/poc/us_listed_check_list.sql` 讀它。\n\n" + _US_LISTED_NOTES)
+def api_us_listed_checks():
+    return us_listed_source.list_checks()
+
+
+@app.get("/api/us-listed/checks/{obtained_date}", response_model=UsListedCheckResponse, tags=["US Listed"],
+         summary="美股清單：一天的統計與異動", description="值取自 `/api/us-listed/checks`；第一天列出整份清單（`first`）。\n\n" + _US_LISTED_NOTES)
+def api_us_listed_check(obtained_date: date = ApiPath(..., description="取得日。")):
+    return _us_listed(lambda: us_listed_source.get_check(obtained_date))
 
 
 _MATERIAL_INFO_NOTES = (
