@@ -796,6 +796,18 @@ def test_a_part_of_the_interest_is_not_taken_for_all_of_it(upstream, facts, expe
     assert sorted(rows(get(), "metric", "value", "scale_suspect")) == expected
 
 
+@pytest.mark.parametrize("name, metric", [("InterestExpense", "interest_expense"), ("InterestExpenseDebt", "interest_expense_debt"),
+                                          ("InterestPaidNet", "interest_paid"), ("InterestPaid", "interest_paid_gross")])
+def test_interest_filed_below_zero_is_marked_and_not_used_for_a_quarter(upstream, name, metric):
+    """Disney's 10-Ks for 2024 to 2026: the quarters above zero, the year below."""
+    nine, year = d.fact(d.S, "2025-10-26", 1379, d.Q3, "2025-11-19"), lambda v: d.fact(d.S, "2026-01-25", v, d.FY, "2026-02-25", "10-K")
+    upstream.facts = d.company_facts(**{name: [nine, year(-1906)]})
+    assert rows(get(metrics=[metric]), "value", "is_derived", "scale_suspect") == [(-1906, False, True), (1379, False, False)]
+    upstream.facts = d.company_facts(**{name: [nine, year(1906)]})
+    upstream.now += timedelta(days=1)
+    assert (527, True, False) in rows(get("2026-12-27", metrics=[metric]), "value", "is_derived", "scale_suspect")
+
+
 def test_new_items_do_not_move_the_fiscal_year(upstream):
     """Fortune Brands dates its interest from the first of January, its sales from the last Sunday of December."""
     before = rows(get(), "metric", "period_end", "fiscal_year_start", "fiscal_quarter")

@@ -126,7 +126,7 @@ NO_FISCAL_YEAR = frozenset({"equity_including_nci", "interest_expense", "interes
                             "interest_paid_gross", "pretax_income", "income_tax", "net_income_to_common", "operating_cash_flow_continuing", "shares_outstanding_cover", "shares_outstanding_balance"})
 NOT_NEGATIVE = frozenset({"revenue", "cost_of_revenue", "research_and_development"})
 # Filed below zero, these have the wrong sign. (A difference of two cumulative capital expenditures can be below zero.)
-UNSIGNED = NOT_NEGATIVE | {"capital_expenditure"}
+UNSIGNED = NOT_NEGATIVE | {"capital_expenditure", "interest_expense", "interest_expense_debt", "interest_paid", "interest_paid_gross"}
 SIGNED = frozenset({"operating_income", "operating_cash_flow", "equity"})
 FOLLOWS_REVENUE = frozenset({"gross_profit", "operating_income"})
 # Kept only to tell whether a filing has noncontrolling interests at all (`_mistagged_net_income`); not a metric.
