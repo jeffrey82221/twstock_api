@@ -41,20 +41,35 @@ def test_the_documented_query_finds_the_company_of_the_day_and_its_predecessor(p
     """The query of db/poc/README.md: EX became a new company on 2024-05-01 and the old one still reports as its subsidiary, GO went to another one, BANK files elsewhere."""
     schema, tool = "test_sp500_company", pipeline._db_tool
     text = (Path(__file__).resolve().parents[2] / "db" / "poc" / "README.md").read_text(encoding="utf-8")
-    query = text.split("## sp500_company_list\n", 1)[1].split("```sql\n", 1)[1].split("```", 1)[0].strip().replace("pop.", f"{schema}.")
+    query = text.split("## sp500_company\n", 1)[1].split("```sql\n", 1)[1].split("```", 1)[0].strip().replace("pop.", f"{schema}.")
     tool.execute_query(f"""
         DROP SCHEMA IF EXISTS {schema} CASCADE; CREATE SCHEMA {schema};
         CREATE TABLE {schema}.sp500_membership (symbol TEXT, start_date DATE, end_date DATE, obtained_date DATE);
-        CREATE TABLE {schema}.sp500_company_list (symbol TEXT, cik INT, valid_from DATE, valid_to DATE, basis TEXT);
+        CREATE TABLE {schema}.sp500_company (symbol TEXT, cik INT, valid_from DATE, valid_to DATE, basis TEXT);
         CREATE TABLE {schema}.sec_financial (cik INT, metric TEXT, value NUMERIC, period_end DATE, available_at TIMESTAMP, available_date DATE, scale_suspect BOOLEAN);
         INSERT INTO {schema}.sp500_membership SELECT s, DATE '2020-01-02', NULL, DATE '2027-01-02' FROM unnest(ARRAY['EX', 'GO', 'BANK']) AS s;
-        INSERT INTO {schema}.sp500_company_list VALUES ('EX', 1, '2019-01-01', '2024-05-01', 'predecessor'), ('EX', 2, '2024-05-01', NULL, 'name'),
+        INSERT INTO {schema}.sp500_company VALUES ('EX', 1, '2019-01-01', '2024-05-01', 'predecessor'), ('EX', 2, '2024-05-01', NULL, 'name'),
             ('GO', 3, '2019-01-01', '2021-01-04', 'delisting_notice'), ('GO', 4, '2021-01-04', NULL, 'name'), ('BANK', NULL, '2019-01-01', NULL, 'not_at_sec');
         INSERT INTO {schema}.sec_financial SELECT cik, 'total_assets', value, day::DATE, known::TIMESTAMP, known::DATE, bad FROM (VALUES
             (1, 10, '2024-03-31', '2024-05-02', FALSE), (1, 1, '2024-05-20', '2024-06-02', FALSE), (2, 11, '2024-06-30', '2024-08-02', FALSE), (3, 30, '2024-03-31', '2024-05-02', FALSE),
             (4, 40, '2023-12-31', '2024-02-02', FALSE), (4, 41, '2024-03-31', '2024-05-02', TRUE)) AS v(cik, value, day, known, bad);""")
     try:
         assert {(r[0], r[1]) for r in tool.fetch_all(query + ";")} == {("EX", 10), ("GO", 40), ("BANK", None)}
+    finally:
+        tool.execute_query(f"DROP SCHEMA IF EXISTS {schema} CASCADE;")
+
+
+def test_companies_without_an_end_date_or_a_cik_reach_the_table(pipeline):
+    """They could not be stored while the list itself was the seed: each of its columns is part of the primary key."""
+    schema, tool = "test_sp500_mapping", pipeline._db_tool
+    items = [{"symbol": "EX", "cik": 1, "company": "Example", "valid_from": "2019-01-01", "valid_to": None, "basis": "name", "evidence": "x"},
+             {"symbol": "BANK", "cik": None, "company": "Bank", "valid_from": None, "valid_to": "2023-05-04", "basis": "not_at_sec", "evidence": "x"}]
+    tool.execute_query(f"DROP SCHEMA IF EXISTS {schema} CASCADE; CREATE SCHEMA {schema}; CREATE TABLE {schema}.raw_sp500_company (version TEXT, sp500_company JSONB);")
+    try:
+        tool.execute_query(f"INSERT INTO {schema}.raw_sp500_company VALUES ('v1', '{json.dumps({'items': items})}'), ('v0', NULL);")
+        tool.execute_query(pipeline._get_view_create_sql(schema, "sp500_company.sql", target_schema=schema))
+        got = tool.fetch_all(f"SELECT symbol, cik, valid_from::text, valid_to::text, version FROM {schema}.sp500_company ORDER BY 1;")
+        assert [tuple(r) for r in got] == [("BANK", None, None, "2023-05-04", "v1"), ("EX", 1, "2019-01-01", None, "v1")]
     finally:
         tool.execute_query(f"DROP SCHEMA IF EXISTS {schema} CASCADE;")
 

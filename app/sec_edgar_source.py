@@ -21,6 +21,7 @@ Periods come from `start` and `end`. Upstream's `fy` / `fp` describe the filing,
 """
 from __future__ import annotations
 
+import hashlib
 import asyncio
 import csv
 import gzip
@@ -234,6 +235,11 @@ def index_companies() -> tuple[IndexCompany, ...]:
     with open(INDEX_FILE, encoding="utf-8", newline="") as handle:
         return tuple(IndexCompany(r["symbol"], int(r["cik"]) if r["cik"] else None, r["company"], r["valid_from"] or None,
                                   r["valid_to"] or None, r["basis"], r["evidence"]) for r in csv.DictReader(handle))
+
+
+def index_version() -> str:
+    """Changes when the content of INDEX_FILE does."""
+    return hashlib.sha256(repr(index_companies()).encode()).hexdigest()[:16]
 
 
 @lru_cache(maxsize=1)
@@ -1169,8 +1175,10 @@ def get_update(cik: int, obtained_date: date, kind: str) -> dict:
             **({"missing": missing(cik, day)} if kind == "financials" else {})}
 
 
-def list_index_companies() -> dict:
-    """The rows of INDEX_FILE. `first_filing_date` / `last_filing_date`: of the stored periodic reports with numbers."""
+def list_index_companies(version: Optional[str] = None) -> dict:
+    """The rows of INDEX_FILE; `version`: fail unless it is the present one. `first_filing_date` / `last_filing_date`: of the stored periodic reports with numbers."""
+    if version not in (None, index_version()):
+        raise NoData(f"version {version} is not the present one, {index_version()}")
     items = []
     for row in index_companies():
         dates: list[str] = []
@@ -1181,4 +1189,4 @@ def list_index_companies() -> dict:
             except NoData:
                 pass
         items.append({**asdict(row), "first_filing_date": min(dates, default=None), "last_filing_date": max(dates, default=None)})
-    return {"count": len(items), "items": items, "source": SOURCE}
+    return {"version": index_version(), "count": len(items), "items": items, "source": SOURCE}

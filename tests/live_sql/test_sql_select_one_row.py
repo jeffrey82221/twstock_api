@@ -948,7 +948,7 @@ def test_view_select_one_row_succeeds(live_app_server, live_poc_schema, live_gro
         rows = _select_one(live_poc_schema._db_tool._dsn, f"SELECT count(*) FROM poc.{view}", DEFAULT_TIMEOUT_S)[2][0]
         assert rows == live_us_listed[view], f"poc.{view}: {rows} rows"
         return
-    if "us_history" in view or "sp500" in view and view != "sp500_company_list":     # that one is a file of the repository
+    if "us_history" in view or "sp500" in view and "sp500_company" not in view:     # those read a file of the repository
         if live_us_history is None:
             pytest.skip(f"port {APP_PORT} already has an API with its own store, nothing was checked")
         rows = _select_one(live_poc_schema._db_tool._dsn, f"SELECT count(*) FROM poc.{view}", DEFAULT_TIMEOUT_S)[2][0]
@@ -1030,6 +1030,8 @@ def test_view_select_one_row_succeeds(live_app_server, live_poc_schema, live_gro
         f"poc.{view} 回傳的單行所有欄位皆為 NULL，可能代表上游呼叫實際上沒有取得任何資料："
         f"{dict(zip(columns, row))}"
     )
+    assert not view.endswith("_list") or None not in row, (
+        f"poc.{view} 有空值：seed 的每一欄都是主鍵，這一列寫不進 pop（db/poc/README.md rule 7）：{dict(zip(columns, row))}")
     null_payload = _null_payload_columns(view, columns, type_oids, row)
     if null_payload:
         _skip_if_taifex_blocked(view, log_offset)
